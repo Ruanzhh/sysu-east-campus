@@ -1,3 +1,4 @@
+import { supplies, kindAt } from '../src/supplies.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { memoryDB } from '../online/preview.js'
@@ -188,14 +189,59 @@ test('大逃杀仅房主能开局，随机分配、缩圈、淘汰、观战和�
     await sync(c, { round })
   }
   const far = [0, 1000, 0, 0, 0]
-  now += 6000
   const burn = await sync(b, { round }, far)
-  assert.ok(burn.match.radius < 800 && burn.match.exposure >= 6000)
+  assert.ok(burn.match.radius < 800 && burn.match.health === 100)
+  now += 2200
+  assert.equal((await sync(b, { round })).match.exposure, 0)
+  await sync(b, { round }, far)
+  now += 1550
+  assert.equal((await sync(b, { round }, far)).match.health, 100)
+  now += 1500
+  assert.equal((await sync(b, { round }, far)).match.health, 90)
   now += 6100
+  assert.equal((await sync(b, { round }, far)).match.health, 70)
+  await sync(a, { round })
+  await sync(c, { round })
+  now += 11000
+  await sync(b, { round }, far)
+  await sync(a, { round })
+  await sync(c, { round })
+  now += 11000
   const ghost = await sync(b, { round }, far)
   assert.ok(ghost.players[1].ghost)
   assert.ok((await sync(b, { round })).players[1].ghost)
   const end = await sync(c, { round, out: true })
   assert.equal(end.match.round, 0)
   assert.equal(end.match.winner, game.self)
+})
+
+test('物资距离、唯一归属、装备、受击去重、治疗上限和车辆', async (t) => {
+  const send = await service(t)
+  const a = participant(),
+    { room } = await send(a),
+    b = participant(room)
+  await send(b)
+  let seq = 1
+  const sync = (u, match, pose = [0, -90, 0, 0, 0]) =>
+    send({ ...u, room, op: 'sync', sequence: ++seq, match, pose }, 200, 1100 + seq)
+  await sync(b, { ready: true })
+  const {
+    match: { round },
+  } = await sync(a, { ready: true, start: true })
+  const item = (kind) => supplies.find((p) => kindAt(p.id, round) === kind)
+  const take = async (u, kind) => {
+    const { x, z, id } = item(kind)
+    return (await sync(u, { round, pick: id }, [x, z, 0, 0, 0])).match
+  }
+  assert.deepEqual((await sync(a, { round, pick: item('kit').id })).match.taken, [])
+  assert.equal((await take(a, 'kit')).kits, 1)
+  assert.equal((await take(b, 'kit')).kits, 0)
+  assert.equal((await take(a, 'glove')).gear, 'glove')
+  assert.equal((await take(a, 'spark')).gear, 'spark')
+  assert.equal((await take(a, 'bike')).scooter, true)
+  assert.equal((await sync(a, { round, wounds: 24 })).match.health, 76)
+  const healed = (await sync(a, { round, wounds: 24, heal: true })).match
+  assert.equal(healed.health, 100)
+  assert.equal(healed.kits, 0)
+  assert.equal((await sync(a, { round, wounds: 38 })).match.health, 86)
 })

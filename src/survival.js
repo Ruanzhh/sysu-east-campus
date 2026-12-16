@@ -1,6 +1,10 @@
+import { drops } from './drops.js'
+import { names, zonePeriod, zoneDamage } from './supplies.js'
 import { $, T, scene } from './engine.js'
 
 export function survival({
+  bike,
+  ground,
   hero,
   sample,
   spectral,
@@ -12,6 +16,7 @@ export function survival({
   toast,
   canEnter,
 }) {
+  const loot = drops({ bike, ground, sample, wake, toast })
   const join = $('joinMatch'),
     start = $('startMatch'),
     info = $('matchInfo'),
@@ -62,6 +67,7 @@ export function survival({
     const was = round
     round = watch = 0
     signed = request = out = ghost = declined = wall.visible = false
+    loot.reset()
     hud.hidden = true
     join.textContent = '报名大逃杀'
     if (was) {
@@ -70,6 +76,7 @@ export function survival({
     }
   }
   return {
+    loot,
     get active() {
       return !!round && !declined
     },
@@ -92,7 +99,13 @@ export function survival({
       const start = request
       request = false
       if (round && (!enabled() || hero.hp <= 0)) out = true
-      return { round, ready: signed && enabled() && canEnter(), start, out }
+      return {
+        round,
+        ...(round && !ghost ? { ...loot.message(), wounds: hero.wounds } : {}),
+        ready: signed && enabled() && canEnter(),
+        start,
+        out,
+      }
     },
     update({ players, self, match: m }) {
       const me = players.find((p) => p.id === self)
@@ -126,9 +139,14 @@ export function survival({
           ' / 6 · 至少两人，含房主。报名将开启对战。'
       if (!round || declined || (out && !me.ghost)) return
       if (me.ghost && !ghost) {
+        loot.reset()
         ghost = true
         spectral(true)
         toast('已淘汰 · 幽灵观战')
+      }
+      if (!ghost) {
+        hero.hp = Math.max(0, m.health - Math.max(0, hero.wounds - m.wounds))
+        loot.update(m)
       }
       radius = m.radius
       wall.visible = radius > 0
@@ -151,15 +169,18 @@ export function survival({
           timer +
           ' · ' +
           (danger ? '距安全区 ' + Math.ceil(Math.max(0, d - radius)) + 'm' : '安全') +
-          ' · 耐毒 ' +
-          Math.ceil((12000 - m.exposure) / 1000) +
-          's'
+          (danger ? ' · ' + Math.ceil((zonePeriod - m.exposure) / 1000) + 's 后扣 ' + zoneDamage : '') +
+          ' · ' +
+          hero.hp +
+          '/100 · ' +
+          names[m.gear]
     },
     mark(c, s, full) {
       if (!round || declined) return
       const [x, z] = sample(),
         d = Math.hypot(x, z + 90)
       c.save()
+      loot.mark(c, s, full)
       c.strokeStyle = '#33ffff'
       c.lineWidth = 4 / s
       c.beginPath()

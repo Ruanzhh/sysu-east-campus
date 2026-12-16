@@ -85,13 +85,17 @@ export async function roomAPI(request, db, now = Date.now()) {
   const data = JSON.stringify(pose)
   const f = msg.fight
   const fight =
-    f && !pose[4] && Number.isInteger(f.hp) && f.hp >= 0 && f.hp <= 3
+    f &&
+    (!pose[4] || msg.match?.round) &&
+    Number.isInteger(f.hp) &&
+    f.hp >= 0 &&
+    f.hp <= (msg.match?.round ? 100 : 3)
       ? JSON.stringify({
           hp: f.hp,
           action: ['hurt', 'down', 'dodge'].includes(f.action) ? f.action : null,
         })
       : null
-  const strike = fight && f.hp && f.punch === true ? now : 0
+  const strike = fight && !pose[4] && f.hp && f.punch === true ? now : 0
   const batch = []
   if (op === 'create') {
     batch.push(
@@ -171,7 +175,7 @@ export async function roomAPI(request, db, now = Date.now()) {
   }
   batch.push(
     sql(
-      `SELECT r.started,r.finished,r.winner,p.ready,p.entered,p.spawn,p.eliminated,p.exposure,p.fight,p.strike_at,p.strike_pose,p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
+      `SELECT r.loot,p.health,p.wounds,p.kits,p.gear,p.scooter,r.started,r.finished,r.winner,p.ready,p.entered,p.spawn,p.eliminated,p.exposure,p.fight,p.strike_at,p.strike_pose,p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
      substr(p.member,1,16) AS uid, r.owner=p.member AS host, r.theatre
      FROM rooms r LEFT JOIN players p ON p.room=r.id AND p.updated>?
      WHERE r.id=? AND r.expires>? ORDER BY p.seat`,
@@ -199,10 +203,13 @@ export async function roomAPI(request, db, now = Date.now()) {
     seat: p.seat,
     name: p.nickname || seats[p.seat],
     pose: JSON.parse(p.pose),
-    fight: visible(p) && p.fight && now - p.updated < 2000 ? JSON.parse(p.fight) : null,
+    fight:
+      visible(p) && p.fight && now - p.updated < 2000
+        ? { ...JSON.parse(p.fight), ...(participating(p) ? { hp: p.health, gear: p.gear } : {}) }
+        : null,
     strike:
       visible(p) && self.fight && p.fight && p.strike_pose && now - p.strike_at < 600
-        ? { at: p.strike_at, pose: JSON.parse(p.strike_pose) }
+        ? { at: p.strike_at, pose: JSON.parse(p.strike_pose), gear: participating(p) ? p.gear : 'hand' }
         : null,
     tick: p.updated,
     host: !!p.host,
@@ -216,7 +223,15 @@ export async function roomAPI(request, db, now = Date.now()) {
       elapsed: now - round,
       radius: radiusAt(now - round),
       spawn: self.spawn,
-      exposure: self.exposure,
+      exposure: self.exposure ? Math.max(0, now - self.exposure) : 0,
+      health: self.health,
+      wounds: self.wounds,
+      gear: self.gear,
+      scooter: !!self.scooter,
+      kits: self.kits,
+      taken: participating(self)
+        ? Object.keys(JSON.parse(self.loot)).map((k) => Number(k.slice(1)))
+        : [],
     },
     self: self.uid,
     players,

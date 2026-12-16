@@ -71,7 +71,8 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         p.user = u
         p.tick = u.tick
         p.updated = now
-        p.label.textContent = u.name + (u.fight ? ' · 对战 ' + u.fight.hp + '/3' : '')
+        p.label.textContent =
+          u.name + (u.fight ? ' · 对战 ' + u.fight.hp + (u.playing ? '/100' : '/3') : '')
       }
     }
   }

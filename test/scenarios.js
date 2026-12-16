@@ -1,3 +1,4 @@
+import { supplies } from './supplies.js'
 import { wingDoor } from './thirdRooms.js'
 import { companions } from './companions.js'
 import { tunnelLocal } from './tunnel.js'
@@ -5,6 +6,8 @@ import { bridgePath, streetPath } from './bridge.js'
 import { frame as localFrame, stairs3, porches } from './diningPlan.js'
 function runScenarios() {
   function scan() {
+    for (const p of supplies)
+      if (collision(p.x, p.z) || isEntry(p.x, p.z)) throw Error('物资点阻塞 ' + p.id)
     for (const p of poi) if (p.id !== 2 && collision(p.x, p.z)) throw Error('大逃杀出生点阻塞 ' + p.name)
     const errors = []
     let count = 0
@@ -98,6 +101,22 @@ function runScenarios() {
     expect(!street.receive(me, [me.x, me.z - 4, 0, 0, 0]), '远处不能命中')
     expect(street.receive(me, attack) && hero.hp === 2, '好友近身命中')
     expect(!street.receive(me, attack) && hero.hp === 2, '受击保护')
+    choose()
+    street.setSurvival(true)
+    street.draw(playerHere())
+    expect(
+      !npcs.some((n) => n.p.visible) && !street.blocked(me, npcs[0].x, npcs[0].z),
+      '比赛移除路人及碰撞',
+    )
+    expect(street.receive(me, attack, 'glove') && hero.hp === 76, '拳套伤害')
+    hero.guard = 0
+    expect(street.receive(me, [me.x, me.z - 4, 0, 0, 0], 'spark') && hero.hp === 62, '流光球伤害')
+    mount(true, true)
+    hero.guard = 0
+    expect(street.receive({ ...me, riding: true }, attack) && hero.hp === 50, '骑车仍会受击')
+    mount(false, true)
+    expect(hero.hp === 50, '换乘保留生命')
+    street.setSurvival(false)
     choose()
     // Exercise remote animation and map pins locally, without joining a room.
     const peers = companions({ bike, brake }, { roadHeight, floorAt, pitch, wrap })

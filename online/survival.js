@@ -1,3 +1,4 @@
+import { supplies, kindAt, zonePeriod, zoneDamage, heal } from '../src/supplies.js'
 // Run these statements inside the room batch, before replacing the previous pose.
 export function survival(batch, sql, id, member, msg, now, expiry) {
   const { sequence, pose, match } = msg
@@ -8,7 +9,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
   if (match?.start === true) {
     batch.push(
       sql(
-        `UPDATE rooms SET started=?,finished=0,winner=NULL
+        `UPDATE rooms SET started=?,finished=0,winner=NULL,loot='{}'
     WHERE id=? AND owner=? AND expires>? AND (started=0 OR finished>0)
     AND EXISTS(SELECT 1 FROM players WHERE ${fresh} AND ready=1)
     AND (SELECT count(*) FROM players WHERE room=? AND ready=1 AND updated>?)>=2`,
@@ -30,7 +31,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
     batch.push(
       sql(
         `UPDATE players SET entered=?,spawn=json_extract(?, '$['||seat||']'),
-     eliminated=0,exposure=0,ready=0,fight=NULL,strike_pose=NULL
+     eliminated=0,exposure=0,ready=0,health=100,wounds=0,kits=0,scooter=0,gear='hand',fight=NULL,strike_pose=NULL
      WHERE room=? AND ready=1 AND updated>? AND EXISTS
      (SELECT 1 FROM rooms WHERE id=? AND owner=? AND started=?)`,
         now,
@@ -47,16 +48,57 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
     const elapsed = now - match.round
     const radius = radiusAt(elapsed)
     const outside = elapsed > 210000 || Math.hypot(pose[0], pose[1] + 90) > radius
-    if (outside || match.out === true)
+    // exposure holds the start of the current incomplete outside interval.
+    // Damage reported by the defender is monotone so retries cannot apply it twice.
+    const wounds =
+      Number.isSafeInteger(match.wounds) && match.wounds >= 0 && match.wounds <= 5000 ? match.wounds : 0
+    const filter = fresh + ' AND entered=? AND eliminated=0'
+    const binding = [...args, match.round]
+    const ticks = outside
+      ? 'CASE WHEN exposure>0 THEN max(0,cast((?-exposure)/' + zonePeriod + ' AS INTEGER)) ELSE 0 END'
+      : '0'
+    batch.push(
+      sql(
+        `UPDATE players SET health=max(0,health-max(0,?-wounds)-${zoneDamage}*(${ticks})),
+      wounds=max(wounds,?),exposure=${outside ? 'CASE WHEN exposure=0 THEN ? ELSE exposure+' + zonePeriod + '*(' + ticks + ') END' : '0'},
+      eliminated=? WHERE ${filter}`,
+        wounds,
+        ...(outside ? [now] : []),
+        wounds,
+        ...(outside ? [now, now] : []),
+        match.out === true ? 1 : 0,
+        ...binding,
+      ),
+    )
+    const item = Number.isInteger(match.pick) ? supplies[match.pick] : null
+    if (item && !pose[4] && !pose[5] && Math.hypot(item.x - pose[0], item.z - pose[1]) <= 3) {
+      const kind = kindAt(item.id, match.round)
+      const path = '$.s' + item.id
+      const effect = {
+        bike: 'scooter=1',
+        kit: 'kits=kits+1',
+        glove: "gear='glove'",
+        spark: "gear='spark'",
+      }[kind]
+      // Both statements run in the room transaction, so only one player can claim a drop.
       batch.push(
         sql(
-          `UPDATE players SET exposure=exposure+CASE WHEN ? THEN max(0,?-updated) ELSE 0 END,
-    eliminated=max(eliminated,?) WHERE ${fresh} AND entered=? AND eliminated=0`,
-          outside ? 1 : 0,
-          now,
-          match.out === true ? 1 : 0,
-          ...args,
+          `UPDATE players SET ${effect} WHERE ${filter} AND health>0
+        AND EXISTS(SELECT 1 FROM rooms WHERE id=? AND started=? AND finished=0 AND json_extract(loot,?) IS NULL)`,
+          ...binding,
+          id,
           match.round,
+          path,
+        ),
+      )
+      batch.push(sql('UPDATE rooms SET loot=json_set(loot,?,1) WHERE id=? AND changes()=1', path, id))
+    }
+    if (match.heal === true)
+      batch.push(
+        sql(
+          `UPDATE players SET kits=kits-1,health=min(100,health+?) WHERE ${filter} AND kits>0 AND health BETWEEN 1 AND 99`,
+          heal,
+          ...binding,
         ),
       )
   }
@@ -64,7 +106,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
   batch.push(
     sql(
       `UPDATE players SET eliminated=1 WHERE room=? AND entered>0 AND eliminated=0
-   AND (exposure>=12000 OR updated<=?)`,
+   AND (health<=0 OR updated<=?)`,
       id,
       expiry,
     ),

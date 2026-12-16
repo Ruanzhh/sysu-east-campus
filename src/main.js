@@ -472,7 +472,11 @@ function mount(on, keepPeople = false) {
     v = 0
   }
   riding = on
-  street.reset(keepPeople)
+  if (street.hero.survival) {
+    street.release()
+    street.hero.action = null
+    street.hero.dx = street.hero.dz = 0
+  } else street.reset(keepPeople)
   keys.KeyK = false
   document.body.classList.toggle('walking', !on)
   rider.p.visible = on
@@ -722,10 +726,14 @@ function draw(now = performance.now(), dt = 1 / 60) {
   cam.updateMatrixWorld()
   const interaction = street.draw(playerHere())
   showInteraction(interaction)
+  if (team?.match.ghost) $('vitals').hidden = true
   sharpen(x, z)
   updateTiles(x, z)
   team?.draw(now, dt)
-  if (team?.match.active) bike.visible = marker.visible = false
+  if (team?.match.active) {
+    marker.visible = false
+    if (!team.match.loot.scooter || team.match.ghost) bike.visible = false
+  }
   gl.render(scene, cam)
   // Keep the north-side route off the entrance while the locker pickup is closer.
   const nearSouth = aim === poi[0] && abs(x) < 11 && z >= southRear && z < 110
@@ -1230,11 +1238,16 @@ function press(k) {
   }
   if (map) return
   if (k === 'Escape' || k === 'KeyP') paused(true)
+  if (team?.match.active) {
+    if (team.match.ghost || street.hero.hp <= 0) return
+    if (k === 'KeyE') return team.match.loot.take()
+    if (k === 'KeyB') return team.match.loot.use()
+    if (k === 'KeyF' && !team.match.loot.scooter) return toast('先拾取蓝色标记的小电驴')
+  }
   if (k === 'KeyH' || (k === 'KeyE' && !riding && theatre.atPanel(x, z, diningY))) return theatre.open()
-  if (team?.match.active && (team.match.ghost || k === 'KeyF')) return
   if (k === 'KeyK' || k === 'KeyQ' || k === 'KeyE') {
     if (riding) {
-      toast('按 F 下车后可以和路人互动')
+      toast(team?.match.active ? '按 F 下车后攻击' : '按 F 下车后可以和路人互动')
       return
     }
     $('toast').style.opacity = 0
@@ -1244,7 +1257,8 @@ function press(k) {
     const wasRiding = riding
     if (street.hero.action?.kind === 'down') return
     mount(!riding, true)
-    if (riding !== wasRiding) toast(riding ? '骑上小电驴' : '步行中 · 靠近路人互动')
+    if (riding !== wasRiding)
+      toast(riding ? '骑上小电驴' : team?.match.active ? '步行中 · E 拾取物资' : '步行中 · 靠近路人互动')
   }
   keys[k] = true
 }
@@ -1264,7 +1278,9 @@ addEventListener('keyup', (e) => {
 })
 addEventListener('blur', () => {
   if (theatre.active) return theatre.blur()
-  if (!map && !team?.showing) paused(true)
+  street.release()
+  keys = {}
+  drag = mouseTap = null
 })
 for (let b of document.querySelectorAll('[data-key]')) {
   b.onpointerdown = (e) => {
@@ -1396,15 +1412,18 @@ if (__ROOMS__) {
       tilt = 0.115
       fuel = 1
       mount(false)
-      street.hero.survival = true
+      street.setSurvival(true)
+      $('eLabel').textContent = document.querySelector('[data-key="KeyE"]').textContent = '拾取'
+      $('kLabel').textContent = document.querySelector('[data-key="KeyK"]').textContent = '攻击'
       $('chapter').textContent = '校园大逃杀'
       $('target').textContent = '前往中央草坪'
-      $('detail').textContent = '沿青色指引进圈 · 圈外累计 12 秒淘汰'
+      $('detail').textContent = 'E 拾取 · B 治疗 · F 换乘 · K 攻击'
       toast('大逃杀开始 · 向中央草坪移动')
     },
     spectral(on) {
       for (const [part, mat] of parts) part.material = on ? ghostMat : mat
       if (on) {
+        if (riding) mount(false)
         street.reset()
         keys = {}
         v = 0
@@ -1414,7 +1433,9 @@ if (__ROOMS__) {
     },
     leave() {
       if (!saved) return
-      street.hero.survival = false
+      street.setSurvival(false)
+      $('eLabel').textContent = document.querySelector('[data-key="KeyE"]').textContent = '招呼'
+      $('kLabel').textContent = document.querySelector('[data-key="KeyK"]').textContent = '出拳'
       ;({ x, z, yaw, diningY, onDeck, tilt, fuel } = saved)
       view = yaw
       v = orbit = 0
@@ -1429,11 +1450,11 @@ if (__ROOMS__) {
     sample: samplePlayer,
     hero: street.hero,
     canFight: () =>
-      !riding &&
+      (!riding || team?.match.active) &&
       !theatre.active &&
       race < 0 &&
       (team?.match.active || (!pause && !map && !document.hidden)),
-    receive: (pose) => street.receive(playerHere(), pose),
+    receive: (pose, gear) => street.receive(playerHere(), pose, gear),
     theatre,
     arrive: meet,
     toast,

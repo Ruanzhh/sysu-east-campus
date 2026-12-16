@@ -158,6 +158,15 @@ try {
     await a.locator('#startMatch').click()
     const hud = a.locator('#matchHud')
     await hud.filter({ hasText: '存活 3' }).waitFor()
+    assert.match(await hud.textContent(), /100\/100/)
+    await a.evaluate(() => window.dispatchEvent(new Event('blur')))
+    assert.equal(await a.locator('#pause').isVisible(), false)
+    await a.locator('#pickup').waitFor()
+    const picked = a.waitForResponse(
+      async (r) => r.url().endsWith('/api/room') && (await r.json()).match?.taken.length > 0,
+    )
+    await a.keyboard.press('e')
+    await picked
     await a.keyboard.press('m')
     assert.ok(await a.locator('#reset').isDisabled())
     await a.locator('#close').click()

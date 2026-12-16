@@ -44,6 +44,7 @@ function contact(action) {
 }
 
 export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, punch }) {
+  const locals = npcs
   const hero = {}
   let queued, focus, linger, combo, chain, rest, clock, impact
   function ground(n, x = n.x, z = n.z) {
@@ -178,16 +179,22 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
       act(other, 'startled', 0.48)
     }
   }
-  function retaliate(me, n, remote = false) {
+  function retaliate(me, n, remote = false, gear = 'hand') {
+    const spark = hero.survival && gear === 'spark'
+    const glove = hero.survival && gear === 'glove'
+    const range = spark ? 26 : glove ? 2.5 : 1.42
+    const cone = spark ? Math.atan2(0.85, distance(me, n)) + 0.045 : 1.1
     if (
       hero.guard > 0 ||
       hero.action?.kind === 'down' ||
-      distance(me, n) > 1.42 ||
-      abs(turn(bearing(n, me), n.yaw)) > 1.1 ||
+      distance(me, n) > range ||
+      abs(turn(bearing(n, me), n.yaw)) > cone ||
       !clear(n, me)
     )
       return
-    hero.hp--
+    const loss = hero.survival ? (spark ? 14 : glove ? 24 : 12) : 1
+    hero.hp = Math.max(0, hero.hp - loss)
+    if (hero.survival) hero.wounds += loss
     hero.guard = 0.75
     rest = 5
     chain = 0
@@ -466,8 +473,18 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
   }
   return {
     hero,
-    receive(me, [x, z, yaw, , ride, level = 0]) {
-      if (!ride && !me.riding) return retaliate(me, { x, z, yaw, level, y: floorAt(x, z, level) }, true)
+    setSurvival(on) {
+      hero.survival = on
+      hero.wounds = 0
+      npcs = on ? [] : locals
+      if (on) {
+        hero.hp = 100
+        for (const n of locals) n.p.visible = false
+      }
+    },
+    receive(me, [x, z, yaw, , ride, level = 0], gear) {
+      if (!ride && (!me.riding || hero.survival))
+        return retaliate(me, { x, z, yaw, level, y: floorAt(x, z, level) }, true, gear)
     },
     step,
     resolve,

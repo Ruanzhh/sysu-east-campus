@@ -38,6 +38,8 @@ export function multiplayer({
     pending = 0,
     armed = false
   const match = survival({
+    bike: models.bike,
+    ground,
     hero,
     sample,
     spectral,
@@ -134,7 +136,7 @@ export function multiplayer({
       const detail =
         (u.ghost ? '幽灵 · ' : u.playing ? '参赛 · ' : u.ready ? '已报名 · ' : '') +
         (u.host ? '房主 · ' : '') +
-        (u.fight ? '对战 · ' + u.fight.hp + '/3' : u.pose[4] ? '骑行' : '步行') +
+        (u.fight ? '对战 · ' + u.fight.hp + (u.playing ? '/100' : '/3') : u.pose[4] ? '骑行' : '步行') +
         (u.id === myId ? '' : ' · ' + d + ' m')
       const node = list.children[i].querySelector('small')
       if (node.textContent !== detail) node.textContent = detail
@@ -168,15 +170,21 @@ export function multiplayer({
         myId = reply.self
         const others = roster.filter((u) => u.id !== myId)
         match.update(reply)
+        for (const u of roster)
+          if (
+            u.strike?.gear === 'spark' &&
+            previous.find((p) => p.id === u.id)?.strike?.at !== u.strike.at
+          )
+            match.loot.spark(u.strike.pose)
         const active = available() && !!roster.find((u) => u.id === myId)?.fight
         if (active && armed && !initial)
           for (const u of others) {
             if (
               u.strike &&
               previous.find((p) => p.id === u.id)?.strike?.at !== u.strike.at &&
-              receive(u.strike.pose)
+              receive(u.strike.pose, u.strike.gear)
             )
-              toast(u.name + ' 击中你 · 体力 ' + hero.hp + '/3')
+              toast(u.name + ' 击中你 · 体力 ' + hero.hp + (match.active ? '/100' : '/3'))
           }
         armed = active
         if (initial) {
@@ -363,6 +371,7 @@ export function multiplayer({
       client?.step(now)
     },
     draw(now, dt) {
+      match.loot.draw(now)
       if (myId) peers.draw(now, dt, sample())
     },
     get showing() {

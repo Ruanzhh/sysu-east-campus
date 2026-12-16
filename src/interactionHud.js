@@ -8,17 +8,17 @@ function place(el, x, y, z, pad = 0) {
   el.style.left = clamp(((1 + pos.x) * innerWidth) / 2, pad, innerWidth - pad) + 'px'
   el.style.top = clamp(((1 - pos.y) * innerHeight) / 2, pad ? 61 : 0, innerHeight) + 'px'
 }
-function health(id, hp) {
+function health(id, hp, limit = 3) {
   const el = $(id)
-  el.style.setProperty('--remaining', (hp * 100) / 3 + '%')
-  el.setAttribute('aria-label', '体力 ' + hp + ' / 3')
+  el.style.setProperty('--remaining', (hp * 100) / limit + '%')
+  el.setAttribute('aria-label', '体力 ' + hp + ' / ' + limit)
 }
 export function showInteraction({ hero, target, impact, combo, clock, greeting }) {
   const label = $('npcInfo'),
     hit = $('impact'),
     status = $('response')
-  const engaged = !!(target || hero.hp < 3 || hero.action)
-  $('gauge').classList.toggle('engaged', engaged)
+  const engaged = !!(hero.survival || target || hero.hp < 3 || hero.action)
+  $('gauge').classList.toggle('engaged', engaged && !hero.survival)
   $('vitals').hidden = !engaged
   label.hidden = !target
   if (target) {
@@ -46,7 +46,8 @@ export function showInteraction({ hero, target, impact, combo, clock, greeting }
   }
   const kind = hero.action?.kind
 
-  health('heroHP', hero.hp)
+  health('heroHP', hero.hp, hero.survival ? 100 : 3)
+  $('heroHP').style.mask = hero.survival ? 'none' : ''
   const warn = target?.action?.kind === 'warn'
   status.textContent =
     kind === 'down'
