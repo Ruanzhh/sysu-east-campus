@@ -1,10 +1,11 @@
 import { pt } from './engine.js'
+import { diningPoint } from './diningPlan.js'
 import { tunnelPoint } from './tunnel.js'
 import { bridgePoint } from './bridge.js'
 const poi = [
   ['图书馆', 730, 553],
   ['公共教学楼', 789, 422],
-  ['第一食堂', 577.8, 1180.8],
+  ['第一食堂', ...diningPoint(0, -10.14)],
   ['北门', 730, 208],
   ['行政楼', 682, 429],
   ['体育馆', 733, 704],

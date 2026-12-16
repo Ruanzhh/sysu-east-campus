@@ -24,6 +24,7 @@ import {
   placement,
 } from './engine.js'
 import { roads } from './roads.js'
+import { angle as hallAngle, diningPoint } from './diningPlan.js'
 
 const summit = [533, 1115],
   rx = 45 * S,
@@ -100,7 +101,9 @@ export function livingPaving(c, mask, mini) {
     return
   c.save()
   // Paved terraces and lockers beside the approach roads.
-  pave(c, 584.2, 1187.2, pi / 4, 49, 7.3, near)
+  pave(c, ...diningPoint(-9, -6.3), hallAngle, 28, 13, near)
+  pave(c, ...diningPoint(-14, 17.3), hallAngle, 9, 35.55, near)
+  pave(c, ...diningPoint(17.8, -8.1), hallAngle, 27.4, 7.5, near)
   pave(c, 486, 1048.4, 0.744, 77.7, 5.1, near)
   pave(c, 533, 1027, 0.08, 10.05, 22.2, near)
   const path = (p, width, color) => {
@@ -125,6 +128,10 @@ export function livingPaving(c, mask, mini) {
     ].includes(r.name),
   )
   const north = [348, 1025, 354, 1019]
+  // Red pavers along the two streets meet at the foot of the exterior stairs.
+  const walk = [551, 1209, 580.2, 1241, 610.5, 1229.4, 636.5, 1218.9, 680.6, 1206.3]
+  path(walk, 5.58, '#cbb8a1')
+  path(walk, 4.98, '#b86e55')
   path(north, 12.7, '#d3c4af')
   for (const r of forks) path(r.p, r.width + 1.21, '#dbcdb3')
   path(north, 9.45, '#606872')

@@ -76,6 +76,17 @@ test('位置同步、称呼、拒绝乱序、离线清理、重连与过期', as
   await send(participant(), 200, 2000 + lifetime)
   await send(hostSync, 410, 3000 + lifetime)
 })
+test('同楼不同层的步行位置向下兼容五项坐标', async (t) => {
+  const send = await service(t)
+  const a = participant()
+  const { room } = await send(a)
+  const pose = [-172.18, 743.51, 2.13, 4, 0, 9.45]
+  const b = { ...participant(room), pose }
+  await send(b)
+  const result = await send({ ...a, op: 'sync', room, sequence: 2 })
+  assert.deepEqual(result.players[1].pose, pose)
+  assert.deepEqual(result.players[0].pose, a.pose)
+})
 test('拒绝跨站、超长、异常坐标和标签注入', async (t) => {
   const send = await service(t)
   const a = participant()
@@ -88,6 +99,8 @@ test('拒绝跨站、超长、异常坐标和标签注入', async (t) => {
     { pose: [0, 0, NaN, 0, 0] },
     { pose: [0, 0, 0, 99, 1] },
     { pose: [0, 1, 0, 0, 2] },
+    { pose: [0, 1, 0, 0, 1, 4.95] },
+    { pose: [0, 1, 0, 0, 0, 50] },
     { pose: [2e8, 0, 0, 0, 0] },
     { op: 'list' },
   ])

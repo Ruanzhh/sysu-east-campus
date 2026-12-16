@@ -644,20 +644,135 @@ function runScenarios() {
       go(1)
       levels.add(floorAt(x, z))
     }
-    if (!levels.has(0.15) || !levels.has(0.3)) throw Error('一饭入口两级台阶异常')
-    go(228)
+    if (![0.15, 0.3, 0.45].every((h) => levels.has(h))) throw Error('一饭门口三级台阶异常')
+    go(100)
     tilt = -0.3
     draw()
-    if (d() < 7 || region() !== '第一食堂 · 就餐区' || cam.position.y >= 4.1)
+    if (d() < 9 || region() !== '第一食堂 · 就餐区' || cam.position.y >= 4.5)
       throw Error('一饭入口或镜头异常 ' + [d(), cam.position.y])
     mount(true)
     if (riding) throw Error('一饭室内可骑行')
-    go(267)
-    if (d() < 13.8 || d() > 14.2 || !collision(...point(diningPoint(3.45, 3.09))))
-      throw Error('餐桌或档口碰撞异常 ' + d())
-    yaw += pi
-    v = 0
-    go(590)
+    const inside = (q, z) => point(diningPoint(q, z))
+    // No teleport between waypoints. Visit the serving line, test the
+    // counters and furniture, then take both pairs of switchbacks on foot.
+    let stairCount = 0
+    function walkTo(q, d, expected) {
+      const [X, Z] = inside(q, d)
+      keys = { KeyW: true }
+      const budget = 90 + Math.ceil(hypot(x - X, z - Z) / 0.035)
+      for (let i = 0; hypot(x - X, z - Z) > 0.06; i++) {
+        if (i > budget) throw Error('一饭步行受阻 ' + [q, d, ...doorCoords(x, z), diningY])
+        const before = floorAt(x, z)
+        yaw = atan2(X - x, Z - z)
+        simulate(dt)
+        const dy = abs(before - floorAt(x, z))
+        if (dy > 0.17) throw Error('一饭楼梯断层 ' + [dy, ...doorCoords(x, z)])
+        const [side, depth] = doorCoords(x, z)
+        if (dy > 0.1 && side < -10.8 && depth > 0 && depth < 34.5) stairCount++
+      }
+      keys = {}
+      if (abs(diningY - expected) > 0.01 || abs(walker.p.position.y - expected) > 0.01)
+        throw Error('一饭层高异常 ' + [q, d, expected, diningY])
+    }
+    walkTo(0, 12.73, 0.45)
+    walkTo(11.35, 12.73, 0.45)
+    yaw = view = (-137 * pi) / 180
+    go(90)
+    if (d() < 10.23 || d() > 10.61 || !collision(...inside(-3.61, 5.61)))
+      throw Error('一饭餐桌或档口碰撞异常 ' + d())
+    walkTo(11.35, 12.73, 0.45)
+    walkTo(0, 12.73, 0.45)
+    walkTo(0, -2.08, 0.45)
+    walkTo(-17.54, -2.08, 0.45)
+    if (!collision(...inside(-16.65, 3))) throw Error('外梯中央扶手可穿过')
+    // Use the common landing in both directions. The second pair switches
+    // back above the first flight at the same X/Z without changing floors.
+    for (const direction of [1, -1]) {
+      const loc = (d) => (direction > 0 ? d : 34.5 - d)
+      const outer = -17.54,
+        inner = -12.75
+      const landing = (y) => {
+        walkTo(outer, 17.25, y)
+        walkTo(-4.9, 17.25, y)
+        if (!region().includes(y > 8 ? '三楼' : '二楼')) throw Error('食堂楼层定位 ' + region())
+        mount(true)
+        if (riding) throw Error('高层可以骑车')
+        if (!collision(...inside(-3.61, 5.61)) || !collision(...inside(0, 0)))
+          throw Error('楼上餐桌或窗户穿透')
+        if (y > 8 && direction === 1) {
+          walkTo(0, 17.25, y)
+          walkTo(0, 12.73, y)
+          walkTo(16.22, 12.73, y)
+          walkTo(16.22, 21.61, y)
+          walkTo(39, 21.61, y)
+          walkTo(41.6, 34.5, y)
+          // Walk the entire east wing to the lit wall, without using a view jump.
+          const aisle = (q, d) => walkTo(...fromEast(q, d), y)
+          aisle(0, -11.34)
+          aisle(40.18, -11.34)
+          aisle(40.18, -9)
+          if (!collision(...inside(...fromEast(51, -9)))) throw Error('五饭灯墙无碰撞')
+          aisle(40.18, -11.34)
+          aisle(0, -11.34)
+          walkTo(41.6, 34.5, y)
+          walkTo(39, 21.61, y)
+          walkTo(16.22, 21.61, y)
+          walkTo(16.22, 12.73, y)
+          walkTo(0, 12.73, y)
+          walkTo(0, 17.25, y)
+        }
+        walkTo(inner, 17.25, y)
+      }
+      const climb = (q, d, y) => {
+        walkTo(q, loc(d), y)
+        view = yaw
+        draw()
+        if (cam.position.y < diningY + 0.53 || cam.position.y > diningY + 3.79)
+          throw Error('外梯镜头穿板')
+      }
+      walkTo(outer, loc(0.47), 0.45)
+      climb(outer, 3.17, 1.575)
+      walkTo(outer, loc(7.16), 2.7)
+      climb(outer, 10.63, 3.825)
+      landing(storey(1))
+      climb(inner, 10.63, 6.075)
+      walkTo(inner, loc(7.16), 7.2)
+      walkTo(outer, loc(7.16), 7.2)
+      climb(outer, 10.63, 8.325)
+      landing(storey(2))
+      walkTo(outer, 17.25, storey(2))
+      walkTo(outer, loc(7.16), 7.2)
+      walkTo(inner, loc(7.16), 7.2)
+      walkTo(inner, 17.25, storey(1))
+      walkTo(outer, 17.25, storey(1))
+      walkTo(outer, loc(7.16), 2.7)
+      walkTo(outer, loc(0.47), 0.45)
+      // Switch sides below the new centre rail, cross the gallery, then
+      // descend the corresponding lane at the other end.
+      const otherLane = -15.76
+      walkTo(outer, loc(-1.68), 0.45)
+      walkTo(otherLane, loc(-1.68), 0.45)
+      walkTo(otherLane, 17.25, storey(1))
+      walkTo(otherLane, loc(36.29), 0.45)
+      if (direction === 1) {
+        walkTo(otherLane, 39.82, 0)
+        walkTo(otherLane, 36.29, 0.45)
+      }
+      walkTo(outer, loc(36.29), 0.45)
+    }
+    if (stairCount !== 336) throw Error('一饭外梯上下级数 ' + stairCount)
+    walkTo(-17.54, -2.09, 0.45)
+    walkTo(-7.2, -2.09, 0.45)
+    walkTo(-7.2, 2.38, 0.45)
+    walkTo(-7.2, -2.09, 0.45)
+    walkTo(0, -2.09, 0.45)
+    walkTo(0, -7.9, 0)
+    // Check the continuous incline alongside the three-step main approach.
+    walkTo(0, -10.04, 0)
+    walkTo(2.74, -10.04, 0)
+    walkTo(2.74, -5.92, 0.225)
+    walkTo(2.74, -2.71, 0.45)
+    walkTo(2.74, -10.04, 0)
     mount(true)
     if (!riding || d() > -6 || floorAt(x, z) !== 0 || state.found.filter((id) => id === 2).length !== 1)
       throw Error('一饭出门、取车或重复打卡异常')
@@ -723,7 +838,9 @@ function runScenarios() {
       deckCrossings,
       hillHigh: peak,
       westHigh: Number(westHigh.toFixed(2)),
-      diningSteps: 2,
+      diningSteps: 3,
+      diningStairTreads: stairCount,
+      diningFloors: 3,
       arcades: 3,
     }
   }

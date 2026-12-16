@@ -58,7 +58,17 @@ import {
 } from './tunnel.js'
 import { upperLane, upperHeight, upperBlocked } from './gates.js'
 import { buildCampus, gymHeight } from './buildings.js'
-import { dining, diningHeight, diningPoint, doorCoords } from './dining.js'
+import { dining } from './dining.js'
+import {
+  diningHeight,
+  diningPoint,
+  diningRegion,
+  inDiningRoom,
+  diningMap,
+  fromEast,
+  storey,
+  doorCoords,
+} from './diningPlan.js'
 import { plantCampus } from './landscape.js'
 import { createActors } from './actors.js'
 import { multiplayer } from './multiplayer.js'
@@ -102,6 +112,9 @@ bake()
 const { bike, brake, rider, walker, npcs } = createActors()
 const findPath = createNavigator()
 let onDeck = false
+// The height hint distinguishes overlapping dining floors and the two pairs
+// of stairs at the same plan coordinates. Other terrain is single valued.
+let diningY = 0
 const pathToGoal = () =>
   findPath(
     x,
@@ -129,14 +142,14 @@ function roadHeight(x, z, upper = onDeck) {
   if (z > W(840) && z < W(950)) return bridgeHeight(x, z)
   return grade(z)
 }
-function floorAt(x, z) {
-  if (z > W(840)) return diningHeight(x, z) || roadHeight(x, z)
+function floorAt(x, z, near = diningY) {
+  if (z > W(840)) return diningHeight(x, z, 0, near) || roadHeight(x, z)
   return standHeight(x, z) || gymHeight(x, z) || libraryFloor(x, z)
 }
 function region() {
   if (onDeck) return '隧道顶横路'
   if (onBridge(x, z)) return '跨路天桥'
-  if (diningHeight(x, z)) return doorCoords(x, z)[1] < 0 ? '第一食堂 · 门廊' : '第一食堂 · 就餐区'
+  if (diningY) return diningRegion(x, z, diningY)
   if (standHeight(x, z)) return '体育场 · 看台'
   if (gymHeight(x, z)) return '体育馆 · 台阶'
   if (libraryEntry(x, z)) {
@@ -383,14 +396,14 @@ function check() {
       }
     }
 }
-function collision(a, b, camH = 0, extra = 0) {
+function collision(a, b, camH = 0, extra = 0, foot = diningY) {
   if (onDeck) {
     const wall = upperBlocked(a, b, extra)
     if (wall !== undefined) return wall
   }
   if (!camH && terrain(mu(a), mw(b)) < 46) return true
   for (const o of blocks)
-    if (!camH || o.h > camH) {
+    if (camH ? o.h > camH && o.base < camH : o.base < foot + 1.72 && (!o.h || o.h > foot + 0.04)) {
       let dx = a - o.x,
         dz = b - o.z
       if (abs(dx * o.c - dz * o.s) < o.w + 0.53 + extra && abs(dx * o.s + dz * o.c) < o.d + 0.53 + extra)
@@ -432,6 +445,7 @@ function mount(on) {
 }
 function home() {
   onDeck = false
+  diningY = 0
   x = 0
   z = -90
   yaw = view = 0
@@ -455,7 +469,11 @@ function drive(dt) {
   const reverse = keys.KeyS || keys.ArrowDown
   const braking = keys.Space || (forward && reverse)
   const steer = Number(!!(keys.KeyA || keys.ArrowLeft)) - Number(!!(keys.KeyD || keys.ArrowRight))
-  const careful = !riding && isEntry(x, z) && !(onBridge(x, z) && bridgeHeight(x, z) > 5.07)
+  const careful =
+    !riding &&
+    isEntry(x, z) &&
+    !(onBridge(x, z) && bridgeHeight(x, z) > 5.07) &&
+    !(diningY && inDiningRoom(x, z))
   const wantsBoost =
     forward && !braking && !careful && (keys.ShiftLeft || keys.ShiftRight || keys.TouchBoost)
   const boost = wantsBoost && fuel > 0.01
@@ -526,6 +544,9 @@ function simulate(dt) {
       }
       return false
     }
+    const nextHeight = diningHeight(a, b, 0, diningY)
+    if (abs(nextHeight - diningY) > 0.24) return false
+    diningY = nextHeight
     return true
   }
   if (pass(x + dx, z)) x += dx
@@ -533,7 +554,7 @@ function simulate(dt) {
   onDeck = upperLane(x, z, onDeck)
   if (dt > 1e-8 && abs(v) > 1 && hypot(x - prevX, z - prevZ) < abs(v) * dt * 0.22) v *= 0.42
   updateSouthDoors(x, z, dt)
-  updateDiningDoors(x, z, dt)
+  updateDiningDoors(x, z, dt, diningY)
   walkPhase += clamp(v * 3, -14.7, 14.7) * dt
   rider.p.position.set(x, 0.06 + roadHeight(x, z), z - 0.1 * cos(yaw))
   rider.p.position.x -= 0.1 * sin(yaw)
@@ -567,7 +588,13 @@ function draw(now = performance.now(), dt = 1 / 60) {
     : entry
       ? (floorAt(x, z - 0.14) + 2 * floorAt(x, z) + floorAt(x, z + 0.14)) / 4
       : floorAt(x, z)
-  const slope = slopeBetween(x, z, dx * 3, dz * 3)
+  const slope = diningY
+    ? clamp(
+        (floorAt(x + dx * 0.66, z + dz * 0.66) - floorAt(x - dx * 0.66, z - dz * 0.66)) * 0.49,
+        -0.31,
+        0.31,
+      )
+    : slopeBetween(x, z, dx * 3, dz * 3)
   const climbing =
     standY && standY < 4.59
       ? max(-dx, 0) * 0.27
@@ -581,8 +608,16 @@ function draw(now = performance.now(), dt = 1 / 60) {
   const lift = 0.14 + Math.tan(angle)
   let r = follow
   for (let i = 0.5; i <= follow; i += 0.25) {
-    const height = max(0.54, 1.48 + standY + i * min(0.36, lift))
-    if (collision(x - dx * i, z - dz * i, height)) {
+    const height = max(0.54, 1.48 + standY + diningY + i * min(0.36, lift))
+    const bx = x - dx * i,
+      bz = z - dz * i
+    const floor = diningHeight(bx, bz, 0, diningY)
+    if (
+      collision(bx, bz, height) ||
+      (floor &&
+        (height < floor + 0.29 ||
+          (height > floor + 3.94 && (inDiningRoom(bx, bz) || abs(floor - diningY) < 2))))
+    ) {
       r = i - 0.35
       break
     }
@@ -590,12 +625,16 @@ function draw(now = performance.now(), dt = 1 / 60) {
   const behindY = lensY + r * lift
   const eyeY = min(
     libraryEntry(x, z) && z > 4 ? southCeiling : Infinity,
+    diningY ? diningY + 3.67 : Infinity,
     headroom(x - dx * r, z - dz * r),
     headroom(x, z),
     onDeck ? Infinity : tunnelCeiling(x - dx * r, z - dz * r),
     onDeck ? Infinity : tunnelCeiling(x, z),
     max(behindY, floorAt(x - dx * r, z - dz * r) + 0.66),
   )
+  // In narrow corners ease into the view through the doorway rather
+  // than filling the frame with the back of the avatar's head.
+  walker.p.visible = !riding && (!diningY || r > 1.67)
   cam.position.set(x - dx * r, eyeY, z - dz * r)
   cam.lookAt(x + dx * 4, lensY + 0.14 * r - 4 * Math.tan(angle), z + dz * 4)
   sky.position.copy(cam.position)
@@ -628,11 +667,12 @@ function draw(now = performance.now(), dt = 1 / 60) {
   gl.render(scene, cam)
   // Keep the north-side route off the entrance while the locker pickup is closer.
   const nearSouth = aim === poi[0] && abs(x) < 11 && z >= southRear && z < 110
-  $('tag').hidden = !aim || nearSouth
+  const underRoof = diningY > 0 && inDiningRoom(x, z)
+  $('tag').hidden = !aim || nearSouth || underRoof
   if (aim === poi[0] && state.step === 0 && nav < 0) {
     $('detail').textContent = nearSouth ? '走到南门一楼预约书柜' : quests[0][1]
   }
-  if (aim && !nearSouth) {
+  if (aim && !nearSouth && !underRoof) {
     const path = pathToGoal()
     let prev = { x, z },
       total = 0
@@ -684,8 +724,10 @@ function chart(full) {
     c.fillRect(-r.w, -r.d, 2 * r.w, 2 * r.d)
     c.restore()
   }
+  c.fillStyle = full ? '#efbe67' : '#315956'
+  diningMap(c)
   for (let o of blocks)
-    if (o.h >= 7) {
+    if (o.h - o.base >= 7) {
       c.save()
       c.translate(o.x, o.z)
       c.rotate(-o.a)
@@ -906,8 +948,8 @@ const surroundings = [
   ['生活区引坡', ...tunnelPoint(54, -3.05), 27.5, 0.115],
   ['骑回教学区', ...tunnelPoint(72, 3.05), 209, 0.17],
   ['生活区岔口', 518, 1196, 66, 0.206],
-  ['一饭门前', ...diningPoint(0, -15.3), 45, 0.267],
-  ['一饭里面', ...diningPoint(0, 7.8), 45, 0.187],
+  ['一饭门前', ...diningPoint(0, -15.3), 43, 0.256],
+  ['一饭里面', ...diningPoint(11.36, 21.7), -137, 0.153],
   ['格致园南侧围挡', 526, 1201, -90, 0.19],
   ['明德园', 635, 1158, 177, 0.198],
   ['明德园 6 号', 468, 1063, 81, 0.178],
@@ -945,6 +987,14 @@ const surroundings = [
   ['西岸山脊', 310, 938.4, 129, 0.127],
   ['谷河西岸水边', 343.8, 898.2, 101, 0.195],
   ['环岛进山', 234, 874, 5, 0.16],
+  ['一饭外梯', ...diningPoint(-17.54, -2.11), 43, 0.239],
+  ['一饭二楼', ...diningPoint(7.19, 26.4), -164, 0.178, 2],
+  ['三楼五饭', ...diningPoint(20.69, 21.41), -141, 0.163, 3],
+  ['五饭灯墙', ...diningPoint(...fromEast(40.18, -9)), 94.5, 0.183, 3],
+  ['一饭弧形厅', ...diningPoint(41.6, 34.5), 23.75, 0.197, 2],
+  ['一饭临街外梯', ...diningPoint(-17.54, 36.86), -137, 0.253],
+  ['中二横路看一饭', 629, 1233, -163, 0.365],
+  ['一饭路口', ...diningPoint(-18, -16.8), 76, 0.31],
 ]
 const visits = [
   ['图书馆北门正面', 0, -90, 0, 0.115, true],
@@ -954,7 +1004,7 @@ const visits = [
   ['南门全景', 0, 140, pi, 0.35, true],
   ['西侧上坡', -67.87, 98, pi, 0.04, true],
   southClose,
-  ...surroundings.map(([name, u, w, yaw, tilt]) => [
+  ...surroundings.map(([name, u, w, yaw, tilt, floor = 1]) => [
     name,
     U(u),
     W(w),
@@ -964,6 +1014,7 @@ const visits = [
       !diningHeight(U(u), W(w)) &&
       !tunnelStep(U(u), W(w)) &&
       !onBridge(U(u), W(w)),
+    floor,
   ]),
 ]
 function visit() {
@@ -977,11 +1028,12 @@ function visit() {
     z = -90
     mount(true)
   }
-  let [n, A, B, h, Tilt, on] = visits[angleIndex]
+  let [n, A, B, h, Tilt, on, floor = 1] = visits[angleIndex]
   angleIndex = (angleIndex + 1) % visits.length
   x = A
   z = B
   onDeck = upperLane(x, z)
+  diningY = diningHeight(x, z, 0, storey(floor - 1))
   yaw = view = h
   tilt = Tilt
   orbit = v = 0
@@ -1027,6 +1079,7 @@ const districts = {
   天桥过街线: '天桥两侧',
   教学区门岗: '中环路门岗',
   西岸小桥: '谷河西岸',
+  一饭外梯: '一饭三层',
 }
 let options
 visits.forEach(([name], i) => {
@@ -1119,22 +1172,23 @@ linkedView()
 // player. Honor the local collision mesh and never interrupt a timed run.
 function meet(friend, roster) {
   if (race >= 0) return false
-  const [a, b, h, , bikeMode] = friend.pose
+  const [a, b, h, , bikeMode, level = 0] = friend.pose
   for (const distance of [3.6, 2.2, 5.5, 1.55]) {
     for (const offset of [0.6, -0.6, 1.5, -1.5, 0, 2.4, -2.4, pi]) {
       const X = a + distance * sin(h + offset)
       const Z = b + distance * cos(h + offset)
       if (X < U(0) || X > U(mwid) || Z < W(0) || Z > W(mhei)) continue
-      if (collision(X, Z, 0, 0.2) || (bikeMode && isEntry(X, Z, 1.02))) continue
-      if (abs(floorAt(X, Z) - floorAt(a, b)) > 1.25) continue
+      if (collision(X, Z, 0, 0.2, level) || (bikeMode && isEntry(X, Z, 1.02))) continue
+      if (abs(floorAt(X, Z, level) - floorAt(a, b, level)) > 1.25) continue
       if (roster.some(({ pose }) => hypot(pose[0] - X, pose[1] - Z) < 1.55)) continue
       let clear = true
       for (let t = 0.2; t < 1; t += 0.2) {
-        if (collision(lerp(a, X, t), lerp(b, Z, t))) clear = false
+        if (collision(lerp(a, X, t), lerp(b, Z, t), 0, 0, level)) clear = false
       }
       if (!clear) continue
       x = X
       z = Z
+      diningY = diningHeight(x, z, 0, level)
       yaw = view = h
       orbit = v = 0
       tilt = 0.12
@@ -1149,7 +1203,9 @@ function meet(friend, roster) {
 }
 function samplePlayer() {
   const round = (n) => Math.round(n * 1000) / 1000
-  return [round(x), round(z), round(wrap(yaw)), pause || map ? 0 : round(v), riding ? 1 : 0]
+  const pose = [round(x), round(z), round(wrap(yaw)), pause || map ? 0 : round(v), riding ? 1 : 0]
+  if (diningY && !riding) pose.push(round(diningY))
+  return pose
 }
 let team
 if (__ROOMS__) {

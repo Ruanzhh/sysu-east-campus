@@ -84,7 +84,7 @@ function group(parent = scene, x = 0, y = 0, z = 0) {
 }
 // Approximate 5.2 m drop on the library flanks. Ease onto the two level plazas.
 const rise = 5.2
-const placement = { level: null, onGround: false, tr: null }
+const placement = { level: null, onGround: false, tr: null, interior: false }
 function grade(z) {
   const u = clamp(z - 4, 0, 84)
   let d = u < 9 ? (u * u) / 18 : u > 75 ? 75 - (84 - u) ** 2 / 18 : u - 4.5
@@ -121,7 +121,8 @@ function mesh(geo, c, x, y, z, w, h, d, ry = 0, rx = 0, rz = 0, p = null) {
       (geo === cube || geo === tube || geo === round || geo === ball) &&
       max(w * h, w * d, h * d) < 1.14 &&
       max(w, h, d) < 3
-    batch.get(geo).push([dummy.matrix.clone(), new T.Color(c), y > 0.09, detail])
+    const room = placement.interior ? level : null
+    batch.get(geo).push([dummy.matrix.clone(), new T.Color(c), y > 0.09 && room === null, detail, room])
     return
   }
   const m = new T.Mesh(geo, material(c))
@@ -145,10 +146,13 @@ const distant = new Map([
 function updateTiles(x, z) {
   // Signs are textured planes, outside the instanced batches.
   for (const m of signs) m.visible = (m.position.x - x) ** 2 + (m.position.z - z) ** 2 < 170 ** 2
-  for (const { mesh, near, far, full, coarse } of tiles3d) {
+  for (const { mesh, near, far, full, coarse, room } of tiles3d) {
     const { center, radius } = mesh.boundingSphere
     const d = hypot(x - center.x, z - center.z) - radius
-    mesh.visible = d < 190
+    // Tables, diners and crockery behind a concrete floor share one batch.
+    // Exterior walls and lights stay in the regular distance-based tiles.
+    mesh.visible =
+      room === null ? d < 190 : d < 47 && cam.position.y > room - 0.5 && cam.position.y < room + 4.95
     if (!mesh.visible) continue
     if (d > 69) {
       mesh.count = coarse
@@ -164,7 +168,7 @@ function bake() {
     const tiles = new Map()
     for (let v of all) {
       let a = v[0].elements,
-        k = Math.floor((a[12] + 28) / 56) + ',' + Math.floor((a[14] + 28) / 56)
+        k = Math.floor((a[12] + 28) / 56) + ',' + Math.floor((a[14] + 28) / 56) + ',' + v[4]
       if (!tiles.has(k)) tiles.set(k, [])
       tiles.get(k).push(v)
     }
@@ -184,6 +188,7 @@ function bake() {
         const cut = list.findIndex((entry) => entry[3])
         tiles3d.push({
           mesh: m,
+          room: list[0][4],
           near: geo,
           far: distant.get(geo),
           full: list.length,
@@ -308,7 +313,7 @@ function headroom(x, z) {
   }
   return limit
 }
-function block(x, z, w, d, h = 0, name = '') {
+function block(x, z, w, d, h = 0, name = '', base = 0) {
   const { tr } = placement
   const a = tr?.a || 0
   if (tr) {
@@ -319,7 +324,7 @@ function block(x, z, w, d, h = 0, name = '') {
     d *= tr.k
     h *= tr.y
   }
-  blocks.push({ x, z, w: w / 2, d: d / 2, h, name, a, c: cos(a), s: sin(a) })
+  blocks.push({ x, z, w: w / 2, d: d / 2, base, h: h + base, name, a, c: cos(a), s: sin(a) })
 }
 function transform(x, z) {
   const { tr } = placement

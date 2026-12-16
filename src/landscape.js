@@ -1,3 +1,4 @@
+import { diningPoint } from './diningPlan.js'
 import {
   T,
   S,
@@ -324,6 +325,17 @@ export function plantCampus() {
   }
   // Approaches to the underpass and the palm-lined walk at 至善园.
   livingDetails()
+  for (const [q, d] of [
+    [5.64, -7.22],
+    [8.37, -9.32],
+    [-21.3, 2.5],
+    [-21.3, 31],
+    [-23.16, 19.2],
+  ]) {
+    const [u, w] = diningPoint(q, d)
+    if (q > 0) palm(U(u), W(w), q < 6 ? 4.7 : 6.1)
+    else tree(U(u), W(w), d > 30 ? 1.32 : 1.03)
+  }
   middleRing()
   bridgeShade()
   for (let j of [-1, 1]) {

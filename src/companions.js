@@ -73,7 +73,7 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
   }
   function draw(now, dt, me) {
     for (const p of peers.values()) {
-      const [x, z, yaw, v, ride] = p.user.pose
+      const [x, z, yaw, v, ride, level = 0] = p.user.pose
       const age = (now - p.updated) / 1000
       // Predict only a small part of the next network tick. Stop when stale
       // and snap large scene jumps instead of riding through buildings.
@@ -90,7 +90,7 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         p.label.hidden = true
         continue
       }
-      const y = ride ? 0.06 + roadHeight(p.x, p.z) : floorAt(p.x, p.z)
+      const y = ride ? 0.06 + roadHeight(p.x, p.z) : floorAt(p.x, p.z, level)
       if (ride) {
         p.scooter.position.set(p.x, y, p.z)
         p.scooter.rotation.set(pitch(p.x, p.z, p.yaw), p.yaw, 0, 'YXZ')

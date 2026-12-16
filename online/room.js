@@ -20,7 +20,7 @@ function response(body, status = 200) {
 const validKey = (s) => typeof s === 'string' && inviteFormat.test(s)
 const validPose = (p) =>
   Array.isArray(p) &&
-  p.length === 5 &&
+  (p.length === 5 || (p.length === 6 && p[4] === 0 && p[5] >= 0 && p[5] <= 10)) &&
   p.every(Number.isFinite) &&
   Math.abs(p[0]) <= 1000 &&
   p[1] >= -800 &&
