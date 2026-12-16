@@ -1,3 +1,4 @@
+import { wingDoor } from './thirdRooms.js'
 import { companions } from './companions.js'
 import { tunnelLocal } from './tunnel.js'
 import { bridgePath, streetPath } from './bridge.js'
@@ -1018,6 +1019,45 @@ function runScenarios() {
     visit()
     go(134)
     const atThird = (q, d) => point(thirdPoint(q, d))
+    // The right wing has a real door. Closing the play must put the collider
+    // back for the next visitor, without sealing the front aisle.
+    const wingY = storey(2)
+    const inWing = (q, d) => collision(...atThird(q, d), 0, -0.14, wingY)
+    if (!inWing(26.33, 24.14) || wingDoor.base !== wingY) throw Error('礼堂暗门初始穿透')
+    try {
+      wingDoor.base = wingY + 2.7
+      for (const [q, d] of [
+        [26.33, 22.7],
+        [26.33, 25.73],
+        [19.76, 24.14],
+        [22.38, 20.77],
+        [22.38, 27.5],
+        [25.59, 22.32],
+        [20.44, 24.14],
+      ]) {
+        if (!inWing(q, d)) throw Error('排练室墙面或桌体穿透 ' + [q, d])
+      }
+      const path = [
+        [42, 11.74],
+        [42, 24.14],
+        [28.64, 24.14],
+        [24.45, 24.14],
+        [24.13, 23.54],
+        [22.41, 25.15],
+        [22.41, 23.13],
+        [22.43, 24.14],
+      ]
+      for (let i = 1; i < path.length; i++) {
+        const [a, b] = path[i - 1],
+          [x, z] = path[i]
+        for (let j = 0; j <= 80; j++)
+          if (inWing(a + ((x - a) * j) / 80, b + ((z - b) * j) / 80))
+            throw Error('礼堂通道受阻 ' + [i, j])
+      }
+    } finally {
+      wingDoor.base = wingY
+    }
+    if (!inWing(26.33, 24.14)) throw Error('礼堂暗门未重新锁定')
     const [stopX, stopZ] = atThird(56, -3.53)
     if (!riding || hypot(x - stopX, z - stopZ) > 0.49 || diningY) throw Error('三饭门前骑行越界')
     mount(false)
@@ -1073,6 +1113,25 @@ function runScenarios() {
           walk3(42, 8.9, 9.45)
           walk3(42, 24.5, 9.45)
           if (!collision(...atThird(42, 27))) throw Error('三楼舞台无碰撞')
+          walk3(28.64, 24.14, 9.45)
+          const parked = [x, z]
+          press('KeyE')
+          if (!theatre.active || !document.querySelector('#seventh .act-ticket'))
+            throw Error('右幕检票灯无法调查')
+          document.querySelector('#seventh [data-act="flip"]').click()
+          document.querySelector('#seventh [data-act="enter"]').click()
+          theatre.frame(1 / 30)
+          if (!theatre.playing || theatre.pose()[5] !== storey(2)) throw Error('剧场机位楼层错误')
+          document.querySelector('#seventh [data-act="menu"]').click()
+          document.querySelector('#seventh [data-act="leave"]').click()
+          if (
+            theatre.active ||
+            hypot(x - parked[0], z - parked[1]) > 0.01 ||
+            riding ||
+            diningY !== storey(2)
+          )
+            throw Error('离场后校园位置改变')
+          walk3(42, 24.14, 9.45)
           walk3(42, 8.9, 9.45)
         }
       }

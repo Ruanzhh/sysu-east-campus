@@ -76,6 +76,7 @@ import { createActors, seatRider, meetups } from './actors.js'
 import { animatePerson } from './people.js'
 import { createEncounters } from './encounters.js'
 import { showInteraction } from './interactionHud.js'
+import { createTheatre } from './seventh.js'
 import { multiplayer } from './multiplayer.js'
 import { poi, route, quests } from './destinations.js'
 import { createNavigator } from './navigation.js'
@@ -1159,6 +1160,34 @@ scenery.onchange = () => {
   scenery.value = ''
   visit()
 }
+// The play runs on the same floor and shares its colliders and network poses.
+// Park the ordinary ride in place so closing the ticket restores the trip.
+const theatre = createTheatre({
+  canStart() {
+    if (race >= 0) {
+      toast('计时赛结束后可看戏票')
+      return false
+    }
+    return !pause && !map
+  },
+  release() {
+    street.release()
+    keys = {}
+    drag = null
+    mouseTap = null
+    v = 0
+  },
+  blocked(a, b) {
+    return collision(a, b, 0, -0.14, storey(2))
+  },
+  close() {
+    keys = {}
+    drag = null
+    mouseTap = null
+    marker.visible = !!aim
+    simulate(0)
+  },
+})
 function press(k) {
   sound()
   if (pause) {
@@ -1171,6 +1200,7 @@ function press(k) {
   }
   if (map) return
   if (k === 'Escape' || k === 'KeyP') paused(true)
+  if (k === 'KeyH' || (k === 'KeyE' && !riding && theatre.atPanel(x, z, diningY))) return theatre.open()
   if (k === 'KeyR') home()
   if (k === 'KeyL') visit()
   if (k === 'KeyG') southVisit()
@@ -1197,6 +1227,7 @@ function press(k) {
 }
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.altKey || e.ctrlKey || team?.showing) return
+  if (theatre.active) return theatre.key(e)
   if (e.code === 'KeyJ' && !e.repeat && team) {
     team.open()
     return
@@ -1204,8 +1235,12 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
   if (!e.repeat) press(e.code)
 })
-addEventListener('keyup', (e) => (keys[e.code] = false))
+addEventListener('keyup', (e) => {
+  keys[e.code] = false
+  theatre.up(e.code)
+})
 addEventListener('blur', () => {
+  if (theatre.active) return theatre.blur()
   if (!map && !team?.showing) paused(true)
 })
 for (let b of document.querySelectorAll('[data-key]')) {
@@ -1218,6 +1253,7 @@ for (let b of document.querySelectorAll('[data-key]')) {
 }
 let mouseTap = null
 gl.domElement.onpointerdown = (e) => {
+  if (theatre.active) return theatre.pointer(e)
   mouseTap =
     e.pointerType === 'mouse' && e.button === 0 && !riding
       ? { x: e.clientX, y: e.clientY, id: e.pointerId }
@@ -1227,6 +1263,7 @@ gl.domElement.onpointerdown = (e) => {
   gl.domElement.setPointerCapture(e.pointerId)
 }
 gl.domElement.onpointermove = (e) => {
+  if (theatre.active) return theatre.pointer(e)
   if (drag !== null) {
     if (mouseTap && hypot(e.clientX - mouseTap.x, e.clientY - mouseTap.y) < 5) return
     mouseTap = null
@@ -1238,6 +1275,7 @@ gl.domElement.onpointermove = (e) => {
   }
 }
 gl.domElement.onpointerup = (e) => {
+  if (theatre.active) return theatre.pointer(e)
   if (mouseTap?.id === e.pointerId && drag !== null && !map && !pause && !team?.showing && !riding) {
     press('KeyK')
     keys.KeyK = false
@@ -1254,6 +1292,8 @@ home()
 // A name is stable when collaborators add or reorder camera positions.
 function linkedView() {
   const label = new URLSearchParams(location.hash.slice(1)).get('view')
+  if (label === '第七排') return theatre.open()
+  if (theatre.active) return
   const i = visits.findIndex(([name]) => name === label)
   if (i < 0 || race >= 0) return
   angleIndex = i
@@ -1264,7 +1304,13 @@ linkedView()
 // Find a clear spot a few metres ahead and to the side of the other
 // player. Honor the local collision mesh and never interrupt a timed run.
 function meet(friend, roster) {
-  if (race >= 0) return false
+  if (race >= 0 || theatre.active) return false
+  if (theatre.nearFriend(friend.pose)) {
+    // Don't copy a friend's pose behind a closed panel into street mode.
+    angleIndex = visits.findIndex(([name]) => name === '三楼活动中心')
+    if (angleIndex >= 0) visit()
+    return true
+  }
   const [a, b, h, , bikeMode, level = 0] = friend.pose
   for (const distance of [3.6, 2.2, 5.5, 1.55]) {
     for (const offset of [0.6, -0.6, 1.5, -1.5, 0, 2.4, -2.4, pi]) {
@@ -1295,6 +1341,7 @@ function meet(friend, roster) {
   return false
 }
 function samplePlayer() {
+  if (theatre.playing) return theatre.pose()
   const round = (n) => Math.round(n * 1000) / 1000
   const pose = [round(x), round(z), round(wrap(yaw)), pause || map ? 0 : round(v), riding ? 1 : 0]
   if (diningY && !riding) pose.push(round(diningY))
@@ -1306,6 +1353,7 @@ if (__ROOMS__) {
     models: { bike, brake },
     ground: { roadHeight, floorAt, pitch, wrap },
     sample: samplePlayer,
+    theatre,
     arrive: meet,
     toast,
     release() {
@@ -1342,8 +1390,21 @@ function start() {
     last = now
     team?.step(now)
     if (!map && !pause && !gl.getContext().isContextLost()) {
-      advanceFrame(frameTime)
-      draw(now, frameTime)
+      if (theatre.active && !theatre.needsFrame(now)) {
+        requestAnimationFrame(frame)
+        return
+      }
+      if (theatre.playing) {
+        theatre.frame(frameTime)
+        rider.p.visible = walker.p.visible = bike.visible = marker.visible = false
+        sky.position.copy(cam.position)
+        updateTiles(cam.position.x, cam.position.z)
+        team?.draw(now, frameTime)
+        gl.render(scene, cam)
+      } else {
+        if (!theatre.active) advanceFrame(frameTime)
+        draw(now, frameTime)
+      }
     }
     requestAnimationFrame(frame)
   }

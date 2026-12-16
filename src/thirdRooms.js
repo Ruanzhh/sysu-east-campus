@@ -1,6 +1,6 @@
 // Third and fourth dining rooms share a kitchen wall. The island end and
 // the stairs are left open, so the rooms can be toured in a continuous loop.
-import { T, pi, sin, cos, box, cyl, oval, rod, sign, white, steel, placement } from './engine.js'
+import { T, pi, sin, cos, box, cyl, oval, rod, sign, white, steel, block, placement } from './engine.js'
 import { third, frame, storey, roomBlock } from './diningPlan.js'
 import { seated, table, counters, contact, bakeContacts } from './diningRooms.js'
 
@@ -184,6 +184,37 @@ function diningFloor(f) {
   for (const x of [5.76, 9.37, 12.62]) table(x, 20.65, f, i++)
   sign(f ? '第四食堂' : '第三食堂', 9.42, 2.655, 17.78, 0.73, 1.59, pi / 2, '#334e45')
 }
+// The 2016 production and the room behind this panel are fictional.
+export let wingDoor
+function rehearsalRoom() {
+  // Same plan coordinates as the auditorium. Only the panel slides open.
+  for (const [z, depth] of [
+    [16.48, 13.08],
+    [28.87, 7.22],
+  ]) {
+    box(0xf2e4ca, 26.33, 2.52, z, 0.27, 5.03, depth)
+    roomBlock(26.33, z, 0.29, depth, 5)
+  }
+  box(0xf2e4ca, 26.33, 3.84, 24.14, 0.27, 2.36, 2.24)
+  wingDoor = block(26.33, 24.14, 0.27, 2.24, 2.66, '', placement.level)
+  for (const [q, d, w, l] of [
+    [19.76, 24.14, 0.19, 8.03],
+    [23.04, 20.15, 6.57, 0.18],
+    [23.04, 28.13, 6.57, 0.18],
+  ]) {
+    box(0xbcaf9f, q, 2.46, d, w, 4.92, l)
+    roomBlock(q, d, w, l, 4.92)
+  }
+  // Desks, telephone stand, rear console and bench.
+  for (const args of [
+    [22.38, 20.77, 2.61, 1.06],
+    [22.38, 27.5, 2.61, 1.06],
+    [25.59, 22.32, 0.88, 1.06],
+    [20.44, 24.14, 1.1, 2.6],
+    [20.39, 26.63, 1.02, 1.8],
+  ])
+    roomBlock(...args)
+}
 // Black stage masking, green wings, a drop screen and rows of blue folding
 // seats, based on the faculty event photos. The complete hall plan is inferred.
 function auditorium() {
@@ -191,9 +222,13 @@ function auditorium() {
     night = 0x21222b,
     blue = 0x30468a
   for (const x of [26.33, 57.67]) {
-    box(0xf2e4ca, x, 2.52, 21.21, 0.27, 5.03, 22.54)
-    roomBlock(x, 21.21, 0.29, 22.54, 5)
+    if (x === 26.33) rehearsalRoom()
+    else {
+      box(0xf2e4ca, x, 2.52, 21.21, 0.27, 5.03, 22.54)
+      roomBlock(x, 21.21, 0.29, 22.54, 5)
+    }
     for (let j = 0; j < 7; j++) {
+      if (x === 26.33 && j === 4) continue
       const z = 11.86 + j * 3.07
       box(wood, x, 1.01, z, 0.35, 2.04, 2.94)
       box(0xe6cfb3, x, 3.21, z, 0.381, 2.01, 2.38)

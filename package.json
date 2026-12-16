@@ -10,7 +10,8 @@
     "online": "node online/preview.js",
     "build:online": "node scripts/online.js",
     "test:online": "node --test test/room.test.js && node test/multiplayer.js",
-    "test": "node test/run.js",
+    "test": "node --test test/seventh.test.js && node test/run.js",
+    "test:theatre": "node test/theatre.js",
     "format": "prettier --write src scripts test"
   },
   "engines": {"node": ">=20"},

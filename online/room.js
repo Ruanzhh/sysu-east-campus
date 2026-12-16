@@ -1,3 +1,4 @@
+import { scope } from '../src/seventhRules.js'
 import { freshToken, inviteFormat, seats, validName } from '../src/room-protocol.js'
 
 export const lifetime = 6 * 60 * 60 * 1000
@@ -64,7 +65,8 @@ export async function roomAPI(request, db, now = Date.now()) {
     return response({ error: 'origin' }, 403)
   const msg = await readMessage(request).catch(() => null)
   if (!msg || !validKey(msg.session)) return invalid()
-  const { op, sequence, pose, nickname = '' } = msg
+  const { op, sequence, pose, nickname = '', theatre = 0 } = msg
+  if (theatre !== scope(theatre)) return invalid()
   const room = op === 'create' ? freshToken() : msg.room
   if (!validKey(room) || !['create', 'join', 'sync', 'leave', 'close'].includes(op)) return invalid()
   const [id, member] = await Promise.all([digest(room), digest(room + '|' + msg.session)])
@@ -112,6 +114,24 @@ export async function roomAPI(request, db, now = Date.now()) {
       ),
     )
   } else {
+    // Only a new pose from an enrolled member may advance the room. Run the
+    // check before updating that member's sequence, in the same transaction.
+    if (theatre)
+      batch.push(
+        sql(
+          `UPDATE rooms SET theatre=theatre | ?
+       WHERE id=? AND expires>? AND (theatre | ?)<>theatre
+       AND EXISTS (SELECT 1 FROM players WHERE room=? AND member=? AND sequence<? AND updated>?)`,
+          theatre,
+          id,
+          now,
+          theatre,
+          id,
+          member,
+          sequence,
+          now - silence,
+        ),
+      )
     batch.push(
       sql(
         `UPDATE players SET pose=?,nickname=?,updated=?,sequence=?
@@ -133,7 +153,7 @@ export async function roomAPI(request, db, now = Date.now()) {
   batch.push(
     sql(
       `SELECT p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
-     substr(p.member,1,16) AS uid, r.owner=p.member AS host
+     substr(p.member,1,16) AS uid, r.owner=p.member AS host, r.theatre
      FROM rooms r LEFT JOIN players p ON p.room=r.id AND p.updated>?
      WHERE r.id=? AND r.expires>? ORDER BY p.seat`,
       member,
@@ -154,5 +174,10 @@ export async function roomAPI(request, db, now = Date.now()) {
     tick: p.updated,
     host: !!p.host,
   }))
-  return response({ room: op === 'create' ? room : undefined, self: self.uid, players })
+  return response({
+    room: op === 'create' ? room : undefined,
+    self: self.uid,
+    players,
+    theatre: self.theatre,
+  })
 }

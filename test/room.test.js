@@ -106,3 +106,25 @@ test('拒绝跨站、超长、异常坐标和标签注入', async (t) => {
   ])
     await send({ ...a, ...bad }, 400)
 })
+
+test('纸影调查只接受有效成员的新进度，可并行合并，跨房间不互通', async (t) => {
+  const send = await service(t)
+  const a = participant(),
+    first = await send(a),
+    room = first.room
+  const b = participant(room)
+  assert.equal(first.theatre, 0)
+  await send(b)
+  const sync = (p, theatre, sequence = 2) => ({ ...p, room, op: 'sync', theatre, sequence })
+  assert.equal((await send(sync(a, 7))).theatre, 7)
+  assert.equal((await send(sync(b, 11))).theatre, 15)
+  assert.equal((await send(sync(a, 1023))).theatre, 15)
+  await send(sync(participant(room), 1023), 409)
+  await send(sync(b, 512, 3), 400)
+  await send(sync(b, 15.1, 3), 400)
+  assert.equal((await send(participant(room))).theatre, 15)
+  assert.equal((await send(participant())).theatre, 0)
+  assert.equal((await send(sync(b, 1023, 4))).theatre, 1023)
+  await send(sync(a, 1023, 7), 409, 1001 + silence)
+  assert.equal((await send(participant(room), 200, 1001 + silence)).theatre, 1023)
+})

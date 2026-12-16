@@ -25,7 +25,7 @@ async function request(data) {
 
 // Cap the send rate and keep at most one exchange in flight. If the connection
 // stalls we always send the latest pose, never a queue of out-of-date frames.
-export function connectRoom({ room, name, sample, ready, status, stopped }) {
+export function connectRoom({ room, name, sample, theatre, ready, status, stopped }) {
   const session = freshToken()
   let sequence = 0,
     ended = false,
@@ -37,6 +37,7 @@ export function connectRoom({ room, name, sample, ready, status, stopped }) {
     sentAt = 0,
     activeUntil = 0,
     previous = null,
+    shared = 0,
     group = 1
   const message = (op) => ({ op, session, room })
   function forget() {
@@ -68,11 +69,13 @@ export function connectRoom({ room, name, sample, ready, status, stopped }) {
     const op = !room ? 'create' : enrolled ? 'sync' : 'join'
     sentAt = performance.now()
     previous = sample()
+    const completed = theatre?.progress() || 0
     try {
       const reply = await request({
         ...message(op),
         nickname: name,
         pose: previous,
+        ...(op === 'sync' && completed & ~shared ? { theatre: completed } : {}),
         sequence: ++sequence,
       })
       if (reply.room) room = reply.room
@@ -86,6 +89,8 @@ export function connectRoom({ room, name, sample, ready, status, stopped }) {
       if (players.some((p) => Math.abs(p.pose[3]) > 0.08)) activeUntil = now + 550
       enrolled = true
       failuresInRow = 0
+      shared = reply.theatre || 0
+      theatre?.sync(shared, initial)
       ready(reply, room, initial)
       initial = false
       const period = document.hidden ? 3600 : group === 1 ? 1300 : now < activeUntil ? 155 : 580
@@ -134,7 +139,7 @@ export function connectRoom({ room, name, sample, ready, status, stopped }) {
       )
         return
       const p = sample()
-      if (p.some((v, i) => v !== previous[i])) {
+      if (theatre?.progress() & ~shared || p.some((v, i) => v !== previous[i])) {
         activeUntil = now + 550
         exchange()
       }

@@ -4,6 +4,7 @@ const read = (file) => readFile(file, 'utf8')
 export const options = {
   bundle: true,
   target: 'es2022',
+  loader: { '.webp': 'dataurl' },
   define: { __SIMULATION_TEST__: 'false', __ROOMS__: 'false' },
 }
 

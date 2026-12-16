@@ -330,7 +330,9 @@ function block(x, z, w, d, h = 0, name = '', base = 0) {
     d *= tr.k
     h *= tr.y
   }
-  blocks.push({ x, z, w: w / 2, d: d / 2, base, h: h + base, name, a, c: cos(a), s: sin(a) })
+  const barrier = { x, z, w: w / 2, d: d / 2, base, h: h + base, name, a, c: cos(a), s: sin(a) }
+  blocks.push(barrier)
+  return barrier
 }
 function transform(x, z) {
   const { tr } = placement

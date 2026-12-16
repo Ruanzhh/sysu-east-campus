@@ -3,7 +3,7 @@ import { colors, validName, inviteFormat } from './room-protocol.js'
 import { connectRoom } from './room-client.js'
 import { companions } from './companions.js'
 
-export function multiplayer({ models, ground, sample, arrive, release, toast, refreshMap }) {
+export function multiplayer({ models, ground, sample, theatre, arrive, release, toast, refreshMap }) {
   const dialog = $('party'),
     button = $('onlineBtn'),
     name = $('nickname')
@@ -103,6 +103,7 @@ export function multiplayer({ models, ground, sample, arrive, release, toast, re
       room,
       name: nickname,
       sample,
+      theatre,
       ready(reply, secret, initial) {
         const changed = reply.players.length !== roster.length
         roster = reply.players
@@ -120,9 +121,10 @@ export function multiplayer({ models, ground, sample, arrive, release, toast, re
           settings(true)
           notice()
           if (key) {
-            if (others.length) arrive(others.find((p) => p.host) || others[0], roster)
+            if (others.length && !theatre?.active)
+              arrive(others.find((p) => p.host) || others[0], roster)
             if (dialog.open) dialog.close()
-            toast('已加入房间 · 你是 ' + me.name)
+            toast(reply.theatre ? '已加入房间 · 点旧戏票加入调查' : '已加入房间 · 你是 ' + me.name)
           } else open()
         } else if (changed && !dialog.open) {
           toast('房间内有 ' + roster.length + ' 人 · 按 J 查看')
@@ -145,6 +147,7 @@ export function multiplayer({ models, ground, sample, arrive, release, toast, re
         }
       },
       stopped(reason) {
+        theatre?.disconnect()
         client = null
         room = myId = revision = ''
         roster = []
