@@ -77,8 +77,6 @@ function land(c, mask = false, mini = false) {
         c.fillStyle = k % 2 ? '#91bf56' : '#95c058'
         c.fillRect(708.5, 426 + k * 8.22, 42, 8.22)
       }
-      c.fillStyle = '#d6b698'
-      c.fillRect(712, 646, 36, 4.45)
     }
     // North plaza continuous sandstone paving and dark granite inlay
     c.save()
@@ -120,9 +118,21 @@ function land(c, mask = false, mini = false) {
         c.setLineDash([2.7, 4.3])
         line(c, [a, 554, a, 642], 0.13, '#f3e8cb')
         c.setLineDash([])
-        c.fillStyle = '#d4bfa3'
-        c.fillRect(716, 645, 28, 5.66)
       }
+    }
+  }
+  // The two walkways are aligned with the approaches on the gym side.
+  for (const [u, width] of [
+    [696, 5.5],
+    [730, 11],
+    [757, 5.5],
+  ]) {
+    c.fillStyle = mask ? '#ccc' : mini ? '#fff8de' : '#cbbaa2'
+    c.fillRect(u - width / 2, 644.5, width, 6.3)
+    if (!mask && !mini) {
+      c.fillStyle = '#9c8978'
+      for (let i = 0; i < 10; i++) c.fillRect(u - width / 2, 644.6 + i * 0.67, width, 0.036)
+      for (let j of [-1, 1]) c.fillRect(u + j * (width / 2 - 0.32), 644.6, 0.095, 6.2)
     }
   }
   for (let [u, w] of [

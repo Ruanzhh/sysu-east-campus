@@ -212,7 +212,7 @@ export function plantCampus() {
         mesh(orb, k % 3 === 0 ? 0x639845 : 0x478240, X - 1.9 + k * 0.63, 1.04, -8, 0.67, 0.44, 0.59)
     }
     for (let i = 0; i < 3; i++) {
-      let X = j * (18.1 + 10.3 * i)
+      let X = j * [20, 25, 44][i]
       tree(X, 96, 1.09)
     }
     for (let i = 0; i < 4; i++) {

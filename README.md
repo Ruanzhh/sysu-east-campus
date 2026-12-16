@@ -26,10 +26,13 @@ npm run dev
 | Shift / 空格 | 加速 / 刹车 |
 | 鼠标拖动 | 环视、仰视 |
 | M | 地图、导航、任务、环校计时赛 |
-| L | 切换图书馆的 6 个取景点，方便核对模型 |
+| L | 切换图书馆的 7 个取景点，方便核对模型 |
+| G | 以步行状态到达南门近景，按住 W 进入预约书柜区 |
 | P / R | 暂停 / 回到中央草坪 |
 
-[校园路网](docs/map.jpg) · [北门楼梯](docs/stairs.jpg) · [东侧下坡](docs/slope.jpg)
+[校园路网](docs/map.jpg) · [北门楼梯](docs/stairs.jpg) · [东侧下坡](docs/slope.jpg) · [图书馆南门](docs/south.jpg)
+
+图书馆取书任务支持两条路线。可以到北门广场的金色光圈，也可以下车走进南门，到一楼预约书柜前取书。已完成的任务不会重复计数。
 
 ## 一起开发
 
@@ -39,7 +42,8 @@ npm run dev
 | --- | --- |
 | 道路折线、湖岸和广场边界 | [roads.js](src/roads.js) |
 | 路面绘制和通行区域 | [terrain.js](src/terrain.js) |
-| 图书馆立面、楼梯、人物踩踏高度 | [library.js](src/library.js) |
+| 图书馆北立面、楼梯、人物踩踏高度 | [library.js](src/library.js) |
+| 南门台阶、柱廊、滑动门和预约书柜 | [southEntrance.js](src/southEntrance.js) |
 | 校园建筑、隧道和桥梁 | [buildings.js](src/buildings.js) |
 | 树木、路灯、绿化 | [landscape.js](src/landscape.js) |
 | 角色、行人和车辆 | [actors.js](src/actors.js) |
@@ -68,7 +72,8 @@ npm run build
 ## 参考和局限
 
 - [中大 2024 年 3 月平面图](https://www.sysu.edu.cn/images/map-east-2024.jpg)用于手工绘制游戏路网。校内通行条件可能已变化，请勿用于现实导航。
-- [图书馆正面](https://ischool.sysu.edu.cn/sites/default/files/inline-images/17_3.jpg)和[台阶上回望草坪](https://ischool.sysu.edu.cn/sites/default/files/inline-images/18_2.jpg)用于北门建模。南门立面为近似设计。北门 32 级台阶、4.96 米台阶总高和 5.2 米侧路高差是游戏参数，尚未实测。
+- [图书馆正面](https://ischool.sysu.edu.cn/sites/default/files/inline-images/17_3.jpg)和[台阶上回望草坪](https://ischool.sysu.edu.cn/sites/default/files/inline-images/18_2.jpg)用于北门建模。北门 32 级台阶、4.96 米台阶总高和 5.2 米侧路高差是游戏参数，尚未实测。
+- [图书馆预约服务说明](https://library.sysu.edu.cn/campus-reservation)确认东校园一楼南门设有预约书柜。南立面、雨棚、自动门和门厅按游戏需要近似建模，7 级台阶及 1.05 米高差为估算。
 - 侧路向体育馆方向下坡。铺面参考[中大总务部的道路维修公告](https://zwc.sysu.edu.cn/article/631)。
 
 游戏模型由代码生成。仓库内的预览图均为实机截图。Three.js 的 MIT 许可随构建产物保留。

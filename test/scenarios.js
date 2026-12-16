@@ -86,6 +86,7 @@ function runScenarios() {
       go([0, 515, 483, 531, 110, 650][i])
       let end = floorAt(x, z)
       log.push([i, +(end - start).toFixed(2), +(z - sz).toFixed(2), +v.toFixed(2)])
+      if (i === 1 || i === 2) draw()
       if ((i === 1 || i === 5) && end - start < 4.8) throw Error('ascent ' + JSON.stringify(log))
       if ((i === 2 || i === 3) && end - start > -4.8) throw Error('descent ' + JSON.stringify(log))
     }
@@ -96,6 +97,38 @@ function runScenarios() {
     if (z > foot) throw Error('bike on stairs')
     return log
   }
+  function verifySouth() {
+    state.step = 0
+    state.found = []
+    next()
+    $('south').click()
+    const walk = (frames) => {
+      keys = { KeyW: true }
+      for (let n = 0; n < frames; n++) simulate(1 / 60)
+      keys = {}
+    }
+    if (riding || collision(x, z)) throw Error('南门取景点异常')
+    walk(220)
+    draw()
+    const h = floorAt(x, z)
+    if (h < 1 || h > 1.1) throw Error('南门台阶高度异常')
+    mount(true)
+    if (riding) throw Error('门廊内可召回车辆')
+    walk(275)
+    draw()
+    if (!atLockers(x, z) || state.step !== 1 || !state.found.includes(0)) throw Error('未能在南门取书')
+    if (!collision(4, 91) || collision(0, 91)) throw Error('南门玻璃隔断碰撞异常')
+    yaw = 0
+    v = 0
+    walk(460)
+    if (z < 100 || floorAt(x, z) !== 0) throw Error('无法离开南门')
+    mount(true)
+    yaw = pi
+    v = 0
+    walk(220)
+    if (!riding || z < 98.7) throw Error('车辆驶上南门台阶')
+    return h
+  }
   const [roadCount, samples, errors] = scan()
   const [legs, progress] = tour()
   window.testResults = {
@@ -105,5 +138,6 @@ function runScenarios() {
     legs: legs.length,
     stops: progress.found.length,
     steps: stepsTest(),
+    southHeight: verifySouth(),
   }
 }

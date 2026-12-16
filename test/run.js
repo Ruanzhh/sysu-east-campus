@@ -20,7 +20,7 @@ try {
       const { roadCount, samples, errors: blocked, steps, stops, legs } = result
       assert.deepEqual(blocked, [])
       assert.ok(samples > 0 && stops >= 12 && legs >= 29)
-      console.log({ roadCount, samples, stops, legs, steps })
+      console.log({ roadCount, samples, stops, legs, steps, southHeight: result.southHeight })
     } else {
       await page.locator('#game canvas').waitFor()
       await page.keyboard.press('m')
@@ -31,6 +31,10 @@ try {
         null,
         { timeout: 5000 },
       )
+      await page.keyboard.press('l')
+      await page.locator('#place').filter({ hasText: '图书馆北门 · 台阶' }).waitFor({ timeout: 5000 })
+      await page.keyboard.press('g')
+      await page.locator('#place').filter({ hasText: '图书馆南门' }).waitFor({ timeout: 5000 })
       await page.keyboard.press('r')
       await page.waitForFunction(
         () => document.getElementById('mode').textContent.includes('小电驴'),

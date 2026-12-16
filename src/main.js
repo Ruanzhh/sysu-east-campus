@@ -41,6 +41,7 @@ import {
 import { roads } from './roads.js'
 import { terrain, miniCan, sharpen, mwid, mhei } from './terrain.js'
 import { buildLibrary, isEntry, floorAt, foot } from './library.js'
+import { atLockers } from './southEntrance.js'
 import { buildCampus } from './buildings.js'
 import { plantCampus } from './landscape.js'
 import { createActors } from './actors.js'
@@ -49,7 +50,7 @@ import { createNavigator } from './navigation.js'
 
 // The navigation grid must see every collider before the first frame.
 placement.onGround = true
-buildLibrary()
+const updateSouthDoors = buildLibrary()
 buildCampus()
 plantCampus()
 placement.onGround = false
@@ -84,7 +85,10 @@ const { bike, brake, rider, walker, npcs } = createActors()
 const findPath = createNavigator()
 const pathToGoal = () => findPath(x, z, aim)
 function region() {
-  if (isEntry(x, z)) return '图书馆北门 · 台阶'
+  if (isEntry(x, z)) {
+    if (z < 4) return '图书馆北门 · 台阶'
+    return z < 91 ? '一楼 · 预约书柜' : '图书馆南门 · 台阶'
+  }
   if (abs(x) < 29 && z <= -45 && z > -250) return '中央草坪'
   if (abs(x) < 63 && z < 0 && z > -45) return '图书馆北广场'
   if (abs(x) < 59 && z > 90 && z < 110) return '图书馆南门'
@@ -274,7 +278,7 @@ function check() {
     return
   }
   for (const o of poi)
-    if (dist(o) < 4) {
+    if (dist(o) < 4 || (o === poi[0] && atLockers(x, z))) {
       let msg = ''
       if (!state.found.includes(o.id)) {
         state.found.push(o.id)
@@ -312,7 +316,7 @@ function pitch(a, b, h) {
   return -Math.atan2(grade(b + 0.67 * cos(h)) - grade(b - 0.67 * cos(h)), 1.34)
 }
 function mount(on) {
-  if (on && abs(x) < 12.65 && z > foot - 1.01 && z < 3.5) {
+  if (on && isEntry(x, z, 1.01)) {
     toast('走下台阶再骑车')
     return
   }
@@ -388,9 +392,9 @@ function simulate(dt) {
     prevZ = z
   function pass(a, b) {
     if (collision(a, b)) return false
-    if (riding && abs(a) < 12.65 && b > foot - 1.01 && b < 3.5) {
+    if (riding && isEntry(a, b, 0.83)) {
       if (t > stairHint) {
-        toast('北门台阶 · 按 F 下车步行')
+        toast((b > 4 ? '南门' : '北门') + '台阶 · 按 F 下车步行')
         stairHint = t + 4
       }
       return false
@@ -400,6 +404,7 @@ function simulate(dt) {
   if (pass(x + dx, z)) x += dx
   if (pass(x, z + dz)) z += dz
   if (dt > 1e-8 && abs(v) > 1 && hypot(x - prevX, z - prevZ) < abs(v) * dt * 0.22) v *= 0.42
+  updateSouthDoors(x, z, dt)
   walkPhase += v * dt * 3
   rider.p.position.set(x, 0.06 + grade(z), z - 0.1 * cos(yaw))
   rider.p.position.x -= 0.1 * sin(yaw)
@@ -434,14 +439,18 @@ function draw() {
       break
     }
   const groundY = isEntry(x, z)
-    ? grade(z) + (stairs(z - 0.14) + 2 * stairs(z) + stairs(z + 0.14)) / 4
+    ? (floorAt(x, z - 0.14) + 2 * floorAt(x, z) + floorAt(x, z + 0.14)) / 4
     : floorAt(x, z)
   const slope = (grade(z + dz * 3) - grade(z - dz * 3)) / 6
   const entry = isEntry(x, z)
-  const angle = clamp(0.18 - tilt - slope - (entry && dz > 0 ? dz * 0.21 : 0), -0.86, 0.86)
+  const climbing = entry ? (z < 4 ? max(dz, 0) * 0.21 : z > 95 ? max(-dz, 0) * 0.12 : 0) : 0
+  const angle = clamp(0.18 - tilt - slope - climbing, -0.86, 0.86)
   const lensY = groundY + 1.59
   const behindY = lensY + r * (0.14 + Math.tan(angle))
-  const eyeY = max(behindY, grade(z - dz * r) + 0.66)
+  const eyeY = min(
+    entry && z > 4 ? 5.04 : Infinity,
+    max(behindY, floorAt(x - dx * r, z - dz * r) + 0.66),
+  )
   cam.position.set(x - dx * r, eyeY, z - dz * r)
   cam.lookAt(x + dx * 4, lensY + 0.14 * r - 4 * Math.tan(angle), z + dz * 4)
   sky.position.copy(cam.position)
@@ -466,7 +475,13 @@ function draw() {
   sharpen(x, z)
   for (let m of tiles3d) m.visible = dist(m.boundingSphere.center) < 190 + m.boundingSphere.radius
   gl.render(scene, cam)
-  if (aim) {
+  // Keep the north-side route off the entrance while the locker pickup is closer.
+  const nearSouth = aim === poi[0] && abs(x) < 11 && z > 83 && z < 110
+  $('tag').hidden = !aim || nearSouth
+  if (aim === poi[0] && state.step === 0 && nav < 0) {
+    $('detail').textContent = nearSouth ? '走到南门一楼预约书柜' : quests[0][1]
+  }
+  if (aim && !nearSouth) {
     const path = pathToGoal()
     let prev = { x, z },
       total = 0
@@ -669,7 +684,7 @@ $('chart').onclick = (e) => {
   if (d(p) * s < 33) select(p.id)
 }
 $('race').onclick = () => {
-  if (abs(x) < 12.65 && z > foot - 1.01 && z < 3.5) home()
+  if (isEntry(x, z, 1.01)) home()
   race = 0
   elapsed = 0
   nav = -1
@@ -710,8 +725,9 @@ const visits = [
   ['北门台阶', -7.34, -21, 0, 0.26, false],
   ['台阶上看草坪', 7.4, -2.7, pi, -0.04, false],
   ['东侧下坡', 67.87, -8, 0, 0, true],
-  ['南门', 0, 140, pi, 0.34, true],
+  ['南门全景', 0, 140, pi, 0.35, true],
   ['西侧上坡', -67.87, 98, pi, 0.04, true],
+  ['南门近景', 0, 106, pi, 0.18, false],
 ]
 function visit() {
   if (race >= 0) {
@@ -734,13 +750,19 @@ function visit() {
   keys = {}
   mount(on)
   if (!on) {
-    bike.position.set(-13, rise + 0.06, -20)
+    if (z > 80) bike.position.set(-8, 0.06, 98)
+    else bike.position.set(-13, rise + 0.06, -20)
     bike.rotation.set(0, pi / 2, 0)
   }
   showMap(false)
   toast(n + '　·　L 切换取景点')
 }
 $('visit').onclick = visit
+function southVisit() {
+  if (race < 0) angleIndex = visits.length - 1
+  visit()
+}
+$('south').onclick = southVisit
 function press(k) {
   sound()
   if (pause) {
@@ -755,6 +777,7 @@ function press(k) {
   if (k === 'Escape' || k === 'KeyP') paused(true)
   if (k === 'KeyR') home()
   if (k === 'KeyL') visit()
+  if (k === 'KeyG') southVisit()
   if (k === 'KeyF') {
     mount(!riding)
     toast(riding ? '骑上小电驴' : '步行中 · 按 F 随时召回小电驴')

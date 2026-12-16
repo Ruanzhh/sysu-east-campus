@@ -1,3 +1,4 @@
+import { buildSouthEntrance, inSouthEntry, southHeight } from './southEntrance.js'
 import {
   T,
   pi,
@@ -42,10 +43,11 @@ function stairs(z) {
   if (z < top) return min(floorH, floorH / 2 + riser * (1 + Math.floor((z - mid - 1.72) / tread)))
   return floorH
 }
-function isEntry(a, b) {
-  return abs(a) < 12.7 && b >= foot && b < 3.25
+function isEntry(a, b, margin = 0) {
+  return (abs(a) < 12.7 && b >= foot - margin && b < 3.25) || inSouthEntry(a, b, margin)
 }
 function floorAt(a, b) {
+  if (inSouthEntry(a, b)) return southHeight(b)
   return grade(b) + (isEntry(a, b) ? stairs(b) : 0)
 }
 export function buildLibrary() {
@@ -58,9 +60,13 @@ export function buildLibrary() {
     pane = 0x244450,
     alloy = 0xa9b5b5,
     lip = 0xe2c0a2
-  block(0, 47, 94, 88, 37, '图书馆')
+  // Reserve the centre of the ground floor for a walkable south vestibule.
+  block(0, 43.5, 94, 81, 37, '图书馆')
+  for (const j of [-1, 1]) block(j * 28.1, 87.5, 37.8, 7, 37)
   for (const j of [-1, 1]) block(30 * j, 1, 34, 7, 36)
-  box(0x815044, 0, 14.4, 48, 93.8, 39.6, 86)
+  box(0x815044, 0, 17.4, 48, 93.8, 33.6, 86)
+  box(0x815044, 0, -2.4, 44.5, 93.8, 6, 79)
+  for (const j of [-1, 1]) box(0x815044, j * 28.05, -2.4, 87.5, 37.7, 6, 7)
   box(0x493637, 0, 17.2, 4.94, 87, 34.5, 0.3)
   box(0x393738, 0, 2.24, 3.1, 86, 4.5, 0.9)
   box(sandstone, 0, 4.2, 0.8, 86, 1.45, 6)
@@ -282,7 +288,7 @@ export function buildLibrary() {
   }
   box(sandstone, 0, 2.73, -3.89, 6.6, 5.46, 0.36)
   for (let i = -3; i <= 3; i++) box(stone, i * 1.6, floorH + 0.01, -0.1, 0.03, 0.027, 6.84)
-  // Flank elevations and a simplified south facade at lower grade.
+  // Flank elevations follow the two sloping approaches.
   for (let j of [-1, 1]) {
     box(0x6b5350, 47.03 * j, -1, 43, 0.15, 9.4, 96)
     for (let k = 0; k < 8; k++) {
@@ -296,25 +302,9 @@ export function buildLibrary() {
       }
     }
     for (let k = 0; k <= 3; k++) box(0xc08062, 47.55 * j, 14.52, -4.45 + 29 * k, 1.25, 39.5, 2.68)
-    for (let i = 0; i < 8; i++) {
-      let y = -2.65 + 4.57 * i
-      box(0x254958, j * 26.6, y, 91.13, 29.2, 2.5, 0.33)
-      box(stone, j * 26.6, y - 1.41, 91.36, 29.6, 0.28, 0.86)
-      for (let k = -6; k <= 6; k++) box(alloy, j * 26.6 + k * 2.26, y, 91.35, 0.11, 2.5, 0.14)
-    }
   }
-  box(0x245268, 0, 13.41, 91.27, 21.8, 37.32, 0.61)
-  for (let i = -5; i <= 5; i++) box(alloy, i * 2, 13.4, 91.71, 0.13, 37.22, 0.31)
-  for (let k = 0; k < 8; k++) box(0x749297, 0, -0.77 + 4.57 * k, 91.87, 21.8, 0.33, 0.38)
-  box(cream, 0, -rise + 4.26, 94.2, 22, 0.42, 5.91)
-  for (let i of [-1, 1]) cyl(pearl, 9.71 * i, -rise + 2, 96, 0.21, 4)
-  for (let i = -2; i <= 2; i++) {
-    box(steel, i * 2.2, -rise + 1.62, 92.12, 2.11, 3.24, 0.4)
-    box(0x458189, i * 2.2, -rise + 1.73, 92.38, 1.94, 2.7, 0.12)
-    box(alloy, i * 2.2, -rise + 1.61, 92.51, 0.06, 3.2, 0.06)
-  }
-  sign('图书馆  ·  南门', 0, -rise + 4.35, 97.19, 7.6, 1.06, 0)
   placement.level = null
+  return buildSouthEntrance()
 }
 
 export { isEntry, floorAt, foot }
