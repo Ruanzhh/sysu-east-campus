@@ -158,6 +158,7 @@ try {
     await a.locator('#startMatch').click()
     const hud = a.locator('#matchHud')
     await hud.filter({ hasText: '存活 3' }).waitFor()
+    assert.match(await hud.textContent(), /第1圈.*秒后缩圈/)
     assert.match(await hud.textContent(), /100\/100/)
     await a.evaluate(() => window.dispatchEvent(new Event('blur')))
     assert.equal(await a.locator('#pause').isVisible(), false)

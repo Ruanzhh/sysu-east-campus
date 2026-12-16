@@ -1,3 +1,4 @@
+import { zoneAt, zoneArrival } from '../online/survival.js'
 import { supplies, kindAt } from '../src/supplies.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -190,7 +191,12 @@ test('大逃杀仅房主能开局，随机分配、缩圈、淘汰、观战和�
   }
   const far = [0, 1000, 0, 0, 0]
   const burn = await sync(b, { round }, far)
-  assert.ok(burn.match.radius < 800 && burn.match.health === 100)
+  assert.ok(
+    burn.match.phase === 'shrink' &&
+      burn.match.radius > 850 &&
+      burn.match.radius < 855 &&
+      burn.match.health === 100,
+  )
   now += 2200
   assert.equal((await sync(b, { round })).match.exposure, 0)
   await sync(b, { round }, far)
@@ -276,4 +282,35 @@ test('仅房主可暂停，期间冻结比赛时钟、圈伤、拾取和位移�
   assert.equal(resume.match.elapsed, pause.match.elapsed)
   assert.equal((await sync(b, 14999, { round }, far)).match.health, 100)
   assert.equal((await sync(b, 15000, { round }, far)).match.health, 90)
+})
+
+test('六段缩圈的等待、匀速收缩、边界安全与最终闭圈一致', () => {
+  let from = 1160,
+    previous = 0
+  for (const [i, [start, end, target]] of [
+    [60, 120, 700],
+    [165, 210, 400],
+    [240, 280, 200],
+    [305, 335, 80],
+    [355, 375, 25],
+    [390, 410, 0],
+  ].entries()) {
+    const wait = zoneAt(previous * 1000)
+    assert.equal(wait.phase, 'wait')
+    assert.equal(wait.stage, i + 1)
+    assert.equal(wait.nextRadius, target)
+    assert.equal(wait.remaining, (start - previous) * 1000)
+    assert.equal(zoneAt(start * 1000 - 1).radius, from)
+    const mid = (start + end) * 500
+    assert.equal(zoneAt(mid).phase, 'shrink')
+    assert.equal(zoneAt(mid).radius, (from + target) / 2)
+    assert.equal(zoneArrival(from), start * 1000 + 1)
+    assert.equal(zoneArrival((from + target) / 2), mid + 1)
+    assert.equal(zoneAt(end * 1000).radius, target)
+    previous = end
+    from = target
+  }
+  assert.equal(zoneArrival(0), 410000)
+  assert.equal(zoneAt(410000).phase, 'closed')
+  assert.equal(zoneAt(500000).radius, 0)
 })

@@ -89,7 +89,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
         `UPDATE players SET health=max(0,health-max(0,?-wounds)-${zoneDamage}*(${ticks})),
       wounds=max(wounds,?),exposure=CASE WHEN NOT outside THEN 0 WHEN exposure=0 THEN clock ELSE exposure+${zonePeriod}*(${ticks}) END,
       eliminated=?
-      FROM (SELECT ?-paused_ms AS clock, ?-paused_ms-started>? AS outside FROM rooms WHERE id=?) AS timer
+      FROM (SELECT ?-paused_ms AS clock, ?-paused_ms-started>=? AS outside FROM rooms WHERE id=?) AS timer
       WHERE ${filter}`,
         wounds,
         wounds,
@@ -156,12 +156,45 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
     ),
   )
 }
-const initialRadius = 1160,
-  grace = 30000,
-  shrink = 180000
-function zoneArrival(distance) {
-  return distance > initialRadius ? -1 : grace + shrink * (1 - distance / initialRadius)
+
+// Waiting time (s), contraction time (s), target radius (m).
+const phases = [
+  [60, 60, 700],
+  [45, 45, 400],
+  [30, 40, 200],
+  [25, 30, 80],
+  [20, 20, 25],
+  [15, 20, 0],
+]
+const initialRadius = 1160
+const stages = []
+for (const [wait, duration, target] of phases) {
+  const last = stages.at(-1)
+  const start = (last?.end ?? 0) + wait * 1000
+  stages.push({ start, end: start + duration * 1000, from: last?.target ?? initialRadius, target })
 }
-export function radiusAt(ms) {
-  return Math.max(0, initialRadius * (1 - Math.max(0, ms - grace) / shrink))
+
+// First millisecond outside. A player on a circle's edge remains safe
+// for the entire hold. The last closure also removes the centre point.
+export function zoneArrival(distance) {
+  if (distance > initialRadius) return 0
+  for (const { start, end, from, target } of stages) {
+    if (distance > target)
+      return start + Math.floor(((end - start) * (from - distance)) / (from - target)) + 1
+  }
+  return stages.at(-1).end
+}
+
+export function zoneAt(ms) {
+  const i = stages.findIndex((s) => ms < s.end)
+  if (i < 0) return { stage: stages.length, phase: 'closed', remaining: 0, radius: 0, nextRadius: 0 }
+  const { start, end, from, target } = stages[i]
+  const waiting = ms < start
+  return {
+    stage: i + 1,
+    phase: waiting ? 'wait' : 'shrink',
+    remaining: (waiting ? start : end) - ms,
+    radius: waiting ? from : from - ((from - target) * (ms - start)) / (end - start),
+    nextRadius: target,
+  }
 }

@@ -41,6 +41,7 @@ export function survival({
     declined = false,
     watch = 0,
     alive = [],
+    nextRadius = 0,
     radius = 0
   const wall = new T.Mesh(
     new T.CylinderGeometry(1, 1, 45, 128, 1, true),
@@ -176,19 +177,25 @@ export function survival({
         hero.hp = Math.max(0, m.health - Math.max(0, hero.wounds - m.wounds))
         loot.update(m)
       }
+      nextRadius = m.nextRadius
       radius = m.radius
       wall.visible = radius > 0
       wall.scale.set(radius, 1, radius)
       const [x, z] = sample(),
         d = Math.hypot(x, z + 90)
-      const danger = d > radius || m.elapsed > 210000
+      const closed = m.phase === 'closed'
+      const danger = closed || d > radius
       hud.hidden = false
       hud.disabled = !ghost
       hud.style.background = danger && !ghost ? '#912e35ed' : '#073e43ed'
-      const timer =
-        m.elapsed < 30000
-          ? Math.ceil((30000 - m.elapsed) / 1000) + '秒后缩圈'
-          : '圈半径 ' + Math.ceil(radius) + 'm'
+      const timer = closed
+        ? '决赛圈已关闭'
+        : '第' +
+          m.stage +
+          '圈 · ' +
+          Math.ceil(m.remaining / 1000) +
+          (m.phase === 'wait' ? '秒后缩圈' : '秒后缩至') +
+          (m.phase === 'shrink' ? nextRadius + 'm' : '')
       hud.textContent = ghost
         ? '幽灵观战 · ' + (alive[watch % alive.length]?.name || '') + ' · 点击切换'
         : '存活 ' +
@@ -196,7 +203,13 @@ export function survival({
           ' · ' +
           timer +
           ' · ' +
-          (danger ? '距安全区 ' + Math.ceil(Math.max(0, d - radius)) + 'm' : '安全') +
+          (closed
+            ? '全图扣血'
+            : danger
+              ? '距安全区 ' + Math.ceil(d - radius) + 'm'
+              : nextRadius > 0 && d > nextRadius
+                ? '需转移'
+                : '安全') +
           (danger ? ' · ' + Math.ceil((zonePeriod - m.exposure) / 1000) + 's 后扣 ' + zoneDamage : '') +
           ' · ' +
           hero.hp +
@@ -214,7 +227,17 @@ export function survival({
       c.beginPath()
       c.arc(0, -90, radius, 0, Math.PI * 2)
       c.stroke()
-      if (!full && d > 10) {
+      if (nextRadius > 0) {
+        c.save()
+        c.strokeStyle = '#fff'
+        c.lineWidth = 3 / s
+        c.setLineDash([10 / s, 6 / s])
+        c.beginPath()
+        c.arc(0, -90, nextRadius, 0, Math.PI * 2)
+        c.stroke()
+        c.restore()
+      }
+      if (!full && d > 10 && radius > 0) {
         const k = Math.min(1, 108 / d)
         c.beginPath()
         c.moveTo(x, z)

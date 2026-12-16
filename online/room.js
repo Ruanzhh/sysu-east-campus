@@ -1,4 +1,4 @@
-import { survival, radiusAt } from './survival.js'
+import { survival, zoneAt } from './survival.js'
 import { scope } from '../src/seventhRules.js'
 import { freshToken, inviteFormat, seats, validName } from '../src/room-protocol.js'
 
@@ -242,7 +242,7 @@ export async function roomAPI(request, db, now = Date.now()) {
       winner: self.winner,
       paused: !!(round && self.paused_at),
       elapsed: clock - round,
-      radius: radiusAt(clock - round),
+      ...zoneAt(clock - round),
       spawn: self.spawn,
       exposure: self.exposure ? Math.max(0, clock - self.exposure) : 0,
       health: self.health,
