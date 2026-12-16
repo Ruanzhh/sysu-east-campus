@@ -1,5 +1,6 @@
-import { T, pi, tau, rnd, pick, round, lay, mesh, box, dark, S, U, W, mu, mw, canvas } from './engine.js'
-import { roads, ponds, edge, outline, south, paths } from './roads.js'
+import { T, pi, tau, rnd, pick, lay, mesh, box, S, U, W, mu, mw, canvas } from './engine.js'
+import { roads, ponds, edge, outline, south, paths, courts, lawnLanes, southBank } from './roads.js'
+import { paintSports } from './sports.js'
 
 function trace(c, p) {
   c.beginPath()
@@ -18,11 +19,140 @@ function line(c, p, width, color) {
   c.lineJoin = c.lineCap = 'round'
   c.stroke()
 }
+function crossings(c, u, w, acrossX, size) {
+  c.fillStyle = '#fff6dc'
+  for (let j = -3; j <= 3; j++) {
+    if (acrossX) c.fillRect(u + j * 1.02 - 0.29, w - size / 2, 0.58, size)
+    else c.fillRect(u - size / 2, w + j * 1.02 - 0.29, size, 0.58)
+  }
+}
+
+function axisPaving(c) {
+  c.fillStyle = '#d3c0a5'
+  c.fillRect(714.4, 166, 31.2, 54.5)
+  for (let j = 0; j < 33; j++) {
+    c.fillStyle = j % 4 === 0 ? '#ad9480' : '#bca891'
+    c.fillRect(714.4, 166 + j * 1.66, 31.2, j % 4 === 0 ? 0.16 : 0.055)
+  }
+  for (let k = -5; k <= 5; k++) c.fillRect(730 + k * 2.8, 166, 0.085, 54)
+  for (let w of [185, 205]) {
+    c.fillStyle = '#927462'
+    c.fillRect(714.4, w, 31.2, 0.4)
+    c.fillStyle = '#fae4c2'
+    c.fillRect(714.4, w + 0.44, 31.2, 0.24)
+  }
+  for (const u of [710, 750]) {
+    crossings(c, u, 217, true, 3.98)
+    crossings(c, u, 309, true, 3.55)
+    for (const j of [-1, 1]) {
+      c.fillStyle = '#e3d2b4'
+      c.fillRect(u - 0.1 + j * 3.47, 233, 0.2, 60)
+    }
+  }
+  const west = southBank.slice(-6)
+  // The pale stone finish continues west over the bend above the pond.
+  line(c, west, 10.84, '#b2977e')
+  line(c, west, 10.4, '#d4bea1')
+  line(c, west, 7.27, '#ae9680')
+  line(c, west, 7.02, '#d9c4a8')
+  c.setLineDash([0.13, 2.09])
+  line(c, west, 0.27, '#8e7a69')
+  c.setLineDash([])
+  for (const [u, w] of [
+    [650, 541],
+    [802, 676],
+    [637, 682],
+  ])
+    crossings(c, u, w, false, 3.2)
+  for (const [u, w] of [
+    [685, 362],
+    [779, 365],
+    [710, 351],
+    [750, 351],
+  ])
+    crossings(c, u, w, true, 3.25)
+}
+
+// Match ground joints to the same turns used by the navigation graph.
+function academicPaving(c) {
+  for (const u of lawnLanes.slice(1, 3)) {
+    for (const [v, h] of [
+      [364, 54],
+      [426, 107],
+    ]) {
+      c.fillStyle = '#ba8664'
+      for (let j of [-1, 1]) c.fillRect(u + j * 2.43 - 0.22, v, 0.44, h)
+      c.fillStyle = '#a28770'
+      for (let i = v; i < v + h; i += 1.8) c.fillRect(u - 2.2, i, 4.4, 0.05)
+      c.fillRect(u - 0.027, v, 0.054, h)
+    }
+  }
+  c.fillStyle = '#90bd53'
+  c.fillRect(711.68, 426, 37.65, 107)
+  for (let k = 0; k < 13; k++) {
+    c.fillStyle = k % 2 ? '#91bf56' : '#95c058'
+    c.fillRect(711.68, 426 + k * 8.22, 37.65, 8.22)
+  }
+  for (const u of lawnLanes) {
+    crossings(c, u, 415, true, 3.5)
+    crossings(c, u, 429, true, 3.5)
+    if (u === 685 || u === 779) crossings(c, u, 526, true, 3.5)
+  }
+  for (const [west, inner, east, roadU, last] of courts) {
+    const pts = [784, west, 816, west, 820, inner, east, inner, roadU - 5, inner, roadU, last]
+    line(c, pts, 4.56, '#ad7056')
+    line(c, pts, 3.39, '#dfc7a4')
+    c.fillStyle = '#af8d71'
+    for (let u = 786; u < roadU - 6; u += 1.4) {
+      if (u >= 816 && u < 820) continue
+      const v = u < 816 ? west : inner
+      c.fillRect(u, v - 1.68, 0.058, 3.36)
+    }
+    for (const [u, v] of [
+      [800, west],
+      [east, inner],
+    ]) {
+      c.fillStyle = '#bf906e'
+      for (const i of [-1, 1]) c.fillRect(u - 9, v + i * 4.82, 18, 0.32)
+    }
+    crossings(c, 779, west, false, 4)
+  }
+  for (const w of [545, 559]) {
+    c.fillStyle = '#c0b8a2'
+    c.fillRect(809, w - 3.2, 52, 6.4)
+    c.fillStyle = '#f6eacd'
+    for (let i = 0; i < 52; i++) c.fillRect(809 + i, w - 3.2, 0.083, 6.4)
+  }
+  crossings(c, 685, 422, false, 3.7)
+  // Small inlays below the statue, flagpole terrace and western portico.
+  for (const [u, w, d] of [
+    [730, 375, 5],
+    [730, 413, 4.9],
+  ]) {
+    c.beginPath()
+    c.arc(u, w, d, 0, tau)
+    c.lineWidth = 0.39
+    c.strokeStyle = '#b68168'
+    c.stroke()
+  }
+}
 function land(c, mask = false, mini = false) {
   c.fillStyle = mask ? '#000' : mini ? '#53795f' : '#8bb265'
   c.fillRect(-500, -500, 2400, 2550)
   for (let shape of [outline, south]) fill(c, shape, mask ? '#555' : mini ? '#9ac98a' : '#9ac667')
-  for (let p of ponds) fill(c, p, mask ? '#000' : '#65becd')
+  for (let p of ponds) {
+    fill(c, p, mask ? '#000' : mini ? '#65becd' : '#6aaea9')
+    if (!mask && !mini) {
+      line(c, p, 0.9, '#a4b682')
+      line(c, p, 0.22, '#cad68e')
+    }
+  }
+  if (mini) {
+    c.fillStyle = '#91bb6a'
+    c.beginPath()
+    c.arc(620, 486.5, 7.9, 0, tau)
+    c.fill()
+  }
   if (!mask && !mini && c === tc)
     for (let p of ponds) {
       c.save()
@@ -34,6 +164,32 @@ function land(c, mask = false, mini = false) {
       }
       c.restore()
     }
+  if (!mask && !mini && c !== tc) {
+    // Deterministic highlights on the close-up water, independent of the tree RNG.
+    const bounds = c.getTransform()
+    for (const points of ponds) {
+      c.save()
+      trace(c, points)
+      c.clip()
+      for (let i = 0; i < 12000; i++) {
+        const u = 230 + ((i * 451.4312) % 798),
+          w = 225 + ((i * 277.1937) % 520)
+        if (
+          bounds.a * u + bounds.e < -7 ||
+          bounds.a * u + bounds.e > c.canvas.width ||
+          bounds.d * w + bounds.f < 0 ||
+          bounds.d * w + bounds.f > c.canvas.height
+        )
+          continue
+        c.fillStyle = i % 6 === 0 ? '#a5d5c7' : i % 3 === 0 ? '#82beb4' : '#62a59e'
+        c.fillRect(u, w, 0.53 + (i % 17) * 0.09, 0.095 + (i % 4) * 0.027)
+      }
+      c.restore()
+    }
+  }
+  // Planted median between the two branches of 逸仙道.
+  c.fillStyle = mask ? '#555' : '#8aba61'
+  c.fillRect(714.2, 229, 31.6, 68)
   for (let { p, width } of edge) {
     line(c, p, width + 1.5, mask ? '#000' : '#676f77')
     if (!mask) line(c, p, 2.5, '#93b96f')
@@ -61,21 +217,10 @@ function land(c, mask = false, mini = false) {
       c.fillStyle = '#fff5d9'
       for (let i = -3; i <= 3; i++) c.fillRect(u + i * 1.04, w - 1.6, 0.55, 3.2)
     }
-    for (let u of [705, 754]) {
-      c.fillStyle = '#c58b67'
-      for (let j of [-1, 1]) c.fillRect(u + j * 2.43 - 0.22, 364, 0.44, 166)
-      for (let i = 365; i < 532; i += 2) c.fillRect(u - 2.2, i, 4.4, 0.055)
-    }
+    academicPaving(c)
+    axisPaving(c)
   }
   if (!mask) {
-    if (!mini) {
-      c.fillStyle = '#90bd53'
-      c.fillRect(708.5, 426, 42, 107)
-      for (let k = 0; k < 13; k++) {
-        c.fillStyle = k % 2 ? '#91bf56' : '#95c058'
-        c.fillRect(708.5, 426 + k * 8.22, 42, 8.22)
-      }
-    }
     // North plaza continuous sandstone paving and dark granite inlay
     c.save()
     c.fillStyle = mini ? '#e9d5ae' : '#d6b698'
@@ -153,45 +298,7 @@ function land(c, mask = false, mini = false) {
   c.beginPath()
   c.roundRect(700.5, 662.5, 52, 11.6, 1.8)
   c.fill()
-  for (let [u, w] of [
-    [452, 885],
-    [901, 728],
-  ]) {
-    if (!mask) {
-      for (let [r, color] of [
-        [0, '#cb7553'],
-        [9, '#f0d69f'],
-      ]) {
-        c.fillStyle = color
-        c.beginPath()
-        c.roundRect(u - 42 + r, w - 74 + r, 84 - r * 2, 148 - r * 2, 41 - r)
-        c.fill()
-      }
-      c.fillStyle = '#66a855'
-      c.fillRect(u - 28, w - 50, 56, 100)
-      c.lineWidth = 0.55
-      c.strokeStyle = '#f9efcc'
-      c.strokeRect(u - 27, w - 49, 54, 98)
-      c.strokeRect(u - 27, w, 54, 49)
-      c.beginPath()
-      c.arc(u, w, 9, 0, tau)
-      c.stroke()
-      for (let j of [-1, 1]) c.strokeRect(u - 15, w + 49 * j, 30, -12 * j)
-    }
-  }
-  for (let i = 0; i < 2; i++)
-    for (let j = 0; j < 5; j++) {
-      let u = 522 + j * 33,
-        w = 785 + i * 30
-      if (!mask) {
-        c.fillStyle = j < 2 ? '#359575' : '#cb8559'
-        c.fillRect(u, w, 30, 27)
-        c.strokeStyle = '#f4e2bd'
-        c.lineWidth = 0.5
-        c.strokeRect(u + 1, w + 1, 28, 25)
-        c.strokeRect(u + 1, w + 1, 14, 25)
-      }
-    }
+  paintSports(c, mask, mini)
   for (let [u, w, r] of [
     [234, 850, 8],
     [690, 1374, 16],

@@ -177,6 +177,109 @@ function runScenarios() {
     if (floorAt(x, z) !== 0 || z >= W(704) + 3.6) throw Error('体育馆前场下行异常 ' + z)
     return h
   }
+  function surroundingsTest() {
+    // A centreline can miss a post at the end of a bridge. Also sample a bike
+    // about 1.6 metres off centre on each side of every road.
+    let sides = 0,
+      through = 0
+    const passages = roads.filter(
+      ({ name, p }) => ['公教楼', '谷河桥', '体育场入口', '行政会议中心'].includes(name) && p[0] >= 439,
+    )
+    for (const route of roads) {
+      const { p, name } = route
+      for (let i = 2; i < p.length; i += 2) {
+        const u = p[i - 2],
+          w = p[i - 1],
+          du = p[i] - u,
+          dw = p[i + 1] - w,
+          d = hypot(du, dw)
+        if (!d) throw Error(name + ' 路段两端重合')
+        for (const j of [-1, 1])
+          for (let k = 0; k <= d; k += 0.75) {
+            const X = U(u + (du * k + j * dw * 1.32) / d),
+              Z = W(w + (dw * k - j * du * 1.32) / d)
+            sides++
+            if (collision(X, Z)) throw Error(name + ' 路侧受阻 ' + [mu(X), mw(Z)])
+          }
+      }
+    }
+
+    home()
+    for (const { name, p } of passages) {
+      x = U(p[0])
+      z = W(p[1])
+      v = 0
+      keys = { KeyW: true }
+      for (let i = 2; i < p.length; i += 2) {
+        const X = U(p[i]),
+          Z = W(p[i + 1])
+        let frames = 0
+        while (hypot(X - x, Z - z) > 0.23) {
+          if (++frames > 1800) throw Error(name + ' 穿行受阻 ' + [mu(x), mw(z)])
+          yaw = atan2(X - x, Z - z)
+          simulate(1 / 60)
+        }
+      }
+      through++
+    }
+    if (through !== 9) throw Error('应穿过公教楼四院、三座桥、行政会议中心和看台')
+    for (let i = 0; i < visits.length; i++) {
+      angleIndex = i
+      visit()
+      simulate(0)
+      if (collision(x, z)) throw Error('取景点不可达 ' + visits[i][0])
+    }
+    // Camera behind the player in the low portico, including the exit.
+    for (const u of [800, 807, 814]) {
+      x = U(u)
+      z = W(422)
+      yaw = view = pi / 2
+      tilt = -0.15
+      draw()
+      if (cam.position.y > rise + 3.1) throw Error('镜头穿过公教楼连廊 ' + u)
+    }
+    const walk = (frames) => {
+      keys = { KeyW: true }
+      for (let i = 0; i < frames; i++) simulate(1 / 60)
+      keys = {}
+    }
+    x = U(731)
+    z = W(806)
+    yaw = view = pi
+    v = 0
+    walk(112)
+    if (z < W(799) || floorAt(x, z) !== 0) throw Error('骑车驶上体育馆南侧台阶')
+    mount(false)
+    walk(450)
+    if (abs(floorAt(x, z) - 3.15) > 0.001 || region() !== '体育馆 · 台阶')
+      throw Error('体育馆南侧台阶上行异常 ' + [mu(x), mw(z), floorAt(x, z)])
+    yaw = v = 0
+    walk(440)
+    if (floorAt(x, z) !== 0 || z <= W(799)) throw Error('体育馆南侧台阶下行异常')
+    for (const w of [702, 754]) {
+      home()
+      x = U(856)
+      z = W(w)
+      yaw = view = -pi / 2
+      walk(109)
+      if (x < U(851.6) || standHeight(x, z)) throw Error('骑车进入看台')
+      mount(false)
+      walk(315)
+      if (abs(floorAt(x, z) - 4.6) > 0.01) throw Error('看台楼梯上行异常 ' + [mu(x), mw(z)])
+      yaw = v = 0
+      walk(150)
+      if (abs(floorAt(x, z) - 4.6) > 0.01 || z < W(w + 3))
+        throw Error('看台前排无法通行 ' + [mu(x), mw(z), floorAt(x, z)])
+      yaw = pi
+      v = 0
+      walk(150)
+      yaw = view = pi / 2
+      v = 0
+      walk(310)
+      if (floorAt(x, z) !== 0 || x < U(852)) throw Error('看台楼梯下行异常')
+    }
+    return { sides, through, views: visits.length }
+  }
   const [roadCount, samples, errors] = scan()
   const [legs, progress] = tour()
   window.testResults = {
@@ -187,5 +290,6 @@ function runScenarios() {
     stops: progress.found.length,
     steps: stepsTest(),
     southHeight: verifySouth(),
+    surroundings: surroundingsTest(),
   }
 }

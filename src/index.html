@@ -3,7 +3,7 @@
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width,initial-scale=1,user-scalable=no"
-  /><title>东校漫游 · 图书馆版 · 中山大学广州校区东校园</title>
+  /><title>东校漫游 · 图书馆与周边 · 中山大学广州校区东校园</title>
   <style>
     * {
       box-sizing: border-box;
@@ -334,7 +334,7 @@
       color: #a5edb4;
     }
     #list button.sel,
-    #opt button:first-child {
+    #opt #resume {
       color: #173631;
       background: var(--gold);
     }
@@ -342,8 +342,26 @@
       display: grid;
       gap: 7px;
     }
-    #opt button {
-      font-size: 15px;
+    #opt button,
+    #scenery {
+      font-size: 14px;
+      min-height: 37px;
+    }
+    #scenery {
+      width: 100%;
+      min-width: 0;
+      padding: 0 12px;
+      border: 1px solid #ffda6480;
+      border-radius: 9px;
+      background: #194e46;
+      color: #ffe18b;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    @media (min-width: 800px), (max-width: 680px) and (orientation: portrait) {
+      #opt {
+        grid-template-columns: 1fr 1fr;
+      }
     }
     #pause button {
       padding: 16px 32px;
@@ -454,6 +472,27 @@
         font-size: 16px;
       }
     }
+    @media (max-width: 680px) and (orientation: portrait) {
+      #panel {
+        flex-direction: column;
+      }
+      #chart {
+        flex: 0 0 48%;
+        width: 100%;
+        height: 48%;
+        min-height: 0;
+      }
+      #aside {
+        min-height: 0;
+      }
+      #aside p {
+        margin: 8px 0;
+      }
+      #list {
+        grid-template-columns: 1fr 1fr;
+        margin: 10px 0;
+      }
+    }
     @media (max-height: 500px) {
       #mapBtn {
         width: 86px;
@@ -527,12 +566,15 @@
           <h2>东校园地图</h2>
           <button id="close">×</button>
         </div>
-        <p>路网参考中大 2024 年 3 月平面图<br />点选地标导航，进光圈自动打卡。</p>
+        <p>点选地标导航，进入光圈自动打卡。<br />选择取景点可直接前往，按 L 切换。</p>
+        <select id="scenery" aria-label="选择校园取景点">
+          <option value="" selected disabled>选择取景点 · 图书馆与周边</option>
+        </select>
         <div id="list"></div>
         <p id="progress"></p>
         <div id="opt">
           <button id="resume">继续任务</button><button id="race">环校计时赛</button
-          ><button id="south">图书馆南门 · G</button><button id="visit">图书馆取景点 · L 切换</button
+          ><button id="south">图书馆南门 · G</button><button id="visit">下个取景点 · L</button
           ><button id="reset">回到中央草坪 · R</button><button id="sound">音效</button>
         </div>
         <p>

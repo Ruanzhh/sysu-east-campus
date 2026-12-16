@@ -126,6 +126,26 @@ function mesh(geo, c, x, y, z, w, h, d, ry = 0, rx = 0, rz = 0, p = null) {
   ;(p || scene).add(m)
   return m
 }
+// Use lower segment counts for distant foliage, trunks and hardware. Structural
+// boxes, stairs and all collision shapes are identical at every distance.
+const distantCrown = new T.SphereGeometry(1, 6, 4)
+const distant = new Map([
+  [orb, distantCrown],
+  [round, distantCrown],
+  [cone, new T.CylinderGeometry(0.54, 1, 1, 5, 1, true)],
+  [tube, new T.CylinderGeometry(1, 1, 1, 5)],
+])
+function updateTiles(x, z) {
+  for (const { mesh, near, far } of tiles3d) {
+    const { center, radius } = mesh.boundingSphere
+    const d = hypot(x - center.x, z - center.z) - radius
+    mesh.visible = d < 190
+    if (far && mesh.visible) {
+      if (d > 69) mesh.geometry = far
+      if (d < 62) mesh.geometry = near
+    }
+  }
+}
 function bake() {
   for (const [geo, all] of batch) {
     const tiles = new Map()
@@ -148,7 +168,7 @@ function bake() {
         m.receiveShadow = true
         scene.add(m)
         m.computeBoundingSphere()
-        tiles3d.push(m)
+        tiles3d.push({ mesh: m, near: geo, far: distant.get(geo) })
       }
   }
   batch.clear()
@@ -175,14 +195,26 @@ function rod(c, a, b, r, p, g = tube) {
     p,
   )
 }
-function sign(s, x, y, z, w, h, rot = pi, bg = '#13564c', fg = '#fff7da', p = null) {
+function sign(
+  s,
+  x,
+  y,
+  z,
+  w,
+  h,
+  rot = pi,
+  bg = '#13564c',
+  fg = '#fff7da',
+  p = null,
+  font = '"PingFang SC",sans-serif',
+) {
   const canvas = document.createElement('canvas')
   canvas.width = 1024
   canvas.height = Math.round((1024 * h) / w)
   const ctx = canvas.getContext('2d')
   ctx.fillStyle = bg
   ctx.fillRect(0, 0, 1024, canvas.height)
-  ctx.font = 'bold ' + min(855 / s.length, canvas.height * 0.67) + 'px "PingFang SC",sans-serif'
+  ctx.font = 'bold ' + min(855 / s.length, canvas.height * 0.67) + 'px ' + font
   ctx.fillStyle = fg
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
@@ -227,6 +259,20 @@ const S = 200 / 165,
 const trees = [],
   blocks = []
 
+// Overhead structures have no ground collision. Ease the following camera down
+// as its position approaches a roof, including when the avatar has just exited.
+const roofs = []
+function cover(x, z, w, d, clearance) {
+  roofs.push({ x, z, w: w / 2, d: d / 2, y: grade(z) + clearance - 0.34 })
+}
+function headroom(x, z) {
+  let limit = Infinity
+  for (const r of roofs) {
+    const distance = max(abs(x - r.x) - r.w, abs(z - r.z) - r.d, 0)
+    if (distance < 8) limit = min(limit, r.y + distance * distance * 0.21)
+  }
+  return limit
+}
 function block(x, z, w, d, h = 0, name = '') {
   const { tr } = placement
   const a = tr?.a || 0
@@ -284,7 +330,7 @@ export {
   random,
   rnd,
   pick,
-  tiles3d,
+  updateTiles,
   scene,
   cam,
   gl,
@@ -329,6 +375,9 @@ export {
   trees,
   blocks,
   block,
+  roofs,
+  cover,
+  headroom,
   canvas,
   combine,
 }

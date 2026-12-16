@@ -1,3 +1,7 @@
+import { academic } from './academic.js'
+import { waterside } from './waterside.js'
+import { sports } from './sports.js'
+import { northAxis } from './northAxis.js'
 import {
   T,
   pi,
@@ -8,7 +12,7 @@ import {
   hypot,
   atan2,
   rnd,
-  tube,
+  cube,
   placement,
   grade,
   mesh,
@@ -71,13 +75,68 @@ const gymX = U(731),
   gymRun = 0.54,
   gymStep = 0.15,
   gymCount = 14,
-  gymHalf = 10
+  gymHalf = 10,
+  rearWall = W(787),
+  rearFoot = W(799),
+  rearCount = 21,
+  rearHalf = 14.7
 export function gymHeight(x, z, margin = 0) {
+  if (z >= rearWall && z <= rearFoot + margin && abs(x - gymX) <= rearHalf + margin)
+    return gymStep * min(rearCount, 1 + Math.floor((rearFoot + margin - z) / gymRun))
   if (z < gymFoot - margin || z > gymEnd || abs(x - gymX) > gymHalf + margin) return 0
   return gymStep * min(gymCount, 1 + Math.floor((z + margin - gymFoot) / gymRun))
 }
+// Southern facade and the long west elevation visible from the basketball courts.
+function gymExterior() {
+  const x = gymX,
+    z = W(754)
+  block(x, z, 61 * S, 66 * S, 24, '体育馆')
+  box(0xb96342, x, 5.92, z, 61 * S, 11.84, 66 * S)
+  for (const j of [-1, 1]) {
+    const side = x + j * 37.25
+    box(0x374d52, side, 14.42, z, 0.94, 15.7, 76)
+    box(0xf3e0c7, side, 6.83, z, 3.19, 0.6, 77)
+    box(0xe7d9c3, side, 22.34, z, 3.12, 0.82, 78)
+    for (let k = -19; k <= 19; k++) {
+      box(0xe9e0cc, side + j * 0.96, 14.6, z + 1.92 * k, 1.79, 15.6, 0.37)
+      if (k % 2 === 0) box(steel, side, 4.41, z + 1.92 * k, 0.42, 1.25, 2.3)
+    }
+    for (const v of [-24, 0, 24]) {
+      box(steel, side, 1.76, z + v, 0.99, 3.52, 5.61)
+      box(stone, side, 3.71, z + v, 3.8, 0.35, 7.24)
+      block(side, z + v, 1.11, 5.63, 3.62)
+    }
+    box(0xbb6246, x + j * 25.5, 3.06, rearWall + 1.07, 20.96, 6.12, 3.84)
+    block(x + j * 25.5, rearWall + 1.07, 20.96, 3.84, 6.12)
+    box(0xdacea9, x + j * 29.7, 15.23, rearWall + 1.56, 12.9, 16.61, 5.1)
+  }
+  box(0x29434a, x, 5.12, rearWall + 0.23, 29.6, 5.23, 0.58)
+  for (let i = -7; i <= 7; i++) box(0x756a58, x + i * 1.97, 5.6, rearWall + 0.66, 0.15, 4.92, 0.21)
+  box(0x453f34, x, 14.77, rearWall + 1.5, 47.1, 15.7, 4.1)
+  box(0xe4d4bf, x, 15.64, rearWall + 3.55, 45.3, 14.63, 1)
+  for (let i = -18; i <= 18; i++) box(0xf5edda, x + i * 1.22, 15.47, rearWall + 4.23, 0.25, 14.51, 0.57)
+  box(0xe5d8be, x, 8.18, rearWall + 2.33, 46.9, 0.29, 5.4)
+  const h = rearCount * gymStep,
+    top = rearFoot - rearCount * gymRun
+  box(0xbfb6a3, x, h / 2, (rearWall + top) / 2, rearHalf * 2, h, top - rearWall)
+  for (let i = 0; i < rearCount; i++) {
+    const y = (i + 1) * gymStep,
+      Z = rearFoot - (i + 0.5) * gymRun
+    box(0xbcae99, x, y / 2, Z, rearHalf * 2, y, gymRun)
+    box(cream, x, y - 0.018, Z + gymRun / 2 - 0.038, rearHalf * 2, 0.04, 0.074)
+  }
+  for (const j of [-1, 1]) {
+    const X = x + j * rearHalf
+    box(0xa65640, X + j * 0.48, h / 2, (top + rearWall) / 2, 0.99, h + 0.81, top - rearWall)
+    block(X + j * 0.48, (rearFoot + rearWall) / 2, 0.99, rearFoot - rearWall, 2.81)
+    for (let i = 0; i <= rearCount; i += 3)
+      box(steel, X, (rearCount - i) * gymStep + 0.47, top + i * gymRun, 0.084, 0.94, 0.084)
+    rod(steel, [X, h + 0.94, top], [X, 0.94, rearFoot], 0.077)
+    rod(stone, [X + j * 0.48, h + 0.35, top], [X + j * 0.48, 0.34, rearFoot], 0.88, null, cube)
+  }
+}
 function gym() {
-  site(731, 754, 61, 65, 4, '体育馆', 0, 0, pi, 0xd88755)
+  gymExterior()
   // North wall of the gym as seen from the library landing (BV134411G71H, 07:53).
   const gx = gymX,
     gz = W(721)
@@ -143,28 +202,10 @@ function gym() {
   block(gx, 169.85, 5.5, 2.82, 2.62)
 }
 export function buildCampus() {
-  for (let i = 0; i < 5; i++) {
-    site(840, 365 + i * 38, 74, 11, 4, '公共教学楼', 0, 0, 0, 0xd57042)
-    if (i > 0 && i < 4) site(886, 359 + i * 38, 18, 14, 4)
-  }
-  site(648, 392, 49, 43, 5, '行政会议中心', 0, 0, 0)
-  site(650, 452, 44, 47, 5, '行政楼', 0, 0, 0)
-  for (let i = 0; i < 4; i++) {
-    mesh(tube, 0x327182, U(653), 2 + i * 3, W(470), 22 + i * 1.2, 3, 11 + i * 1.1)
-    mesh(tube, stone, U(653), 3.45 + i * 3, W(470), 22.6 + i * 1.2, 0.21, 11 + i * 1.1)
-  }
-  sign('湖 畔 餐 厅', U(653), 2.7, W(479.3), 9, 1.4, 0)
+  academic()
+  waterside()
   gym()
-  site(823, 727, 18, 104, 3, '体育场看台')
-  site(573, 747, 56, 43, 2, '游泳池', 0, 0, 0, 0x80acbe)
-  for (let [u, w] of [
-    [452, 885],
-    [901, 728],
-  ])
-    for (let j of [-1, 1]) {
-      for (let i of [-1, 1]) box(white, U(u + i * 3), 1.15, W(w + j * 48), 0.14, 2.3, 0.14)
-      box(white, U(u), 2.3, W(w + j * 48), 7.3, 0.14, 0.14)
-    }
+  sports()
   for (let [u, w, a, d, n, r] of [
     [837, 150, 70, 50, '兰园 1 号', 0],
     [935, 122, 67, 47, '兰园 1 号', 0],
@@ -183,12 +224,6 @@ export function buildCampus() {
     [155, 806, 56, 20, '樱园 4 号', 0],
     [155, 852, 61, 17, '樱园 4 号', 0],
     [155, 897, 62, 18, '樱园 4 号', 0],
-    [942, 445, 45, 74, '化学学院', -0.3],
-    [923, 508, 42, 44, '筱园 1 号', -0.3],
-    [904, 562, 38, 53, '筱园 1 号', -0.3],
-    [611, 600, 59, 21, '筱园 2 号', 0],
-    [564, 637, 64, 18, '筱园 2 号', 0],
-    [525, 670, 60, 15, '心理学系', 0],
     [464, 710, 32, 50, '传播与设计学院', 0.62],
     [372, 779, 66, 20, '筱园 4 号', 0.62],
     [332, 815, 66, 17, '筱园 4 号', 0.48],
@@ -240,21 +275,7 @@ export function buildCampus() {
     [632, 1486, 10],
   ])
     site(u, w, n >= 9 ? 30 : n < 5 ? 32 : 41, 16, 7, '慎思园 ' + n + ' 号', 0.55, 1)
-  for (let j of [-1, 1]) {
-    box(0xaf503d, U(730 + j * 9), 1.3, W(172), 18, 2.6, 2)
-    box(cream, U(730 + j * 9), 2.65, W(172), 18.1, 0.2, 2.2)
-    sign(
-      j > 0 ? '中 山 大 学' : '广州校区东校园',
-      U(730 + j * 9),
-      1.35,
-      W(172) + 1.04,
-      14,
-      1.9,
-      0,
-      '#a54f36',
-    )
-    block(U(730 + j * 9), W(172), 15, 2, 2.5)
-  }
+  northAxis()
   // Aligned retaining walls and portals keep the through lane separate from the ring road.
   function rail(a, b, c, d, half, high, roof = false) {
     let L = hypot(c - a, d - b) * S
@@ -276,10 +297,10 @@ export function buildCampus() {
   rail(377, 1052, 455, 1127, 8.5, 6.2, true)
   rail(455, 1127, 513, 1189, 8.5, 6.2, true)
   rail(628, 871, 649, 917, 3.64, 1.15)
-  for (let u of [710, 750]) rail(u, 233, u, 291, 5.95, 1.1)
+
   rail(949, 337, 959, 309, 7.8, 1.1)
   rail(400, 641, 434, 683, 15.9, 1.05)
-  rail(584, 576, 616, 548, 8.8, 1.2)
+
   for (let [u, w, n, a] of [
     [374, 1049, '中环路隧道', -2.32],
     [516, 1192, '中环路隧道', 0.76],

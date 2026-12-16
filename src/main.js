@@ -14,14 +14,13 @@ import {
   lerp,
   V,
   rnd,
-  tiles3d,
+  updateTiles,
   scene,
   cam,
   gl,
   sun,
   sky,
   orb,
-  round,
   group,
   rise,
   placement,
@@ -36,12 +35,15 @@ import {
   mw,
   trees,
   blocks,
+  headroom,
+  roofs,
   combine,
 } from './engine.js'
 import { roads } from './roads.js'
 import { terrain, miniCan, sharpen, mwid, mhei } from './terrain.js'
 import { buildLibrary, isEntry as libraryEntry, floorAt as libraryFloor, foot } from './library.js'
 import { atLockers, southPitch, southCeiling, southRear, southWall } from './southEntrance.js'
+import { standHeight } from './sports.js'
 import { buildCampus, gymHeight } from './buildings.js'
 import { plantCampus } from './landscape.js'
 import { createActors } from './actors.js'
@@ -85,12 +87,13 @@ const { bike, brake, rider, walker, npcs } = createActors()
 const findPath = createNavigator()
 const pathToGoal = () => findPath(x, z, aim)
 function isEntry(x, z, margin = 0) {
-  return libraryEntry(x, z, margin) || gymHeight(x, z, margin) > 0
+  return libraryEntry(x, z, margin) || gymHeight(x, z, margin) > 0 || standHeight(x, z, margin) > 0
 }
 function floorAt(x, z) {
-  return gymHeight(x, z) || libraryFloor(x, z)
+  return standHeight(x, z) || gymHeight(x, z) || libraryFloor(x, z)
 }
 function region() {
+  if (standHeight(x, z)) return '体育场 · 看台'
   if (gymHeight(x, z)) return '体育馆 · 台阶'
   if (libraryEntry(x, z)) {
     if (z < 4) return '图书馆北门 · 台阶'
@@ -111,6 +114,18 @@ function region() {
     w = mw(z),
     best = 17,
     n = ''
+  if (w > 163 && w < 225 && abs(x) < 22) return '北门牌坊'
+  if (u > 781 && u < 900 && w > 359 && w < 531) return u < 811 ? '公教楼 · 连廊' : '公教楼 · 内院'
+  if (u > 803 && u < 863 && w > 538 && w < 567) return '公教楼 · 车棚'
+  if (u > 622 && u < 681 && w > 477 && w < 541) return '湖畔步道'
+  if (u >= 823 && u < 852 && w > 677 && w < 779) return '体育场 · 看台'
+  if (u > 853 && u < 946 && w > 648 && w < 810) return '真草体育场'
+  if (u > 414 && u < 504 && w > 804 && w < 966) return '西运动场'
+  if (u > 772 && ((u < 818 && w > 741 && w < 783) || (u < 848 && w > 786 && w < 818))) return '网球场'
+  if (u >= 700 && u <= 762 && w >= 787 && w < 820) return '体育馆南侧'
+  if ((u > 611 && u < 689 && w > 695 && w < 776) || (u > 594 && u < 673 && w > 784 && w < 838))
+    return '篮球场'
+  if (u > 534 && u < 609 && w > 708 && w < 776) return '游泳池'
   for (const { name, p } of roads)
     for (let i = 2; i < p.length; i += 2) {
       let a = p[i - 2],
@@ -405,7 +420,15 @@ function simulate(dt) {
     if (collision(a, b)) return false
     if (riding && isEntry(a, b, 0.83)) {
       if (t > stairHint) {
-        toast((gymHeight(a, b, 0.83) ? '体育馆' : b > 4 ? '南门' : '北门') + '台阶 · 按 F 下车步行')
+        toast(
+          (standHeight(a, b, 0.83)
+            ? '看台'
+            : gymHeight(a, b, 0.83)
+              ? '体育馆'
+              : b > 4
+                ? '南门'
+                : '北门') + '台阶 · 按 F 下车步行',
+        )
         stairHint = t + 4
       }
       return false
@@ -443,23 +466,33 @@ function draw() {
     dz = cos(view),
     mobile = cam.aspect < 0.85,
     follow = (riding ? 5.8 : 4.65) + (mobile ? 1.9 : 0) + abs(v) * 0.068
+  const standY = standHeight(x, z)
   let r = follow
   for (let i = 0.5; i <= follow; i += 0.25)
-    if (collision(x - dx * i, z - dz * i, 1.5 + i * 0.36)) {
+    if (collision(x - dx * i, z - dz * i, 1.5 + standY + i * 0.36)) {
       r = i - 0.35
       break
     }
   const entry = isEntry(x, z)
-  const groundY = entry
-    ? (floorAt(x, z - 0.14) + 2 * floorAt(x, z) + floorAt(x, z + 0.14)) / 4
-    : floorAt(x, z)
+  const groundY = standY
+    ? (standHeight(x - 0.13, z) + 2 * standY + standHeight(x + 0.13, z)) / 4
+    : entry
+      ? (floorAt(x, z - 0.14) + 2 * floorAt(x, z) + floorAt(x, z + 0.14)) / 4
+      : floorAt(x, z)
   const slope = (grade(z + dz * 3) - grade(z - dz * 3)) / 6
-  const climbing = entry && z < 4 ? max(dz, 0) * 0.21 : max(-dz, 0) * southPitch(x, z)
+  const climbing =
+    standY && standY < 4.59
+      ? max(-dx, 0) * 0.27
+      : entry && z < 4
+        ? max(dz, 0) * 0.21
+        : max(-dz, 0) * southPitch(x, z)
   const angle = clamp(0.18 - tilt - slope - climbing, -0.86, 0.86)
   const lensY = groundY + 1.59
   const behindY = lensY + r * (0.14 + Math.tan(angle))
   const eyeY = min(
     libraryEntry(x, z) && z > 4 ? southCeiling : Infinity,
+    headroom(x - dx * r, z - dz * r),
+    headroom(x, z),
     max(behindY, floorAt(x - dx * r, z - dz * r) + 0.66),
   )
   cam.position.set(x - dx * r, eyeY, z - dz * r)
@@ -484,7 +517,7 @@ function draw() {
     n.p.visible = dist(n.p.position) < 67
   }
   sharpen(x, z)
-  for (let m of tiles3d) m.visible = dist(m.boundingSphere.center) < 190 + m.boundingSphere.radius
+  updateTiles(x, z)
   gl.render(scene, cam)
   // Keep the north-side route off the entrance while the locker pickup is closer.
   const nearSouth = aim === poi[0] && abs(x) < 11 && z >= southRear && z < 110
@@ -534,6 +567,10 @@ function chart(full) {
   if (!full) c.rotate(view + pi)
   c.translate(full ? -U(610) : -x, full ? -W(775) : -z)
   c.drawImage(miniCan, U(0), W(0), mwid * S, mhei * S)
+  // Overhead galleries should connect the wings visually without closing the
+  // lanes underneath on either the map or the navigation grid.
+  c.fillStyle = full ? '#ac71558f' : '#3159566b'
+  for (const r of roofs) c.fillRect(r.x - r.w, r.z - r.d, 2 * r.w, 2 * r.d)
   for (let o of blocks)
     if (o.h >= 7) {
       c.save()
@@ -731,14 +768,40 @@ function paused(b) {
 }
 $('unpause').onclick = () => paused(false)
 let angleIndex = 0
+const southClose = ['南门近景', 0, 106, pi, 0.18, false]
+const surroundings = [
+  ['公教楼西入口', 780, 422, 90, 0.3],
+  ['公教楼内院', 814, 420, 90, 0.24],
+  ['行政会议中心', 706, 422, -90, 0.25],
+  ['湖畔餐厅', 632, 538, 158, 0.19],
+  ['谷河桥头', 616, 546, -52, 0.16],
+  ['体育馆南侧', 722, 818, 166, 0.306],
+  ['篮球场', 687, 710, -65, 0.17],
+  ['游泳池', 598, 714, -30, 0.055],
+  ['网球场', 805, 749, 0, 0.143],
+  ['体育场入口', 794, 728, 90, 0.21],
+  ['真草体育场', 880, 739, -109, 0.224],
+  ['看台前排', 845, 708, 65, -0.038],
+  ['逸仙道', 710, 289, 180, 0.116],
+  ['北门牌坊', 730, 214, 180, 0.244],
+  ['校外看牌坊', 730, 177, 0, 0.235],
+]
 const visits = [
-  ['北门正面', 0, -90, 0, 0.115, true],
-  ['北门台阶', -7.34, -21, 0, 0.26, false],
+  ['图书馆北门正面', 0, -90, 0, 0.115, true],
+  ['图书馆北门台阶', -7.34, -21, 0, 0.26, false],
   ['台阶上看草坪', 7.4, -2.7, pi, -0.04, false],
   ['东侧下坡', 67.87, -8, 0, 0, true],
   ['南门全景', 0, 140, pi, 0.35, true],
   ['西侧上坡', -67.87, 98, pi, 0.04, true],
-  ['南门近景', 0, 106, pi, 0.18, false],
+  southClose,
+  ...surroundings.map(([name, u, w, yaw, tilt]) => [
+    name,
+    U(u),
+    W(w),
+    (yaw * pi) / 180,
+    tilt,
+    !standHeight(U(u), W(w)),
+  ]),
 ]
 function visit() {
   if (race >= 0) {
@@ -761,7 +824,8 @@ function visit() {
   keys = {}
   mount(on)
   if (!on) {
-    if (z > 80) bike.position.set(-11, 0.06, 98.9)
+    if (standHeight(x, z)) bike.position.set(U(853), 0.06, W(700))
+    else if (z > 80) bike.position.set(-11, 0.06, 98.9)
     else bike.position.set(-13, rise + 0.06, -20)
     bike.rotation.set(0, pi / 2, 0)
   }
@@ -770,10 +834,18 @@ function visit() {
 }
 $('visit').onclick = visit
 function southVisit() {
-  if (race < 0) angleIndex = visits.length - 1
+  if (race < 0) angleIndex = visits.indexOf(southClose)
   visit()
 }
 $('south').onclick = southVisit
+const scenery = $('scenery')
+visits.forEach(([name], i) => scenery.add(new Option(name, String(i))))
+scenery.onchange = () => {
+  if (scenery.value === '') return
+  if (race < 0) angleIndex = Number(scenery.value)
+  scenery.value = ''
+  visit()
+}
 function press(k) {
   sound()
   if (pause) {

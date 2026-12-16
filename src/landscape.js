@@ -28,7 +28,7 @@ import {
   blocks,
   block,
 } from './engine.js'
-import { roads } from './roads.js'
+import { roads, courts } from './roads.js'
 import { terrain } from './terrain.js'
 
 function tree(x, z, size = 1, bloom = false) {
@@ -58,6 +58,30 @@ function tree(x, z, size = 1, bloom = false) {
       rnd(1.6, 2.4) * size,
       rnd(1.25, 1.85) * size,
       2 * size,
+      a,
+    )
+  }
+  trees.push({ x, z })
+}
+// A lighter tree for masses of foliage behind the roadside trees.
+function groveTree(u, w, h) {
+  if (terrain(u, w) !== 85 || busy(u, w, 2.1)) return
+  const x = U(u),
+    z = W(w)
+  if (trees.some((t) => abs(x - t.x) < 3.5 && abs(z - t.z) < 3.5)) return
+  mesh(cone, 0x71503b, x, h * 0.31, z, 0.29, h * 0.62, 0.29)
+  box(cream, x, 0.46, z, 0.52, 0.92, 0.52)
+  for (let j = -1; j <= 1; j++) {
+    const a = u * 0.13 + w * 0.21
+    mesh(
+      ball,
+      j === 0 ? 0x699f47 : j === 1 ? 0x367c50 : 0x478443,
+      x + j * h * 0.2 * sin(a),
+      h * (j === 0 ? 0.83 : 0.64),
+      z + j * h * 0.2 * cos(a),
+      h * 0.38,
+      h * 0.31,
+      h * 0.35,
       a,
     )
   }
@@ -107,23 +131,46 @@ const busy = (u, w, r) =>
 function plant(u, w, size, bloom = false) {
   if ((abs(u - 730) < 60 && w > 532 && w < 661) || (abs(u - 730) < 39 && w > 660 && w < 690)) return
   if (terrain(u, w) !== 85 || busy(u, w, 2)) return
+  if ((u > 685 && u < 693 && w > 697 && w < 775) || (u > 818 && u < 859 && w > 668 && w < 785)) return
   tree(U(u), W(w), size, bloom)
 }
 export function plantCampus() {
-  for (let u of [680, 698, 710, 749, 760, 786]) {
-    for (let i = 0; i < 22; i++) {
-      let v = 369 + i * 7.45
-      plant(u, v, 1.12, i % 6 === 0)
-      if (u === 698 && i % 4 === 0) {
-        lamp(U(701.6), W(v), 1)
-        lamp(U(708.45), W(v), -1)
+  // The inner paths frame an uninterrupted lawn. Keep the west and east
+  // edges clear at the cross street and opposite each entrance.
+  for (const u of [680, 692, 704, 757, 772, 790]) {
+    for (let i = 0; i < 21; i++) {
+      const v = 367 + i * 7.88
+      if (abs(v - 422) < 7 || (u >= 772 && courts.some(([gate]) => abs(v - gate) < 5.9))) continue
+      plant(u, v, u === 704 || u === 757 ? 1.5 : 1.2, i % 9 === 1)
+      if ((u === 704 || u === 757) && i % 3 === 1) {
+        const side = u === 704 ? 1 : -1
+        lamp(U(u + side * 2), W(v + 1), side)
+        bush(U(u - side * 1.95), W(v), 11, i % 2 === 0)
       }
-      if ([698, 710].includes(u) && i % 4 === 1 && abs(v - 422) > 7)
-        bush(U(u === 698 ? 700 : 710), W(v), 9, true)
     }
   }
+  for (const [west, inner, east] of courts) {
+    for (let i = 0; i < 4; i++) {
+      const u = 823 + (i * (east - 26 - 810)) / 3
+      plant(u, inner + 5.1, 0.98, i === 1)
+    }
+    lamp(U(799), W(west - 7.25), 1)
+    for (const u of [822, east - 7]) lamp(U(u), W(inner - 3.5), 0)
+  }
   for (let { p, width, name } of roads) {
-    if (['中央草坪', '中环路隧道', '跨路天桥', '谷河桥'].includes(name)) continue
+    if (
+      [
+        '中央草坪',
+        '中环路隧道',
+        '跨路天桥',
+        '谷河桥',
+        '公教楼',
+        '公教楼西侧',
+        '公教楼车棚',
+        '行政会议中心',
+      ].includes(name)
+    )
+      continue
     for (let i = 2; i < p.length; i += 2) {
       const u = p[i - 2],
         w = p[i - 1],
@@ -141,6 +188,56 @@ export function plantCampus() {
         }
       }
     }
+  }
+  // Avenues from the north gate, the wooded banks and two sides of the library.
+  // Small planted island west of the conference building (university map).
+  const isletX = U(620),
+    isletZ = W(486.5)
+  cyl(0xc3b590, isletX, 0.09, isletZ, 9.64, 0.29)
+  cyl(0x91b758, isletX, 0.24, isletZ, 9.25, 0.16)
+  for (let i = 0; i < 12; i++) {
+    const a = (i * tau) / 12
+    mesh(
+      ball,
+      i % 2 ? 0x689643 : 0x427e4b,
+      isletX + sin(a) * 7.6,
+      0.6,
+      isletZ + cos(a) * 7.6,
+      2.51,
+      1.05,
+      2.36,
+      a,
+    )
+  }
+  for (const j of [-1, 1]) tree(isletX + 3.01 * j, isletZ + 0.6 * j, j > 0 ? 1.09 : 1.28)
+  for (let w = 237; w < 295; w += 7.28) {
+    for (let u of [719, 741]) groveTree(u, w, 7.3 + sin(w))
+  }
+  for (let u of [703, 717, 743, 757]) for (let i = 0; i < 6; i++) plant(u, 310 + 7.55 * i, 1.3)
+  for (const [u, w, r, n] of [
+    [680, 336, 31, 26],
+    [731, 327, 19, 10],
+    [781, 329, 25, 21],
+    [704, 186, 21, 19],
+    [766, 174, 18, 11],
+    [663, 516, 19, 17],
+    [553, 499, 46, 42],
+    [463, 576, 55, 62],
+    [590, 648, 26, 22],
+    [817, 602, 34, 44],
+    [834, 630, 27, 18],
+    [911, 620, 16, 9],
+    [631, 654, 21, 13],
+    [446, 754, 23, 12],
+  ])
+    for (let j = 0; j < n; j++) {
+      const a = j * 2.4,
+        d = Math.sqrt((j + 1) / n) * r
+      groveTree(u + d * cos(a), w + d * sin(a), 7.95 + 2.51 * cos(8 * a))
+    }
+  for (let i = 0; i < 11; i++) {
+    const w = 567 + i * 8.5
+    for (const u of [666, 794]) groveTree(u, w, 9.19 + 1.53 * cos(i))
   }
   for (let [u, w, r] of [
     [267, 955, 76],
@@ -240,15 +337,10 @@ export function plantCampus() {
   for (let i = 0; i < 130; i++) {
     const a = rnd(0, tau),
       h = rnd(28, 89)
-    box(
-      pick([0x8db3bb, 0xbdbfb3, 0x9baeb9]),
-      U(612 + cos(a) * 620),
-      h / 2,
-      W(790 + sin(a) * 785),
-      36,
-      h,
-      27,
-    )
+    const skyline = 612 + cos(a) * 620
+    // Keep the gate's centre line free of the decorative distant skyline.
+    if (sin(a) < 0 && abs(skyline - 730) < 125) continue
+    box(pick([0x8db3bb, 0xbdbfb3, 0x9baeb9]), U(skyline), h / 2, W(790 + sin(a) * 785), 36, h, 27)
   }
   for (let i = 0; i < 1300; i++) {
     const u = rnd(102, 1010),
@@ -272,7 +364,7 @@ export function plantCampus() {
     blades = [],
     bladeColors = []
   for (let i = 0; i < 18500; i++) {
-    let u = rnd(-25, 24),
+    let u = rnd(-21.85, 22.92),
       w = rnd(-161, -45),
       a = rnd(-0.06, 0.06),
       h = rnd(0.035, 0.125)
@@ -355,7 +447,7 @@ export function plantCampus() {
   }
   for (const u of [696, 757]) {
     for (let k of [-2, -1, 1, 2]) {
-      const x = U(u) + 1.72 * k
+      const x = U(u) + (abs(k) === 1 ? 2.41 : 1.94) * k
       cyl(steel, x, 0.43, 127.4, 0.082, 0.86)
       cyl(0xfcd867, x, 0.65, 127.4, 0.085, 0.12)
       block(x, 127.4, 0.17, 0.17, 0.86)

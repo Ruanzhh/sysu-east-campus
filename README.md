@@ -25,12 +25,14 @@ npm run dev
 | F | 下车或召回小电驴 |
 | Shift / 空格 | 加速 / 刹车 |
 | 鼠标拖动 | 环视、仰视 |
-| M | 地图、导航、任务、环校计时赛 |
-| L | 切换图书馆的 7 个取景点，方便核对模型 |
+| M | 打开地图，可选取景点、导航、任务或环校计时赛 |
+| L | 依次切换 22 个取景点，前 7 个仍是图书馆机位 |
 | G | 以步行状态到达南门近景，按住 W 进入预约书柜区 |
 | P / R | 暂停 / 回到中央草坪 |
 
-[校园路网](docs/map.jpg) · [北门楼梯](docs/stairs.jpg) · [东侧下坡](docs/slope.jpg) · [南门全景](docs/south-wide.jpg) · [南门近景](docs/south.jpg) · [回望体育馆](docs/south-reverse.jpg) · [图书馆实拍索引](docs/library-video.md)
+[图书馆周边建模对照与实拍索引](docs/surroundings.md) · [校园路网](docs/map.jpg) · [北门楼梯](docs/stairs.jpg) · [东侧下坡](docs/slope.jpg) · [南门全景](docs/south-wide.jpg) · [南门近景](docs/south.jpg) · [回望体育馆](docs/south-reverse.jpg) · [图书馆实拍索引](docs/library-video.md)
+
+**从图书馆出发**。按 M 选择「公教楼西入口」，穿过连廊沿院内小路骑到筱园东路。想走另一侧，选「谷河桥头」，沿湖岸经过筱园 2 号和三座人行桥。选「体育场入口」可骑到看台下，穿出后左右两边都有楼梯，按 F 下车再登上看台。取景点可以直接跳转，打卡导航则保留当前位置。
 
 图书馆取书任务支持两条路线。可以到北门广场的金色光圈，也可以下车走进南门，到一楼预约书柜前取书。已完成的任务不会重复计数。
 
@@ -46,7 +48,11 @@ npm run dev
 | 路面绘制和通行区域 | [terrain.js](src/terrain.js) |
 | 图书馆北立面、楼梯、人物踩踏高度 | [library.js](src/library.js) |
 | 南门台阶、柱廊、滑动门和预约书柜 | [southEntrance.js](src/southEntrance.js) |
-| 校园建筑、体育馆前场、隧道和桥梁 | [buildings.js](src/buildings.js) |
+| 公教楼、四座内院、行政会议中心及湖畔餐厅 | [academic.js](src/academic.js) |
+| 筱园 1 号、2 号和谷河沿岸护栏 | [waterside.js](src/waterside.js) |
+| 跑道、看台、球场和泳池 | [sports.js](src/sports.js) |
+| 北门牌坊、逸仙道双桥和中轴广场 | [northAxis.js](src/northAxis.js) |
+| 体育馆南北台阶、其他校园建筑和隧道 | [buildings.js](src/buildings.js) |
 | 树木、路灯、绿化 | [landscape.js](src/landscape.js) |
 | 角色、行人和车辆 | [actors.js](src/actors.js) |
 | 地标、任务和计时赛检查点 | [destinations.js](src/destinations.js) |
@@ -69,7 +75,7 @@ npm test
 npm run build
 ```
 
-测试会检查道路中心线、全部地标、两条取书路线、环校赛、上下台阶、双向坡道及离线页面操作。修改玩法后也请手动跑一遍受影响的路线。运行 `npm run format` 可统一格式。
+测试会检查道路中心线和两侧净空、全部地标、两条取书路线、环校赛、楼梯、双向坡道及离线页面操作。新增路线实测覆盖公教楼四院、谷河三桥、行政楼通道和体育场看台，也会检查每个取景点的出生位置。修改玩法后也请手动跑一遍受影响的路线。运行 `npm run format` 可统一格式。
 
 ## 参考和局限
 
