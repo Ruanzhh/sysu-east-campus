@@ -26,6 +26,7 @@ import {
   W,
   trees,
   blocks,
+  block,
 } from './engine.js'
 import { roads } from './roads.js'
 import { terrain } from './terrain.js'
@@ -104,7 +105,7 @@ const busy = (u, w, r) =>
     return abs(a * o.c - b * o.s) < o.w + r && abs(a * o.s + b * o.c) < o.d + r
   })
 function plant(u, w, size, bloom = false) {
-  if ((abs(u - 730) < 60 && w > 532 && w < 661) || (abs(u - 730) < 13 && w > 660 && w < 690)) return
+  if ((abs(u - 730) < 60 && w > 532 && w < 661) || (abs(u - 730) < 39 && w > 660 && w < 690)) return
   if (terrain(u, w) !== 85 || busy(u, w, 2)) return
   tree(U(u), W(w), size, bloom)
 }
@@ -204,19 +205,27 @@ export function plantCampus() {
         oval(cream, X + k * 0.4, 4.41, -45, 0.19, 0.19, 0.19)
       }
     }
-    for (let i = 0; i < 6; i++) {
-      const X = j * (19 + i * 6)
-      box(0xb67861, X, 0.37, -8, 4.7, 0.78, 1.41)
-      box(0xd8b28d, X, 0.8, -8, 4.9, 0.11, 1.6)
-      for (let k = 0; k < 7; k++)
-        mesh(orb, k % 3 === 0 ? 0x639845 : 0x478240, X - 1.9 + k * 0.63, 1.04, -8, 0.67, 0.44, 0.59)
+    // The north approach is flanked by narrow pools and palm beds.
+    // VJshi 9426760, 01:38 and 24392530, 02:12.
+    const bed = j * 34.1
+    box(0xb99277, j * 30, 0.135, -6.4, 33.2, 0.27, 9.5)
+    box(0x345b54, j * 30, 0.15, -6.4, 32.7, 0.305, 9.08)
+    block(j * 30, -6.4, 33.2, 9.5, 0.27)
+    box(0xcdb599, bed, 0.14, -14.35, 29.6, 0.28, 5.9)
+    box(0x72a445, bed, 0.15, -14.35, 29.1, 0.32, 5.41)
+    block(bed, -14.35, 29.6, 5.9, 0.32)
+    for (let k = 0; k < 9; k++) {
+      const X = j * (21.26 + 3.24 * k)
+      palm(X, -13.76, 11.76 + 0.86 * sin(3.27 * k + j))
+      mesh(ball, 0x4b803b, X, 0.57, -15.92, 0.97, 0.49, 0.83, k)
     }
     for (let i = 0; i < 3; i++) {
-      let X = j * [20, 25, 44][i]
-      tree(X, 96, 1.09)
+      let X = j * [14.3, 22, 48][i]
+      tree(X, 96, i === 0 ? 1.7 : 1.09)
     }
     for (let i = 0; i < 4; i++) {
       let X = j * (14.7 + 10.1 * i)
+      block(X, -17.9, 2.76, 0.16, 1.95)
       for (let k of [-1, 1]) cyl(steel, X + 1.29 * k, 0.88, -17.9, 0.047, 1.77)
       box(steel, X, 1.29, -17.9, 2.76, 1.36, 0.16)
       box(cream, X, 1.28, -18.01, 2.63, 1.19, 0.077)
@@ -295,11 +304,94 @@ export function plantCampus() {
       box(0xeac092, X, 0.28, -25, 0.33, 0.54, 0.34)
       box(steel, X, 0.59, -25, 0.18, 0.1, 0.18)
     }
-    for (let i = 0; i < 2; i++) {
-      let X = j * (12 + i * 5)
-      cyl(steel, X, 2.7, 98, 0.085, 5.4)
-      box(steel, X, 5.39, 98, 1.45, 0.15, 0.17)
-      for (let k of [-1, 1]) oval(cream, X + k * 0.58, 5.7, 98, 0.19, 0.32, 0.19)
+    // Shrub beds flank the stair without closing the two paved side paths.
+    box(0x73934b, 15.5 * j, 0.21, 95.63, 11.7, 0.47, 4.65)
+    block(15.5 * j, 95.63, 11.7, 4.65, 0.48)
+    for (let i = 0; i < 11; i++)
+      mesh(
+        orb,
+        i % 2 ? 0x477e4a : 0x779e45,
+        (10.5 + i) * j,
+        0.87,
+        96.2 + 0.35 * sin(i),
+        1.22,
+        0.76 + 0.27 * sin(i),
+        1.74,
+        i,
+      )
+    // Palms line the library side of both approaches.
+    for (let z of [6, 18, 30, 42, 54, 66, 78]) palm(59 * j, z, 8.5 + sin(z))
+    for (let X of [15 * j, 49 * j]) {
+      cyl(steel, X, 2.36, 108.8, 0.076, 4.72)
+      cyl(steel, X, 0.37, 108.8, 0.19, 0.74)
+      for (let k of [-1, 0, 1]) {
+        const h = k === 0 ? 5.66 : 5.25
+        rod(steel, [X, 4.35, 108.8], [X + k * 0.54, h - 0.28, 108.8], 0.045)
+        oval(cream, X + k * 0.54, h, 108.8, 0.19, 0.31, 0.19)
+        cyl(steel, X + k * 0.54, h + 0.31, 108.8, 0.21, 0.09)
+      }
+      block(X, 108.8, 0.2, 0.2, 4.8)
     }
   }
+  // Bike rows stay on the building side, clear of the two through routes.
+  const rim = new T.TorusGeometry(0.31, 0.037, 5, 14)
+  for (let side of [-1, 1]) {
+    for (let i = 0; i < 7; i++) {
+      const x = side * (16.4 + i * 1.04),
+        z = 99.15 + 0.14 * cos(i),
+        paint = [0x3fabb4, 0xffb13e, 0x479897][i % 3]
+      for (let k of [-1, 1]) {
+        mesh(rim, steel, x, 0.36, z + 0.51 * k, 1, 1, 1, tau / 4)
+        rod(paint, [x, 0.36, z + 0.51 * k], [x, 0.43, z], 0.037)
+        rod(paint, [x, 0.36, z + 0.51 * k], [x, 0.82, z + 0.33 * k], 0.036)
+      }
+      rod(paint, [x, 0.42, z], [x, 0.83, z + 0.34], 0.042)
+      rod(steel, [x, 0.8, z + 0.34], [x, 1.09, z + 0.29], 0.03)
+      box(steel, x, 1.09, z + 0.29, 0.67, 0.058, 0.061)
+      box(steel, x, 0.86, z - 0.31, 0.24, 0.09, 0.32)
+      box(paint, x, 0.87, z + 0.55, 0.37, 0.21, 0.3)
+    }
+    block(side * 19.52, 99.15, 7.05, 1.81, 1.08)
+  }
+  for (const u of [696, 757]) {
+    for (let k of [-2, -1, 1, 2]) {
+      const x = U(u) + 1.72 * k
+      cyl(steel, x, 0.43, 127.4, 0.082, 0.86)
+      cyl(0xfcd867, x, 0.65, 127.4, 0.085, 0.12)
+      block(x, 127.4, 0.17, 0.17, 0.86)
+    }
+  }
+  for (let i = -4; i <= 4; i++) palm(U(726.5) + i * 4.7, 119.4 + 1.6 * sin(i * 3), 1.3 + 0.3 * cos(i))
+  for (const z of [113, 125.9]) {
+    box(0x477044, U(726.5), 0.49, z, 59.3, 0.98, 1)
+    for (let i = 0; i < 40; i++)
+      mesh(ball, i % 2 ? 0x6d9c43 : 0x709c49, U(726.5) - 29.3 + 1.5 * i, 0.93, z, 1.02, 0.34, 0.7, i)
+  }
+  for (let j of [-1, 1]) {
+    const edge = U(726.5) + j * 30.5
+    box(0x538039, edge, 0.5, 119.4, 1, 1, 11.5)
+    for (let i = 0; i < 3; i++) palm(edge - j * (2.75 + i * 2), 116 + i * 3.2, 5.7 + (i % 2) * 2)
+  }
+}
+
+function palm(x, z, h) {
+  cyl(0x987457, x, h / 2, z, 0.19, h)
+  if (h > 2) cyl(0xe2d6c0, x, 0.58, z, 0.21, 1.16)
+  for (let i = 0; i < 9; i++) {
+    const a = (i * tau) / 9 + z,
+      scale = h < 2 ? 0.58 : 1
+    mesh(
+      ball,
+      [0x3d7947, 0x679840, 0x56843f][i % 3],
+      x + sin(a) * 1.31 * scale,
+      h + 0.23 * sin(i * 4),
+      z + cos(a) * 1.31 * scale,
+      0.49 * scale,
+      0.28 * scale,
+      1.92 * scale,
+      a,
+      0.25 + 0.24 * sin(i * 4),
+    )
+  }
+  trees.push({ x, z })
 }

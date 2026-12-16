@@ -30,7 +30,7 @@ npm run dev
 | G | 以步行状态到达南门近景，按住 W 进入预约书柜区 |
 | P / R | 暂停 / 回到中央草坪 |
 
-[校园路网](docs/map.jpg) · [北门楼梯](docs/stairs.jpg) · [东侧下坡](docs/slope.jpg) · [图书馆南门](docs/south.jpg)
+[校园路网](docs/map.jpg) · [北门楼梯](docs/stairs.jpg) · [东侧下坡](docs/slope.jpg) · [南门全景](docs/south-wide.jpg) · [南门近景](docs/south.jpg) · [回望体育馆](docs/south-reverse.jpg) · [图书馆实拍索引](docs/library-video.md)
 
 图书馆取书任务支持两条路线。可以到北门广场的金色光圈，也可以下车走进南门，到一楼预约书柜前取书。已完成的任务不会重复计数。
 
@@ -44,7 +44,7 @@ npm run dev
 | 路面绘制和通行区域 | [terrain.js](src/terrain.js) |
 | 图书馆北立面、楼梯、人物踩踏高度 | [library.js](src/library.js) |
 | 南门台阶、柱廊、滑动门和预约书柜 | [southEntrance.js](src/southEntrance.js) |
-| 校园建筑、隧道和桥梁 | [buildings.js](src/buildings.js) |
+| 校园建筑、体育馆前场、隧道和桥梁 | [buildings.js](src/buildings.js) |
 | 树木、路灯、绿化 | [landscape.js](src/landscape.js) |
 | 角色、行人和车辆 | [actors.js](src/actors.js) |
 | 地标、任务和计时赛检查点 | [destinations.js](src/destinations.js) |
@@ -55,7 +55,7 @@ npm run dev
 
 **地图坐标**沿用校方平面图缩放后的 1220 × 1550 画布，向右为东、向下为南。使用 `pt(u, w)` 转为世界坐标，图书馆北侧的图上点 (730, 570) 为原点。世界坐标以米为单位，X 向东、Z 向南、Y 向上。修改建筑外形时同步检查 `block()`，导航在建筑和植被创建后一次性生成通行网格。
 
-**进度兼容**依赖地标数组下标。新增地标请追加，调整顺序时需同步迁移存档和任务。首轮协作可以优先补拍或核对图书馆南立面、楼梯级数和两侧坡度。
+**进度兼容**依赖地标数组下标。新增地标请追加，调整顺序时需同步迁移存档和任务。协作时可优先实测南门两段楼梯各自的级数、平台尺寸和两侧道路的高差。
 
 ### 验证改动
 
@@ -67,13 +67,13 @@ npm test
 npm run build
 ```
 
-测试会检查道路中心线、全部地标、校园任务、环校赛、上下台阶、双向坡道及离线页面操作。修改玩法后也请手动跑一遍受影响的路线。运行 `npm run format` 可统一格式。
+测试会检查道路中心线、全部地标、两条取书路线、环校赛、上下台阶、双向坡道及离线页面操作。修改玩法后也请手动跑一遍受影响的路线。运行 `npm run format` 可统一格式。
 
 ## 参考和局限
 
 - [中大 2024 年 3 月平面图](https://www.sysu.edu.cn/images/map-east-2024.jpg)用于手工绘制游戏路网。校内通行条件可能已变化，请勿用于现实导航。
 - [图书馆正面](https://ischool.sysu.edu.cn/sites/default/files/inline-images/17_3.jpg)和[台阶上回望草坪](https://ischool.sysu.edu.cn/sites/default/files/inline-images/18_2.jpg)用于北门建模。北门 32 级台阶、4.96 米台阶总高和 5.2 米侧路高差是游戏参数，尚未实测。
-- [图书馆预约服务说明](https://library.sysu.edu.cn/campus-reservation)确认东校园一楼南门设有预约书柜。南立面、雨棚、自动门和门厅按游戏需要近似建模，7 级台阶及 1.05 米高差为估算。
+- [图书馆预约服务说明](https://library.sysu.edu.cn/campus-reservation)确认东校园一楼南门设有预约书柜。南立面和门前道路参考[地面实拍及航拍](docs/library-video.md)。南门为两段宽梯，中间有平台。每段 14 级、总高 4.2 米为游戏估算，自动滑门和室内陈设按玩法设计。
 - 侧路向体育馆方向下坡。铺面参考[中大总务部的道路维修公告](https://zwc.sysu.edu.cn/article/631)。
 
 游戏模型由代码生成。仓库内的预览图均为实机截图。Three.js 的 MIT 许可随构建产物保留。

@@ -40,9 +40,9 @@ import {
 } from './engine.js'
 import { roads } from './roads.js'
 import { terrain, miniCan, sharpen, mwid, mhei } from './terrain.js'
-import { buildLibrary, isEntry, floorAt, foot } from './library.js'
-import { atLockers } from './southEntrance.js'
-import { buildCampus } from './buildings.js'
+import { buildLibrary, isEntry as libraryEntry, floorAt as libraryFloor, foot } from './library.js'
+import { atLockers, southPitch, southCeiling, southRear, southWall } from './southEntrance.js'
+import { buildCampus, gymHeight } from './buildings.js'
 import { plantCampus } from './landscape.js'
 import { createActors } from './actors.js'
 import { poi, route, quests } from './destinations.js'
@@ -84,10 +84,21 @@ bake()
 const { bike, brake, rider, walker, npcs } = createActors()
 const findPath = createNavigator()
 const pathToGoal = () => findPath(x, z, aim)
+function isEntry(x, z, margin = 0) {
+  return libraryEntry(x, z, margin) || gymHeight(x, z, margin) > 0
+}
+function floorAt(x, z) {
+  return gymHeight(x, z) || libraryFloor(x, z)
+}
 function region() {
-  if (isEntry(x, z)) {
+  if (gymHeight(x, z)) return '体育馆 · 台阶'
+  if (libraryEntry(x, z)) {
     if (z < 4) return '图书馆北门 · 台阶'
-    return z < 91 ? '一楼 · 预约书柜' : '图书馆南门 · 台阶'
+    return z < southWall
+      ? '一楼 · 预约书柜'
+      : southPitch(x, z) > 0
+        ? '图书馆南门 · 台阶'
+        : '图书馆南门 · 门廊'
   }
   if (abs(x) < 29 && z <= -45 && z > -250) return '中央草坪'
   if (abs(x) < 63 && z < 0 && z > -45) return '图书馆北广场'
@@ -394,7 +405,7 @@ function simulate(dt) {
     if (collision(a, b)) return false
     if (riding && isEntry(a, b, 0.83)) {
       if (t > stairHint) {
-        toast((b > 4 ? '南门' : '北门') + '台阶 · 按 F 下车步行')
+        toast((gymHeight(a, b, 0.83) ? '体育馆' : b > 4 ? '南门' : '北门') + '台阶 · 按 F 下车步行')
         stairHint = t + 4
       }
       return false
@@ -438,17 +449,17 @@ function draw() {
       r = i - 0.35
       break
     }
-  const groundY = isEntry(x, z)
+  const entry = isEntry(x, z)
+  const groundY = entry
     ? (floorAt(x, z - 0.14) + 2 * floorAt(x, z) + floorAt(x, z + 0.14)) / 4
     : floorAt(x, z)
   const slope = (grade(z + dz * 3) - grade(z - dz * 3)) / 6
-  const entry = isEntry(x, z)
-  const climbing = entry ? (z < 4 ? max(dz, 0) * 0.21 : z > 95 ? max(-dz, 0) * 0.12 : 0) : 0
+  const climbing = entry && z < 4 ? max(dz, 0) * 0.21 : max(-dz, 0) * southPitch(x, z)
   const angle = clamp(0.18 - tilt - slope - climbing, -0.86, 0.86)
   const lensY = groundY + 1.59
   const behindY = lensY + r * (0.14 + Math.tan(angle))
   const eyeY = min(
-    entry && z > 4 ? 5.04 : Infinity,
+    libraryEntry(x, z) && z > 4 ? southCeiling : Infinity,
     max(behindY, floorAt(x - dx * r, z - dz * r) + 0.66),
   )
   cam.position.set(x - dx * r, eyeY, z - dz * r)
@@ -476,7 +487,7 @@ function draw() {
   for (let m of tiles3d) m.visible = dist(m.boundingSphere.center) < 190 + m.boundingSphere.radius
   gl.render(scene, cam)
   // Keep the north-side route off the entrance while the locker pickup is closer.
-  const nearSouth = aim === poi[0] && abs(x) < 11 && z > 83 && z < 110
+  const nearSouth = aim === poi[0] && abs(x) < 11 && z >= southRear && z < 110
   $('tag').hidden = !aim || nearSouth
   if (aim === poi[0] && state.step === 0 && nav < 0) {
     $('detail').textContent = nearSouth ? '走到南门一楼预约书柜' : quests[0][1]
@@ -750,7 +761,7 @@ function visit() {
   keys = {}
   mount(on)
   if (!on) {
-    if (z > 80) bike.position.set(-8, 0.06, 98)
+    if (z > 80) bike.position.set(-11, 0.06, 98.9)
     else bike.position.set(-13, rise + 0.06, -20)
     bike.rotation.set(0, pi / 2, 0)
   }

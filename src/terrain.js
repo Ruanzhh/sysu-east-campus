@@ -56,8 +56,6 @@ function land(c, mask = false, mini = false) {
       [946, 344],
       [710, 301],
       [750, 301],
-      [694, 681],
-      [758, 682],
       [350, 1026],
     ]) {
       c.fillStyle = '#fff5d9'
@@ -109,32 +107,52 @@ function land(c, mask = false, mini = false) {
     for (let j of [-1, 1]) {
       const a = 730 + j * 56
       const p = [a, 545, a, 648, a - j * 1.8, 653, a - j * 6, 655, 730, 655]
-      line(c, p, 10.35, mini ? '#f1e8d3' : '#c4bdaf')
-      line(c, p, 7.5, mini ? '#fffbe7' : '#626a73')
+      line(c, p, 10.35, mini ? '#f1e8d3' : '#c6c2ad')
+      line(c, p, 7.5, mini ? '#fffbe7' : '#d9bd98')
       if (!mini) {
-        for (let k of [-1, 1]) {
-          line(c, [a + k * 3.41, 553, a + k * 3.41, 647], 0.105, '#e9e2ce')
+        // Tiled flanks with paired stone inlays, drainage grates and short joints.
+        c.fillStyle = '#b69675'
+        for (let i = 554; i < 648; i += 0.75) c.fillRect(a - 3.7, i, 7.4, 0.023)
+        for (let i = -4; i <= 4; i++) c.fillRect(a + i * 0.75, 554, 0.024, 94)
+        for (let side of [-1, 1]) {
+          const x = a + side * 3.7
+          c.fillStyle = '#656465'
+          c.fillRect(x - 0.12, 554, 0.24, 94)
+          c.fillStyle = '#f2e2c5'
+          c.fillRect(x - side * 0.42 - 0.15, 554, 0.3, 94)
+          c.fillStyle = '#8b7561'
+          c.fillRect(x - side * 0.69 - 0.05, 554, 0.1, 94)
         }
-        c.setLineDash([2.7, 4.3])
-        line(c, [a, 554, a, 642], 0.13, '#f3e8cb')
-        c.setLineDash([])
+        c.fillStyle = '#f7eace'
+        for (let i = 555; i < 647; i += 9) c.fillRect(a - 3.3, i, 6.6, 0.23)
       }
     }
   }
-  // The two walkways are aligned with the approaches on the gym side.
-  for (const [u, width] of [
-    [696, 5.5],
-    [730, 11],
-    [757, 5.5],
-  ]) {
-    c.fillStyle = mask ? '#ccc' : mini ? '#fff8de' : '#cbbaa2'
-    c.fillRect(u - width / 2, 644.5, width, 6.3)
-    if (!mask && !mini) {
-      c.fillStyle = '#9c8978'
-      for (let i = 0; i < 10; i++) c.fillRect(u - width / 2, 644.6 + i * 0.67, width, 0.036)
-      for (let j of [-1, 1]) c.fillRect(u + j * (width / 2 - 0.32), 644.6, 0.095, 6.2)
+  // South plaza. Keep the east–west walking line separate from the road along
+  // the gym. Two north–south paths go around the central planted island.
+  c.fillStyle = mask ? '#ddd' : mini ? '#fff6e6' : '#dfc7a5'
+  c.fillRect(674, 650.8, 112, 11)
+  for (const u of [696, 757]) c.fillRect(u - 3.5, 645, 7, 31.5)
+  c.fillRect(722, 645, 16, 9)
+  if (!mask && !mini) {
+    c.fillStyle = '#bca384'
+    for (let u = 674; u < 786; u += 0.75) c.fillRect(u, 651, 0.024, 10.6)
+    for (let w = 651; w < 661.7; w += 0.75) c.fillRect(674, w, 112, 0.024)
+    c.strokeStyle = '#977e68'
+    c.lineWidth = 0.22
+    c.strokeRect(723, 652.7, 14, 7)
+    c.strokeStyle = '#f7e5c4'
+    c.lineWidth = 0.6
+    c.strokeRect(722.56, 652.26, 14.88, 7.88)
+    for (const u of [696, 757]) {
+      c.fillStyle = '#fff6d8'
+      for (let i = -4; i <= 4; i++) c.fillRect(u - 1.72, 682 + i * 1.11 - 0.29, 3.44, 0.58)
     }
   }
+  c.fillStyle = mask ? '#000' : mini ? '#85b464' : '#8fb55b'
+  c.beginPath()
+  c.roundRect(700.5, 662.5, 52, 11.6, 1.8)
+  c.fill()
   for (let [u, w] of [
     [452, 885],
     [901, 728],

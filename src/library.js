@@ -1,4 +1,4 @@
-import { buildSouthEntrance, inSouthEntry, southHeight } from './southEntrance.js'
+import { buildSouthEntrance, inSouthEntry, southHeight, southRear } from './southEntrance.js'
 import {
   T,
   pi,
@@ -10,8 +10,7 @@ import {
   hypot,
   lerp,
   cube,
-  orb,
-  round,
+  ball,
   rise,
   placement,
   grade,
@@ -61,12 +60,13 @@ export function buildLibrary() {
     alloy = 0xa9b5b5,
     lip = 0xe2c0a2
   // Reserve the centre of the ground floor for a walkable south vestibule.
-  block(0, 43.5, 94, 81, 37, '图书馆')
-  for (const j of [-1, 1]) block(j * 28.1, 87.5, 37.8, 7, 37)
-  for (const j of [-1, 1]) block(30 * j, 1, 34, 7, 36)
-  box(0x815044, 0, 17.4, 48, 93.8, 33.6, 86)
-  box(0x815044, 0, -2.4, 44.5, 93.8, 6, 79)
-  for (const j of [-1, 1]) box(0x815044, j * 28.05, -2.4, 87.5, 37.7, 6, 7)
+  block(0, (southRear + 3) / 2, 94, southRear - 3, 37, '图书馆')
+  box(0x815044, 0, 14.9, (southRear + 5) / 2, 93.8, 40.6, southRear - 5)
+  for (const j of [-1, 1]) {
+    block(30 * j, 1, 34, 7, 36)
+    block(j * 28.1, (southRear + 91) / 2, 37.8, 91 - southRear, 37)
+    box(0x815044, j * 28.05, 14.9, (southRear + 91) / 2, 37.7, 40.6, 91 - southRear)
+  }
   box(0x493637, 0, 17.2, 4.94, 87, 34.5, 0.3)
   box(0x393738, 0, 2.24, 3.1, 86, 4.5, 0.9)
   box(sandstone, 0, 4.2, 0.8, 86, 1.45, 6)
@@ -149,17 +149,8 @@ export function buildLibrary() {
   }
   const emblem = new T.CanvasTexture(seal)
   emblem.colorSpace = T.SRGBColorSpace
-  mesh(
-    new T.PlaneGeometry(3.08, 3.08),
-    new T.MeshBasicMaterial({ map: emblem, transparent: true, alphaTest: 0.3 }),
-    0,
-    28,
-    2.78,
-    1,
-    1,
-    1,
-    pi,
-  )
+  const sealMaterial = new T.MeshBasicMaterial({ map: emblem, transparent: true, alphaTest: 0.3 })
+  mesh(new T.PlaneGeometry(3.08, 3.08), sealMaterial, 0, 28, 2.78, 1, 1, 1, pi)
   // Real openings: horizontal stone spandrels and rows of piers stand in front of recessed glazing.
   for (let j of [-1, 1]) {
     const cx = j * 11.05
@@ -259,14 +250,14 @@ export function buildLibrary() {
           const r = 0.22 + l * 0.36,
             h = H + 0.84 + sin(l * 0.76) * 0.55
           mesh(
-            orb,
+            ball,
             [0x31633b, 0x54843d, 0x457235][n % 3],
             px + r * sin(a),
             h,
             pz + r * cos(a),
-            0.14,
-            0.071,
-            0.49,
+            0.165,
+            0.082,
+            0.55,
             a,
             -cos(l * 0.76) * 0.85,
           )
@@ -303,8 +294,7 @@ export function buildLibrary() {
     }
     for (let k = 0; k <= 3; k++) box(0xc08062, 47.55 * j, 14.52, -4.45 + 29 * k, 1.25, 39.5, 2.68)
   }
-  placement.level = null
-  return buildSouthEntrance()
+  return buildSouthEntrance(sealMaterial)
 }
 
 export { isEntry, floorAt, foot }

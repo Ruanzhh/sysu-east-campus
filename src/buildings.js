@@ -14,6 +14,7 @@ import {
   mesh,
   box,
   cyl,
+  rod,
   sign,
   cream,
   brick,
@@ -62,6 +63,85 @@ function site(u, w, a, b, f, n = '', angle = 0, style = 0, dir = pi, col = brick
   placement.level = null
   placement.tr = null
 }
+// The gym forecourt in the reverse shot from the library (BV134411G71H, 07:55).
+// The landmark pickup stays on the flat apron, in front of the raised terrace.
+const gymX = U(731),
+  gymFoot = 166.8,
+  gymEnd = W(721) - 3.9,
+  gymRun = 0.54,
+  gymStep = 0.15,
+  gymCount = 14,
+  gymHalf = 10
+export function gymHeight(x, z, margin = 0) {
+  if (z < gymFoot - margin || z > gymEnd || abs(x - gymX) > gymHalf + margin) return 0
+  return gymStep * min(gymCount, 1 + Math.floor((z + margin - gymFoot) / gymRun))
+}
+function gym() {
+  site(731, 754, 61, 65, 4, '体育馆', 0, 0, pi, 0xd88755)
+  // North wall of the gym as seen from the library landing (BV134411G71H, 07:53).
+  const gx = gymX,
+    gz = W(721)
+  box(0xb2785d, gx, 17.5, W(754), 74, 12.4, 79.2)
+  box(0x595b59, gx, 24, W(754), 82, 1.94, 86)
+  box(0xbbb7aa, gx, 25.05, W(754), 82.2, 0.36, 86.2)
+  box(0x33515b, gx, 12.7, gz - 0.68, 70, 21, 0.95)
+  for (let i = -11; i <= 11; i++) box(steel, gx + i * 2.78, 19.3, gz - 1.36, 0.36, 7.8, 0.7)
+  for (const j of [-1, 1]) {
+    box(0xd9d7c8, gx + j * 30.8, 12.6, gz - 1.26, 11.2, 21.3, 1.41)
+    for (let k = -2; k <= 2; k++) box(0x998e80, gx + j * 30.8 + k * 2.18, 12.6, gz - 2, 0.23, 21.5, 0.45)
+  }
+  box(0xbb785f, gx, 9.28, gz - 2.1, 43.7, 18.56, 3.84)
+  box(0xc98a6b, gx, 11.2, gz - 4.05, 23.9, 6.35, 0.1)
+  for (let y of [6.8, 15.1, 18.4]) box(0x995f53, gx, y, gz - 4.11, 43.6, 0.21, 0.25)
+  for (let j of [-1, 1]) {
+    box(steel, gx + j * 14.4, 10, gz - 4.1, 1.28, 1.72, 0.19)
+    box(steel, gx + j * 19, 2.07, gz - 4.1, 2.1, 4.14, 0.25)
+  }
+  block(gx, gz - 2.05, 43.8, 4.33, 18.56)
+  // Keep the east and west approaches clear through the last road sample.
+  for (let j of [-1, 1]) {
+    for (let i of [1, 4, 7])
+      box(0x34464b, gx + j * i, 3.55, gz - 4.13, i === 1 ? 1.18 : 0.88, i === 1 ? 3.25 : 1.84, 0.28)
+    box(0xbd7b60, gx + j * 24.65, 2.82, gz - 2.27, 5.6, 5.64, 3.46)
+    box(0x483e38, gx + j * 24.65, 3.12, gz - 4.02, 4.4, 2.55, 0.21)
+    block(gx + j * 24.65, gz - 2.27, 5.6, 3.46, 5.64)
+  }
+  sign('体育馆', gx, 5.95, gz - 4.27, 4.6, 1.15, pi, '#955c49')
+
+  const h = gymCount * gymStep,
+    top = gymFoot + gymCount * gymRun
+  box(0xc3b9a6, gx, h / 2, (top + gymEnd) / 2, gymHalf * 2, h, gymEnd - top)
+  for (let i = 0; i < gymCount; i++) {
+    const y = (i + 1) * gymStep,
+      z = gymFoot + (i + 0.5) * gymRun
+    box(0xb9ae9e, gx, y / 2, z, gymHalf * 2, y, gymRun)
+    box(0xe1d5c1, gx, y - 0.025, z - 0.24, gymHalf * 2, 0.05, 0.07)
+  }
+  // Sloping lawn on both sides with a light coping along the steps.
+  const edge = new T.Shape()
+  edge.moveTo(0, 0)
+  edge.lineTo(0, h)
+  edge.lineTo(gymEnd - top, h)
+  edge.lineTo(gymEnd - 146.6, 0.07)
+  edge.lineTo(gymEnd - 146.6, 0)
+  edge.closePath()
+  const turf = new T.ExtrudeGeometry(edge, { depth: 17, bevelEnabled: false })
+  for (let j of [-1, 1]) {
+    const x = gx + j * (gymHalf + 8.5)
+    mesh(turf, 0x90b855, x - 8.5, 0, gymEnd, 1, 1, 1, pi / 2)
+    block(x, (gymEnd + 146.6) / 2, 17, gymEnd - 146.6, h)
+    const side = gx + j * gymHalf
+    rod(cream, [side, 0.17, gymFoot], [side, h + 0.1, top], 0.16)
+    const lamp = gx + j * 12.2
+    cyl(white, lamp, 4.7, 157, 0.105, 8.96)
+    rod(white, [lamp, 9.18, 157], [lamp - j * 0.87, 10.37, 157], 0.11)
+    box(cream, lamp - j * 1.32, 10.38, 157, 1.18, 0.15, 0.42)
+  }
+  // Dark plinth visible in both ground-level views. Its inscription is unreadable.
+  box(0x594a43, gx, 1.06, 169.85, 5.5, 2.12, 2.82)
+  box(0x6b5149, gx, 2.34, 169.85, 5.14, 0.56, 2.61)
+  block(gx, 169.85, 5.5, 2.82, 2.62)
+}
 export function buildCampus() {
   for (let i = 0; i < 5; i++) {
     site(840, 365 + i * 38, 74, 11, 4, '公共教学楼', 0, 0, 0, 0xd57042)
@@ -74,10 +154,7 @@ export function buildCampus() {
     mesh(tube, stone, U(653), 3.45 + i * 3, W(470), 22.6 + i * 1.2, 0.21, 11 + i * 1.1)
   }
   sign('湖 畔 餐 厅', U(653), 2.7, W(479.3), 9, 1.4, 0)
-  site(731, 754, 61, 65, 4, '体育馆', 0, 0, pi, 0xd88755)
-  box(cream, U(731), 14, W(754), 80, 3.9, 83)
-  for (let i = -29; i <= 29; i++) box(stone, U(731 + i), 9, W(721), 0.38, 8.1, 1)
-  sign('体 育 馆', U(731), 12.9, W(719.4), 13, 2.6, pi, '#bd6636')
+  gym()
   site(823, 727, 18, 104, 3, '体育场看台')
   site(573, 747, 56, 43, 2, '游泳池', 0, 0, 0, 0x80acbe)
   for (let [u, w] of [
