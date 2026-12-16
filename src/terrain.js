@@ -1,6 +1,20 @@
 import { T, pi, tau, rnd, pick, lay, mesh, box, S, U, W, mu, mw, canvas } from './engine.js'
-import { roads, ponds, edge, outline, south, paths, courts, lawnLanes, southBank } from './roads.js'
+import {
+  roads,
+  ponds,
+  edge,
+  ring,
+  outline,
+  south,
+  paths,
+  courts,
+  lawnLanes,
+  southBank,
+} from './roads.js'
 import { paintSports } from './sports.js'
+import { livingPaving, hillMesh } from './living.js'
+import { paintConstruction } from './construction.js'
+import { paintTunnel } from './tunnel.js'
 
 function trace(c, p) {
   c.beginPath()
@@ -192,11 +206,28 @@ function land(c, mask = false, mini = false) {
   c.fillRect(714.2, 229, 31.6, 68)
   for (let { p, width } of edge) {
     line(c, p, width + 1.5, mask ? '#000' : '#676f77')
+    if (!mask && !mini && p === ring) {
+      // Stroke the pairs of markings concentrically so they follow every bend.
+      c.save()
+      line(c, ring, 30.78, '#f8f2da')
+      line(c, ring, 30.4, '#676f77')
+      for (const d of [21.22, 12.13]) {
+        c.setLineDash([3.5, 4.25])
+        line(c, ring, d + 0.34, '#f9f4dc')
+        c.setLineDash([])
+        line(c, ring, d, '#676f77')
+      }
+      line(c, ring, 3.12, '#d1c5ab')
+      c.restore()
+    }
     if (!mask) line(c, p, 2.5, '#93b96f')
   }
   for (let p of paths) fill(c, p, mask ? '#ddd' : '#e1c5a0')
-  for (let { p, width } of roads) line(c, p, width + 1.6, mask ? '#ccc' : mini ? '#eef2d7' : '#dfd1b5')
-  for (let { p, width } of roads)
+  // Leave the two lanes of the ring road intact underneath the elevated footbridge.
+  const visibleRoads = mask || mini ? roads : roads.filter(({ name }) => name !== '跨路天桥')
+  for (let { p, width } of visibleRoads)
+    line(c, p, width + 1.6, mask ? '#ccc' : mini ? '#eef2d7' : '#dfd1b5')
+  for (let { p, width } of visibleRoads)
     line(c, p, width, mask ? '#fff' : mini ? '#fff8de' : width >= 7 ? '#707b82' : '#d2c4a9')
   if (!mask && !mini) {
     for (let { p, width } of roads)
@@ -212,7 +243,6 @@ function land(c, mask = false, mini = false) {
       [946, 344],
       [710, 301],
       [750, 301],
-      [350, 1026],
     ]) {
       c.fillStyle = '#fff5d9'
       for (let i = -3; i <= 3; i++) c.fillRect(u + i * 1.04, w - 1.6, 0.55, 3.2)
@@ -299,9 +329,12 @@ function land(c, mask = false, mini = false) {
   c.roundRect(700.5, 662.5, 52, 11.6, 1.8)
   c.fill()
   paintSports(c, mask, mini)
+  livingPaving(c, mask, mini)
+  paintTunnel(c, mask, mini)
+  paintConstruction(c, mask, mini)
   for (let [u, w, r] of [
     [234, 850, 8],
-    [690, 1374, 16],
+    [690, 1371, 17.9],
   ]) {
     c.beginPath()
     c.arc(u, w, r, 0, tau)
@@ -329,7 +362,7 @@ groundTex.colorSpace = T.SRGBColorSpace
 groundTex.anisotropy = 8
 mesh(
   lay(new T.PlaneGeometry(mwid * S, mhei * S, 1, 1250), W(mhei / 2)),
-  new T.MeshLambertMaterial({ map: groundTex }),
+  new T.MeshLambertMaterial({ map: groundTex, alphaTest: 0.45 }),
   U(mwid / 2),
   0,
   W(mhei / 2),
@@ -339,7 +372,8 @@ mesh(
   0,
   -pi / 2,
 )
-box(0x8bb265, 0, -0.6, 0, 4200, 1, 4300)
+hillMesh(groundTex, mwid, mhei)
+box(0x8bb265, 0, -6, 0, 4200, 1, 4300)
 const detailCanvas = canvas(2048, 2048),
   dc = detailCanvas.getContext('2d')
 const nearTex = new T.CanvasTexture(detailCanvas)
@@ -349,6 +383,7 @@ const streetPatch = mesh(
   new T.PlaneGeometry(160 * S, 160 * S, 1, 160),
   new T.MeshLambertMaterial({
     map: nearTex,
+    alphaTest: 0.45,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -2,

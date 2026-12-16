@@ -28,6 +28,7 @@ try {
         steps,
         southHeight: result.southHeight,
         ...result.surroundings,
+        ...result.living,
       })
     } else {
       await page.locator('#game canvas').waitFor()
@@ -48,6 +49,15 @@ try {
       await page.keyboard.press('m')
       await page.locator('#scenery').selectOption({ label: '北门牌坊' })
       await page.locator('#place').filter({ hasText: '北门牌坊' }).waitFor({ timeout: 5000 })
+      for (const [label, place] of [
+        ['隧道内', '中环路隧道'],
+        ['一饭里面', '就餐区'],
+        ['天桥上看明德园', '跨路天桥'],
+      ]) {
+        await page.keyboard.press('m')
+        await page.locator('#scenery').selectOption({ label })
+        await page.locator('#place').filter({ hasText: place }).waitFor({ timeout: 5000 })
+      }
       await page.keyboard.press('r')
       await page.waitForFunction(
         () => document.getElementById('mode').textContent.includes('小电驴'),

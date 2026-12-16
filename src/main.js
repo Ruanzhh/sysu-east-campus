@@ -44,7 +44,11 @@ import { terrain, miniCan, sharpen, mwid, mhei } from './terrain.js'
 import { buildLibrary, isEntry as libraryEntry, floorAt as libraryFloor, foot } from './library.js'
 import { atLockers, southPitch, southCeiling, southRear, southWall } from './southEntrance.js'
 import { standHeight } from './sports.js'
+import { hillHeight, livingPlace } from './living.js'
+import { bridgePoint, bridgeHeight } from './bridge.js'
+import { tunnelPoint, tunnelHeight, tunnelCeiling, tunnelLocation } from './tunnel.js'
 import { buildCampus, gymHeight } from './buildings.js'
+import { dining, diningHeight, diningPoint, doorCoords } from './dining.js'
 import { plantCampus } from './landscape.js'
 import { createActors } from './actors.js'
 import { poi, route, quests } from './destinations.js'
@@ -54,6 +58,7 @@ import { createNavigator } from './navigation.js'
 placement.onGround = true
 const updateSouthDoors = buildLibrary()
 buildCampus()
+const updateDiningDoors = dining()
 plantCampus()
 placement.onGround = false
 const clouds = group()
@@ -85,14 +90,28 @@ bake()
 
 const { bike, brake, rider, walker, npcs } = createActors()
 const findPath = createNavigator()
-const pathToGoal = () => findPath(x, z, aim)
+const pathToGoal = () =>
+  findPath(x, z, aim, riding && nav < 0 && race < 0 && aim === poi[2] && state.step === 2)
 function isEntry(x, z, margin = 0) {
-  return libraryEntry(x, z, margin) || gymHeight(x, z, margin) > 0 || standHeight(x, z, margin) > 0
+  return (
+    diningHeight(x, z, margin) > 0 ||
+    libraryEntry(x, z, margin) ||
+    gymHeight(x, z, margin) > 0 ||
+    standHeight(x, z, margin) > 0
+  )
+}
+function roadHeight(x, z) {
+  if (z > W(995)) return tunnelHeight(x, z) || hillHeight(x, z)
+  if (z > W(840) && z < W(950)) return bridgeHeight(x, z)
+  return grade(z)
 }
 function floorAt(x, z) {
+  if (z > W(840)) return diningHeight(x, z) || roadHeight(x, z)
   return standHeight(x, z) || gymHeight(x, z) || libraryFloor(x, z)
 }
 function region() {
+  if (bridgeHeight(x, z) > 0) return '跨路天桥'
+  if (diningHeight(x, z)) return doorCoords(x, z)[1] < 0 ? '第一食堂 · 门廊' : '第一食堂 · 就餐区'
   if (standHeight(x, z)) return '体育场 · 看台'
   if (gymHeight(x, z)) return '体育馆 · 台阶'
   if (libraryEntry(x, z)) {
@@ -114,6 +133,12 @@ function region() {
     w = mw(z),
     best = 17,
     n = ''
+  if (w > 995 && w < 1170) {
+    const name = tunnelLocation(x, z)
+    if (name) return name
+  }
+  const living = w > 937 && livingPlace(u, w)
+  if (living) return living
   if (w > 163 && w < 225 && abs(x) < 22) return '北门牌坊'
   if (u > 781 && u < 900 && w > 359 && w < 531) return u < 811 ? '公教楼 · 连廊' : '公教楼 · 内院'
   if (u > 803 && u < 863 && w > 538 && w < 567) return '公教楼 · 车棚'
@@ -253,7 +278,7 @@ function next() {
   aim = race >= 0 ? route[race] : poi[nav >= 0 ? nav : state.step < 3 ? state.step : -1]
   if (!aim) aim = poi.filter((o) => !state.found.includes(o.id)).sort((a, b) => dist(a) - dist(b))[0]
   marker.visible = !!aim
-  if (aim) marker.position.set(aim.x, grade(aim.z), aim.z)
+  if (aim) marker.position.set(aim.x, roadHeight(aim.x, aim.z), aim.z)
   $('tag').hidden = !aim
   $('count').textContent = state.found.length + ' / ' + poi.length
   $('chapter').textContent =
@@ -338,19 +363,26 @@ function collision(a, b, camH = 0, extra = 0) {
   if (!camH) for (const o of trees) if ((o.x - a) ** 2 + (o.z - b) ** 2 < (0.8 + extra) ** 2) return true
   return false
 }
+// A camera probe can look across a railing to a different level. Exclude
+// those samples from the longitudinal grade used by the rider and the lens.
+function slopeBetween(a, b, dx, dz) {
+  const rise = roadHeight(a + dx, b + dz) - roadHeight(a - dx, b - dz)
+  const run = 2 * hypot(dx, dz)
+  return abs(rise) > run * 0.45 ? 0 : rise / run
+}
 function pitch(a, b, h) {
-  return -Math.atan2(grade(b + 0.67 * cos(h)) - grade(b - 0.67 * cos(h)), 1.34)
+  return -Math.atan(slopeBetween(a, b, 0.67 * sin(h), 0.67 * cos(h)))
 }
 function mount(on) {
   if (on && isEntry(x, z, 1.01)) {
-    toast('走下台阶再骑车')
+    toast(diningHeight(x, z, 1.01) ? '走出食堂再骑车' : '走下台阶再骑车')
     return
   }
   if (!on) {
     const side = collision(x + cos(yaw) * 1.38, z - sin(yaw) * 1.38) ? -1 : 1
     bike.position.set(
       x + side * cos(yaw) * 1.38,
-      0.06 + grade(z - side * sin(yaw) * 1.38),
+      0.06 + roadHeight(x + side * cos(yaw) * 1.38, z - side * sin(yaw) * 1.38),
       z - side * sin(yaw) * 1.38,
     )
     bike.rotation.set(pitch(x, z, yaw), yaw, 0, 'YXZ')
@@ -421,13 +453,15 @@ function simulate(dt) {
     if (riding && isEntry(a, b, 0.83)) {
       if (t > stairHint) {
         toast(
-          (standHeight(a, b, 0.83)
-            ? '看台'
-            : gymHeight(a, b, 0.83)
-              ? '体育馆'
-              : b > 4
-                ? '南门'
-                : '北门') + '台阶 · 按 F 下车步行',
+          (diningHeight(a, b, 0.83)
+            ? '一饭'
+            : standHeight(a, b, 0.83)
+              ? '看台'
+              : gymHeight(a, b, 0.83)
+                ? '体育馆'
+                : b > 4
+                  ? '南门'
+                  : '北门') + '台阶 · 按 F 下车步行',
         )
         stairHint = t + 4
       }
@@ -439,15 +473,16 @@ function simulate(dt) {
   if (pass(x, z + dz)) z += dz
   if (dt > 1e-8 && abs(v) > 1 && hypot(x - prevX, z - prevZ) < abs(v) * dt * 0.22) v *= 0.42
   updateSouthDoors(x, z, dt)
+  updateDiningDoors(x, z, dt)
   walkPhase += v * dt * 3
-  rider.p.position.set(x, 0.06 + grade(z), z - 0.1 * cos(yaw))
+  rider.p.position.set(x, 0.06 + roadHeight(x, z), z - 0.1 * cos(yaw))
   rider.p.position.x -= 0.1 * sin(yaw)
   walker.p.position.set(x, floorAt(x, z), z)
   walker.p.rotation.y = yaw
   walker.legs.forEach((l, i) => (l.rotation.x = sin(walkPhase + i * pi) * min(abs(v) * 0.15, 0.65)))
   walker.body.position.y = 0.84 + 0.04 * abs(sin(walkPhase))
   if (riding) {
-    bike.position.set(x, 0.06 + grade(z), z)
+    bike.position.set(x, 0.06 + roadHeight(x, z), z)
     bike.rotation.set(
       pitch(x, z, yaw),
       yaw,
@@ -479,7 +514,7 @@ function draw() {
     : entry
       ? (floorAt(x, z - 0.14) + 2 * floorAt(x, z) + floorAt(x, z + 0.14)) / 4
       : floorAt(x, z)
-  const slope = (grade(z + dz * 3) - grade(z - dz * 3)) / 6
+  const slope = slopeBetween(x, z, dx * 3, dz * 3)
   const climbing =
     standY && standY < 4.59
       ? max(-dx, 0) * 0.27
@@ -493,6 +528,8 @@ function draw() {
     libraryEntry(x, z) && z > 4 ? southCeiling : Infinity,
     headroom(x - dx * r, z - dz * r),
     headroom(x, z),
+    tunnelCeiling(x - dx * r, z - dz * r),
+    tunnelCeiling(x, z),
     max(behindY, floorAt(x - dx * r, z - dz * r) + 0.66),
   )
   cam.position.set(x - dx * r, eyeY, z - dz * r)
@@ -507,11 +544,11 @@ function draw() {
   jewel.rotation.y = t * 1.9
   for (let n of npcs) {
     let [a, b, u, w] = n.a,
-      l = u + w,
+      l = hypot(u, w),
       f = (n.t + t * n.v) % (2 * l),
       k = f > l ? 2 - f / l : f / l
-    n.p.position.set(a + k * u, grade(b + k * w), b + k * w)
-    n.p.rotation.y = (u ? pi / 2 : 0) + (f > l ? pi : 0)
+    n.p.position.set(a + k * u, roadHeight(a + k * u, b + k * w), b + k * w)
+    n.p.rotation.y = atan2(u, w) + (f > l ? pi : 0)
     n.legs[0].rotation.x = sin(f * 4) * 0.44
     n.legs[1].rotation.x = -n.legs[0].rotation.x
     n.p.visible = dist(n.p.position) < 67
@@ -534,7 +571,7 @@ function draw() {
       prev = p
     }
     let turn = path.find((p) => dist(p) > 10) || aim
-    let s = V(turn.x, grade(turn.z) + 4.25, turn.z).project(cam),
+    let s = V(turn.x, roadHeight(turn.x, turn.z) + 4.25, turn.z).project(cam),
       a = wrap(atan2(turn.x - x, turn.z - z) - view)
     let hit = abs(a) < pi / 2 && s.x >= -0.8 && s.x <= 0.8 && s.z < 1
     $('tag').style.left = (hit ? clamp(50 + s.x * 50, 18, 82) : a > 0 ? 12 : 88) + '%'
@@ -570,7 +607,13 @@ function chart(full) {
   // Overhead galleries should connect the wings visually without closing the
   // lanes underneath on either the map or the navigation grid.
   c.fillStyle = full ? '#ac71558f' : '#3159566b'
-  for (const r of roofs) c.fillRect(r.x - r.w, r.z - r.d, 2 * r.w, 2 * r.d)
+  for (const r of roofs) {
+    c.save()
+    c.translate(r.x, r.z)
+    c.rotate(-r.a)
+    c.fillRect(-r.w, -r.d, 2 * r.w, 2 * r.d)
+    c.restore()
+  }
   for (let o of blocks)
     if (o.h >= 7) {
       c.save()
@@ -612,7 +655,8 @@ function chart(full) {
       ['筱园东路', 908, 488, -1.23],
       ['中环路隧道', 441, 1117, 0.8],
       ['天桥', 664, 893, 0],
-      ['二横路', 659, 1230, -0.3],
+      ['中二横路', 679, 1220, -0.3],
+      ['施工绕行', 533, 1311, -0.608],
     ]) {
       c.save()
       c.translate(U(u), W(v))
@@ -785,6 +829,29 @@ const surroundings = [
   ['逸仙道', 710, 289, 180, 0.116],
   ['北门牌坊', 730, 214, 180, 0.244],
   ['校外看牌坊', 730, 177, 0, 0.235],
+  ['教学区隧道口', ...tunnelPoint(-52, -3.05), 45, 0.14],
+  ['隧道内', ...tunnelPoint(-12, -3.05), 45, 0.16],
+  ['生活区引坡', ...tunnelPoint(54, -3.05), 45, 0.145],
+  ['骑回教学区', ...tunnelPoint(64, 3.05), 225, 0.15],
+  ['生活区岔口', 518, 1196, 66, 0.206],
+  ['一饭门前', ...diningPoint(0, -15.3), 45, 0.267],
+  ['一饭里面', ...diningPoint(0, 7.8), 45, 0.187],
+  ['格致园南侧围挡', 526, 1201, -90, 0.19],
+  ['明德园', 635, 1158, 177, 0.198],
+  ['明德园 6 号', 468, 1063, 81, 0.178],
+  ['门诊部', 529, 1027, 91, 0.23],
+  ['格致园 3 号', 476, 1182, -47, 0.25],
+  ['中二横路', 645, 1224, -150, 0.26],
+  ['三饭和四饭', 634, 1306, 135, 0.246],
+  ['生活区环岛', 728, 1369, -117, 0.191],
+  ['至善园', 766, 1298, 176, 0.208],
+  ['慎思园', 621, 1421, -147, 0.221],
+  ['三饭西侧绕行', 587, 1253, 42, 0.16],
+  ['林间步道', 543, 1133, -151, 0.173],
+  ['天桥教学区入口', ...bridgePoint(0, 33.3), -67.38, 0.155],
+  ['天桥上看明德园', ...bridgePoint(21), 22.62, 0.104],
+  ['贝岗村大街西段', 595, 1245, -52, 0.163],
+  ['至善园 10 号改造', 769, 1416, -43, 0.218],
 ]
 const visits = [
   ['图书馆北门正面', 0, -90, 0, 0.115, true],
@@ -800,7 +867,7 @@ const visits = [
     W(w),
     (yaw * pi) / 180,
     tilt,
-    !standHeight(U(u), W(w)),
+    !standHeight(U(u), W(w)) && !diningHeight(U(u), W(w)),
   ]),
 ]
 function visit() {
@@ -824,7 +891,10 @@ function visit() {
   keys = {}
   mount(on)
   if (!on) {
-    if (standHeight(x, z)) bike.position.set(U(853), 0.06, W(700))
+    if (diningHeight(x, z)) {
+      const [u, w] = diningPoint(-6, -6.7)
+      bike.position.set(U(u), 0.06, W(w))
+    } else if (standHeight(x, z)) bike.position.set(U(853), 0.06, W(700))
     else if (z > 80) bike.position.set(-11, 0.06, 98.9)
     else bike.position.set(-13, rise + 0.06, -20)
     bike.rotation.set(0, pi / 2, 0)
@@ -839,7 +909,26 @@ function southVisit() {
 }
 $('south').onclick = southVisit
 const scenery = $('scenery')
-visits.forEach(([name], i) => scenery.add(new Option(name, String(i))))
+// Keep L cycling in the same order while grouping the direct jumps on mobile.
+const districts = {
+  图书馆北门正面: '图书馆',
+  公教楼西入口: '教学区',
+  体育馆南侧: '运动区',
+  逸仙道: '北门',
+  教学区隧道口: '中环路隧道',
+  生活区岔口: '生活区',
+  天桥教学区入口: '跨路天桥',
+  贝岗村大街西段: '施工绕行',
+}
+let options
+visits.forEach(([name], i) => {
+  if (districts[name]) {
+    options = document.createElement('optgroup')
+    options.label = districts[name]
+    scenery.append(options)
+  }
+  options.append(new Option(name, String(i)))
+})
 scenery.onchange = () => {
   if (scenery.value === '') return
   if (race < 0) angleIndex = Number(scenery.value)

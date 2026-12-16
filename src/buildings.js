@@ -2,6 +2,10 @@ import { academic } from './academic.js'
 import { waterside } from './waterside.js'
 import { sports } from './sports.js'
 import { northAxis } from './northAxis.js'
+import { buildConstruction } from './construction.js'
+import { buildBridge } from './bridge.js'
+import { buildTunnel } from './tunnel.js'
+import { residences } from './residences.js'
 import {
   T,
   pi,
@@ -229,99 +233,36 @@ export function buildCampus() {
     [332, 815, 66, 17, '筱园 4 号', 0.48],
   ])
     site(u, w, a, d, 4, n, r)
-  for (let [u, w, n] of [
-    [635, 950, 1],
-    [595, 986, 2],
-    [646, 999, 3],
-    [649, 1046, 5],
-    [596, 1050, 8],
-    [651, 1091, 7],
-    [601, 1097, 10],
-    [654, 1136, 9],
-    [605, 1141, 12],
-  ])
-    site(u, w, 37, 17, 7, '明德园 ' + n + ' 号', 0.08, 1)
-  site(492, 1054, 64, 24, 4, '明德园 6 号', 0.71)
-  site(557, 1029, 31, 25, 3, '门诊部')
-  site(603, 1199, 59, 28, 3, '第一、第五食堂', 0.65, 0, pi, 0xca784c)
-  site(650, 1182, 49, 28, 3, '第一、第五食堂', 0.06)
-  site(416, 1219, 83, 15, 7, '格致园', 0.75, 1)
-  site(442, 1248, 88, 15, 7, '格致园', 0.75, 1)
-  site(384, 1167, 86, 16, 7, '格致园', 0.76, 1)
-  site(650, 1285, 41, 42, 3, '第三、第四食堂', 0.39)
-  for (let [u, w, n] of [
-    [790, 1235, 1],
-    [722, 1241, 2],
-    [800, 1285, 3],
-    [720, 1292, 4],
-    [805, 1332, 5],
-    [739, 1337, 6],
-    [810, 1391, 7],
-    [745, 1395, 8],
-    [814, 1440, 9],
-    [752, 1446, 10],
-  ])
-    site(u, w, 48, 18, 7, '至善园 ' + n + ' 号', 0.09, 1)
-  for (let [u, w, n] of [
-    [567, 1308, 1],
-    [507, 1349, 2],
-    [600, 1344, 3],
-    [539, 1389, 4],
-    [622, 1376, 5],
-    [576, 1415, 6],
-    [648, 1416, 7],
-    [604, 1450, 8],
-    [682, 1459, 9],
-    [632, 1486, 10],
-  ])
-    site(u, w, n >= 9 ? 30 : n < 5 ? 32 : 41, 16, 7, '慎思园 ' + n + ' 号', 0.55, 1)
+  residences()
+  buildConstruction()
   northAxis()
-  // Aligned retaining walls and portals keep the through lane separate from the ring road.
-  function rail(a, b, c, d, half, high, roof = false) {
-    let L = hypot(c - a, d - b) * S
+  buildTunnel()
+  function rail(a, b, c, d, half, high) {
+    const L = hypot(c - a, d - b) * S
     placement.tr = { x: U((a + c) / 2), z: W((b + d) / 2), k: 1, y: 1, a: atan2(c - a, d - b) }
-    for (let j of [-1, 1]) {
-      box(roof ? 0xddd8c8 : stone, j * half, high * 0.5, 0, 0.42, high, L + 0.3)
+    for (const j of [-1, 1]) {
+      box(stone, j * half, high * 0.5, 0, 0.42, high, L + 0.3)
       block(j * half, 0, 0.42, L, high)
-      box(roof ? 0x38827e : steel, j * half, high * 0.68, 0, 0.5, roof ? 0.46 : 0.11, L)
-      for (let i = 2; i < L; i += 4)
-        box(roof ? stone : steel, j * half, 0.66, i - L / 2, 0.56, 1.35, 0.3)
-    }
-    if (roof) {
-      box(stone, 0, high + 0.12, 0, 2 * half + 0.6, 0.6, L + 0.4)
-      const light = new T.MeshBasicMaterial({ color: 0xfffad8 })
-      for (let i = 1; i < L; i += 6) box(light, 0, high - 0.25, i - L / 2, 3.5, 0.1, 0.45)
+      box(steel, j * half, high * 0.68, 0, 0.5, 0.11, L)
+      for (let i = 2; i < L; i += 4) box(steel, j * half, 0.66, i - L / 2, 0.56, 1.35, 0.3)
     }
     placement.tr = null
   }
-  rail(377, 1052, 455, 1127, 8.5, 6.2, true)
-  rail(455, 1127, 513, 1189, 8.5, 6.2, true)
-  rail(628, 871, 649, 917, 3.64, 1.15)
+  buildBridge()
 
   rail(949, 337, 959, 309, 7.8, 1.1)
   rail(400, 641, 434, 683, 15.9, 1.05)
 
   for (let [u, w, n, a] of [
-    [374, 1049, '中环路隧道', -2.32],
-    [516, 1192, '中环路隧道', 0.76],
     [710, 239, '逸 仙 道', 0],
     [750, 239, '逸 仙 道', 0],
     [684, 681, '筱园西路', 0],
     [921, 386, '筱园东路', 2.81],
     [287, 703, '谷河北路', 0.9],
-    [552, 1206, '第一食堂 →', -0.78],
   ]) {
     let xx = U(u),
       zz = W(w)
     sign(n, xx, 4.92, zz, 7, 1.37, a)
-    for (let j of [-1, 1])
-      cyl(
-        steel,
-        xx + j * (n.includes('隧道') ? 7.8 : 3.36) * cos(a),
-        2.45,
-        zz - j * (n.includes('隧道') ? 7.8 : 3.36) * sin(a),
-        0.08,
-        4.9,
-      )
+    for (let j of [-1, 1]) cyl(steel, xx + j * 3.36 * cos(a), 2.45, zz - j * 3.36 * sin(a), 0.08, 4.9)
   }
 }

@@ -1,4 +1,5 @@
 import { abs, min, max, hypot, S, U, W, mu, mw, trees, blocks } from './engine.js'
+import { tunnelLocal } from './tunnel.js'
 import { poi } from './destinations.js'
 import { terrain, mwid, mhei } from './terrain.js'
 
@@ -9,6 +10,7 @@ export function createNavigator() {
     rows = mhei / stride,
     N = cols * rows,
     grid = new Uint8Array(N),
+    crossing = new Int8Array(N),
     parent = new Int32Array(N),
     cost = new Int32Array(N)
   const gx = (i) => U((i % cols) * stride),
@@ -17,6 +19,17 @@ export function createNavigator() {
   for (let i = 0; i < N; i++) {
     let a = terrain((i % cols) * stride, Math.floor(i / cols) * stride)
     grid[i] = a < 46 ? 0 : a >= 248 ? 1 : a > 160 ? 2 : 8
+    if (!grid[i]) continue
+    const u = (i % cols) * stride,
+      w = Math.floor(i / cols) * stride
+    if (w > 870 && w < 904 && u > 610 && u < 676) crossing[i] = 2
+    if (w > 1016 && w < 1161 && u > 337 && u < 484) {
+      const [s, q] = tunnelLocal(gx(i), gz(i))
+      if (s > -67 && s < 98 && abs(q) < 8.6) {
+        crossing[i] = q < 0 ? -1 : 1
+        if (abs(q) > 5.2) grid[i] = 3
+      }
+    }
   }
   function stamp(x, z, r, test) {
     let center = cell(x, z),
@@ -36,6 +49,7 @@ export function createNavigator() {
     )
   for (let o of trees) stamp(o.x, o.z, 2, (x, z) => x * x + z * z < 3.9)
   let cached = null,
+    lastUnderpass = false,
     prevPath = [],
     oldX,
     oldZ
@@ -58,7 +72,8 @@ export function createNavigator() {
       if (ans !== undefined) return ans
     }
   }
-  function solve(aim) {
+  function solve(aim, underpass) {
+    lastUnderpass = underpass
     cached = aim
     const end = closeCell(aim, false)
     parent.fill(-1)
@@ -82,7 +97,14 @@ export function createNavigator() {
       for (let m = 0; m < 8; m++) {
         let k = i + dirs[m]
         if (!grid[k]) continue
-        const D = d + grid[k] * (m >= 4 ? 7 : 5)
+        // This search works backwards. Prefer the right-hand bore in each
+        // direction. A delivery rider should follow the tunnel signs instead
+        // of the shortcut over the footbridge.
+        const side = crossing[k]
+        let move = grid[k]
+        if (side === 2 && underpass) move = 16
+        else if ((side === 1 && k < i) || (side === -1 && k > i)) move += 3
+        const D = d + move * (m >= 4 ? 7 : 5)
         if (D >= cost[k]) continue
         if (m >= 4 && (!grid[i + (m < 6 ? 1 : -1)] || !grid[i + (m % 2 ? -cols : cols)])) continue
         parent[k] = i
@@ -92,11 +114,12 @@ export function createNavigator() {
       }
     }
   }
-  function pathToGoal(x, z, aim) {
+  function pathToGoal(x, z, aim, underpass = false) {
     if (aim === poi[0] && abs(x) < 25 && z < -23 && z > -162) return [aim]
     if (!aim) return []
-    if (cached === aim && hypot(x - oldX, z - oldZ) < 1.12) return prevPath
-    if (cached !== aim) solve(aim)
+    if (cached === aim && lastUnderpass === underpass && hypot(x - oldX, z - oldZ) < 1.12)
+      return prevPath
+    if (cached !== aim || lastUnderpass !== underpass) solve(aim, underpass)
     oldX = x
     oldZ = z
     let curr = closeCell({ x, z }, true),

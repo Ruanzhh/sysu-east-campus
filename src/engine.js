@@ -14,7 +14,8 @@ function rnd(a = 0, b = 1) {
 function pick(a) {
   return a[Math.floor(rnd(0, a.length))]
 }
-const tiles3d = [],
+const signs = [],
+  tiles3d = [],
   scene = new T.Scene(),
   cam = new T.PerspectiveCamera(65, 1, 0.08, 490)
 const gl = new T.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' })
@@ -136,6 +137,8 @@ const distant = new Map([
   [tube, new T.CylinderGeometry(1, 1, 1, 5)],
 ])
 function updateTiles(x, z) {
+  // Signs are textured planes, outside the instanced batches.
+  for (const m of signs) m.visible = (m.position.x - x) ** 2 + (m.position.z - z) ** 2 < 170 ** 2
   for (const { mesh, near, far } of tiles3d) {
     const { center, radius } = mesh.boundingSphere
     const d = hypot(x - center.x, z - center.z) - radius
@@ -209,20 +212,21 @@ function sign(
   font = '"PingFang SC",sans-serif',
 ) {
   const canvas = document.createElement('canvas')
-  canvas.width = 1024
-  canvas.height = Math.round((1024 * h) / w)
+  const px = clamp(Math.ceil(w * 1.5) * 64, 320, 1024)
+  canvas.width = px
+  canvas.height = Math.round((px * h) / w)
   const ctx = canvas.getContext('2d')
   ctx.fillStyle = bg
-  ctx.fillRect(0, 0, 1024, canvas.height)
-  ctx.font = 'bold ' + min(855 / s.length, canvas.height * 0.67) + 'px ' + font
+  ctx.fillRect(0, 0, px, canvas.height)
+  ctx.font = 'bold ' + min((px * 0.835) / s.length, canvas.height * 0.67) + 'px ' + font
   ctx.fillStyle = fg
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillText(s, 512, canvas.height * 0.53)
+  ctx.fillText(s, px / 2, canvas.height * 0.53)
   const tex = new T.CanvasTexture(canvas)
   tex.colorSpace = T.SRGBColorSpace
   tex.anisotropy = 4
-  return mesh(
+  const panel = mesh(
     new T.PlaneGeometry(w, h),
     new T.MeshBasicMaterial({ map: tex }),
     x,
@@ -236,6 +240,8 @@ function sign(
     0,
     p,
   )
+  if (!p) signs.push(panel)
+  return panel
 }
 const cream = 0xfff3d9,
   brick = 0xca6441,
@@ -263,12 +269,22 @@ const trees = [],
 // as its position approaches a roof, including when the avatar has just exited.
 const roofs = []
 function cover(x, z, w, d, clearance) {
-  roofs.push({ x, z, w: w / 2, d: d / 2, y: grade(z) + clearance - 0.34 })
+  const { tr } = placement
+  const a = tr?.a ?? 0
+  if (tr) {
+    ;[x, z] = transform(x, z)
+    w *= tr.k
+    d *= tr.k
+    clearance *= tr.y
+  }
+  roofs.push({ x, z, w: w / 2, d: d / 2, y: grade(z) + clearance - 0.34, a, c: cos(a), s: sin(a) })
 }
 function headroom(x, z) {
   let limit = Infinity
   for (const r of roofs) {
-    const distance = max(abs(x - r.x) - r.w, abs(z - r.z) - r.d, 0)
+    const dx = x - r.x,
+      dz = z - r.z
+    const distance = max(abs(dx * r.c - dz * r.s) - r.w, abs(dx * r.s + dz * r.c) - r.d, 0)
     if (distance < 8) limit = min(limit, r.y + distance * distance * 0.21)
   }
   return limit

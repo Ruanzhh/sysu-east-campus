@@ -22,6 +22,12 @@ import {
   combine,
 } from './engine.js'
 
+import { tunnelPoint } from './tunnel.js'
+import { bridgePoint } from './bridge.js'
+
+function promenade([u, w], [v, b]) {
+  return [U(u), W(w), (v - u) * S, (b - w) * S]
+}
 export function createActors() {
   const orange = 0xff551e,
     skin = 0xf5aa73,
@@ -127,7 +133,14 @@ export function createActors() {
   const rider = person(true, yellow, true),
     walker = person(true, yellow, false)
   const npcs = []
-  for (let i = 0; i < 31; i++) {
+  const south = []
+  for (const j of [-1, 1]) {
+    for (const q of [6.49, 7.67]) south.push(promenade(tunnelPoint(-78, j * q), tunnelPoint(111, j * q)))
+    south.push(promenade(bridgePoint(4, j * 2.3), bridgePoint(74, j * 2.3)))
+    south.push(promenade([761 + j * 1.9, 1250], [772 + j * 1.9, 1366]))
+    south.push(promenade([560 + j * 1.9, 1197 + j * 1.9], [598 + j * 1.9, 1163 + j * 1.9]))
+  }
+  for (let i = 0; i < 31 + south.length; i++) {
     let n = person(false, pick([0xe56c50, 0x3685bb, 0xffe69c, 0xfffed9, 0x63b8a9]))
     const j = i % 2 ? 1 : -1
     let a =
@@ -138,8 +151,10 @@ export function createActors() {
           : i < 23
             ? [U(675), W(541), 111 * S, 0]
             : i < 27
-              ? [U(627), W(1024), 0, 120 * S]
-              : [U(517), W(779), 174 * S, 0]
+              ? promenade([623.25 + j * 1.66, 1024], [633.9 + j * 1.66, 1144])
+              : i < 31
+                ? [U(517), W(779), 174 * S, 0]
+                : south[i - 31]
     npcs.push({ ...n, a, t: rnd(0, 400), v: rnd(0.85, 1.64) })
   }
   const shadowC = document.createElement('canvas')

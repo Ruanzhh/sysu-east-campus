@@ -1,3 +1,5 @@
+import { tunnelLocal } from './tunnel.js'
+import { bridgePath } from './bridge.js'
 function runScenarios() {
   function scan() {
     const errors = []
@@ -280,6 +282,172 @@ function runScenarios() {
     }
     return { sides, through, views: visits.length }
   }
+  function livingTest() {
+    const dt = 1 / 60
+    function point([u, w]) {
+      return [U(u), W(w)]
+    }
+    function start([X, Z], a) {
+      x = X
+      z = Z
+      yaw = view = a
+      v = 0
+      orbit = 0
+      tilt = 0.15
+      keys = {}
+      simulate(0)
+      if (collision(x, z)) throw Error('路线起点受阻 ' + [mu(x), mw(z)])
+    }
+    function ride(points, name) {
+      start(points[0], 0)
+      keys = { KeyW: true }
+      let maxY = 0
+      for (const [X, Z] of points.slice(1)) {
+        for (let i = 0; hypot(X - x, Z - z) > 0.24; i++) {
+          if (i > 1800) throw Error(name + ' 受阻 ' + [mu(x), mw(z), v])
+          const prev = floorAt(x, z)
+          yaw = atan2(X - x, Z - z)
+          simulate(dt)
+          const h = floorAt(x, z)
+          if (abs(prev - h) > 0.1) throw Error(name + ' 出现断层 ' + [mu(x), mw(z), prev, h])
+          maxY = max(h, maxY)
+        }
+      }
+      keys = {}
+      return maxY
+    }
+    home()
+    for (const s of [-25, -13, 0, 15, 26, 35]) {
+      const centre = point(tunnelPoint(s))
+      if (!collision(...centre)) throw Error('隧道中柱或矮墙无碰撞 ' + s)
+      for (const j of [-1, 1]) {
+        const sidewalk = point(tunnelPoint(s, j * 7)),
+          lane = point(tunnelPoint(s, j * 3))
+        if (
+          collision(...sidewalk) ||
+          collision(...lane) ||
+          !collision(...point(tunnelPoint(s, j * 8.6)))
+        )
+          throw Error('隧道边界异常 ' + [s, j])
+        if (abs(floorAt(...sidewalk) - floorAt(...lane) - 0.16) > 1e-4) throw Error('隧道人行道缺少高差')
+      }
+    }
+    let lowest = 0
+    for (const j of [1, -1]) {
+      const forward = j === 1
+      start(point(tunnelPoint(forward ? -82 : 114, -3 * j)), forward ? pi / 4 : (-3 * pi) / 4)
+      keys = { KeyW: true }
+      let fastest = 0,
+        slowest = Infinity
+      for (let i = 0; i < 1800; i++) {
+        const prev = floorAt(x, z)
+        simulate(dt)
+        const y = floorAt(x, z)
+        const [s, q] = tunnelLocal(x, z)
+        if (abs(q + 3 * j) > 0.05 || abs(y - prev) > 0.05 || abs(bike.position.y - y - 0.06) > 0.001)
+          throw Error('隧道坡面或车辆不连续 ' + [s, q, prev, y])
+        if (s * j > (forward ? 114 : 82)) break
+        if (i === 1799) throw Error('隧道未贯通 ' + [s, q])
+        lowest = min(lowest, y)
+        if (i > 130) {
+          fastest = max(fastest, v)
+          slowest = min(slowest, v)
+        }
+      }
+      if (fastest < 13 || slowest > 11 || abs(floorAt(x, z)) > 0.03)
+        throw Error('隧道上下坡速度或坡顶高度异常')
+      for (const s of [-24, 5, 35]) {
+        start(point(tunnelPoint(s, -3 * j)), forward ? pi / 4 : (-3 * pi) / 4)
+        tilt = -0.39
+        draw()
+        if (cam.position.y > -0.61 || cam.position.y < floorAt(x, z) + 1.39)
+          throw Error('隧道镜头穿过顶板或低于视线 ' + s)
+      }
+    }
+    if (lowest > -4) throw Error('隧道未下沉')
+    // Check the actual smoothed quest route as well as manual driving.
+    state.step = 2
+    home()
+    start([poi[1].x, poi[1].z], 0)
+    let bore = 0
+    const way = [{ x, z }, ...pathToGoal()]
+    for (let i = 1; i < way.length; i++) {
+      const A = way[i - 1],
+        B = way[i],
+        d = hypot(B.x - A.x, B.z - A.z)
+      for (let k = 0; k < d; k++) {
+        const [s, q] = tunnelLocal(lerp(A.x, B.x, k / d), lerp(A.z, B.z, k / d))
+        if (s > -26 && s < 36 && abs(q) < 8.6) {
+          if (q > -1 || q < -5.55) throw Error('一饭任务未沿隧道右侧车道 ' + [s, q])
+          bore++
+        }
+      }
+    }
+    if (bore < 59) throw Error('一饭任务绕开隧道 ' + bore)
+    const bridge = []
+    for (let i = 0; i < bridgePath.length; i += 2) bridge.push(point(bridgePath.slice(i, i + 2)))
+    for (const path of [bridge, [...bridge].reverse()]) {
+      if (ride(path, '跨路天桥') < 5 || floorAt(x, z) > 0.05) throw Error('天桥高度或落地异常')
+    }
+    const trail = roads.find(({ name, p }) => name === '林间步道' && p[0] === 586).p
+    const path = []
+    for (let i = 0; i < trail.length; i += 2) path.push(point(trail.slice(i, i + 2)))
+    const peak = ride(path, '林间步道')
+    if (peak < 9 || floorAt(x, z) > 0.05) throw Error('生活区山顶或步道高度异常')
+    // The centres of the paired wings are open at ground level.
+    for (const [u, w, a] of [
+      [649, 1046, 0.08],
+      [726, 1241, 0.092],
+      [627, 1376, 0.582],
+    ]) {
+      const ends = [-1, 1].map((j) => [U(u) + j * 14.3 * sin(a), W(w) + j * 14.3 * cos(a)])
+      ride(ends, '宿舍底层')
+    }
+    state.found = state.found.filter((id) => id !== 2)
+    state.step = 2
+    next()
+    angleIndex = visits.findIndex(([name]) => name === '一饭门前')
+    visit()
+    const go = (frames) => {
+      keys = { KeyW: true }
+      for (let n = 0; n < frames; n++) simulate(dt)
+      keys = {}
+    }
+    go(160)
+    const d = () => doorCoords(x, z)[1]
+    if (!riding || d() > -4.61 || d() < -5.22 || state.step !== 3)
+      throw Error('一饭打卡或骑行边界异常 ' + [d(), state.step])
+    mount(false)
+    const levels = new Set()
+    for (let i = 0; i < 120; i++) {
+      go(1)
+      levels.add(floorAt(x, z))
+    }
+    if (!levels.has(0.15) || !levels.has(0.3)) throw Error('一饭入口两级台阶异常')
+    go(228)
+    tilt = -0.3
+    draw()
+    if (d() < 7 || region() !== '第一食堂 · 就餐区' || cam.position.y >= 4.1)
+      throw Error('一饭入口或镜头异常 ' + [d(), cam.position.y])
+    mount(true)
+    if (riding) throw Error('一饭室内可骑行')
+    go(267)
+    if (d() < 13.8 || d() > 14.2 || !collision(...point(diningPoint(3.45, 3.09))))
+      throw Error('餐桌或档口碰撞异常 ' + d())
+    yaw += pi
+    v = 0
+    go(590)
+    mount(true)
+    if (!riding || d() > -6 || floorAt(x, z) !== 0 || state.found.filter((id) => id === 2).length !== 1)
+      throw Error('一饭出门、取车或重复打卡异常')
+    return {
+      tunnelLow: lowest,
+      bridgeHigh: bridgeHeight(...point(bridgePoint(30))),
+      hillHigh: peak,
+      diningSteps: 2,
+      arcades: 3,
+    }
+  }
   const [roadCount, samples, errors] = scan()
   const [legs, progress] = tour()
   window.testResults = {
@@ -291,5 +459,6 @@ function runScenarios() {
     steps: stepsTest(),
     southHeight: verifySouth(),
     surroundings: surroundingsTest(),
+    living: livingTest(),
   }
 }

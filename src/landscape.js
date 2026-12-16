@@ -6,6 +6,7 @@ import {
   abs,
   hypot,
   random,
+  placement,
   rnd,
   pick,
   cube,
@@ -28,10 +29,14 @@ import {
   blocks,
   block,
 } from './engine.js'
-import { roads, courts } from './roads.js'
+import { hillHeight, livingDetails } from './living.js'
+import { tunnelPoint } from './tunnel.js'
+import { roads, courts, ring } from './roads.js'
 import { terrain } from './terrain.js'
 
 function tree(x, z, size = 1, bloom = false) {
+  const old = placement.level
+  if (z > W(995)) placement.level = hillHeight(x, z)
   let h = rnd(3.7, 5.1) * size
   mesh(cone, 0x775640, x, h / 2, z, 0.28 * size, h, 0.28 * size)
   cyl(0xffedcc, x, 0.57, z, 0.294 * size, 1.12)
@@ -62,6 +67,7 @@ function tree(x, z, size = 1, bloom = false) {
     )
   }
   trees.push({ x, z })
+  placement.level = old
 }
 // A lighter tree for masses of foliage behind the roadside trees.
 function groveTree(u, w, h) {
@@ -134,6 +140,47 @@ function plant(u, w, size, bloom = false) {
   if ((u > 685 && u < 693 && w > 697 && w < 775) || (u > 818 && u < 859 && w > 668 && w < 785)) return
   tree(U(u), W(w), size, bloom)
 }
+// Middle Ring Road runs beneath the footbridge and above the tunnel. Keep
+// median planting away from their openings and the entrances to campus.
+function middleRing() {
+  const seed = random.seed
+  for (let i = 2; i < ring.length; i += 2) {
+    const u = ring[i - 2],
+      w = ring[i - 1],
+      dx = ring[i] - u,
+      dz = ring[i + 1] - w,
+      len = hypot(dx, dz)
+    for (let h = 4; h < len; h += 8) {
+      const a = u + (dx * h) / len,
+        b = w + (dz * h) / len
+      for (const j of [-1, 1]) {
+        const A = a + (j * 18.95 * dz) / len,
+          B = b - (j * 18.95 * dx) / len
+        if (terrain(A, B) < 90 && !busy(A, B, 3.7)) tree(U(A), W(B), 1.2 + 0.25 * cos(A))
+      }
+      if (terrain(a, b) !== 0 || busy(a, b, 6.3)) continue
+      const x = U(a),
+        z = W(b)
+      mesh(ball, 0x568748, x, 0.61, z, 1.23, 0.82, 3.51, Math.atan2(dx, dz))
+      if (h % 32 !== 4) continue
+      const color = 0x677d80
+      cyl(color, x, 4.54, z, 0.107, 9.08)
+      cyl(0xc7c8b8, x, 0.87, z, 0.23, 1.74)
+      for (const j of [-1, 1]) {
+        const X = x + (j * 2.5 * dz) / len,
+          Z = z - (j * 2.5 * dx) / len
+        rod(color, [x, 8.69, z], [X, 9.47, Z], 0.067)
+        box(color, X, 9.57, Z, 1.33, 0.16, 0.46, Math.atan2(dx, dz))
+        box(cream, X, 9.48, Z, 1.28, 0.056, 0.43, Math.atan2(dx, dz))
+      }
+    }
+  }
+  for (let w = 908; w < 1157; w += 9.95) {
+    const u = 684 + (w - 908) * 0.073
+    if (terrain(u, w) <= 85 && !busy(u, w, 3.51)) tree(U(u), W(w), 1.31 + 0.24 * sin(w))
+  }
+  random.seed = seed
+}
 export function plantCampus() {
   // The inner paths frame an uninterrupted lawn. Keep the west and east
   // edges clear at the cross street and opposite each entrance.
@@ -162,6 +209,8 @@ export function plantCampus() {
       [
         '中央草坪',
         '中环路隧道',
+        '林间步道',
+        '门诊部',
         '跨路天桥',
         '谷河桥',
         '公教楼',
@@ -188,6 +237,30 @@ export function plantCampus() {
         }
       }
     }
+  }
+  // Approaches to the underpass and the palm-lined walk at 至善园.
+  livingDetails()
+  middleRing()
+  for (let j of [-1, 1]) {
+    for (let s = -77; s < 120; s += 9.7) {
+      if (s > -21 && s < 24) continue
+      const [u, w] = tunnelPoint(s, j * (13.46 + 1.2 * sin(s)))
+      if (terrain(u, w) < 105 && !busy(u, w, 2.6)) tree(U(u), W(w), 1.17 + 0.19 * sin(s * 5))
+    }
+    for (let i = 0; i < 12; i++) {
+      const w = 1223.5 + i * 19.8,
+        u = 757 + (w - 1217) * 0.104 + j * 5.39
+      if (terrain(u, w) === 85 && !busy(u, w, 1.24)) palm(U(u), W(w), 10.7 + sin(w))
+    }
+  }
+  for (let i = 0; i < 9; i++) {
+    const a = (i * tau) / 9
+    tree(U(690 + 9.06 * cos(a)), W(1371 + 9.06 * sin(a)), 1.3 + 0.26 * sin(i * 5), i === 3)
+  }
+  for (let i = 0; i < 90; i++) {
+    const a = 2.4 * i,
+      r = Math.sqrt((i + 10) / 100)
+    plant(533 + 45 * cos(a) * r, 1115 + 60 * sin(a) * r, 1.03 + 0.37 * sin(i), i % 17 === 0)
   }
   // Avenues from the north gate, the wooded banks and two sides of the library.
   // Small planted island west of the conference building (university map).
@@ -241,10 +314,9 @@ export function plantCampus() {
   }
   for (let [u, w, r] of [
     [267, 955, 76],
-    [515, 1120, 42],
+    [530, 1114, 44],
     [366, 564, 48],
     [519, 360, 29],
-    [690, 1374, 14],
     [234, 850, 7],
   ]) {
     for (let i = 0; i < r * 1.8; i++) {
@@ -345,7 +417,7 @@ export function plantCampus() {
   for (let i = 0; i < 1300; i++) {
     const u = rnd(102, 1010),
       w = rnd(100, 1490)
-    if (terrain(u, w) === 85)
+    if (terrain(u, w) === 85 && !hillHeight(U(u), W(w)))
       for (let j = 0; j < 3; j++)
         mesh(
           cone,
