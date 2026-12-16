@@ -367,6 +367,12 @@ export function multiplayer({
       if (myId) updateList()
     },
     match,
+    get connected() {
+      return !!myId
+    },
+    mahjong(cmd) {
+      return client.mahjong(cmd)
+    },
     punch() {
       if (available()) {
         pending = performance.now() + 300

@@ -1,3 +1,4 @@
+import { tableRequest } from './mahjong.js'
 import { survival, zoneAt } from './survival.js'
 import { scope } from '../src/seventhRules.js'
 import { freshToken, inviteFormat, seats, validName } from '../src/room-protocol.js'
@@ -69,9 +70,12 @@ export async function roomAPI(request, db, now = Date.now()) {
   const { op, sequence, pose, nickname = '', theatre = 0 } = msg
   if (theatre !== scope(theatre)) return invalid()
   const room = op === 'create' ? freshToken() : msg.room
-  if (!validKey(room) || !['create', 'join', 'sync', 'leave', 'close'].includes(op)) return invalid()
+  if (!validKey(room) || !['create', 'join', 'sync', 'leave', 'close', 'mahjong'].includes(op))
+    return invalid()
   const [id, member] = await Promise.all([digest(room), digest(room + '|' + msg.session)])
   const sql = (s, ...values) => db.prepare(s).bind(...values)
+  if (op === 'mahjong')
+    return response(await tableRequest(sql, id, member, msg, now, now - silence, seats))
   if (op === 'leave') {
     await sql('DELETE FROM players WHERE room=? AND member=?', id, member).run()
     return response({ ok: true })

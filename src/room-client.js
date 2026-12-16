@@ -118,6 +118,10 @@ export function connectRoom({ room, name, sample, fighting, match, theatre, read
   exchange()
   return {
     stop,
+    mahjong(cmd) {
+      if (!enrolled || ended) throw Error('expired')
+      return request({ ...cmd, ...message('mahjong') })
+    },
     rename(value) {
       name = value
       if (!busy) schedule(0)

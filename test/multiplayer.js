@@ -231,6 +231,47 @@ try {
   await waitPose(a, (p) => p[1] > 400)
   await photo(b, 'meet')
   log('跨区域定位与会合通过')
+  if (!prod) {
+    const click = (p, name) => p.locator('#mj').getByRole('button', { name, exact: true }).click()
+    const status = (p, hasText) => p.locator('#mj .status').filter({ hasText }).waitFor()
+    for (const [i, p] of [a, b].entries()) {
+      await play(p)
+      await p.locator('#onlineBtn').click()
+      await p.locator('#toTiles').click()
+      await click(p, '入座')
+      await status(p, i + 1 + '/4')
+    }
+    await click(a, '洗牌开局')
+    await Promise.all(
+      [a, b].map(async (p) => {
+        await status(p, '换三张')
+        assert.equal(await p.locator('#mj .rack .tile').count(), 13)
+        for (let i = 0; i < 3; i++) {
+          const suit = p.locator('#mj .rack .s' + i)
+          if ((await suit.count()) < 3) continue
+          for (let j = 0; j < 3; j++) await suit.nth(j).click()
+          break
+        }
+        await click(p, '换三张')
+        await click(p, '缺万')
+      }),
+    )
+    await status(a, '行牌')
+    assert.equal(await a.locator('#mj .rack .tile').count(), 14)
+    const forced = a.locator('#mj .rack .forced')
+    await ((await forced.count()) ? forced : a.locator('#mj .rack .tile')).first().click()
+    await click(a, '打出')
+    await b.locator('#mj .history').filter({ hasText: '打出' }).waitFor()
+    a.once('dialog', (d) => d.accept())
+    await click(a, '解散本局')
+    await status(b, '候桌')
+    for (const p of [b, a]) {
+      if (p === a) await status(a, '1/4')
+      await click(p, '离桌')
+      await p.locator('#mj').waitFor({ state: 'hidden' })
+    }
+    log('好友川麻换牌、定缺、出牌和离桌通过')
+  }
   await b.context().setOffline(true)
   await b.locator('#onlineBtn[data-status=retry]').waitFor()
   await b.context().setOffline(false)

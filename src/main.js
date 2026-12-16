@@ -1,3 +1,4 @@
+import { mahjong } from './mahjong.js'
 import { attackFx, drawAttacks, equipGloves } from './attackFx.js'
 import {
   T,
@@ -488,7 +489,27 @@ function mount(on, keepPeople = false) {
   $('switch').textContent = on ? '下车' : '骑车'
   $('mode').textContent = on ? '小电驴' : '步行'
 }
-let team
+let team, tableGame
+const [tileU, tileW] = thirdPoint(67.5, 22.3)
+function nearTiles() {
+  return (
+    !riding &&
+    !map &&
+    !pause &&
+    !team?.match.active &&
+    !theatre.active &&
+    Math.abs(diningY - storey(2)) < 0.1 &&
+    hypot(x - U(tileU), z - W(tileW)) < 3.5
+  )
+}
+function playTiles() {
+  if (!nearTiles()) return
+  if (!team) return toast('好友川麻请使用联机版')
+  if (team.match.signed) return toast('请先取消大逃杀报名')
+  if (!team.connected) return team.open()
+  tableGame.open()
+}
+$('mjDoor').onclick = playTiles
 function home() {
   onDeck = false
   diningY = 0
@@ -770,7 +791,8 @@ function draw(now = performance.now(), dt = 1 / 60) {
   $('time').textContent = pad(Math.floor(minutes / 60)) + ':' + pad(minutes % 60)
   $('speed').textContent = pad(Math.round(abs(v) * 3.6))
   $('fuel').style.width = 100 * fuel + '%'
-  $('place').textContent = region()
+  $('mjDoor').hidden = !team || !nearTiles()
+  $('place').textContent = nearTiles() ? '三楼活动中心 · 麻将房' : region()
   chart(false)
 }
 function chart(full) {
@@ -1082,6 +1104,7 @@ const surroundings = [
   ['三饭主厅', ...thirdPoint(21.01, 20.7), -4, 0.21],
   ['三饭东侧楼梯', ...thirdStairView(0)],
   ['二楼四饭', ...thirdPoint(33.63, 21.34), -57, 0.154, 2],
+  ['麻将房', ...thirdPoint(67.5, 19.96), -85.35, -0.055, 3],
   ['三楼活动中心', ...thirdPoint(42, 17.6), -85.35, 0.19, 3],
   ['三饭弧形厅', ...thirdPoint(93.6, 7.81), 4.65, 0.183],
   ['三饭西侧楼梯', ...thirdStairView(1)],
@@ -1254,6 +1277,7 @@ function press(k) {
     if (k === 'KeyB') return team.match.loot.use()
     if (k === 'KeyV' && !team.match.loot.scooter) return toast('先拾取蓝色标记的小电驴')
   }
+  if (k === 'KeyE' && nearTiles()) return playTiles()
   if (k === 'KeyH' || (k === 'KeyE' && !riding && theatre.atPanel(x, z, diningY))) return theatre.open()
   if (k === 'KeyF' || k === 'KeyQ' || k === 'KeyE') {
     if (riding) {
@@ -1273,7 +1297,7 @@ function press(k) {
   keys[k] = true
 }
 addEventListener('keydown', (e) => {
-  if (e.metaKey || e.altKey || e.ctrlKey || team?.showing) return
+  if (tableGame?.active || e.metaKey || e.altKey || e.ctrlKey || team?.showing) return
   if (theatre.active) return theatre.key(e)
   if (e.code === 'KeyJ' && !e.repeat && team) {
     team.open()
@@ -1345,7 +1369,7 @@ home()
 function linkedView() {
   const label = new URLSearchParams(location.hash.slice(1)).get('view')
   if (label === '第七排') return theatre.open()
-  if (theatre.active) return
+  if (tableGame?.active || theatre.active) return
   const i = visits.findIndex(([name]) => name === label)
   if (i < 0 || race >= 0) return
   angleIndex = i
@@ -1411,8 +1435,25 @@ if (__ROOMS__) {
   walker.p.traverse((o) => {
     if (o.isMesh) parts.push([o, o.material])
   })
+  tableGame = mahjong(
+    () => team,
+    () => {
+      street.release()
+      keys = {}
+      drag = mouseTap = null
+      v = 0
+    },
+  )
+  $('toTiles').onclick = () => {
+    if (race >= 0 || team.match.active || team.match.signed) return toast('请先结束比赛或取消报名')
+    $('party').close()
+    paused(false)
+    angleIndex = visits.findIndex(([label]) => label === '麻将房')
+    visit()
+    playTiles()
+  }
   team = multiplayer({
-    canEnter: () => !theatre.active && race < 0,
+    canEnter: () => !tableGame.active && !theatre.active && race < 0,
     enter(slot) {
       saved = { x, z, yaw, riding, diningY, onDeck, tilt, fuel }
       $('party').close()
@@ -1463,6 +1504,7 @@ if (__ROOMS__) {
     sample: samplePlayer,
     hero: street.hero,
     canFight: () =>
+      !tableGame.active &&
       (!riding || team?.match.active) &&
       !theatre.active &&
       race < 0 &&
@@ -1504,6 +1546,11 @@ function start() {
     const frameTime = clamp((now - last) / 1000, 0, 0.25)
     last = now
     team?.step(now)
+    if (tableGame?.active) {
+      if (!team.connected) tableGame.close()
+      requestAnimationFrame(frame)
+      return
+    }
     if (!map && !pause && !team?.match.paused && !gl.getContext().isContextLost()) {
       if (theatre.active && !theatre.needsFrame(now)) {
         requestAnimationFrame(frame)

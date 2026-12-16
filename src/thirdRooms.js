@@ -290,13 +290,63 @@ function auditorium() {
   placement.interior = false
   for (const x of [5.22, 10.41, 15.65, 21.17, 63.39, 69.21, 74.21]) table(x, 6.29, 2, x | 0, 'lightWall')
 }
+// A fictional club room in the bay beside the auditorium.
+function tileRoom() {
+  const x = 67.5,
+    z = 22.3,
+    green = 0x176354
+  for (const [q, d, w, l] of [
+    [x, z + 3.6, 7.4, 0.16],
+    [x - 3.7, z, 0.16, 7.35],
+    [x + 3.7, z, 0.16, 7.35],
+    [x - 2.55, z - 3.6, 2.3, 0.16],
+    [x + 2.55, z - 3.6, 2.3, 0.16],
+  ]) {
+    box(0xe9dbb9, q, 2.25, d, w, 4.5, l)
+    box(0x82502f, q, 0.51, d, w + 0.035, 1.02, l + 0.035)
+    roomBlock(q, d, w, l, 4.5)
+  }
+  box(wood, x, 3.52, z - 3.6, 3, 1.96, 0.18)
+  sign('竹影牌室 · 川麻', x, 3.06, z - 3.72, 2.84, 0.68, pi, '#145746', '#ffe5a7')
+  sign('竹影牌室', x, 2.22, z + 3.49, 3.6, 0.87, pi, '#145746', '#ffe5a7')
+  cyl(steel, x, 3.54, z, 0.022, 1.94)
+  cyl(0xd29c47, x, 2.63, z, 0.62, 0.15)
+  cyl(lamp, x, 2.55, z, 0.59, 0.04)
+  box(wood, x, 0.4, z, 0.57, 0.8, 0.57)
+  box(0x49322b, x, 0.8, z, 1.48, 0.16, 1.48)
+  box(green, x, 0.89, z, 1.35, 0.03, 1.35)
+  roomBlock(x, z, 1.5, 1.5)
+  for (const k of [-1, 1]) {
+    for (const [a, b] of [
+      [k, 0],
+      [0, k],
+    ]) {
+      const q = x + a * 1.13,
+        d = z + b * 1.13
+      box(wood, q, 0.22, d, 0.39, 0.44, 0.39)
+      box(green, q, 0.48, d, 0.5, 0.1, 0.5)
+      box(wood, q + a * 0.24, 0.76, d + b * 0.24, a ? 0.06 : 0.5, 0.58, b ? 0.06 : 0.5)
+      roomBlock(q, d, 0.5, 0.5)
+      for (let i = -6; i <= 6; i++) {
+        const u = x + a * 0.52 + b * i * 0.062,
+          v = z + b * 0.52 + a * i * 0.062
+        box(paper, u, 0.95, v, 0.055, 0.085, 0.055)
+        box(0x22a893, u + a * 0.022, 0.95, v + b * 0.022, a ? 0.018 : 0.054, 0.086, b ? 0.018 : 0.054)
+      }
+    }
+  }
+  for (const q of [x - 2.85, x + 2.85]) plant(q, z + 2.82)
+}
 export function thirdRooms() {
   placement.tr = third
   for (let f = 0; f < 3; f++) {
     placement.level = storey(f)
     services(f)
     if (f < 2) diningFloor(f)
-    else auditorium()
+    else {
+      auditorium()
+      tileRoom()
+    }
     placement.tr = third
     // Keep the view towards the island open from the central window bay.
     for (const [i, [x, z]] of [
