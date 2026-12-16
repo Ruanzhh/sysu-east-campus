@@ -509,9 +509,88 @@
         bottom: 10px;
       }
     }
+    #onlineBtn[hidden] {display:none}
+    #onlineBtn {
+      position:absolute;
+      right: var(--pad);
+      top: calc(var(--pad) + 56px);
+      display: flex; align-items:center; justify-content:center; gap:8px;
+      padding: 10px 17px;
+      color: #103730;
+      background: var(--gold);
+      border-radius:24px; border:1px solid #ffeb9b;
+      box-shadow:0 4px 14px #0c292b24;
+      font-size:15px; font-weight:800;
+      text-decoration:none; pointer-events:auto;
+    }
+    #onlineBtn svg {width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+    #onlineBtn[data-status="online"] {background:#113d39f5;color:#fffce6;border-color:#9de2c9}
+    #onlineBtn[data-status="online"] svg {color:#73efc2}
+    #onlineBtn[data-status="retry"] {color:#ffecbb;background:#7f3e26;border-color:#f6c89c}
+    #onlineBtn:hover {filter:brightness(1.08)}
+    #names {position:absolute;inset:0;overflow:hidden;pointer-events:none}
+    .nametag {
+      position:absolute;top:0;left:0;
+      border-radius:16px; padding:5px 10px; color:#fff;
+      border:1px solid var(--player); background:#092e30ed;
+      font-size:13px;white-space:nowrap; box-shadow:0 3px 8px #0c292b42;
+      pointer-events:none;will-change:transform;
+    }
+    .nametag:before,.playerName:before { content:'';display:inline-block;background:var(--player);width:9px;height:9px;border-radius:50%;margin-right:7px }
+    #party {
+      margin:auto; width:min(424px,calc(100vw - 24px));
+      max-height:calc(100dvh - 24px);overflow-y:auto;
+      padding:23px; background:#113d39; color:#fffcf1;
+      border:1px solid #ffffff2b; border-radius:22px; box-shadow:0 18px 75px #02161573;
+    }
+    #party::backdrop {background:#051b22a6;backdrop-filter:blur(4px)}
+    #party, #party * {touch-action:pan-y}
+    #party [hidden] {display:none}
+    #party h2 {font-size:23px;margin:0;letter-spacing:1px}
+    #party p {font-size:14px;color:#c8e1d9;line-height:1.65;margin:12px 0 16px;font-weight:500}
+    #party button {font-size:15px;min-height:42px;padding:0 15px;background:#ffffff14;border-radius:11px;white-space:nowrap}
+    #party button:disabled {opacity:0.6;cursor:wait}
+    #party button.primary {background:var(--gold);color:#0c3934}
+    #party .wide {width:100%}
+    #party #partyClose {font-size:25px;padding:0;background:transparent;width:38px;min-height:36px}
+    #party #endRoom {color:#ffc8af}
+    #party input {
+      flex:1; width:0; min-width:0; height:43px; padding:0 12px;
+      border:1px solid #ffffff2e; border-radius:10px; background:#062d2ab3;
+      color:#fff; font-weight:500; font-family:inherit; font-size:16px;
+      outline-offset:2px; user-select:text; -webkit-user-select:text;touch-action:auto;
+    }
+    #party input::placeholder {color:#a2beb3}
+    #party .row {gap:9px}
+    #party .field {margin-top:16px;margin-bottom:8px;font-size:14px;color:#d5ede0;display:block}
+    #party #invite {font-size:14px;letter-spacing:-.2px;color:#b6efd9}
+    #party #notice {min-height:20px;color:#ffdf82;font-size:14px;line-height:1.5;margin-top:12px}
+    #party #notice:empty{display:none}
+    #party .bottom {display:flex;gap:10px;margin-top:14px}
+    #party .bottom button {flex:1}
+    #memberList {display:grid;gap:4px;margin:8px 0 12px}
+    .member {display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:45px;border-top:1px solid #ffffff1a;font-size:14px}
+    .member span {min-width:0}
+    .member small {font-size:12px;font-weight:500;color:#c1ded2;white-space:nowrap;margin-left:7px}
+    #party .member button {min-height:33px;font-size:14px;padding:0 10px;color:#ffe390}
+    #party #copyInvite{padding:0 13px}
+    @media (pointer: coarse), (max-width: 680px) {
+      #onlineBtn {top:calc(var(--pad) + 42px);font-size:13px;padding:8px 11px;gap:5px}
+      #onlineBtn svg {width:17px;height:17px}
+      .nametag {font-size:12px;padding:4px 8px}
+      #party {padding:18px}
+      #party h2{font-size:21px}
+    }
+    @media (max-width:370px) {
+      #party {padding:14px}
+      #party .row {gap:6px}
+      #party button {padding:0 10px}
+      #onlineBtn {padding:7px 8px}
+    }
   </style>
   <div id="game"></div>
   <main>
+    <div id="names"></div>
     <div id="brand">
       <svg id="badge" viewBox="0 0 32 32" fill="#123831">
         <path d="M1 12 16 3l15 9-15 6zM6 17l10 5 10-5v7l-10 5-10-5z" />
@@ -532,6 +611,10 @@
         <circle cx="12" cy="10" r="2.7" /></svg
       ><span id="count"></span>
     </button>
+    <a id="onlineBtn" hidden href="#play" title="和朋友跨网同游">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8.5" cy="7.5" r="3.5"/><path d="M2 20v-1a6.5 5 0 0 1 13 0v1M15.5 4.5a3.5 3.5 0 0 1 0 6.7M18 14a5.5 5.5 0 0 1 4 5v1"/></svg>
+      <span id="onlineLabel">好友联机</span>
+    </a>
     <button id="mapBtn" title="打开校园地图 (M)">
       <canvas id="mini" width="420" height="420"></canvas>
     </button>
@@ -586,5 +669,42 @@
     </div>
   </div>
   <div id="pause" hidden><button id="unpause">▶　继续漫游</button></div>
+  <dialog id="party" aria-labelledby="partyTitle">
+    <div class="row">
+      <h2 id="partyTitle">好友联机</h2>
+      <button id="partyClose" aria-label="关闭联机面板">×</button>
+    </div>
+    <div id="partyStart">
+      <p>创建房间，把邀请链接发给朋友。大家可以一起骑车、散步，在地图上找到彼此。</p>
+    </div>
+    <label class="field" for="nickname">游戏昵称</label>
+    <div class="row">
+      <input id="nickname" maxlength="8" autocomplete="off" placeholder="留空会自动取名" />
+      <button id="saveName" hidden>修改</button>
+    </div>
+    <div id="createBox">
+      <p>最多 6 人，房间有效期 6 小时。只有拿到完整邀请链接的人才能加入。</p>
+      <button id="createRoom" class="primary wide">创建房间</button>
+    </div>
+    <div id="roomInfo" hidden>
+      <label class="field" for="invite">邀请链接 · 请只发给同行的朋友</label>
+      <div class="row">
+        <input id="invite" readonly aria-label="邀请链接" />
+        <button id="copyInvite" class="primary">复制链接</button>
+        <button id="shareInvite" hidden>分享</button>
+      </div>
+    </div>
+    <div id="notice" role="status"></div>
+    <div id="roomPlayers" hidden>
+      <div class="row field"><span id="rosterCount"></span></div>
+      <div id="memberList"></div>
+      <button id="backToGame" class="primary wide">继续漫游</button>
+      <div class="bottom">
+        <button id="leaveRoom">退出房间</button>
+        <button id="endRoom" hidden>结束房间</button>
+      </div>
+      <p>任务、存档和计时赛各自独立。退出后可以用原链接回来，房主结束房间后链接失效。</p>
+    </div>
+  </dialog>
   <script src="game.js"></script>
 </html>

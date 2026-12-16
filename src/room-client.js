@@ -1,0 +1,143 @@
+import { freshToken } from './room-protocol.js'
+
+const endpoint = '/api/room'
+const failures = {
+  expired: '这个房间已结束，或者邀请链接已失效。',
+  full: '房间已经满了，请等朋友退出后再试。',
+  invalid: '联机数据有误，请重新打开完整的邀请链接。',
+  denied: '只有房主能结束房间。',
+  origin: '请在游戏原网页打开邀请链接。',
+}
+
+async function request(data) {
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+    signal: AbortSignal.timeout(10000),
+    cache: 'no-store',
+  })
+  if (res.status >= 500) throw Error('unavailable')
+  const reply = await res.json()
+  if (!res.ok) throw Error(reply.error || 'unavailable')
+  return reply
+}
+
+// Cap the send rate and keep at most one exchange in flight. If the connection
+// stalls we always send the latest pose, never a queue of out-of-date frames.
+export function connectRoom({ room, name, sample, ready, status, stopped }) {
+  const session = freshToken()
+  let sequence = 0,
+    ended = false,
+    initial = true,
+    enrolled = false,
+    failuresInRow = 0,
+    timer = 0,
+    busy = false,
+    sentAt = 0,
+    activeUntil = 0,
+    previous = null,
+    group = 1
+  const message = (op) => ({ op, session, room })
+  function forget() {
+    if (!room) return
+    const body = JSON.stringify(message('leave'))
+    // A keepalive request can complete while the tab is unloading.
+    fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      keepalive: true,
+    }).catch(() => {})
+  }
+  function stop(reason = '', leave = true) {
+    if (ended) return
+    ended = true
+    clearTimeout(timer)
+    if (leave) forget()
+    stopped(reason)
+  }
+  function schedule(delay) {
+    if (ended) return
+    clearTimeout(timer)
+    timer = setTimeout(exchange, delay)
+  }
+  async function exchange() {
+    if (busy || ended) return
+    busy = true
+    const op = !room ? 'create' : enrolled ? 'sync' : 'join'
+    sentAt = performance.now()
+    previous = sample()
+    try {
+      const reply = await request({
+        ...message(op),
+        nickname: name,
+        pose: previous,
+        sequence: ++sequence,
+      })
+      if (reply.room) room = reply.room
+      if (ended) {
+        if (op !== 'sync') forget()
+        return
+      }
+      const now = performance.now()
+      const players = reply.players
+      group = players.length
+      if (players.some((p) => Math.abs(p.pose[3]) > 0.08)) activeUntil = now + 550
+      enrolled = true
+      failuresInRow = 0
+      ready(reply, room, initial)
+      initial = false
+      const period = document.hidden ? 3600 : group === 1 ? 1300 : now < activeUntil ? 155 : 580
+      schedule(Math.max(12, period - (now - sentAt)))
+    } catch (e) {
+      if (ended) return
+      if (e.message === 'rejoin') {
+        enrolled = false
+        schedule(100)
+      } else if (failures[e.message] || op === 'create') {
+        stop(failures[e.message] || '房间创建失败，请检查网络后重试。', false)
+      } else {
+        failuresInRow++
+        status(failuresInRow)
+        schedule(Math.min(8000, 650 * 2 ** Math.min(failuresInRow - 1, 4)))
+      }
+    } finally {
+      busy = false
+    }
+  }
+  exchange()
+  return {
+    stop,
+    rename(value) {
+      name = value
+      if (!busy) schedule(0)
+    },
+    wake() {
+      if (!busy) schedule(0)
+    },
+    async close() {
+      if (!enrolled || ended) return
+      await request(message('close'))
+      stop('房间已结束，原邀请链接已失效。', false)
+    },
+    step(now) {
+      if (
+        ended ||
+        busy ||
+        failuresInRow ||
+        !enrolled ||
+        group < 2 ||
+        document.hidden ||
+        now - sentAt < 155 ||
+        now < activeUntil
+      )
+        return
+      const p = sample()
+      if (p.some((v, i) => v !== previous[i])) {
+        activeUntil = now + 550
+        exchange()
+      }
+    },
+  }
+}

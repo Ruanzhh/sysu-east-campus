@@ -1,0 +1,95 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { memoryDB } from '../online/preview.js'
+import { roomAPI, lifetime, silence } from '../online/room.js'
+import { freshToken, inviteFormat, seats } from '../src/room-protocol.js'
+
+const origin = 'https://campus.example'
+const participant = (room) => ({
+  op: room ? 'join' : 'create',
+  room,
+  session: freshToken(),
+  sequence: 1,
+  pose: [0, -90, 0, 0, 1],
+})
+async function service(t) {
+  const db = await memoryDB()
+  t.after(() => db.close())
+  return async function send(body, status = 200, now = 1000, source = origin) {
+    const request = new Request(origin + '/api/room', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: source },
+      body: JSON.stringify(body),
+    })
+    const res = await roomAPI(request, db, now)
+    assert.equal(res.status, status)
+    assert.equal(res.headers.get('Cache-Control'), 'no-store')
+    const reply = await res.json()
+    assert.ok(!JSON.stringify(reply).includes(body.session))
+    if (body.room) assert.ok(!JSON.stringify(reply).includes(body.room))
+    return reply
+  }
+}
+test('创建、独立邀请、凭证隔离、成员上限、释放座位', async (t) => {
+  const send = await service(t)
+  const a = participant()
+  const first = await send(a)
+  assert.match(first.room, inviteFormat)
+  assert.equal(first.players.length, 1)
+  assert.equal(first.players[0].host, true)
+  const b = participant(first.room)
+  const second = await send(b)
+  assert.equal(second.players.length, 2)
+  assert.equal(second.players[1].seat, 1)
+  assert.notEqual(first.self, second.self)
+  assert.equal((await send(b)).players.length, 2)
+  assert.equal((await send(participant())).players.length, 1)
+  assert.equal((await send({ ...b, op: 'close' }, 403)).error, 'denied')
+  await send({ ...b, op: 'sync', session: freshToken() }, 409)
+  const invalid = await send(participant(freshToken()), 410)
+  assert.ok(!invalid.players)
+  for (let i = 2; i < seats.length; i++) await send(participant(first.room))
+  assert.equal((await send(participant(first.room), 409)).error, 'full')
+  await send({ ...b, op: 'leave' })
+  assert.equal((await send(participant(first.room))).players.at(1).seat, 1)
+  await send({ ...a, op: 'close', room: first.room })
+  await send(b, 410)
+})
+test('位置同步、称呼、拒绝乱序、离线清理、重连与过期', async (t) => {
+  const send = await service(t)
+  const host = participant()
+  const { room } = await send(host)
+  const b = participant(room)
+  await send(b)
+  const pose = [-370, 578, 2.13, 4, 0]
+  const sync = { ...b, op: 'sync', sequence: 3, pose, nickname: '同学8' }
+  await send(sync, 200, 1200)
+  await send({ ...b, op: 'sync', sequence: 2 }, 200, 1400)
+  const hostSync = { ...host, op: 'sync', room, sequence: 2 }
+  const result = await send(hostSync, 200, 3100)
+  assert.deepEqual(result.players[1].pose, pose)
+  assert.equal(result.players[1].name, '同学8')
+  assert.equal((await send({ ...hostSync, sequence: 3 }, 200, silence + 2000)).players.length, 1)
+  assert.equal((await send({ ...sync, sequence: 4 }, 409, silence + 2100)).error, 'rejoin')
+  assert.equal((await send(b, 200, silence + 2500)).players.length, 2)
+  await send(b, 410, 1000 + lifetime)
+  await send(participant(), 200, 2000 + lifetime)
+  await send(hostSync, 410, 3000 + lifetime)
+})
+test('拒绝跨站、超长、异常坐标和标签注入', async (t) => {
+  const send = await service(t)
+  const a = participant()
+  await send(a, 403, 1000, 'https://other.example')
+  for (const bad of [
+    { session: 'x' },
+    { nickname: '<b>foo' },
+    { nickname: 'X'.repeat(2000) },
+    { sequence: 1.2 },
+    { pose: [0, 0, NaN, 0, 0] },
+    { pose: [0, 0, 0, 99, 1] },
+    { pose: [0, 1, 0, 0, 2] },
+    { pose: [2e8, 0, 0, 0, 0] },
+    { op: 'list' },
+  ])
+    await send({ ...a, ...bad }, 400)
+})

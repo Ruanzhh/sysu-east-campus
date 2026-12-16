@@ -51,6 +51,7 @@ import { buildCampus, gymHeight } from './buildings.js'
 import { dining, diningHeight, diningPoint, doorCoords } from './dining.js'
 import { plantCampus } from './landscape.js'
 import { createActors } from './actors.js'
+import { multiplayer } from './multiplayer.js'
 import { poi, route, quests } from './destinations.js'
 import { createNavigator } from './navigation.js'
 
@@ -496,7 +497,7 @@ function simulate(dt) {
   view += wrap(yaw + orbit - view) * (1 - Math.exp(-9 * dt))
   check()
 }
-function draw() {
+function draw(now = performance.now(), dt = 1 / 60) {
   const dx = sin(view),
     dz = cos(view),
     mobile = cam.aspect < 0.85,
@@ -560,6 +561,10 @@ function draw() {
   }
   sharpen(x, z)
   updateTiles(x, z)
+  if (team) {
+    cam.updateMatrixWorld()
+    team.draw(now, dt)
+  }
   gl.render(scene, cam)
   // Keep the north-side route off the entrance while the locker pickup is closer.
   const nearSouth = aim === poi[0] && abs(x) < 11 && z >= southRear && z < 110
@@ -701,6 +706,7 @@ function chart(full) {
     let k = full ? 1 : min(1, 124 / max(0.01, dist(aim)))
     dot(x + (aim.x - x) * k, z + (aim.z - z) * k, 12, '#ffc529')
   }
+  team?.mark(c, s, full)
   c.translate(x, z)
   c.rotate(-yaw)
   c.scale(2.4 / s, 2.4 / s)
@@ -962,13 +968,17 @@ function press(k) {
   keys[k] = true
 }
 addEventListener('keydown', (e) => {
-  if (e.metaKey || e.altKey || e.ctrlKey) return
+  if (e.metaKey || e.altKey || e.ctrlKey || team?.showing) return
+  if (e.code === 'KeyJ' && !e.repeat && team) {
+    team.open()
+    return
+  }
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
   if (!e.repeat) press(e.code)
 })
 addEventListener('keyup', (e) => (keys[e.code] = false))
 addEventListener('blur', () => {
-  if (!map) paused(true)
+  if (!map && !team?.showing) paused(true)
 })
 for (let b of document.querySelectorAll('[data-key]')) {
   b.onpointerdown = (e) => {
@@ -1007,6 +1017,60 @@ function linkedView() {
 }
 addEventListener('hashchange', linkedView)
 linkedView()
+// Find a clear spot a few metres ahead and to the side of the other
+// player. Honor the local collision mesh and never interrupt a timed run.
+function meet(friend, roster) {
+  if (race >= 0) return false
+  const [a, b, h, , bikeMode] = friend.pose
+  for (const distance of [3.6, 2.2, 5.5, 1.55]) {
+    for (const offset of [0.6, -0.6, 1.5, -1.5, 0, 2.4, -2.4, pi]) {
+      const X = a + distance * sin(h + offset)
+      const Z = b + distance * cos(h + offset)
+      if (X < U(0) || X > U(mwid) || Z < W(0) || Z > W(mhei)) continue
+      if (collision(X, Z, 0, 0.2) || (bikeMode && isEntry(X, Z, 1.02))) continue
+      if (abs(floorAt(X, Z) - floorAt(a, b)) > 1.25) continue
+      if (roster.some(({ pose }) => hypot(pose[0] - X, pose[1] - Z) < 1.55)) continue
+      let clear = true
+      for (let t = 0.2; t < 1; t += 0.2) {
+        if (collision(lerp(a, X, t), lerp(b, Z, t))) clear = false
+      }
+      if (!clear) continue
+      x = X
+      z = Z
+      yaw = view = h
+      orbit = v = 0
+      tilt = 0.12
+      keys = {}
+      mount(!!bikeMode)
+      showMap(false)
+      paused(false)
+      return true
+    }
+  }
+  return false
+}
+function samplePlayer() {
+  const round = (n) => Math.round(n * 1000) / 1000
+  return [round(x), round(z), round(wrap(yaw)), pause || map ? 0 : round(v), riding ? 1 : 0]
+}
+let team
+if (__ROOMS__) {
+  team = multiplayer({
+    models: { bike, brake, rider, walker },
+    ground: { roadHeight, floorAt, pitch, wrap },
+    sample: samplePlayer,
+    arrive: meet,
+    toast,
+    release() {
+      keys = {}
+      drag = null
+      v = 0
+    },
+    refreshMap() {
+      if (map) chart(true)
+    },
+  })
+}
 simulate(0)
 
 if (__SIMULATION_TEST__) {
@@ -1019,13 +1083,15 @@ function start() {
   function frame(now) {
     let dt = min((now - last) / 1000, 0.1)
     last = now
+    const frameTime = dt
+    team?.step(now)
     if (!map && !pause && !gl.getContext().isContextLost()) {
       while (dt > 1e-8) {
         let step = min(1 / 60, dt)
         simulate(step)
         dt -= step
       }
-      draw()
+      draw(now, frameTime)
     }
     requestAnimationFrame(frame)
   }

@@ -4,10 +4,10 @@ const read = (file) => readFile(file, 'utf8')
 export const options = {
   bundle: true,
   target: 'es2022',
-  define: { __SIMULATION_TEST__: 'false' },
+  define: { __SIMULATION_TEST__: 'false', __ROOMS__: 'false' },
 }
 
-export async function offlineHtml({ test = false } = {}) {
+export async function offlineHtml({ test = false, online = false } = {}) {
   const [shell, license, entry] = await Promise.all([
     read('src/index.html'),
     read('node_modules/three/LICENSE'),
@@ -18,7 +18,7 @@ export async function offlineHtml({ test = false } = {}) {
   const result = await build({
     ...options,
     stdin: { contents: source, resolveDir: 'src', sourcefile: 'main.js' },
-    define: { __SIMULATION_TEST__: String(test) },
+    define: { __SIMULATION_TEST__: String(test), __ROOMS__: String(online) },
     legalComments: 'none',
     minify: !test,
     write: false,

@@ -7,6 +7,9 @@
   "scripts": {
     "build": "node scripts/build.js",
     "dev": "node scripts/build.js --dev",
+    "online": "node online/preview.js",
+    "build:online": "node scripts/online.js",
+    "test:online": "node --test test/room.test.js && node test/multiplayer.js",
     "test": "node test/run.js",
     "format": "prettier --write src scripts test"
   },
