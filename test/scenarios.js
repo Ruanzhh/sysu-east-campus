@@ -67,6 +67,55 @@ function runScenarios() {
     if (!state.best || race >= 0) throw Error('race')
     return [results, state]
   }
+  function movementTest() {
+    function run(frames, input, bike = true, lawn = false) {
+      home()
+      x = U(lawn ? 735 : 379.7)
+      z = W(lawn ? 459 : 903)
+      const start = z
+      mount(bike)
+      keys = input
+      for (let i = 0; i < frames; i++) advanceFrame(1 / frames)
+      return { distance: z - start, speed: v }
+    }
+    const road = run(60, { KeyW: true })
+    if (road.speed !== cruise || road.distance < 9.3) throw Error('平路起步过慢')
+    const start = z
+    keys = { KeyW: true, Space: true }
+    advanceFrame(0.25)
+    advanceFrame(0.15)
+    const stop = z - start
+    if (v !== 0 || stop > 2.55 || stop < 2.3) throw Error('全速刹车距离异常 ' + stop)
+    for (const fps of [4, 6, 10, 30, 120]) {
+      const pace = run(fps, { ArrowUp: true })
+      if (abs(road.distance - pace.distance) > 0.09)
+        throw Error('帧率改变行驶距离 ' + [fps, pace.distance])
+    }
+    const sprint = run(60, { ArrowUp: true, ShiftRight: true })
+    const mobile = run(60, { TouchBoost: true })
+    if (sprint.speed < 23.9 || abs(sprint.distance - mobile.distance) > 0.001 || fuel >= 1)
+      throw Error('手机与键盘加速不一致')
+    keys = { TouchBoost: true, KeyS: true }
+    advanceFrame(0.25)
+    advanceFrame(0.25)
+    if (v !== 0 || fuel < 0.93) throw Error('前进与减速同时按下应刹停并回充')
+    const lawn = run(60, { KeyW: true }, true, true)
+    if (lawn.speed < 9 || run(60, { KeyW: true, ShiftLeft: true }, true, true).speed < 13.9)
+      throw Error('草地加速无效')
+    if (run(60, { KeyW: true }, false).speed < 5 || run(60, { TouchBoost: true }, false).speed < 8.4)
+      throw Error('步行或跑步速度异常')
+    if (run(60, { ShiftLeft: true }).distance !== 0) throw Error('单按键盘加速键不应移动')
+    run(60, { KeyW: true })
+    keys.KeyA = true
+    advanceFrame(0.1)
+    if (abs(v - cruise) > 0.01) throw Error('微调方向不应减速')
+    advanceFrame(0.25)
+    advanceFrame(0.12)
+    if (v > 12.6 || v < 9 || yaw < 0.9) throw Error('持续转向控速异常 ' + [v, yaw])
+    home()
+    keys = {}
+    return { road: road.speed, boost: mobile.speed, grass: lawn.speed, brake: Number(stop.toFixed(2)) }
+  }
   function stepsTest() {
     const dt = 1 / 60
     function go(n) {
@@ -124,13 +173,14 @@ function runScenarios() {
     if (count !== 28 || restLength < 1.8) throw Error('南门两段梯或中间平台缺失')
     if (!collision(0, 119) || collision(U(696), 119) || collision(U(757), 119))
       throw Error('南门绿岛或两侧过街通道异常')
-    walk(290)
+    // Stop on the intermediate landing regardless of approach speed.
+    for (let i = 0; i < 290 && z > 92.42; i++) walk(1)
     draw()
     if (southPitch(x, z) === 0 || abs(floorAt(x, z) - 2.1) > 0.16)
       throw Error('步行未到达南门休息平台 ' + z)
     mount(true)
     if (riding) throw Error('楼梯上可召回车辆')
-    walk(200)
+    for (let i = 0; i < 200 && z > 85.2; i++) walk(1)
     draw()
     const h = floorAt(x, z)
     if (abs(h - 4.2) > 1e-6 || cam.position.y <= h + 1.35 || cam.position.y > southCeiling)
@@ -374,7 +424,7 @@ function runScenarios() {
           slowest = min(slowest, v)
         }
       }
-      if (fastest < 13 || slowest > 11 || abs(floorAt(x, z)) > 0.03)
+      if (fastest < cruise + 1 || slowest > cruise - 1 || abs(floorAt(x, z)) > 0.03)
         throw Error('隧道上下坡速度或坡顶高度异常')
       for (const s of [-24, 5, 35]) {
         start(point(tunnelPoint(s, -3 * j)), forward ? pi / 4 : (-3 * pi) / 4)
@@ -689,5 +739,6 @@ function runScenarios() {
     southHeight: verifySouth(),
     surroundings: surroundingsTest(),
     living: livingTest(),
+    movement: movementTest(),
   }
 }

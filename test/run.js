@@ -37,6 +37,7 @@ try {
         southHeight: result.southHeight,
         ...result.surroundings,
         ...result.living,
+        movement: result.movement,
       })
     } else {
       await page.locator('#game canvas').waitFor()

@@ -445,49 +445,60 @@ function home() {
 }
 let tilt = 0,
   dragY = 0,
-  stairHint = 0
+  stairHint = 0,
+  turnTime = 0
+const cruise = 17
+function drive(dt) {
+  // A touch boost button includes forward motion, so the other thumb
+  // can steer. Keyboard Shift remains a modifier for W or Up.
+  const forward = keys.KeyW || keys.ArrowUp || keys.TouchBoost
+  const reverse = keys.KeyS || keys.ArrowDown
+  const braking = keys.Space || (forward && reverse)
+  const steer = Number(!!(keys.KeyA || keys.ArrowLeft)) - Number(!!(keys.KeyD || keys.ArrowRight))
+  const careful = !riding && isEntry(x, z) && !(onBridge(x, z) && bridgeHeight(x, z) > 5.07)
+  const wantsBoost =
+    forward && !braking && !careful && (keys.ShiftLeft || keys.ShiftRight || keys.TouchBoost)
+  const boost = wantsBoost && fuel > 0.01
+  fuel = clamp(fuel + dt * (boost ? -0.15 : wantsBoost ? 0 : 0.19), 0, 1)
+  let goal = 0
+  if (!braking && forward) {
+    if (!riding) goal = careful ? 2.9 : boost ? 8.5 : 5
+    else {
+      const incline = pitch(x, z, yaw)
+      const grass = terrain(mu(x), mw(z)) < 152
+      const top = grass ? (boost ? 14 : 9.5) : boost ? 24 : cruise
+      goal = max(3, top + incline * 41)
+      if (westHeight(x, z) > 0.02) {
+        const trail = boost ? 11.5 : 8.5
+        goal = clamp(trail + incline * 17, 4.5, trail + 1)
+      }
+    }
+  } else if (!braking && reverse) goal = riding ? -5.8 : careful ? -2.1 : -3.3
+
+  // A short steering tap is a lane correction. For a sustained turn,
+  // shed some speed and tighten the turning radius without a sudden snap.
+  turnTime = riding && steer && goal > 0 && v > 1 ? turnTime + dt : 0
+  if (turnTime > 0.13)
+    goal = min(goal, lerp(goal, boost ? 17 : 12.5, clamp((turnTime - 0.13) / 0.24, 0, 1)))
+  if (riding) brake.color.setHex(braking || reverse ? 0xffed66 : 0xff3832)
+  const stop = braking || v * goal < 0
+  let rate = boost ? 24 : 19
+  if (!riding) rate = stop ? 42 : 32
+  else if (stop) rate = 55
+  else if (goal === 0) rate = 16
+  else if (abs(goal) < abs(v)) rate = 23
+  v += clamp(goal - v, -rate * dt, rate * dt)
+  if (careful) v = clamp(v, -2.1, 2.9)
+  const turnRate = riding ? lerp(2.66, 1.61, clamp(abs(v) / 24, 0, 1)) : 3.65
+  yaw += steer * turnRate * dt
+  return steer
+}
 function simulate(dt) {
   onDeck = upperLane(x, z, onDeck)
   t += dt
   if (race > 0) elapsed += dt
   if (t > toastTime) $('toast').style.opacity = 0
-  const up = keys.KeyW || keys.ArrowUp,
-    down = keys.KeyS || keys.ArrowDown,
-    left = keys.KeyA || keys.ArrowLeft,
-    right = keys.KeyD || keys.ArrowRight
-  let steer = (left ? 1 : 0) - (right ? 1 : 0),
-    boost = (keys.ShiftLeft || keys.ShiftRight) && up && fuel > 0.01
-  fuel = clamp(fuel + dt * (boost ? -0.219 : keys.ShiftLeft || keys.ShiftRight ? 0 : 0.118), 0, 1)
-  const goal = keys.Space
-    ? 0
-    : up
-      ? riding
-        ? terrain(mu(x), mw(z)) < 152
-          ? 5
-          : boost
-            ? 19
-            : 12
-        : boost
-          ? 6.3
-          : 3.5
-      : down
-        ? riding
-          ? -4.8
-          : -2.7
-        : 0
-  let accel = !riding ? 19 : keys.Space ? 28 : v * goal < 0 ? 19 : goal === 0 ? 8 : 9
-  const incline = pitch(x, z, yaw)
-  let speedGoal = goal
-  if (riding && goal > 1) {
-    // Cap speed on the narrow, steeper trails. An uphill grade must
-    // never turn a forward input into reverse, even on the grass.
-    speedGoal = max(1.85, goal + incline * 41)
-    if (westHeight(x, z) > 0.02) speedGoal = min(speedGoal, boost ? 8 : 6.4)
-  }
-  if (!riding && isEntry(x, z) && !(onBridge(x, z) && bridgeHeight(x, z) > 5.07))
-    speedGoal = clamp(goal, -1.9, 2.25)
-  v += clamp(speedGoal - v, -accel * dt, accel * dt)
-  yaw += steer * (riding ? lerp(2.45, 1.55, abs(v) / 17) : 3.3) * dt
+  const steer = drive(dt)
   const dx = sin(yaw) * v * dt,
     dz = cos(yaw) * v * dt
   const prevX = x,
@@ -523,7 +534,7 @@ function simulate(dt) {
   if (dt > 1e-8 && abs(v) > 1 && hypot(x - prevX, z - prevZ) < abs(v) * dt * 0.22) v *= 0.42
   updateSouthDoors(x, z, dt)
   updateDiningDoors(x, z, dt)
-  walkPhase += v * dt * 3
+  walkPhase += clamp(v * 3, -14.7, 14.7) * dt
   rider.p.position.set(x, 0.06 + roadHeight(x, z), z - 0.1 * cos(yaw))
   rider.p.position.x -= 0.1 * sin(yaw)
   walker.p.position.set(x, floorAt(x, z), z)
@@ -539,7 +550,6 @@ function simulate(dt) {
       'YXZ',
     )
     rider.p.rotation.copy(bike.rotation)
-    brake.color.setHex(down || keys.Space ? 0xffed66 : 0xff3832)
   }
   if (drag === null && hold < t) orbit *= Math.exp(-5 * dt)
   view += wrap(yaw + orbit - view) * (1 - Math.exp(-9 * dt))
@@ -1049,8 +1059,9 @@ function press(k) {
   if (k === 'KeyL') visit()
   if (k === 'KeyG') southVisit()
   if (k === 'KeyF') {
+    const wasRiding = riding
     mount(!riding)
-    toast(riding ? '骑上小电驴' : '步行中 · 按 F 随时召回小电驴')
+    if (riding !== wasRiding) toast(riding ? '骑上小电驴' : '步行中 · 按 F 随时召回小电驴')
   }
   keys[k] = true
 }
@@ -1165,19 +1176,23 @@ if (__SIMULATION_TEST__) {
 } else {
   start()
 }
+// Keep 60 Hz collision steps even on a slow display. Cap a long
+// interruption so resuming a suspended tab cannot launch the rider.
+function advanceFrame(seconds) {
+  for (let left = seconds; left > 1e-8; ) {
+    const dt = min(left, 1 / 60)
+    simulate(dt)
+    left -= dt
+  }
+}
 function start() {
   let last = performance.now()
   function frame(now) {
-    let dt = min((now - last) / 1000, 0.1)
+    const frameTime = clamp((now - last) / 1000, 0, 0.25)
     last = now
-    const frameTime = dt
     team?.step(now)
     if (!map && !pause && !gl.getContext().isContextLost()) {
-      while (dt > 1e-8) {
-        let step = min(1 / 60, dt)
-        simulate(step)
-        dt -= step
-      }
+      advanceFrame(frameTime)
       draw(now, frameTime)
     }
     requestAnimationFrame(frame)
