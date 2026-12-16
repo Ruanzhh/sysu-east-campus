@@ -55,6 +55,7 @@ import {
   tunnelCeiling,
   tunnelLocation,
 } from './tunnel.js'
+import { upperLane, upperHeight, upperBlocked } from './gates.js'
 import { buildCampus, gymHeight } from './buildings.js'
 import { dining, diningHeight, diningPoint, doorCoords } from './dining.js'
 import { plantCampus } from './landscape.js'
@@ -99,8 +100,16 @@ bake()
 
 const { bike, brake, rider, walker, npcs } = createActors()
 const findPath = createNavigator()
+let onDeck = false
 const pathToGoal = () =>
-  findPath(x, z, aim, riding && nav < 0 && race < 0 && aim === poi[2] && state.step === 2, riding)
+  findPath(
+    x,
+    z,
+    aim,
+    riding && nav < 0 && race < 0 && aim === poi[2] && state.step === 2,
+    riding,
+    onDeck,
+  )
 function isEntry(x, z, margin = 0) {
   return (
     onBridge(x, z, margin) ||
@@ -111,7 +120,8 @@ function isEntry(x, z, margin = 0) {
     standHeight(x, z, margin) > 0
   )
 }
-function roadHeight(x, z) {
+function roadHeight(x, z, upper = onDeck) {
+  if (upper && upperBlocked(x, z, 0) !== undefined) return upperHeight(x, z)
   if (z > W(899) && x < U(510)) return tunnelHeight(x, z) || hillHeight(x, z)
   if (z > W(995)) return hillHeight(x, z)
   if (z > W(840) && z < W(950)) return bridgeHeight(x, z)
@@ -122,6 +132,7 @@ function floorAt(x, z) {
   return standHeight(x, z) || gymHeight(x, z) || libraryFloor(x, z)
 }
 function region() {
+  if (onDeck) return '隧道顶横路'
   if (onBridge(x, z)) return '跨路天桥'
   if (diningHeight(x, z)) return doorCoords(x, z)[1] < 0 ? '第一食堂 · 门廊' : '第一食堂 · 就餐区'
   if (standHeight(x, z)) return '体育场 · 看台'
@@ -368,6 +379,10 @@ function check() {
     }
 }
 function collision(a, b, camH = 0, extra = 0) {
+  if (onDeck) {
+    const wall = upperBlocked(a, b, extra)
+    if (wall !== undefined) return wall
+  }
   if (!camH && terrain(mu(a), mw(b)) < 46) return true
   for (const o of blocks)
     if (!camH || o.h > camH) {
@@ -411,6 +426,7 @@ function mount(on) {
   $('mode').textContent = on ? '小电驴' : '步行'
 }
 function home() {
+  onDeck = false
   x = 0
   z = -90
   yaw = view = 0
@@ -426,6 +442,7 @@ let tilt = 0,
   dragY = 0,
   stairHint = 0
 function simulate(dt) {
+  onDeck = upperLane(x, z, onDeck)
   t += dt
   if (race > 0) elapsed += dt
   if (t > toastTime) $('toast').style.opacity = 0
@@ -492,6 +509,7 @@ function simulate(dt) {
   }
   if (pass(x + dx, z)) x += dx
   if (pass(x, z + dz)) z += dz
+  onDeck = upperLane(x, z, onDeck)
   if (dt > 1e-8 && abs(v) > 1 && hypot(x - prevX, z - prevZ) < abs(v) * dt * 0.22) v *= 0.42
   updateSouthDoors(x, z, dt)
   updateDiningDoors(x, z, dt)
@@ -554,8 +572,8 @@ function draw(now = performance.now(), dt = 1 / 60) {
     libraryEntry(x, z) && z > 4 ? southCeiling : Infinity,
     headroom(x - dx * r, z - dz * r),
     headroom(x, z),
-    tunnelCeiling(x - dx * r, z - dz * r),
-    tunnelCeiling(x, z),
+    onDeck ? Infinity : tunnelCeiling(x - dx * r, z - dz * r),
+    onDeck ? Infinity : tunnelCeiling(x, z),
     max(behindY, floorAt(x - dx * r, z - dz * r) + 0.66),
   )
   cam.position.set(x - dx * r, eyeY, z - dz * r)
@@ -575,7 +593,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
       k = f > l ? 2 - f / l : f / l
     const [nx, nz, facing] =
       n.a.length === 5 ? tunnelWorld(a + k * u, n.a[4]) : [a + k * u, b + k * w, atan2(u, w)]
-    n.p.position.set(nx, roadHeight(nx, nz), nz)
+    n.p.position.set(nx, roadHeight(nx, nz, false), nz)
     n.p.rotation.y = facing + (f > l ? pi : 0)
     n.legs[0].rotation.x = sin(f * 4) * 0.44
     n.legs[1].rotation.x = -n.legs[0].rotation.x
@@ -896,6 +914,10 @@ const surroundings = [
   ]),
   ['天桥过街线', ...bridgePoint(24.5, -11), 24.9, 0.235],
   ['明德园侧下桥', ...bridgePoint(65 * S, -23.8), -67.38, 0.095],
+  ['教学区门岗', 366, 1030, 45, 0.105],
+  ['生活区门岗', 429.5, 1112.7, 214, 0.163],
+  ['出坡右转掉头', ...tunnelPoint(159, -3), 34, 0.095],
+  ['隧道顶横路', ...tunnelPoint(30, -16), 135, 0.12],
 ]
 const visits = [
   ['图书馆北门正面', 0, -90, 0, 0.115, true],
@@ -932,6 +954,7 @@ function visit() {
   angleIndex = (angleIndex + 1) % visits.length
   x = A
   z = B
+  onDeck = upperLane(x, z)
   yaw = view = h
   tilt = Tilt
   orbit = v = 0
@@ -975,6 +998,7 @@ const districts = {
   贝岗村大街西段: '施工绕行',
   西运动场下坡: '隧道两侧',
   天桥过街线: '天桥两侧',
+  教学区门岗: '中环路门岗',
 }
 let options
 visits.forEach(([name], i) => {

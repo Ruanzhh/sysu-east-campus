@@ -416,6 +416,65 @@ function runScenarios() {
       }
       home()
     }
+    // Both layers occupy the same map cell. Reach the deck from each end,
+    // cross directly above a tunnel lane and test its guards separately.
+    let deckCrossings = 0
+    for (const dir of [-1, 1]) {
+      for (const offset of [-2.1, 0, 2.1]) {
+        const ends = [-dir * 16, 0, dir * 16].map((q) => point(tunnelPoint(30 + offset, q)))
+        home()
+        const high = ride(ends, '隧道顶横路')
+        if (abs(high - 0.14) > 0.01 || abs(floorAt(x, z)) > 0.001)
+          throw Error('隧道上层路面标高异常 ' + high)
+        deckCrossings++
+      }
+      home()
+      const side = point(tunnelPoint(30, -dir * 16)),
+        mid = point(tunnelPoint(30, dir * 3))
+      ride([side, mid], '门岗到横路中间')
+      view = yaw
+      draw()
+      if (!onDeck || region() !== '隧道顶横路' || cam.position.y < 1.4 || tunnelHeight(x, z) > -4)
+        throw Error('隧道顶层识别错误 ' + [mu(x), mw(z), floorAt(x, z), cam.position.y])
+      const target = point(tunnelPoint(30, dir * 16))
+      const part = findPath(x, z, { x: target[0], z: target[1] }, false, true, true)
+      if (!part[0].pin || hypot(part[0].x - target[0], part[0].z - target[1]) > 0.22)
+        throw Error('横路上错误地吸附到下层导航')
+      yaw = pi / 4 + (dir < 0 ? pi : 0)
+      v = 0
+      keys = { KeyW: true }
+      for (let i = 0; i < 180; i++) simulate(dt)
+      if (!onDeck || abs(tunnelLocal(x, z)[0] - 30) > 4.2) throw Error('冲出隧道顶护栏')
+      home()
+      const approach = [point([420, 1096]), point([455, 1072])]
+      if (dir < 0) approach.reverse()
+      const [[a, b], [X, Z]] = approach
+      const turns = findPath(a, b, { x: X, z: Z }, false, true)
+      if (turns.filter((t) => t.pin).length !== 2)
+        throw Error('明德园与门岗间导航未选上层横路 ' + JSON.stringify(turns).slice(0, 360))
+      ride([[a, b], ...turns.map((p) => [p.x, p.z])], '明德园 6 号与门岗')
+      home()
+      start(mid, pi / 4)
+      if (onDeck || floorAt(x, z) > -4.89 || collision(x, z)) throw Error('上层路面干扰地下车道')
+    }
+    // The university's 2023 directions to the clinic call for a U-turn
+    // after climbing the ramp, followed by a right at the gate.
+    home()
+    const clinicApproach = []
+    for (let d = 4; d < 165; d += 2) clinicApproach.push(point(tunnelPoint(d, -3)))
+    for (const [roadName, direction] of [
+      ['门诊部掉头口', 1],
+      ['生活区门岗', -1],
+      ['明德园 6 号', 1],
+      ['门诊部', 1],
+    ]) {
+      const r = roads.find((r) => r.name === roadName),
+        segment = []
+      for (let i = 0; i < r.p.length; i += 2) segment.push(point(r.p.slice(i, i + 2)))
+      clinicApproach.push(...(direction === 1 ? segment : segment.reverse().slice(4)))
+    }
+    const clinicHigh = ride(clinicApproach, '隧道至门诊部')
+    if (clinicHigh < 0.13 || floorAt(x, z) !== 0) throw Error('未经过隧道顶层横路至门诊部')
     // Check the actual smoothed quest route as well as manual driving.
     state.step = 2
     home()
@@ -575,6 +634,7 @@ function runScenarios() {
       stairFlights: tunnelStairs.length * 2,
       bridgeHigh: bridgeHeight(...point(bridgePoint(36))),
       streetCrossings: 4,
+      deckCrossings,
       hillHigh: peak,
       diningSteps: 2,
       arcades: 3,

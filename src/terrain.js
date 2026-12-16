@@ -14,6 +14,7 @@ import {
 import { paintSports } from './sports.js'
 import { livingPaving, hillMesh } from './living.js'
 import { paintConstruction } from './construction.js'
+import { paintGates } from './gates.js'
 import { paintCrossing } from './bridge.js'
 import { paintTunnel } from './tunnel.js'
 
@@ -332,7 +333,9 @@ function land(c, mask = false, mini = false) {
   paintSports(c, mask, mini)
   livingPaving(c, mask, mini)
   paintCrossing(c, mask, mini)
+  if (!mini) paintGates(c, mask, mini)
   paintTunnel(c, mask, mini)
+  if (mini) paintGates(c, mask, mini)
   paintConstruction(c, mask, mini)
   for (let [u, w, r] of [
     [234, 850, 8],

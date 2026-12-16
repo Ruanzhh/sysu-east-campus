@@ -432,6 +432,20 @@ road(
   524,
   1196,
 )
+// The turn back to the living-area gate starts beyond the end of the island.
+road(
+  '门诊部掉头口',
+  4.64,
+  ...[
+    [165, -3],
+    [171, -3],
+    [174.8, -4.6],
+    [176.65, -7.59],
+    [175.22, -10.59],
+    [172, -12.19],
+    [166, -12.43],
+  ].flatMap(([s, q]) => tunnelPoint(s, q)),
+)
 road('格致园北口', 5, 414, 1107, 420, 1096)
 road('运动区', 5, 673, 848, 662, 849, ...bridgePath.slice(0, 2))
 road('跨路天桥', 5.5, ...bridgePath)

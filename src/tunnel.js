@@ -203,10 +203,10 @@ export function paintTunnel(c, mask, mini) {
     for (const d of [0, 2.3, 4.4]) c.lineTo(...tunnelPoint(top + dir * d, -11.02))
     if (dir === 1) {
       c.lineTo(382, 1034)
-      c.lineTo(376, 1040)
+      c.lineTo(380.5, 1034.5)
     } else {
       c.lineTo(436, 1096)
-      c.lineTo(425, 1107)
+      c.lineTo(430, 1102)
     }
     c.stroke()
   }

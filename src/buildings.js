@@ -4,6 +4,7 @@ import { sports } from './sports.js'
 import { northAxis } from './northAxis.js'
 import { buildConstruction } from './construction.js'
 import { buildBridge } from './bridge.js'
+import { buildGates } from './gates.js'
 import { buildTunnel } from './tunnel.js'
 import { residences } from './residences.js'
 import {
@@ -237,6 +238,7 @@ export function buildCampus() {
   buildConstruction()
   northAxis()
   buildTunnel()
+  buildGates()
   function rail(a, b, c, d, half, high) {
     const L = hypot(c - a, d - b) * S
     placement.tr = { x: U((a + c) / 2), z: W((b + d) / 2), k: 1, y: 1, a: atan2(c - a, d - b) }

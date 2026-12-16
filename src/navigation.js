@@ -1,4 +1,5 @@
 import { abs, min, max, hypot, S, U, W, mu, mw, trees, blocks } from './engine.js'
+import { crossEnds } from './gates.js'
 import { onBridge } from './bridge.js'
 import { tunnelLocal } from './tunnel.js'
 import { poi } from './destinations.js'
@@ -53,6 +54,7 @@ export function createNavigator() {
   let cached = null,
     lastUnderpass = false,
     lastRiding = false,
+    lastDeck = false,
     prevPath = [],
     oldX,
     oldZ
@@ -78,6 +80,12 @@ export function createNavigator() {
       if (ans !== undefined) return ans
     }
   }
+  // Model the single upper street as one graph edge. Its ends are at
+  // grade and the cells beneath the deck still belong to the two bores.
+  const ends = crossEnds.map((p) => closeCell(p, false))
+  const crossCost = Math.round(
+    (hypot(crossEnds[1].x - crossEnds[0].x, crossEnds[1].z - crossEnds[0].z) * 5) / (S * stride),
+  )
   function solve(aim, underpass, riding) {
     lastRiding = riding
     lastUnderpass = underpass
@@ -101,12 +109,22 @@ export function createNavigator() {
       let i = q.pop()
       active--
       if (cost[i] !== d) continue
+      if (i === ends[0] || i === ends[1]) {
+        const k = i === ends[0] ? ends[1] : ends[0],
+          D = d + crossCost
+        if (D < cost[k]) {
+          parent[k] = i
+          cost[k] = D
+          buckets[D % 128].push(k)
+          active++
+        }
+      }
       for (let m = 0; m < 8; m++) {
         let k = i + dirs[m]
         if (!open(k)) continue
         // This search works backwards. Prefer the right-hand bore in each
         // direction. A delivery rider should follow the tunnel signs instead
-        // of the shortcut over the footbridge.
+        // of the shorter surface crossing beside the bridge.
         const side = crossing[k]
         let move = grid[k]
         if (side === 2 && underpass) move = 16
@@ -121,23 +139,39 @@ export function createNavigator() {
       }
     }
   }
-  function pathToGoal(x, z, aim, underpass = false, riding = true) {
+  function pathToGoal(x, z, aim, underpass = false, riding = true, upper = false) {
     if (aim === poi[0] && abs(x) < 25 && z < -23 && z > -162) return [aim]
     if (!aim) return []
     if (
       cached === aim &&
       lastRiding === riding &&
+      lastDeck === upper &&
       lastUnderpass === underpass &&
       hypot(x - oldX, z - oldZ) < 1.12
     )
       return prevPath
     if (cached !== aim || lastRiding !== riding || lastUnderpass !== underpass)
       solve(aim, underpass, riding)
+    lastDeck = upper
     oldX = x
     oldZ = z
     let curr = closeCell({ x, z }, true),
       out = []
+    if (upper) {
+      const toEnd = (i) =>
+        cost[ends[i]] + (5 * hypot(x - crossEnds[i].x, z - crossEnds[i].z)) / (S * stride)
+      const k = toEnd(0) < toEnd(1) ? 0 : 1
+      curr = ends[k]
+      out.push(crossEnds[k])
+    }
     while (curr !== undefined && parent[curr] !== curr && out.length < 3000) {
+      if (
+        (curr === ends[0] && parent[curr] === ends[1]) ||
+        (curr === ends[1] && parent[curr] === ends[0])
+      ) {
+        const i = curr === ends[0] ? 0 : 1
+        out.push(crossEnds[i], crossEnds[1 - i])
+      }
       curr = parent[curr]
       out.push({ x: gx(curr), z: gz(curr) })
     }
@@ -147,6 +181,11 @@ export function createNavigator() {
       start = 0
     while (start < out.length) {
       let k = min(start + 35, out.length - 1)
+      for (let i = start; i < k; i++)
+        if (out[i].pin) {
+          k = i
+          break
+        }
       for (; k > start; k--) {
         let b = out[k],
           dx = b.x - a.x,
