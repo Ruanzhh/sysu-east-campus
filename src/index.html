@@ -371,16 +371,36 @@
     #mobile {
       display: none;
       inset: 0;
+      --size: clamp(44px, calc((100vw - 80px) / 5), 56px);
+      --step: calc(var(--size) + 10px);
+      --bottom: 24px;
     }
     #mobile button {
       position: absolute;
       background: #1234389c;
       border: 1px solid #ffffff77;
       border-radius: 50%;
-      width: 56px;
-      height: 56px;
+      width: var(--size);
+      height: var(--size);
       font-size: 15px;
-      bottom: 24px;
+      bottom: var(--bottom);
+    }
+    #mobile button:active {
+      box-shadow: 0 0 0 3px #ffde78;
+      transform: scale(0.95);
+    }
+    [data-key="KeyA"] { left: 16px; }
+    [data-key="KeyD"] { left: calc(16px + var(--step)); }
+    [data-key="KeyF"] { left: calc(16px + 2 * var(--step)); }
+    [data-key="KeyS"] { right: calc(18px + var(--step)); }
+    #mobile [data-key="KeyW"] {
+      right: 18px;
+      background: #ffce51;
+      color: #18372d;
+    }
+    #mobile [data-key="TouchBoost"] {
+      right: 18px;
+      bottom: calc(var(--bottom) + var(--step));
     }
     @media (max-width: 880px) {
       #keys {
@@ -499,14 +519,17 @@
         bottom: 83px;
       }
       #gauge {
-        bottom: 140px;
+        bottom: 151px;
       }
-      #mode,
-      #meter {
+      #mode {
         display: none;
       }
-      #mobile button {
-        bottom: 10px;
+      #meter {
+        height: 5px;
+        margin: 5px 0;
+      }
+      #mobile {
+        --bottom: 10px;
       }
     }
     #onlineBtn[hidden] {display:none}
@@ -633,12 +656,12 @@
     <div id="tag"><span id="arrow">↑</span><span id="dist"></span></div>
     <div id="toast"></div>
     <div id="mobile">
-      <button data-key="KeyA" style="left: 16px">◀</button
-      ><button data-key="KeyD" style="left: 82px">▶</button
-      ><button data-key="KeyF" style="left: 148px">换乘</button
-      ><button data-key="KeyS" style="right: 86px">减速</button
-      ><button data-key="KeyW" style="right: 18px; background: #ffce51; color: #18372d">前进</button
-      ><button data-key="TouchBoost" style="right: 18px; bottom: 94px">加速</button>
+      <button data-key="KeyA" aria-label="向左转">◀</button>
+      <button data-key="KeyD" aria-label="向右转">▶</button>
+      <button data-key="KeyF">换乘</button>
+      <button data-key="KeyS">减速</button>
+      <button data-key="KeyW">前进</button>
+      <button data-key="TouchBoost">加速</button>
     </div>
   </main>
   <div id="shade" hidden>

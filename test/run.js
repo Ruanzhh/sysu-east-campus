@@ -114,7 +114,35 @@ try {
       await page.locator('#place').filter({ hasText: '第一食堂 · 就餐区' }).waitFor({ timeout: 5000 })
       assert.equal(await page.locator('#mode').textContent(), '步行')
       assert.equal(await page.evaluate(() => 'testResults' in window), false)
-      console.log('离线启动、地图、取景、复位、场景直达和刷新通过')
+
+      for (const [width, height] of [
+        [320, 568],
+        [667, 375],
+      ]) {
+        await page.setViewportSize({ width, height })
+        const overlaps = await page.evaluate(() => {
+          const items = [...document.querySelectorAll('#mobile button,#mapBtn,#gauge')]
+          const failures = []
+          for (const [i, el] of items.entries()) {
+            const a = el.getBoundingClientRect()
+            if (a.width < 44 || a.left < 0 || a.right > innerWidth || a.bottom > innerHeight)
+              failures.push(el.id || el.dataset.key)
+            for (const other of items.slice(0, i)) {
+              const b = other.getBoundingClientRect()
+              if (
+                a.right + 4 > b.left &&
+                b.right + 4 > a.left &&
+                a.bottom + 4 > b.top &&
+                b.bottom + 4 > a.top
+              )
+                failures.push([el.id || el.dataset.key, other.id || other.dataset.key])
+            }
+          }
+          return failures
+        })
+        assert.deepEqual(overlaps, [], '窄屏按键或速度表重叠 ' + JSON.stringify(overlaps))
+      }
+      console.log('离线启动、地图、取景、复位、场景直达、刷新和窄屏按键通过')
     }
     assert.deepEqual(errors, [])
     await page.close()
