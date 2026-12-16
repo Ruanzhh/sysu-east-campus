@@ -1,0 +1,823 @@
+import {
+  T,
+  $,
+  pi,
+  tau,
+  sin,
+  cos,
+  abs,
+  min,
+  max,
+  hypot,
+  atan2,
+  clamp,
+  lerp,
+  V,
+  rnd,
+  tiles3d,
+  scene,
+  cam,
+  gl,
+  sun,
+  sky,
+  orb,
+  round,
+  group,
+  rise,
+  placement,
+  grade,
+  mesh,
+  bake,
+  white,
+  S,
+  U,
+  W,
+  mu,
+  mw,
+  trees,
+  blocks,
+  combine,
+} from './engine.js'
+import { roads } from './roads.js'
+import { terrain, miniCan, sharpen, mwid, mhei } from './terrain.js'
+import { buildLibrary, isEntry, floorAt, foot } from './library.js'
+import { buildCampus } from './buildings.js'
+import { plantCampus } from './landscape.js'
+import { createActors } from './actors.js'
+import { poi, route, quests } from './destinations.js'
+import { createNavigator } from './navigation.js'
+
+// The navigation grid must see every collider before the first frame.
+placement.onGround = true
+buildLibrary()
+buildCampus()
+plantCampus()
+placement.onGround = false
+const clouds = group()
+for (let i = 0; i < 25; i++) {
+  let a = rnd(0, tau),
+    x = sin(a) * 250,
+    z = cos(a) * 250,
+    y = rnd(31, 83)
+  for (let k = 0; k < 7; k++) {
+    let m = mesh(
+      orb,
+      new T.MeshBasicMaterial({ color: k % 2 ? 0xfff8df : 0xfffdf4, fog: false }),
+      x + rnd(-22, 22),
+      y + rnd(-4, 4),
+      z + rnd(-18, 18),
+      rnd(13, 25),
+      rnd(4, 13),
+      20,
+      0,
+      0,
+      0,
+      clouds,
+    )
+    m.castShadow = false
+  }
+}
+combine(clouds, new T.MeshBasicMaterial({ vertexColors: true, fog: false }))
+bake()
+
+const { bike, brake, rider, walker, npcs } = createActors()
+const findPath = createNavigator()
+const pathToGoal = () => findPath(x, z, aim)
+function region() {
+  if (isEntry(x, z)) return '图书馆北门 · 台阶'
+  if (abs(x) < 29 && z <= -45 && z > -250) return '中央草坪'
+  if (abs(x) < 63 && z < 0 && z > -45) return '图书馆北广场'
+  if (abs(x) < 59 && z > 90 && z < 110) return '图书馆南门'
+  if (abs(abs(x) - 68) < 8 && z >= 0 && z <= 92)
+    return (
+      (x > 0 ? '东侧' : '西侧') + '坡道 ' + (Math.abs(grade(z + 1) - grade(z - 1)) * 50).toFixed(1) + '%'
+    )
+  let u = mu(x),
+    w = mw(z),
+    best = 17,
+    n = ''
+  for (const { name, p } of roads)
+    for (let i = 2; i < p.length; i += 2) {
+      let a = p[i - 2],
+        b = p[i - 1],
+        du = p[i] - a,
+        dw = p[i + 1] - b,
+        k = clamp(((u - a) * du + (w - b) * dw) / (du * du + dw * dw || 1), 0, 1),
+        d = hypot(u - a - du * k, w - b - dw * k)
+      if (d < best) {
+        best = d
+        n = name
+      }
+    }
+  if (n) return n
+  return poi.reduce((a, b) => (dist(a) < dist(b) ? a : b)).name
+}
+
+let state = { step: 0, found: [], best: 0, sound: true },
+  storage = true
+try {
+  const current = localStorage.getItem('east_routes_v2')
+  const prior = JSON.parse(current || localStorage.getItem('east_v1') || '{}')
+  Object.assign(state, prior)
+  if (!current) state.best = 0
+} catch {
+  storage = false
+}
+function save() {
+  try {
+    localStorage.setItem('east_routes_v2', JSON.stringify(state))
+  } catch {
+    storage = false
+  }
+}
+let x = 0,
+  z = -55,
+  yaw = 0,
+  view = 0,
+  v = 0,
+  fuel = 1,
+  riding = true,
+  keys = {},
+  pause = false,
+  map = false,
+  t = 0,
+  toastTime = 0,
+  nav = -1,
+  race = -1,
+  elapsed = 0,
+  aim,
+  orbit = 0,
+  hold = 0,
+  drag = null,
+  ac,
+  walkPhase = 0
+const wrap = (a) => atan2(sin(a), cos(a)),
+  dist = (o) => hypot(o.x - x, o.z - z),
+  pad = (v) => String(v).padStart(2, '0')
+function sound() {
+  if (!state.sound || !window.AudioContext) return
+  ac ??= new AudioContext()
+  if (ac.state === 'suspended') ac.resume()
+}
+function ping(win = false) {
+  if (!ac || !state.sound) return
+  ;(win ? [523, 659, 784, 1047] : [659, 880]).forEach((f, i) => {
+    let o = ac.createOscillator(),
+      g = ac.createGain(),
+      start = ac.currentTime + 0.09 * i
+    o.frequency.value = f
+    o.connect(g)
+    g.connect(ac.destination)
+    g.gain.setValueAtTime(0.085, start)
+    g.gain.exponentialRampToValueAtTime(0.0001, start + 0.41)
+    o.start(start)
+    o.stop(start + 0.42)
+  })
+}
+function toast(s) {
+  $('toast').textContent = s
+  $('toast').style.opacity = 1
+  toastTime = t + 2.8
+}
+const marker = group(),
+  gold = new T.MeshBasicMaterial({ color: 0xffb617 }),
+  lite = new T.MeshBasicMaterial({ color: 0xfff3b5 })
+for (let i = 0; i < 2; i++)
+  mesh(
+    new T.RingGeometry(3.2 + i * 0.36, 3.45 + i * 0.36, 72),
+    i ? lite : gold,
+    0,
+    0.095,
+    0,
+    1,
+    1,
+    1,
+    0,
+    -pi / 2,
+    0,
+    marker,
+  )
+mesh(
+  new T.CylinderGeometry(3.72, 3.72, 0.65, 64, 1, true),
+  new T.MeshBasicMaterial({
+    color: 0xffd344,
+    transparent: true,
+    opacity: 0.21,
+    side: T.DoubleSide,
+    depthWrite: false,
+  }),
+  0,
+  0.39,
+  0,
+  1,
+  1,
+  1,
+  0,
+  0,
+  0,
+  marker,
+)
+const jewel = mesh(new T.OctahedronGeometry(1), gold, 0, 2.6, 0, 0.72, 1, 0.72, 0, 0, 0, marker)
+mesh(new T.RingGeometry(0.8, 0.93, 32), lite, 0, 2.6, 0, 1, 1, 1, 0, 0, 0, jewel)
+function next() {
+  aim = race >= 0 ? route[race] : poi[nav >= 0 ? nav : state.step < 3 ? state.step : -1]
+  if (!aim) aim = poi.filter((o) => !state.found.includes(o.id)).sort((a, b) => dist(a) - dist(b))[0]
+  marker.visible = !!aim
+  if (aim) marker.position.set(aim.x, grade(aim.z), aim.z)
+  $('tag').hidden = !aim
+  $('count').textContent = state.found.length + ' / ' + poi.length
+  $('chapter').textContent =
+    race >= 0
+      ? '环校计时赛　' + race + ' / ' + (route.length - 1)
+      : nav >= 0
+        ? '自定义导航'
+        : state.step < 3
+          ? '校园跑腿　0' + (state.step + 1) + ' / 03'
+          : '自由漫游'
+  $('target').textContent =
+    race >= 0
+      ? race === 0
+        ? '驶入光圈发车'
+        : '下一个检查点'
+      : nav >= 0
+        ? aim.name
+        : state.step < 3
+          ? quests[state.step][0]
+          : aim
+            ? '打卡 · ' + aim.name
+            : '东校园全收集'
+  $('detail').textContent =
+    race >= 0
+      ? '准备出发'
+      : nav >= 0
+        ? '到达后继续校园任务'
+        : state.step < 3
+          ? quests[state.step][1]
+          : '按 M 选地点或挑战计时赛'
+}
+function check() {
+  if (race >= 0) {
+    if (race > 0) $('detail').textContent = elapsed.toFixed(2) + ' 秒　·　依次通过光圈'
+    if (dist(aim) > 5) return
+    race++
+    ping(race === route.length)
+    if (race === route.length) {
+      const best = !state.best || elapsed < state.best
+      if (best) {
+        state.best = elapsed
+        save()
+      }
+      toast((best ? '个人新纪录　' : '完赛　') + elapsed.toFixed(2) + ' 秒')
+      race = -1
+    } else if (race === 1) toast('出发！')
+    next()
+    return
+  }
+  for (const o of poi)
+    if (dist(o) < 4) {
+      let msg = ''
+      if (!state.found.includes(o.id)) {
+        state.found.push(o.id)
+        msg = '打卡成功 · ' + o.name
+      }
+      if (o.id === nav) {
+        nav = -1
+        msg = '抵达 · ' + o.name
+      }
+      if (o.id === state.step && state.step < 3) {
+        msg = ['拿到课本！去公教楼', '书送到了！去一饭吧', '跑腿完成！按 M 挑战环校计时赛'][state.step++]
+      }
+      if (msg) {
+        if (state.found.length === poi.length && msg.startsWith('打卡')) msg = '全部 12 个地标已打卡！'
+        ping(state.step === 3)
+        toast(msg)
+        save()
+        next()
+      }
+    }
+}
+function collision(a, b, camH = 0, extra = 0) {
+  if (!camH && terrain(mu(a), mw(b)) < 46) return true
+  for (const o of blocks)
+    if (!camH || o.h > camH) {
+      let dx = a - o.x,
+        dz = b - o.z
+      if (abs(dx * o.c - dz * o.s) < o.w + 0.53 + extra && abs(dx * o.s + dz * o.c) < o.d + 0.53 + extra)
+        return true
+    }
+  if (!camH) for (const o of trees) if ((o.x - a) ** 2 + (o.z - b) ** 2 < (0.8 + extra) ** 2) return true
+  return false
+}
+function pitch(a, b, h) {
+  return -Math.atan2(grade(b + 0.67 * cos(h)) - grade(b - 0.67 * cos(h)), 1.34)
+}
+function mount(on) {
+  if (on && abs(x) < 12.65 && z > foot - 1.01 && z < 3.5) {
+    toast('走下台阶再骑车')
+    return
+  }
+  if (!on) {
+    const side = collision(x + cos(yaw) * 1.38, z - sin(yaw) * 1.38) ? -1 : 1
+    bike.position.set(
+      x + side * cos(yaw) * 1.38,
+      0.06 + grade(z - side * sin(yaw) * 1.38),
+      z - side * sin(yaw) * 1.38,
+    )
+    bike.rotation.set(pitch(x, z, yaw), yaw, 0, 'YXZ')
+    v = 0
+  }
+  riding = on
+  rider.p.visible = on
+  walker.p.visible = !on
+  $('switch').textContent = on ? '下车' : '骑车'
+  $('mode').textContent = on ? '小电驴' : '步行'
+}
+function home() {
+  x = 0
+  z = -90
+  yaw = view = 0
+  tilt = 0.115
+  angleIndex = 1
+  v = orbit = 0
+  fuel = 1
+  mount(true)
+  nav = race = -1
+  next()
+}
+let tilt = 0,
+  dragY = 0,
+  stairHint = 0
+function simulate(dt) {
+  t += dt
+  if (race > 0) elapsed += dt
+  if (t > toastTime) $('toast').style.opacity = 0
+  const up = keys.KeyW || keys.ArrowUp,
+    down = keys.KeyS || keys.ArrowDown,
+    left = keys.KeyA || keys.ArrowLeft,
+    right = keys.KeyD || keys.ArrowRight
+  let steer = (left ? 1 : 0) - (right ? 1 : 0),
+    boost = (keys.ShiftLeft || keys.ShiftRight) && up && fuel > 0.01
+  fuel = clamp(fuel + dt * (boost ? -0.219 : keys.ShiftLeft || keys.ShiftRight ? 0 : 0.118), 0, 1)
+  const goal = keys.Space
+    ? 0
+    : up
+      ? riding
+        ? terrain(mu(x), mw(z)) < 152
+          ? 5
+          : boost
+            ? 19
+            : 12
+        : boost
+          ? 6.3
+          : 3.5
+      : down
+        ? riding
+          ? -4.8
+          : -2.7
+        : 0
+  let accel = !riding ? 19 : keys.Space ? 28 : v * goal < 0 ? 19 : goal === 0 ? 8 : 9
+  const incline = pitch(x, z, yaw)
+  let speedGoal = goal
+  if (riding && goal > 1) speedGoal += incline * 41
+  if (!riding && isEntry(x, z)) speedGoal = clamp(goal, -1.9, 2.25)
+  v += clamp(speedGoal - v, -accel * dt, accel * dt)
+  yaw += steer * (riding ? lerp(2.45, 1.55, abs(v) / 17) : 3.3) * dt
+  const dx = sin(yaw) * v * dt,
+    dz = cos(yaw) * v * dt
+  const prevX = x,
+    prevZ = z
+  function pass(a, b) {
+    if (collision(a, b)) return false
+    if (riding && abs(a) < 12.65 && b > foot - 1.01 && b < 3.5) {
+      if (t > stairHint) {
+        toast('北门台阶 · 按 F 下车步行')
+        stairHint = t + 4
+      }
+      return false
+    }
+    return true
+  }
+  if (pass(x + dx, z)) x += dx
+  if (pass(x, z + dz)) z += dz
+  if (dt > 1e-8 && abs(v) > 1 && hypot(x - prevX, z - prevZ) < abs(v) * dt * 0.22) v *= 0.42
+  walkPhase += v * dt * 3
+  rider.p.position.set(x, 0.06 + grade(z), z - 0.1 * cos(yaw))
+  rider.p.position.x -= 0.1 * sin(yaw)
+  walker.p.position.set(x, floorAt(x, z), z)
+  walker.p.rotation.y = yaw
+  walker.legs.forEach((l, i) => (l.rotation.x = sin(walkPhase + i * pi) * min(abs(v) * 0.15, 0.65)))
+  walker.body.position.y = 0.84 + 0.04 * abs(sin(walkPhase))
+  if (riding) {
+    bike.position.set(x, 0.06 + grade(z), z)
+    bike.rotation.set(
+      pitch(x, z, yaw),
+      yaw,
+      lerp(bike.rotation.z, -steer * v * 0.016, 1 - Math.exp(-7 * dt)),
+      'YXZ',
+    )
+    rider.p.rotation.copy(bike.rotation)
+    brake.color.setHex(down || keys.Space ? 0xffed66 : 0xff3832)
+  }
+  if (drag === null && hold < t) orbit *= Math.exp(-5 * dt)
+  view += wrap(yaw + orbit - view) * (1 - Math.exp(-9 * dt))
+  check()
+}
+function draw() {
+  const dx = sin(view),
+    dz = cos(view),
+    mobile = cam.aspect < 0.85,
+    follow = (riding ? 5.8 : 4.65) + (mobile ? 1.9 : 0) + abs(v) * 0.068
+  let r = follow
+  for (let i = 0.5; i <= follow; i += 0.25)
+    if (collision(x - dx * i, z - dz * i, 1.5 + i * 0.36)) {
+      r = i - 0.35
+      break
+    }
+  const groundY = isEntry(x, z)
+    ? grade(z) + (stairs(z - 0.14) + 2 * stairs(z) + stairs(z + 0.14)) / 4
+    : floorAt(x, z)
+  const slope = (grade(z + dz * 3) - grade(z - dz * 3)) / 6
+  const entry = isEntry(x, z)
+  const angle = clamp(0.18 - tilt - slope - (entry && dz > 0 ? dz * 0.21 : 0), -0.86, 0.86)
+  const lensY = groundY + 1.59
+  const behindY = lensY + r * (0.14 + Math.tan(angle))
+  const eyeY = max(behindY, grade(z - dz * r) + 0.66)
+  cam.position.set(x - dx * r, eyeY, z - dz * r)
+  cam.lookAt(x + dx * 4, lensY + 0.14 * r - 4 * Math.tan(angle), z + dz * 4)
+  sky.position.copy(cam.position)
+  clouds.position.copy(cam.position)
+  let X = Math.round(x / 5) * 5,
+    Z = Math.round(z / 5) * 5
+  sun.position.set(X - 46, 65, Z - 34)
+  sun.target.position.set(X, 0, Z)
+  jewel.position.y = 2.48 + 0.25 * sin(t * 3)
+  jewel.rotation.y = t * 1.9
+  for (let n of npcs) {
+    let [a, b, u, w] = n.a,
+      l = u + w,
+      f = (n.t + t * n.v) % (2 * l),
+      k = f > l ? 2 - f / l : f / l
+    n.p.position.set(a + k * u, grade(b + k * w), b + k * w)
+    n.p.rotation.y = (u ? pi / 2 : 0) + (f > l ? pi : 0)
+    n.legs[0].rotation.x = sin(f * 4) * 0.44
+    n.legs[1].rotation.x = -n.legs[0].rotation.x
+    n.p.visible = dist(n.p.position) < 67
+  }
+  sharpen(x, z)
+  for (let m of tiles3d) m.visible = dist(m.boundingSphere.center) < 190 + m.boundingSphere.radius
+  gl.render(scene, cam)
+  if (aim) {
+    const path = pathToGoal()
+    let prev = { x, z },
+      total = 0
+    for (let p of path) {
+      total += hypot(p.x - prev.x, p.z - prev.z)
+      prev = p
+    }
+    let turn = path.find((p) => dist(p) > 10) || aim
+    let s = V(turn.x, grade(turn.z) + 4.25, turn.z).project(cam),
+      a = wrap(atan2(turn.x - x, turn.z - z) - view)
+    let hit = abs(a) < pi / 2 && s.x >= -0.8 && s.x <= 0.8 && s.z < 1
+    $('tag').style.left = (hit ? clamp(50 + s.x * 50, 18, 82) : a > 0 ? 12 : 88) + '%'
+    $('tag').style.top = (hit ? clamp(50 - s.y * 50, 25, 67) : 49) + '%'
+    $('arrow').style.transform = 'rotate(' + -a + 'rad)'
+    $('dist').textContent = (turn === aim ? aim.name : '沿路') + ' ' + Math.round(total) + ' m'
+  }
+  const minutes = (16 * 60 + 30 + Math.floor(t / 12)) % 1440
+  $('time').textContent = pad(Math.floor(minutes / 60)) + ':' + pad(minutes % 60)
+  $('speed').textContent = pad(Math.round(abs(v) * 3.6))
+  $('fuel').style.width = 100 * fuel + '%'
+  $('place').textContent = region()
+  chart(false)
+}
+function chart(full) {
+  const el = full ? $('chart') : $('mini')
+  if (full) {
+    el.width = el.clientWidth * 2
+    el.height = el.clientHeight * 2
+  }
+  const w = el.width,
+    h = el.height,
+    s = full ? min(w / (mwid * S), h / (mhei * S)) : 1.44,
+    c = el.getContext('2d')
+  c.save()
+  c.fillStyle = '#53795f'
+  c.fillRect(0, 0, w, h)
+  c.translate(w / 2, h / 2)
+  c.scale(s, s)
+  if (!full) c.rotate(view + pi)
+  c.translate(full ? -U(610) : -x, full ? -W(775) : -z)
+  c.drawImage(miniCan, U(0), W(0), mwid * S, mhei * S)
+  for (let o of blocks)
+    if (o.h >= 7) {
+      c.save()
+      c.translate(o.x, o.z)
+      c.rotate(-o.a)
+      c.fillStyle = full ? (mw(o.z) > 930 ? '#efbe67' : '#c27557') : '#315956'
+      c.fillRect(-o.w, -o.d, o.w * 2, o.d * 2)
+      c.restore()
+    }
+  function dot(X, Z, r, color) {
+    c.beginPath()
+    c.arc(X, Z, r / s, 0, tau)
+    c.fillStyle = color
+    c.fill()
+    c.strokeStyle = '#143a36'
+    c.lineWidth = 2.8 / s
+    c.stroke()
+  }
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+  if (aim) {
+    c.beginPath()
+    c.moveTo(x, z)
+    for (let p of pathToGoal()) c.lineTo(p.x, p.z)
+    c.strokeStyle = '#7c5014'
+    c.lineWidth = 8 / s
+    c.lineCap = 'round'
+    c.stroke()
+    c.strokeStyle = '#ffda37'
+    c.lineWidth = 5 / s
+    c.stroke()
+  }
+  if (full) {
+    c.font = 'bold ' + 20 / s + 'px sans-serif'
+    for (let [name, u, v, a] of [
+      ['大学城中环东路', 470, 1015, -0.64],
+      ['谷河', 377, 692, -0.67],
+      ['筱园西路', 527, 731, -0.38],
+      ['筱园东路', 908, 488, -1.23],
+      ['中环路隧道', 441, 1117, 0.8],
+      ['天桥', 664, 893, 0],
+      ['二横路', 659, 1230, -0.3],
+    ]) {
+      c.save()
+      c.translate(U(u), W(v))
+      c.rotate(a)
+      c.fillStyle = '#fff8da'
+      c.lineWidth = 5 / s
+      c.strokeStyle = '#34574e'
+      c.strokeText(name, 0, 0)
+      c.fillText(name, 0, 0)
+      c.restore()
+    }
+  }
+  for (let p of poi)
+    if (full || p !== aim) {
+      dot(
+        p.x,
+        p.z,
+        full ? 10 : 6,
+        p === aim ? '#ffd951' : state.found.includes(p.id) ? '#1bbc96' : '#fffdf0',
+      )
+      if (full) {
+        let dx = [0, 65, -60, 0, -53, 0, 69, 66, -65, -56, 18, -25][p.id],
+          dy = [30, -8, 29, -28, 28, 30, 33, 0, 10, 24, 30, -24][p.id]
+        c.save()
+        c.translate(p.x + dx / s, p.z + dy / s)
+        c.font = 'bold ' + min(43, 25 / s) + 'px sans-serif'
+        c.strokeStyle = '#fff5df'
+        c.lineWidth = 7 / s
+        c.lineJoin = 'round'
+        c.strokeText(p.name, 0, 0)
+        c.fillStyle = '#0c372f'
+        c.fillText(p.name, 0, 0)
+        c.restore()
+      }
+    }
+  if (aim) {
+    let k = full ? 1 : min(1, 124 / max(0.01, dist(aim)))
+    dot(x + (aim.x - x) * k, z + (aim.z - z) * k, 12, '#ffc529')
+  }
+  c.translate(x, z)
+  c.rotate(-yaw)
+  c.scale(2.4 / s, 2.4 / s)
+  c.beginPath()
+  c.moveTo(0, 9)
+  c.lineTo(-6, -6)
+  c.lineTo(0, -4)
+  c.lineTo(6, -6)
+  c.closePath()
+  c.fillStyle = '#f54e2c'
+  c.lineWidth = 1.7
+  c.strokeStyle = 'white'
+  c.stroke()
+  c.fill()
+  c.restore()
+  if (!full) {
+    const a = view + pi
+    c.fillStyle = '#0c302e'
+    c.beginPath()
+    let A = 210 + sin(a) * 182,
+      B = 210 + cos(a) * -182
+    c.arc(A, B, 23, 0, tau)
+    c.fill()
+    c.fillStyle = 'white'
+    c.textAlign = 'center'
+    c.font = 'bold 29px Arial'
+    c.fillText('N', A, B + 10)
+  } else {
+    c.fillStyle = '#fffced'
+    c.font = 'bold 26px sans-serif'
+    c.fillText('↑ 北', 23, 45)
+    c.fillRect(24, h - 24, 200 * s, 4)
+    c.font = '20px Arial'
+    c.fillText('200 m', 24, h - 35)
+  }
+}
+
+function showMap(on) {
+  map = on
+  keys = {}
+  drag = null
+  $('shade').hidden = !on
+  if (!on) return
+  chart(true)
+  $('list').replaceChildren()
+  for (let p of poi) {
+    let b = document.createElement('button'),
+      done = state.found.includes(p.id)
+    b.textContent = (done ? '✓ ' : '') + p.name
+    b.className = (done ? 'done ' : '') + (p === aim ? 'sel' : '')
+    b.onclick = () => select(p.id)
+    $('list').append(b)
+  }
+  $('progress').textContent =
+    '已打卡 ' +
+    state.found.length +
+    ' / 12　·　跑腿 ' +
+    state.step +
+    ' / 3' +
+    (state.best ? '　·　最佳 ' + state.best.toFixed(2) + ' 秒' : '')
+  $('resume').textContent = race >= 0 ? '退出计时赛' : state.step === 3 ? '重玩跑腿任务' : '继续跑腿任务'
+  $('sound').textContent = '到达提示音　' + (state.sound ? '开' : '关')
+  if (!storage) $('progress').textContent += '　本次进度无法保存'
+}
+function select(id) {
+  race = -1
+  nav = id
+  next()
+  showMap(false)
+}
+$('chart').onclick = (e) => {
+  const el = $('chart'),
+    s = min(el.clientWidth / (mwid * S), el.clientHeight / (mhei * S))
+  let a = (e.offsetX - el.clientWidth / 2) / s + U(610),
+    b = (e.offsetY - el.clientHeight / 2) / s + W(775)
+  const d = (o) => hypot(a - o.x, b - o.z)
+  let p = [...poi].sort((u, v) => d(u) - d(v))[0]
+  if (d(p) * s < 33) select(p.id)
+}
+$('race').onclick = () => {
+  if (abs(x) < 12.65 && z > foot - 1.01 && z < 3.5) home()
+  race = 0
+  elapsed = 0
+  nav = -1
+  mount(true)
+  next()
+  showMap(false)
+}
+$('resume').onclick = () => {
+  if (state.step === 3 && race < 0) {
+    state.step = 0
+    save()
+  }
+  select(-1)
+}
+$('reset').onclick = () => {
+  home()
+  showMap(false)
+}
+$('sound').onclick = () => {
+  state.sound = !state.sound
+  save()
+  sound()
+  ping()
+  showMap(true)
+}
+for (let el of ['mission', 'stats', 'mapBtn']) $(el).onclick = () => showMap(true)
+$('close').onclick = () => showMap(false)
+function paused(b) {
+  pause = b
+  keys = {}
+  drag = null
+  $('pause').hidden = !b
+}
+$('unpause').onclick = () => paused(false)
+let angleIndex = 0
+const visits = [
+  ['北门正面', 0, -90, 0, 0.115, true],
+  ['北门台阶', -7.34, -21, 0, 0.26, false],
+  ['台阶上看草坪', 7.4, -2.7, pi, -0.04, false],
+  ['东侧下坡', 67.87, -8, 0, 0, true],
+  ['南门', 0, 140, pi, 0.34, true],
+  ['西侧上坡', -67.87, 98, pi, 0.04, true],
+]
+function visit() {
+  if (race >= 0) {
+    toast('结束计时赛后可切换取景点')
+    showMap(false)
+    return
+  }
+  if (!riding) {
+    x = 0
+    z = -90
+    mount(true)
+  }
+  let [n, A, B, h, Tilt, on] = visits[angleIndex]
+  angleIndex = (angleIndex + 1) % visits.length
+  x = A
+  z = B
+  yaw = view = h
+  tilt = Tilt
+  orbit = v = 0
+  keys = {}
+  mount(on)
+  if (!on) {
+    bike.position.set(-13, rise + 0.06, -20)
+    bike.rotation.set(0, pi / 2, 0)
+  }
+  showMap(false)
+  toast(n + '　·　L 切换取景点')
+}
+$('visit').onclick = visit
+function press(k) {
+  sound()
+  if (pause) {
+    paused(false)
+    return
+  }
+  if (k === 'KeyM' || (map && k === 'Escape')) {
+    showMap(!map)
+    return
+  }
+  if (map) return
+  if (k === 'Escape' || k === 'KeyP') paused(true)
+  if (k === 'KeyR') home()
+  if (k === 'KeyL') visit()
+  if (k === 'KeyF') {
+    mount(!riding)
+    toast(riding ? '骑上小电驴' : '步行中 · 按 F 随时召回小电驴')
+  }
+  keys[k] = true
+}
+addEventListener('keydown', (e) => {
+  if (e.metaKey || e.altKey || e.ctrlKey) return
+  if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
+  if (!e.repeat) press(e.code)
+})
+addEventListener('keyup', (e) => (keys[e.code] = false))
+addEventListener('blur', () => {
+  if (!map) paused(true)
+})
+for (let b of document.querySelectorAll('[data-key]')) {
+  b.onpointerdown = (e) => {
+    e.preventDefault()
+    b.setPointerCapture(e.pointerId)
+    press(b.dataset.key)
+  }
+  b.onlostpointercapture = b.onpointerup = b.onpointercancel = () => (keys[b.dataset.key] = false)
+}
+gl.domElement.onpointerdown = (e) => {
+  drag = e.clientX
+  dragY = e.clientY
+  gl.domElement.setPointerCapture(e.pointerId)
+}
+gl.domElement.onpointermove = (e) => {
+  if (drag !== null) {
+    orbit = wrap(orbit + (e.clientX - drag) * 0.009)
+    tilt = clamp(tilt + (e.clientY - dragY) * 0.004, -0.46, 1.02)
+    dragY = e.clientY
+    drag = e.clientX
+    hold = t + 1.7
+  }
+}
+gl.domElement.onlostpointercapture = () => (drag = null)
+addEventListener('resize', () => {
+  if (map) chart(true)
+})
+home()
+simulate(0)
+
+if (__SIMULATION_TEST__) {
+  runScenarios()
+} else {
+  start()
+}
+function start() {
+  let last = performance.now()
+  function frame(now) {
+    let dt = min((now - last) / 1000, 0.1)
+    last = now
+    if (!map && !pause) {
+      while (dt > 1e-8) {
+        let step = min(1 / 60, dt)
+        simulate(step)
+        dt -= step
+      }
+      draw()
+    }
+    requestAnimationFrame(frame)
+  }
+  frame(last)
+}

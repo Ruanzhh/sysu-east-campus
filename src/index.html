@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,user-scalable=no"
+  /><title>东校漫游 · 图书馆版 · 中山大学广州校区东校园</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      touch-action: none;
+      user-select: none;
+    }
+    body {
+      margin: 0;
+      background: #26493e;
+      color: #fffdf0;
+      overflow: hidden;
+      font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      font-weight: 600;
+      --gold: #ffda64;
+      --ink: #102f30;
+      --pad: clamp(16px, 2.5vw, 43px);
+    }
+    button {
+      cursor: pointer;
+      font: inherit;
+      border: none;
+      color: inherit;
+      background: none;
+      padding: 0;
+    }
+    button:hover {
+      filter: brightness(1.2);
+    }
+    #game,
+    main,
+    #shade,
+    #pause {
+      position: fixed;
+      inset: 0;
+    }
+    main {
+      pointer-events: none;
+      background: linear-gradient(0deg, #05192577, transparent 24%, transparent 80%, #11283a28);
+    }
+    button {
+      pointer-events: auto;
+    }
+    #brand,
+    #stats,
+    #mission,
+    #mapBtn,
+    #gauge,
+    #keys,
+    #tag,
+    #toast,
+    #mobile,
+    #place {
+      position: absolute;
+    }
+    #brand,
+    #stats,
+    #keys,
+    #tag,
+    .row,
+    #place {
+      display: flex;
+      align-items: center;
+    }
+    #brand {
+      top: var(--pad);
+      left: var(--pad);
+      gap: 12px;
+      font-size: 26px;
+      letter-spacing: 2px;
+      font-weight: 900;
+      line-height: 1.08;
+      text-shadow: 0 2px 10px #082e3a66;
+    }
+    #brand small {
+      display: block;
+      font: bold 10px/1.3 Arial;
+      letter-spacing: 2.4px;
+      margin-top: 6px;
+    }
+    #badge {
+      background: var(--gold);
+      border-radius: 50%;
+      padding: 8px;
+      width: 48px;
+      height: 48px;
+      box-shadow: 0 4px 12px #374d6326;
+    }
+    #mission,
+    #stats,
+    #tag,
+    #toast,
+    #keys,
+    #pause button,
+    #place {
+      background: #092b2de8;
+      box-shadow: 0 5px 20px #09232c21;
+      border: 1px solid #ffffff29;
+      backdrop-filter: blur(8px);
+    }
+    #mission {
+      left: var(--pad);
+      top: calc(var(--pad) + 69px);
+      padding: 15px 20px 16px 18px;
+      min-width: 228px;
+      border-radius: 15px;
+      text-align: left;
+    }
+    #mission small {
+      color: var(--gold);
+      font-size: 12px;
+      letter-spacing: 1.4px;
+    }
+    #mission b {
+      font-size: 19px;
+      display: block;
+      margin: 6px 0 4px;
+    }
+    #mission span {
+      font-size: 13px;
+      color: #d4e6da;
+      font-weight: 500;
+    }
+    #stats {
+      top: var(--pad);
+      right: var(--pad);
+      padding: 11px 18px;
+      gap: 10px;
+      border-radius: 30px;
+      font: bold 16px Arial;
+    }
+    #stats i {
+      width: 1px;
+      height: 16px;
+      background: #ffffff44;
+      margin: 0 4px;
+    }
+    svg {
+      vertical-align: middle;
+    }
+    #stats svg {
+      width: 21px;
+      height: 21px;
+      fill: none;
+      stroke: var(--gold);
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    #mapBtn {
+      bottom: calc(var(--pad) + 36px);
+      left: var(--pad);
+      width: clamp(146px, 14vw, 220px);
+      aspect-ratio: 1;
+      border-radius: 50%;
+      border: 4px solid #fffcec;
+      box-shadow:
+        0 2px 4px #10283977,
+        0 10px 28px #07213144;
+      background: #18483f;
+    }
+    #mini {
+      width: 100%;
+      border-radius: 50%;
+      display: block;
+    }
+    #place {
+      bottom: var(--pad);
+      left: calc(var(--pad) + clamp(73px, 7vw, 110px));
+      transform: translateX(-50%);
+      font-size: 13px;
+      white-space: nowrap;
+      border-radius: 15px;
+      padding: 5px 12px;
+      gap: 8px;
+    }
+    #place:before {
+      content: '';
+      width: 7px;
+      height: 7px;
+      background: var(--gold);
+      border-radius: 50%;
+    }
+    #gauge {
+      bottom: var(--pad);
+      right: var(--pad);
+      text-align: right;
+      text-shadow: 1px 2px 8px #09212770;
+    }
+    #speed {
+      font: italic 900 62px/0.95 Arial;
+      letter-spacing: -4px;
+      padding-right: 10px;
+    }
+    #gauge small {
+      font: bold 12px Arial;
+      letter-spacing: 1px;
+    }
+    #mode {
+      font-size: 14px;
+      letter-spacing: 2px;
+    }
+    #meter {
+      margin: 9px 0;
+      width: 145px;
+      height: 7px;
+      background: #172b3680;
+      transform: skew(-22deg);
+      mask: repeating-linear-gradient(90deg, black 0 12px, transparent 12px 15px);
+    }
+    #fuel {
+      height: 100%;
+      background: var(--gold);
+    }
+    #keys {
+      bottom: var(--pad);
+      left: 50%;
+      transform: translateX(-50%);
+      gap: 8px;
+      font-size: 12px;
+      white-space: nowrap;
+      border-radius: 13px;
+      padding: 10px 15px;
+      background: #0a242ad6;
+    }
+    kbd {
+      border: 1px solid #ffffff4d;
+      background: #ffffff17;
+      padding: 3px 5px;
+      border-radius: 5px;
+      font: 600 12px Arial;
+      margin-left: 6px;
+      color: #fff;
+    }
+    kbd:first-child {
+      margin: 0;
+    }
+    #tag {
+      top: 0;
+      left: 0;
+      transform: translate(-50%, -100%);
+      padding: 6px 12px;
+      border-radius: 9px;
+      font-size: 13px;
+      color: var(--gold);
+      white-space: nowrap;
+      gap: 6px;
+    }
+    #arrow {
+      font: 900 19px Arial;
+    }
+    #toast {
+      left: 50%;
+      top: 17%;
+      transform: translateX(-50%);
+      font-size: 17px;
+      padding: 12px 20px;
+      color: var(--gold);
+      border-radius: 20px;
+      transition: opacity 0.3s;
+      text-align: center;
+      opacity: 0;
+    }
+    #shade,
+    #pause {
+      background: #062526af;
+      backdrop-filter: blur(9px);
+      display: grid;
+      place-items: center;
+      z-index: 2;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    #panel {
+      display: flex;
+      width: min(945px, 96vw);
+      height: min(92vh, 860px);
+      background: #103a36;
+      border-radius: 23px;
+      overflow: hidden;
+      box-shadow: 0 12px 55px #0004;
+    }
+    #chart {
+      width: 59%;
+      height: 100%;
+      background: #53795f;
+      cursor: crosshair;
+    }
+    #aside {
+      flex: 1;
+      overflow: auto;
+      padding: 24px;
+      touch-action: pan-y;
+    }
+    #aside * {
+      touch-action: pan-y;
+    }
+    h2 {
+      margin: 0;
+      font-size: 23px;
+    }
+    #aside p {
+      color: #c1dcd1;
+      font-size: 13px;
+    }
+    .row {
+      justify-content: space-between;
+      gap: 4px;
+    }
+    #close {
+      font-size: 26px;
+    }
+    #list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+      margin: 18px 0;
+    }
+    #list button,
+    #opt button,
+    #pause button {
+      padding: 10px 0;
+      border-radius: 9px;
+      background: #ffffff14;
+      font-size: 13px;
+    }
+    #list button.done {
+      color: #a5edb4;
+    }
+    #list button.sel,
+    #opt button:first-child {
+      color: #173631;
+      background: var(--gold);
+    }
+    #opt {
+      display: grid;
+      gap: 7px;
+    }
+    #opt button {
+      font-size: 15px;
+    }
+    #pause button {
+      padding: 16px 32px;
+      font-size: 18px;
+      background: #143b35;
+    }
+    #mobile {
+      display: none;
+      inset: 0;
+    }
+    #mobile button {
+      position: absolute;
+      background: #1234389c;
+      border: 1px solid #ffffff77;
+      border-radius: 50%;
+      width: 56px;
+      height: 56px;
+      font-size: 15px;
+      bottom: 24px;
+    }
+    @media (max-width: 880px) {
+      #keys {
+        font-size: 11px;
+        gap: 4px;
+        padding: 8px;
+      }
+      #keys .extra {
+        display: none;
+      }
+      #speed {
+        font-size: 44px;
+      }
+      #meter {
+        width: 110px;
+      }
+    }
+    @media (pointer: coarse), (max-width: 680px) {
+      #keys {
+        display: none;
+      }
+      #mobile {
+        display: block;
+      }
+      #mapBtn {
+        width: 110px;
+        bottom: 104px;
+      }
+      #place {
+        display: none;
+      }
+      #gauge {
+        bottom: 172px;
+      }
+      #speed {
+        font-size: 34px;
+      }
+      #meter {
+        width: 85px;
+      }
+      #brand {
+        font-size: 18px;
+        gap: 6px;
+      }
+      #brand small {
+        font-size: 7px;
+      }
+      #badge {
+        width: 35px;
+        height: 35px;
+        padding: 4px;
+      }
+      #mission {
+        top: 60px;
+        padding: 8px 12px;
+        min-width: 0;
+      }
+      #mission b {
+        font-size: 14px;
+        margin: 2px 0;
+      }
+      #mission small,
+      #mission span {
+        font-size: 10px;
+      }
+      #stats {
+        font-size: 12px;
+        gap: 5px;
+        padding: 6px 9px;
+      }
+      #stats svg {
+        width: 16px;
+        height: 16px;
+      }
+      #tag {
+        font-size: 11px;
+      }
+      #toast {
+        top: 32%;
+        font-size: 13px;
+      }
+      #aside {
+        padding: 12px;
+      }
+      #list {
+        grid-template-columns: 1fr;
+      }
+      h2 {
+        font-size: 16px;
+      }
+    }
+    @media (max-height: 500px) {
+      #mapBtn {
+        width: 86px;
+        bottom: 83px;
+      }
+      #gauge {
+        bottom: 140px;
+      }
+      #mode,
+      #meter {
+        display: none;
+      }
+      #mobile button {
+        bottom: 10px;
+      }
+    }
+  </style>
+  <div id="game"></div>
+  <main>
+    <div id="brand">
+      <svg id="badge" viewBox="0 0 32 32" fill="#123831">
+        <path d="M1 12 16 3l15 9-15 6zM6 17l10 5 10-5v7l-10 5-10-5z" />
+        <path stroke="#123831" stroke-width="2" d="M29 12v10" />
+      </svg>
+      <div>东校漫游<small>EAST CAMPUS</small></div>
+    </div>
+    <button id="mission" title="查看地图和任务">
+      <small id="chapter"></small><b id="target"></b><span id="detail"></span>
+    </button>
+    <button id="stats" title="查看打卡进度">
+      <svg viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="5" fill="#ffda64" />
+        <path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4" /></svg
+      ><span id="time">16:30</span><i></i
+      ><svg viewBox="0 0 24 24">
+        <path d="M20 10q0 5-8 12Q4 15 4 10a8 8 0 1 1 16 0z" />
+        <circle cx="12" cy="10" r="2.7" /></svg
+      ><span id="count"></span>
+    </button>
+    <button id="mapBtn" title="打开校园地图 (M)">
+      <canvas id="mini" width="420" height="420"></canvas>
+    </button>
+    <div id="place"></div>
+    <div id="keys">
+      <kbd>W A S D</kbd>移动<kbd>F</kbd><span id="switch">下车</span><kbd>Shift</kbd>加速<span
+        class="extra"
+        ><kbd>空格</kbd> 刹车</span
+      ><kbd>M</kbd>地图<span class="extra"><kbd>L</kbd> 图书馆</span>
+    </div>
+    <div id="gauge">
+      <div id="mode"></div>
+      <span id="speed">00</span><small>KM/H</small>
+      <div id="meter"><div id="fuel"></div></div>
+    </div>
+    <div id="tag"><span id="arrow">↑</span><span id="dist"></span></div>
+    <div id="toast"></div>
+    <div id="mobile">
+      <button data-key="KeyA" style="left: 16px">◀</button
+      ><button data-key="KeyD" style="left: 82px">▶</button
+      ><button data-key="KeyF" style="left: 148px">换乘</button
+      ><button data-key="KeyS" style="right: 86px">减速</button
+      ><button data-key="KeyW" style="right: 18px; background: #ffce51; color: #18372d">前进</button
+      ><button data-key="ShiftLeft" style="right: 18px; bottom: 94px">加速</button>
+    </div>
+  </main>
+  <div id="shade" hidden>
+    <div id="panel">
+      <canvas id="chart"></canvas>
+      <section id="aside">
+        <div class="row">
+          <h2>东校园地图</h2>
+          <button id="close">×</button>
+        </div>
+        <p>路网参考中大 2024 年 3 月平面图<br />点选地标导航，进光圈自动打卡。</p>
+        <div id="list"></div>
+        <p id="progress"></p>
+        <div id="opt">
+          <button id="resume">继续任务</button><button id="race">环校计时赛</button
+          ><button id="visit">图书馆取景点 · L 切换</button><button id="reset">回到中央草坪 · R</button
+          ><button id="sound">音效</button>
+        </div>
+        <p>
+          WASD / 方向键移动，拖动环顾、仰视<br />F 骑车或步行，Shift 加速，空格刹车<br />M 地图，P
+          暂停。进度保存在本机。
+        </p>
+        <p>路网参考中大 2024 年 3 月东校园平面图<br />非官方游戏 · 请勿用于现实导航</p>
+      </section>
+    </div>
+  </div>
+  <div id="pause" hidden><button id="unpause">▶　继续漫游</button></div>
+  <script src="game.js"></script>
+</html>

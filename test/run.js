@@ -1,0 +1,48 @@
+import { chromium } from 'playwright-core'
+import { strict as assert } from 'node:assert'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { pathToFileURL } from 'node:url'
+import { offlineHtml } from '../scripts/bundle.js'
+await mkdir('dist', { recursive: true })
+const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
+try {
+  for (const test of [true, false]) {
+    const file = test ? 'dist/scenarios.html' : 'dist/东校漫游.html'
+    await writeFile(file, await offlineHtml({ test }))
+    const page = await browser.newPage({ viewport: { width: 960, height: 640 } })
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.stack))
+    await page.goto(pathToFileURL(file).href)
+    assert.deepEqual(errors, [])
+    if (test) {
+      const result = await page.evaluate(() => window.testResults)
+      assert.ok(result)
+      const { roadCount, samples, errors: blocked, steps, stops, legs } = result
+      assert.deepEqual(blocked, [])
+      assert.ok(samples > 0 && stops >= 12 && legs >= 29)
+      console.log({ roadCount, samples, stops, legs, steps })
+    } else {
+      await page.locator('#game canvas').waitFor()
+      await page.keyboard.press('m')
+      await page.locator('#panel').waitFor({ timeout: 5000 })
+      await page.locator('#visit').click()
+      await page.waitForFunction(
+        () => document.getElementById('mode').textContent.includes('步行'),
+        null,
+        { timeout: 5000 },
+      )
+      await page.keyboard.press('r')
+      await page.waitForFunction(
+        () => document.getElementById('mode').textContent.includes('小电驴'),
+        null,
+        { timeout: 5000 },
+      )
+      assert.equal(await page.evaluate(() => 'testResults' in window), false)
+      console.log('离线文件启动、地图、取景、复位通过')
+    }
+    assert.deepEqual(errors, [])
+    await page.close()
+  }
+} finally {
+  await browser.close()
+}
