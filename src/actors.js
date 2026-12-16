@@ -22,7 +22,6 @@ import {
   combine,
 } from './engine.js'
 
-import { tunnelPoint } from './tunnel.js'
 import { bridgePoint } from './bridge.js'
 
 function promenade([u, w], [v, b]) {
@@ -155,7 +154,8 @@ export function createActors() {
   const npcs = []
   const south = []
   for (const j of [-1, 1]) {
-    for (const q of [6.49, 7.67]) south.push(promenade(tunnelPoint(-78, j * q), tunnelPoint(111, j * q)))
+    // Fifth value selects a constant lateral offset along the curved sidewalk.
+    for (const q of [6.49, 7.67]) south.push([-155, 0, 292, 0, j * q])
     south.push(promenade(bridgePoint(4, j * 2.3), bridgePoint(74, j * 2.3)))
     south.push(promenade([761 + j * 1.9, 1250], [772 + j * 1.9, 1366]))
     south.push(promenade([560 + j * 1.9, 1197 + j * 1.9], [598 + j * 1.9, 1163 + j * 1.9]))

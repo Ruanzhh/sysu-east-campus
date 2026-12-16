@@ -26,13 +26,13 @@ npm run dev
 | Shift / 空格 | 加速 / 刹车 |
 | 鼠标拖动 | 环视、仰视 |
 | M | 打开地图，可选取景点、导航、任务或环校计时赛 |
-| L | 依次切换 45 个取景点，前 7 个仍是图书馆机位 |
+| L | 依次切换 50 个取景点，前 7 个仍是图书馆机位 |
 | G | 以步行状态到达南门近景，按住 W 进入预约书柜区 |
 | P / R | 暂停 / 回到中央草坪 |
 
-[图书馆周边建模对照与实拍索引](docs/surroundings.md) · [校园路网](docs/map.jpg) · [北门楼梯](docs/stairs.jpg) · [东侧下坡](docs/slope.jpg) · [南门全景](docs/south-wide.jpg) · [南门近景](docs/south.jpg) · [回望体育馆](docs/south-reverse.jpg) · [图书馆实拍索引](docs/library-video.md)
+[道路与地形影像索引](docs/road-video.md) · [图书馆周边建模对照与实拍索引](docs/surroundings.md) · [校园路网](docs/map.jpg) · [北门楼梯](docs/stairs.jpg) · [东侧下坡](docs/slope.jpg) · [南门全景](docs/south-wide.jpg) · [南门近景](docs/south.jpg) · [回望体育馆](docs/south-reverse.jpg) · [图书馆实拍索引](docs/library-video.md)
 
-**从教学区去生活区**。按 M 选「教学区隧道口」，沿右侧车道按 W 穿过中环路。出坡后到一饭门前可以按 F 下车，沿台阶走进餐厅。也可以从篮球场南侧上跨路天桥，到明德园。选择「贝岗村大街西段」看封路位置，选择「三饭西侧绕行」沿围挡往环岛和慎思园走。
+**从教学区去生活区**。按 M 选「西运动场下坡」，靠右骑行，顺着红墙左转进入双孔隧道，再向右转弯爬坡。靠河的平路通往门岗。想从坡底上到地面，按 F 下车，从一侧人行道走上「教学区侧梯」或「生活区侧梯」。出坡后到一饭门前可以按 F 下车，沿台阶走进餐厅。也可以从篮球场南侧上跨路天桥，到明德园。选择「贝岗村大街西段」看封路位置，选择「三饭西侧绕行」沿围挡往环岛和慎思园走。
 
 **从图书馆出发**。按 M 选择「公教楼西入口」，穿过连廊沿院内小路骑到筱园东路。想走另一侧，选「谷河桥头」，沿湖岸经过筱园 2 号和三座人行桥。选「体育场入口」可骑到看台下，穿出后左右两边都有楼梯，按 F 下车再登上看台。取景点可以直接跳转，打卡导航则保留当前位置。
 
@@ -89,7 +89,7 @@ npm run build
 - [图书馆预约服务说明](https://library.sysu.edu.cn/campus-reservation)确认东校园一楼南门设有预约书柜。南立面和门前道路参考[地面实拍及航拍](docs/library-video.md)。南门为两段宽梯，中间有平台。每段 14 级、总高 4.2 米为游戏估算，自动滑门和室内陈设按玩法设计。
 - 侧路向体育馆方向下坡。铺面参考[中大总务部的道路维修公告](https://zwc.sysu.edu.cn/article/631)。
 
-- 隧道参考[校方转载的历史照片](https://www.sysu.edu.cn/news/info/2171/640991.htm)和[改造公告](https://zwc.sysu.edu.cn/article/675)。高差、柱距、顶板长度和天桥高度均为游戏估算。
+- 隧道参考[校方转载的历史照片](https://www.sysu.edu.cn/news/info/2171/640991.htm)和[改造公告](https://zwc.sysu.edu.cn/article/675)。两条引坡参考[航拍分流位置](https://www.bilibili.com/video/BV1DQ4y1Z762/?t=60)和[骑行视角](https://www.bilibili.com/video/BV1xa4y1u7Ad/?t=14)。路面比地面低约 4.9 米，教学区、生活区的模型最大纵坡分别约为 3.5% 和 4.7%。高差、纵坡、侧梯级数、柱距、顶板长度和天桥高度均为游戏估算。
 - 生活区按[研究生公寓施工公告](https://zwc.sysu.edu.cn/article/943)和[至善园 10 号改造公告](https://zwc.sysu.edu.cn/article/960)调整。贝岗村大街西段封闭，围挡位置以示意图估算。宿舍和食堂参照[东校园指南](https://ischool.sysu.edu.cn/zh-hans/article/541)，一饭开放前厅，内装和档口按玩法设计。
 
 游戏模型由代码生成。仓库内的预览图均为实机截图。Three.js 的 MIT 许可随构建产物保留。

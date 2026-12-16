@@ -46,7 +46,15 @@ import { atLockers, southPitch, southCeiling, southRear, southWall } from './sou
 import { standHeight } from './sports.js'
 import { hillHeight, livingPlace } from './living.js'
 import { bridgePoint, bridgeHeight } from './bridge.js'
-import { tunnelPoint, tunnelHeight, tunnelCeiling, tunnelLocation } from './tunnel.js'
+import {
+  tunnelPoint,
+  tunnelWorld,
+  tunnelStep,
+  tunnelStairs,
+  tunnelHeight,
+  tunnelCeiling,
+  tunnelLocation,
+} from './tunnel.js'
 import { buildCampus, gymHeight } from './buildings.js'
 import { dining, diningHeight, diningPoint, doorCoords } from './dining.js'
 import { plantCampus } from './landscape.js'
@@ -95,6 +103,7 @@ const pathToGoal = () =>
   findPath(x, z, aim, riding && nav < 0 && race < 0 && aim === poi[2] && state.step === 2)
 function isEntry(x, z, margin = 0) {
   return (
+    tunnelStep(x, z, margin) ||
     diningHeight(x, z, margin) > 0 ||
     libraryEntry(x, z, margin) ||
     gymHeight(x, z, margin) > 0 ||
@@ -102,7 +111,8 @@ function isEntry(x, z, margin = 0) {
   )
 }
 function roadHeight(x, z) {
-  if (z > W(995)) return tunnelHeight(x, z) || hillHeight(x, z)
+  if (z > W(899) && x < U(510)) return tunnelHeight(x, z) || hillHeight(x, z)
+  if (z > W(995)) return hillHeight(x, z)
   if (z > W(840) && z < W(950)) return bridgeHeight(x, z)
   return grade(z)
 }
@@ -134,7 +144,7 @@ function region() {
     w = mw(z),
     best = 17,
     n = ''
-  if (w > 995 && w < 1170) {
+  if (w > 899 && w < 1178) {
     const name = tunnelLocation(x, z)
     if (name) return name
   }
@@ -454,15 +464,17 @@ function simulate(dt) {
     if (riding && isEntry(a, b, 0.83)) {
       if (t > stairHint) {
         toast(
-          (diningHeight(a, b, 0.83)
-            ? '一饭'
-            : standHeight(a, b, 0.83)
-              ? '看台'
-              : gymHeight(a, b, 0.83)
-                ? '体育馆'
-                : b > 4
-                  ? '南门'
-                  : '北门') + '台阶 · 按 F 下车步行',
+          (tunnelStep(a, b, 0.83)
+            ? '隧道'
+            : diningHeight(a, b, 0.83)
+              ? '一饭'
+              : standHeight(a, b, 0.83)
+                ? '看台'
+                : gymHeight(a, b, 0.83)
+                  ? '体育馆'
+                  : b > 4
+                    ? '南门'
+                    : '北门') + '台阶 · 按 F 下车步行',
         )
         stairHint = t + 4
       }
@@ -553,8 +565,10 @@ function draw(now = performance.now(), dt = 1 / 60) {
       l = hypot(u, w),
       f = (n.t + t * n.v) % (2 * l),
       k = f > l ? 2 - f / l : f / l
-    n.p.position.set(a + k * u, roadHeight(a + k * u, b + k * w), b + k * w)
-    n.p.rotation.y = atan2(u, w) + (f > l ? pi : 0)
+    const [nx, nz, facing] =
+      n.a.length === 5 ? tunnelWorld(a + k * u, n.a[4]) : [a + k * u, b + k * w, atan2(u, w)]
+    n.p.position.set(nx, roadHeight(nx, nz), nz)
+    n.p.rotation.y = facing + (f > l ? pi : 0)
     n.legs[0].rotation.x = sin(f * 4) * 0.44
     n.legs[1].rotation.x = -n.legs[0].rotation.x
     n.p.visible = dist(n.p.position) < 67
@@ -840,10 +854,10 @@ const surroundings = [
   ['逸仙道', 710, 289, 180, 0.116],
   ['北门牌坊', 730, 214, 180, 0.244],
   ['校外看牌坊', 730, 177, 0, 0.235],
-  ['教学区隧道口', ...tunnelPoint(-52, -3.05), 45, 0.14],
+  ['教学区隧道口', ...tunnelPoint(-50, -3.05), 26.5, 0.17],
   ['隧道内', ...tunnelPoint(-12, -3.05), 45, 0.16],
-  ['生活区引坡', ...tunnelPoint(54, -3.05), 45, 0.145],
-  ['骑回教学区', ...tunnelPoint(64, 3.05), 225, 0.15],
+  ['生活区引坡', ...tunnelPoint(54, -3.05), 27.5, 0.115],
+  ['骑回教学区', ...tunnelPoint(72, 3.05), 209, 0.17],
   ['生活区岔口', 518, 1196, 66, 0.206],
   ['一饭门前', ...diningPoint(0, -15.3), 45, 0.267],
   ['一饭里面', ...diningPoint(0, 7.8), 45, 0.187],
@@ -863,6 +877,15 @@ const surroundings = [
   ['天桥上看明德园', ...bridgePoint(21), 22.62, 0.104],
   ['贝岗村大街西段', 595, 1245, -52, 0.163],
   ['至善园 10 号改造', 769, 1416, -43, 0.218],
+  ['西运动场下坡', ...tunnelPoint(-158, -3), 0, 0.16],
+  ['河畔地面路', 379.7, 943, 0, 0.181],
+  ['生活区分流岛', ...tunnelPoint(194, -0.04), 224.5, 0.31],
+  ...tunnelStairs.map(({ name, base, dir }) => [
+    name,
+    ...tunnelPoint(base + dir * 2.4, -11.03),
+    dir === 1 ? 2 : 207.2,
+    0.11,
+  ]),
 ]
 const visits = [
   ['图书馆北门正面', 0, -90, 0, 0.115, true],
@@ -878,7 +901,7 @@ const visits = [
     W(w),
     (yaw * pi) / 180,
     tilt,
-    !standHeight(U(u), W(w)) && !diningHeight(U(u), W(w)),
+    !standHeight(U(u), W(w)) && !diningHeight(U(u), W(w)) && !tunnelStep(U(u), W(w)),
   ]),
 ]
 function visit() {
@@ -902,7 +925,11 @@ function visit() {
   keys = {}
   mount(on)
   if (!on) {
-    if (diningHeight(x, z)) {
+    if (tunnelStep(x, z)) {
+      const { base, dir } = tunnelStairs.find((p) => p.name === n)
+      const [X, Z] = tunnelWorld(base - dir * 2.1, -6.99)
+      bike.position.set(X, roadHeight(X, Z) + 0.06, Z)
+    } else if (diningHeight(x, z)) {
       const [u, w] = diningPoint(-6, -6.7)
       bike.position.set(U(u), 0.06, W(w))
     } else if (standHeight(x, z)) bike.position.set(U(853), 0.06, W(700))
@@ -930,6 +957,7 @@ const districts = {
   生活区岔口: '生活区',
   天桥教学区入口: '跨路天桥',
   贝岗村大街西段: '施工绕行',
+  西运动场下坡: '隧道两侧',
 }
 let options
 visits.forEach(([name], i) => {

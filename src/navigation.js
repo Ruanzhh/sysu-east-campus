@@ -23,9 +23,9 @@ export function createNavigator() {
     const u = (i % cols) * stride,
       w = Math.floor(i / cols) * stride
     if (w > 870 && w < 904 && u > 610 && u < 676) crossing[i] = 2
-    if (w > 1016 && w < 1161 && u > 337 && u < 484) {
+    if (w > 899 && w < 1178 && u > 372 && u < 510) {
       const [s, q] = tunnelLocal(gx(i), gz(i))
-      if (s > -67 && s < 98 && abs(q) < 8.6) {
+      if (s > -178 && s < 154 && abs(q) < 8.6) {
         crossing[i] = q < 0 ? -1 : 1
         if (abs(q) > 5.2) grid[i] = 3
       }

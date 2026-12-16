@@ -242,8 +242,8 @@ export function plantCampus() {
   livingDetails()
   middleRing()
   for (let j of [-1, 1]) {
-    for (let s = -77; s < 120; s += 9.7) {
-      if (s > -21 && s < 24) continue
+    for (let s = -176; s < 147; s += 8.9) {
+      if ((s > -26 && s < 37) || (j < 0 && s > -70 && s < 80)) continue
       const [u, w] = tunnelPoint(s, j * (13.46 + 1.2 * sin(s)))
       if (terrain(u, w) < 105 && !busy(u, w, 2.6)) tree(U(u), W(w), 1.17 + 0.19 * sin(s * 5))
     }

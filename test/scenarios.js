@@ -231,6 +231,7 @@ function runScenarios() {
       simulate(0)
       if (collision(x, z)) throw Error('取景点不可达 ' + visits[i][0])
     }
+    home()
     // Camera behind the player in the low portico, including the exit.
     for (const u of [800, 807, 814]) {
       x = U(u)
@@ -332,22 +333,40 @@ function runScenarios() {
         if (abs(floorAt(...sidewalk) - floorAt(...lane) - 0.16) > 1e-4) throw Error('隧道人行道缺少高差')
       }
     }
-    let lowest = 0
+    for (let s = -194; s < 174; s += 0.68) {
+      for (const q of [-13, -7.3, -3, 0, 3, 7.3, 13]) {
+        const [X, Z] = point(tunnelPoint(s, q)),
+          [d, r] = tunnelLocal(X, Z)
+        if (abs(d - s) > 1e-6 || abs(r - q) > 1e-6) throw Error('隧道曲线坐标往返漂移 ' + [s, q, d, r])
+      }
+    }
+    let lowest = 0,
+      deviation = 0
     for (const j of [1, -1]) {
-      const forward = j === 1
-      start(point(tunnelPoint(forward ? -82 : 114, -3 * j)), forward ? pi / 4 : (-3 * pi) / 4)
+      const forward = j === 1,
+        first = forward ? -180 : 156,
+        end = forward ? 156 : -180
+      start(point(tunnelPoint(first, -3 * j)), tunnelWorld(first)[2] + (forward ? 0 : pi))
       keys = { KeyW: true }
       let fastest = 0,
         slowest = Infinity
-      for (let i = 0; i < 1800; i++) {
+      for (let i = 0; i < 2200; i++) {
+        const [s0] = tunnelLocal(x, z)
+        const [tx, tz] = tunnelWorld(s0 + j * 1.3, -3 * j)
+        // Use the same steering inputs and turn rate as a player following
+        // the lane. No teleportation or automatic lateral correction.
+        const delta = wrap(atan2(tx - x, tz - z) - yaw)
+        keys.KeyA = delta > 0.015
+        keys.KeyD = delta < -0.015
         const prev = floorAt(x, z)
         simulate(dt)
         const y = floorAt(x, z)
         const [s, q] = tunnelLocal(x, z)
-        if (abs(q + 3 * j) > 0.05 || abs(y - prev) > 0.05 || abs(bike.position.y - y - 0.06) > 0.001)
+        deviation = max(deviation, abs(q + 3 * j))
+        if (deviation > 0.12 || abs(y - prev) > 0.05 || abs(bike.position.y - y - 0.06) > 0.001)
           throw Error('隧道坡面或车辆不连续 ' + [s, q, prev, y])
-        if (s * j > (forward ? 114 : 82)) break
-        if (i === 1799) throw Error('隧道未贯通 ' + [s, q])
+        if (s * j > end * j) break
+        if (i === 2199) throw Error('隧道未贯通 ' + [s, q])
         lowest = min(lowest, y)
         if (i > 130) {
           fastest = max(fastest, v)
@@ -365,6 +384,37 @@ function runScenarios() {
       }
     }
     if (lowest > -4) throw Error('隧道未下沉')
+    for (const { name, base, dir, length, steps } of tunnelStairs) {
+      const at = (d, q = -11.03) => point(tunnelPoint(base + dir * d, q))
+      const path = [at(1.98, -6.8), at(1.98)]
+      for (let d = 3; d <= length + 1.6; d += 0.5) path.push(at(d))
+      path.push(at(length + 3))
+      start(path[0], tunnelWorld(base + dir * 1.98)[2] - pi / 2)
+      mount(true)
+      keys = { KeyW: true }
+      for (let i = 0; i < 50; i++) simulate(dt)
+      if (tunnelStep(x, z) || tunnelLocal(x, z)[1] < -7.8) throw Error(name + ' 骑车闯入')
+      mount(false)
+      for (const points of [path, [...path].reverse()]) {
+        start(points[0], 0)
+        keys = { KeyW: true }
+        let levels = 0
+        for (const [X, Z] of points.slice(1)) {
+          for (let i = 0; hypot(X - x, Z - z) > 0.055; i++) {
+            if (i > 240) throw Error(name + ' 步行受阻 ' + [mu(x), mw(z)])
+            const prev = floorAt(x, z)
+            yaw = atan2(X - x, Z - z)
+            simulate(dt)
+            const dy = abs(prev - floorAt(x, z))
+            if (dy > 0.2) throw Error(name + ' 高度断层 ' + dy)
+            if (dy > 0.1) levels++
+          }
+        }
+        if (levels !== steps * 2) throw Error(name + ' 实走级数 ' + levels)
+        if (points === path && abs(floorAt(x, z)) > 0.01) throw Error(name + ' 未接地面')
+      }
+      home()
+    }
     // Check the actual smoothed quest route as well as manual driving.
     state.step = 2
     home()
@@ -495,6 +545,8 @@ function runScenarios() {
     return {
       detours: detours.length,
       tunnelLow: lowest,
+      tunnelMaxError: Number(deviation.toFixed(3)),
+      stairFlights: tunnelStairs.length * 2,
       bridgeHigh: bridgeHeight(...point(bridgePoint(30))),
       hillHigh: peak,
       diningSteps: 2,

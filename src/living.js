@@ -47,7 +47,7 @@ export function hillMesh(map, width, height) {
   }
   p.needsUpdate = uv.needsUpdate = true
   geo.computeVertexNormals()
-  mesh(geo, new T.MeshLambertMaterial({ map }), hx, 0, hz, 1, 1, 1, 0, -pi / 2)
+  mesh(geo, new T.MeshLambertMaterial({ map, alphaTest: 0.45 }), hx, 0, hz, 1, 1, 1, 0, -pi / 2)
 }
 
 export function livingPlace(u, w) {
@@ -114,9 +114,17 @@ export function livingPaving(c, mask, mini) {
   // side of the junction the narrower paths are paved in warm concrete.
   c.lineJoin = c.lineCap = 'round'
   const forks = roads.filter((r) =>
-    ['生活区入口', '第一食堂', '中二横路', '明德园 6 号', '生活区环岛'].includes(r.name),
+    [
+      '生活区入口',
+      '教学区门岗',
+      '生活区门岗',
+      '第一食堂',
+      '中二横路',
+      '明德园 6 号',
+      '生活区环岛',
+    ].includes(r.name),
   )
-  const north = [344, 1021, 350.99, 1028]
+  const north = [348, 1025, 354, 1019]
   path(north, 12.7, '#d3c4af')
   for (const r of forks) path(r.p, r.width + 1.21, '#dbcdb3')
   path(north, 9.45, '#606872')
@@ -126,7 +134,10 @@ export function livingPaving(c, mask, mini) {
     if (r.name !== '生活区环岛' && r.name !== '明德园 6 号') path(r.p, 0.152, '#fff5d5')
   c.setLineDash([])
   for (const [u, w, a, d] of [
-    [347, 1024, pi / 4, 8.5],
+    [349, 1024, -pi / 4, 8.5],
+    [361, 1025, pi / 4, 13.8],
+    [384, 902, 0, 7.6],
+    [518.6, 1190.2, pi / 4, 12.9],
     [524, 1200, 0.77, 8.36],
     [557, 1199, 2.3, 6.6],
     [555, 1220, 0.72, 7.18],
@@ -184,7 +195,7 @@ function plantedRing() {
 }
 export function livingDetails() {
   plantedRing()
-  direction(507, 1169, 0.73, ['← 明德园 6 号', '第一食堂 ↑'])
+  direction(511, 1168, 0.73, ['第一食堂 ↑', '格致园 ↗'])
   direction(541, 1199, 0.9, ['← 第一食堂', '格致园 →'])
   direction(574, 1234, 0.79, ['← 生活区东门', '慎思园 ↑'])
   direction(660, 1367, 0.86, ['← 三饭 · 四饭', '至善园 ↑'])
