@@ -1,0 +1,178 @@
+import { $, T, scene } from './engine.js'
+
+export function survival({
+  hero,
+  sample,
+  spectral,
+  enter,
+  leave,
+  enabled,
+  enable,
+  wake,
+  toast,
+  canEnter,
+}) {
+  const join = $('joinMatch'),
+    start = $('startMatch'),
+    info = $('matchInfo'),
+    hud = $('matchHud')
+  let signed = false,
+    request = false,
+    round = 0,
+    out = false,
+    ghost = false,
+    declined = false,
+    watch = 0,
+    alive = [],
+    radius = 0
+  const wall = new T.Mesh(
+    new T.CylinderGeometry(1, 1, 45, 128, 1, true),
+    new T.MeshBasicMaterial({
+      color: 0x49e5ed,
+      transparent: true,
+      opacity: 0.26,
+      side: T.DoubleSide,
+      depthWrite: false,
+    }),
+  )
+  wall.position.set(0, 14, -90)
+  wall.visible = false
+  scene.add(wall)
+  join.onclick = () => {
+    if (round) {
+      out = true
+      wake()
+      return
+    }
+    if (!signed && !canEnter()) return toast('请先结束计时赛或剧场')
+    signed = !signed
+    if (signed) enable()
+    join.textContent = signed ? '取消报名' : '报名大逃杀'
+    wake()
+  }
+  start.onclick = () => {
+    request = true
+    start.disabled = true
+    wake()
+  }
+  hud.onclick = () => {
+    if (ghost) watch++
+  }
+  function reset() {
+    const was = round
+    round = watch = 0
+    signed = request = out = ghost = declined = wall.visible = false
+    hud.hidden = true
+    join.textContent = '报名大逃杀'
+    if (was) {
+      spectral(false)
+      leave()
+    }
+  }
+  return {
+    get active() {
+      return !!round && !declined
+    },
+    get ghost() {
+      return ghost
+    },
+    get signed() {
+      return signed
+    },
+    get watching() {
+      return ghost && alive[watch % alive.length]
+    },
+    reset,
+    withdraw() {
+      signed = false
+      if (round) out = true
+      else join.textContent = '报名大逃杀'
+    },
+    message() {
+      const start = request
+      request = false
+      if (round && (!enabled() || hero.hp <= 0)) out = true
+      return { round, ready: signed && enabled() && canEnter(), start, out }
+    },
+    update({ players, self, match: m }) {
+      const me = players.find((p) => p.id === self)
+      const n = players.filter((p) => p.ready).length
+      const winnerName = players.find((p) => p.id === m.winner)?.name
+      if (round && round !== m.round) {
+        reset()
+        toast(winnerName ? '本局胜者 · ' + winnerName : '本局结束')
+      }
+      if (me.playing && !round) {
+        round = m.round
+        declined = out = !signed || !enabled() || !canEnter()
+        signed = false
+        if (!out) enter(m.spawn)
+        else {
+          wake()
+          return
+        }
+        wake()
+      }
+      alive = players.filter((p) => p.playing && !p.ghost)
+      start.hidden = !me.host || !!m.round
+      start.disabled = !me.ready || n < 2
+      join.hidden = !!m.round && (!round || me.ghost)
+      join.textContent = round ? '退出本局并观战' : signed ? '取消报名' : '报名大逃杀'
+      info.textContent = m.round
+        ? '大逃杀进行中 · 存活 ' + alive.length
+        : (winnerName ? '上局胜者 · ' + winnerName + '　' : '') +
+          '已报名 ' +
+          n +
+          ' / 6 · 至少两人，含房主。报名将开启对战。'
+      if (!round || declined || (out && !me.ghost)) return
+      if (me.ghost && !ghost) {
+        ghost = true
+        spectral(true)
+        toast('已淘汰 · 幽灵观战')
+      }
+      radius = m.radius
+      wall.visible = radius > 0
+      wall.scale.set(radius, 1, radius)
+      const [x, z] = sample(),
+        d = Math.hypot(x, z + 90)
+      const danger = d > radius || m.elapsed > 210000
+      hud.hidden = false
+      hud.disabled = !ghost
+      hud.style.background = danger && !ghost ? '#912e35ed' : '#073e43ed'
+      const timer =
+        m.elapsed < 30000
+          ? Math.ceil((30000 - m.elapsed) / 1000) + '秒后缩圈'
+          : '圈半径 ' + Math.ceil(radius) + 'm'
+      hud.textContent = ghost
+        ? '幽灵观战 · ' + (alive[watch % alive.length]?.name || '') + ' · 点击切换'
+        : '存活 ' +
+          alive.length +
+          ' · ' +
+          timer +
+          ' · ' +
+          (danger ? '距安全区 ' + Math.ceil(Math.max(0, d - radius)) + 'm' : '安全') +
+          ' · 耐毒 ' +
+          Math.ceil((12000 - m.exposure) / 1000) +
+          's'
+    },
+    mark(c, s, full) {
+      if (!round || declined) return
+      const [x, z] = sample(),
+        d = Math.hypot(x, z + 90)
+      c.save()
+      c.strokeStyle = '#33ffff'
+      c.lineWidth = 4 / s
+      c.beginPath()
+      c.arc(0, -90, radius, 0, Math.PI * 2)
+      c.stroke()
+      if (!full && d > 10) {
+        const k = Math.min(1, 108 / d)
+        c.beginPath()
+        c.moveTo(x, z)
+        c.lineTo(x * (1 - k), z - (z + 90) * k)
+        c.stroke()
+      }
+      c.restore()
+    },
+  }
+}

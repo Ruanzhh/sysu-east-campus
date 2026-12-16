@@ -1,9 +1,14 @@
+import { survival } from './survival.js'
 import { $ } from './engine.js'
 import { colors, validName, inviteFormat } from './room-protocol.js'
 import { connectRoom } from './room-client.js'
 import { companions } from './companions.js'
 
 export function multiplayer({
+  spectral,
+  enter,
+  leave,
+  canEnter,
   models,
   ground,
   sample,
@@ -32,8 +37,21 @@ export function multiplayer({
   let enabled = false,
     pending = 0,
     armed = false
-  const available = () => enabled && canFight() && !dialog.open
+  const match = survival({
+    hero,
+    sample,
+    spectral,
+    enter,
+    leave,
+    canEnter,
+    toast,
+    enabled: () => enabled,
+    enable: () => setFight(true),
+    wake: () => client?.wake(),
+  })
+  const available = () => enabled && !match.ghost && canFight() && (!dialog.open || match.active)
   function setFight(on) {
+    if (!on) match.withdraw()
     enabled = on
     pending = 0
     armed = false
@@ -98,7 +116,7 @@ export function multiplayer({
           b.textContent = '去会合'
           b.onclick = () => {
             const p = roster.find((p) => p.id === u.id)
-            if (!p) return
+            if (!p || p.playing || match.active) return notice('比赛期间不能会合')
             if (arrive(p, roster)) {
               dialog.close()
               client?.wake()
@@ -114,6 +132,7 @@ export function multiplayer({
     for (const [i, u] of roster.entries()) {
       const d = Math.round(Math.hypot(u.pose[0] - me[0], u.pose[1] - me[1]))
       const detail =
+        (u.ghost ? '幽灵 · ' : u.playing ? '参赛 · ' : u.ready ? '已报名 · ' : '') +
         (u.host ? '房主 · ' : '') +
         (u.fight ? '对战 · ' + u.fight.hp + '/3' : u.pose[4] ? '骑行' : '步行') +
         (u.id === myId ? '' : ' · ' + d + ' m')
@@ -131,6 +150,7 @@ export function multiplayer({
       room,
       name: nickname,
       sample,
+      match: () => match.message(),
       fighting() {
         const punch = performance.now() < pending
         pending = 0
@@ -147,6 +167,7 @@ export function multiplayer({
         roster = reply.players
         myId = reply.self
         const others = roster.filter((u) => u.id !== myId)
+        match.update(reply)
         const active = available() && !!roster.find((u) => u.id === myId)?.fight
         if (active && armed && !initial)
           for (const u of others) {
@@ -181,7 +202,10 @@ export function multiplayer({
         if (retrying) notice()
         retrying = false
         status('同游 ' + roster.length + ' 人', 'online')
-        peers.update(others, performance.now())
+        peers.update(
+          others.filter((u) => !u.ghost && (!match.active || u.playing)),
+          performance.now(),
+        )
         if (dialog.open) updateList()
         refreshMap()
       },
@@ -197,6 +221,7 @@ export function multiplayer({
       },
       stopped(reason) {
         theatre?.disconnect()
+        match.reset()
         client = null
         setFight(false)
         room = myId = revision = ''
@@ -323,6 +348,7 @@ export function multiplayer({
       open()
       if (myId) updateList()
     },
+    match,
     punch() {
       if (available()) {
         pending = performance.now() + 300
@@ -330,6 +356,7 @@ export function multiplayer({
       }
     },
     mark(c, s, full) {
+      match.mark(c, s, full)
       if (myId) peers.mark(c, s, full, sample())
     },
     step(now) {

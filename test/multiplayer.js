@@ -91,14 +91,15 @@ try {
     const room = new URL(invite).hash.slice(6),
       session = freshToken()
     let sequence = 0
-    async function guest(op, punch = false) {
+    async function guest(op, punch = false, key = session, match) {
       const r = await fetch(origin + '/api/room', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           op,
           room,
-          session,
+          session: key,
+          match,
           sequence: ++sequence,
           pose: [0, -91, 0, 0, 0],
           fight: { hp: 3, punch },
@@ -148,6 +149,28 @@ try {
     await guest('sync', true)
     await packet((u) => !u.fight && !u.pose[4])
     assert.equal(await a.locator('#heroHP').getAttribute('aria-label'), '体力 3 / 3')
+    await a.setViewportSize({ width: 1080, height: 720 })
+    const third = freshToken()
+    await guest('join', false, third)
+    for (const key of [session, third]) await guest('sync', false, key, { ready: true })
+    await a.keyboard.press('j')
+    await a.locator('#joinMatch').click()
+    await a.locator('#startMatch').click()
+    const hud = a.locator('#matchHud')
+    await hud.filter({ hasText: '存活 3' }).waitFor()
+    await a.keyboard.press('m')
+    assert.ok(await a.locator('#reset').isDisabled())
+    await a.locator('#close').click()
+    await a.keyboard.press('j')
+    await a.locator('#pvp').click()
+    await a.locator('#backToGame').click()
+    await hud.filter({ hasText: '幽灵观战' }).waitFor()
+    const before = await hud.textContent()
+    await hud.click()
+    await a.waitForFunction((t) => document.querySelector('#matchHud').textContent !== t, before)
+    await guest('leave', false, third)
+    await hud.waitFor({ state: 'hidden' })
+    log('房主报名开局、禁用传送、关闭对战转幽灵、切换视角和结算通过')
     await guest('leave')
     await active(a, 1)
     await a.keyboard.press('f')

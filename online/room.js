@@ -1,3 +1,4 @@
+import { survival, radiusAt } from './survival.js'
 import { scope } from '../src/seventhRules.js'
 import { freshToken, inviteFormat, seats, validName } from '../src/room-protocol.js'
 
@@ -123,6 +124,7 @@ export async function roomAPI(request, db, now = Date.now()) {
       ),
     )
   } else {
+    survival(batch, sql, id, member, msg, now, now - silence)
     // Only a new pose from an enrolled member may advance the room. Run the
     // check before updating that member's sequence, in the same transaction.
     if (theatre)
@@ -169,7 +171,7 @@ export async function roomAPI(request, db, now = Date.now()) {
   }
   batch.push(
     sql(
-      `SELECT p.fight,p.strike_at,p.strike_pose,p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
+      `SELECT r.started,r.finished,r.winner,p.ready,p.entered,p.spawn,p.eliminated,p.exposure,p.fight,p.strike_at,p.strike_pose,p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
      substr(p.member,1,16) AS uid, r.owner=p.member AS host, r.theatre
      FROM rooms r LEFT JOIN players p ON p.room=r.id AND p.updated>?
      WHERE r.id=? AND r.expires>? ORDER BY p.seat`,
@@ -183,14 +185,23 @@ export async function roomAPI(request, db, now = Date.now()) {
   if (!rows.length) return gone()
   const self = rows.find((p) => p.mine)
   if (!self) return op === 'sync' ? response({ error: 'rejoin' }, 409) : response({ error: 'full' }, 409)
+  const round = self.started && !self.finished ? self.started : 0
+  const participating = (p) => round && p.entered === round
+  const visible = (p) =>
+    !round ||
+    (!participating(self) && !participating(p)) ||
+    (participating(self) && participating(p) && !self.eliminated && !p.eliminated)
   const players = rows.map((p) => ({
     id: p.uid,
+    ready: !!p.ready,
+    playing: !!participating(p),
+    ghost: !!(participating(p) && p.eliminated),
     seat: p.seat,
     name: p.nickname || seats[p.seat],
     pose: JSON.parse(p.pose),
-    fight: p.fight && now - p.updated < 2000 ? JSON.parse(p.fight) : null,
+    fight: visible(p) && p.fight && now - p.updated < 2000 ? JSON.parse(p.fight) : null,
     strike:
-      self.fight && p.fight && p.strike_pose && now - p.strike_at < 600
+      visible(p) && self.fight && p.fight && p.strike_pose && now - p.strike_at < 600
         ? { at: p.strike_at, pose: JSON.parse(p.strike_pose) }
         : null,
     tick: p.updated,
@@ -198,6 +209,15 @@ export async function roomAPI(request, db, now = Date.now()) {
   }))
   return response({
     room: op === 'create' ? room : undefined,
+    match: {
+      round,
+      finished: self.finished,
+      winner: self.winner,
+      elapsed: now - round,
+      radius: radiusAt(now - round),
+      spawn: self.spawn,
+      exposure: self.exposure,
+    },
     self: self.uid,
     players,
     theatre: self.theatre,

@@ -532,6 +532,12 @@
         --bottom: 10px;
       }
     }
+    #matchHud {
+      position:fixed; left:50%; transform:translateX(-50%); bottom:24%; z-index:2;
+      border-radius:16px; padding:9px 14px; color:white; font-size:14px;
+      max-width:94vw; width:max-content; border:1px solid #a6faef88;
+    }
+    #matchHud:disabled {pointer-events:none;opacity:1}
     #onlineBtn[hidden] {display:none}
     #onlineBtn {
       position:absolute;
@@ -737,6 +743,7 @@
         <circle cx="12" cy="10" r="2.7" /></svg
       ><span id="count"></span>
     </button>
+    <button id="matchHud" hidden></button>
     <a id="onlineBtn" hidden href="#play" title="和朋友跨网同游">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8.5" cy="7.5" r="3.5"/><path d="M2 20v-1a6.5 5 0 0 1 13 0v1M15.5 4.5a3.5 3.5 0 0 1 0 6.7M18 14a5.5 5.5 0 0 1 4 5v1"/></svg>
       <span id="onlineLabel">好友联机</span>
@@ -747,10 +754,9 @@
     <div id="place"></div>
     <div id="keys">
       <kbd>W A S D</kbd>移动<kbd>F</kbd><span id="switch">下车</span><kbd>Shift</kbd>加速
-      <span class="on-bike extra"><kbd>空格</kbd> 刹车 <kbd>L</kbd> 取景 <kbd>G</kbd> 南门</span>
-      <span class="on-bike"><kbd>I</kbd> 互动</span>
+      <span class="on-bike extra"><kbd>空格</kbd> 刹车</span>
       <span class="on-foot"><kbd>E</kbd> 招呼 <kbd>K</kbd> 出拳 <kbd>Q</kbd> 闪避</span>
-      <kbd>M</kbd>地图
+      <kbd>M</kbd>地图与取景
     </div>
     <div id="gauge">
       <div id="vitals" hidden>体力<div id="heroHP" class="hp"></div></div>
@@ -780,7 +786,7 @@
           <h2>东校园地图</h2>
           <button id="close">×</button>
         </div>
-        <p>点选地标导航，进入光圈自动打卡。<br />选择取景点可直接前往，按 L 切换。</p>
+        <p>点选地标导航，进入光圈自动打卡。<br />选择取景点可直接前往。</p>
         <select id="scenery" aria-label="选择校园取景点">
           <option value="" selected disabled>选择取景点 · 教学区与生活区</option>
         </select>
@@ -788,8 +794,8 @@
         <p id="progress"></p>
         <div id="opt">
           <button id="resume">继续任务</button><button id="race">环校计时赛</button
-          ><button id="south">图书馆南门 · G</button><button id="visit">下个取景点 · L</button
-          ><button id="reset">回到中央草坪 · R</button><button id="sound">音效</button>
+          ><button id="south">图书馆南门</button><button id="visit">下个取景点</button
+          ><button id="reset">回到中央草坪</button><button id="sound">音效</button>
         </div>
         <p>
           WASD / 方向键移动，拖动环顾、仰视<br />F 骑车或步行，Shift 加速，空格刹车<br />M 地图，P
@@ -818,6 +824,8 @@
       <button id="createRoom" class="primary wide">创建房间</button>
     </div>
     <div id="roomInfo" hidden>
+      <div class="row"><button id="joinMatch">报名大逃杀</button><button class="primary" id="startMatch" hidden>房主开局</button></div>
+      <p id="matchInfo"></p>
       <button id="pvp" class="wide" aria-pressed="false">玩家对战 · 已关闭</button>
       <p>双方开启并下车后可切磋。K 出拳，Q 闪避。随时关闭即可退出。</p>
       <label class="field" for="invite">邀请链接 · 请只发给同行的朋友</label>

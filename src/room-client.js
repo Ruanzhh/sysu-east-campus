@@ -25,7 +25,7 @@ async function request(data) {
 
 // Cap the send rate and keep at most one exchange in flight. If the connection
 // stalls we always send the latest pose, never a queue of out-of-date frames.
-export function connectRoom({ room, name, sample, fighting, theatre, ready, status, stopped }) {
+export function connectRoom({ room, name, sample, fighting, match, theatre, ready, status, stopped }) {
   const session = freshToken()
   let urgent = false
   let sequence = 0,
@@ -76,6 +76,7 @@ export function connectRoom({ room, name, sample, fighting, theatre, ready, stat
         ...message(op),
         nickname: name,
         pose: previous,
+        match: op === 'sync' ? match() : null,
         fight: op === 'sync' ? fighting() : null,
         ...(op === 'sync' && completed & ~shared ? { theatre: completed } : {}),
         sequence: ++sequence,

@@ -480,6 +480,7 @@ function mount(on, keepPeople = false) {
   $('switch').textContent = on ? '下车' : '骑车'
   $('mode').textContent = on ? '小电驴' : '步行'
 }
+let team
 function home() {
   onDeck = false
   diningY = 0
@@ -554,6 +555,21 @@ function drive(dt) {
 function simulate(dt) {
   onDeck = upperLane(x, z, onDeck)
   t += dt
+  if (team?.match.ghost) {
+    const target = team.match.watching
+    if (target) {
+      const [a, b, h, , , level = 0] = target.pose
+      diningY = level
+      x = a - sin(h) * 1.6
+      z = b - cos(h) * 1.6
+      yaw = h
+      view += wrap(h + orbit - view) * (1 - Math.exp(-9 * dt))
+      v = 0
+      walker.p.position.set(x, floorAt(a, b, level) + 0.6 + sin(t * 3) * 0.1, z)
+      walker.p.rotation.y = h
+    }
+    return
+  }
   if (race > 0) elapsed += dt
   if (t > toastTime) $('toast').style.opacity = 0
   const locked = !riding && (street.locked || keys.KeyK)
@@ -623,7 +639,7 @@ function simulate(dt) {
   }
   if (drag === null && hold < t) orbit *= Math.exp(-5 * dt)
   view += wrap(yaw + orbit - view) * (1 - Math.exp(-9 * dt))
-  check()
+  if (!team?.match.active) check()
 }
 function draw(now = performance.now(), dt = 1 / 60) {
   const close = street.hero.close
@@ -709,15 +725,17 @@ function draw(now = performance.now(), dt = 1 / 60) {
   sharpen(x, z)
   updateTiles(x, z)
   team?.draw(now, dt)
+  if (team?.match.active) bike.visible = marker.visible = false
   gl.render(scene, cam)
   // Keep the north-side route off the entrance while the locker pickup is closer.
   const nearSouth = aim === poi[0] && abs(x) < 11 && z >= southRear && z < 110
   const underRoof = diningY > 0 && inDiningRoom(x, z)
-  $('tag').hidden = !aim || nearSouth || underRoof || !!interaction.target || close > 0.1
-  if (aim === poi[0] && state.step === 0 && nav < 0) {
+  $('tag').hidden =
+    team?.match.active || !aim || nearSouth || underRoof || !!interaction.target || close > 0.1
+  if (!team?.match.active && aim === poi[0] && state.step === 0 && nav < 0) {
     $('detail').textContent = nearSouth ? '走到南门一楼预约书柜' : quests[0][1]
   }
-  if (aim && !nearSouth && !underRoof) {
+  if (!team?.match.active && aim && !nearSouth && !underRoof) {
     const path = pathToGoal()
     let prev = { x, z },
       total = 0
@@ -791,7 +809,7 @@ function chart(full) {
   }
   c.textAlign = 'center'
   c.textBaseline = 'middle'
-  if (aim) {
+  if (aim && !team?.match.active) {
     c.beginPath()
     c.moveTo(x, z)
     for (let p of pathToGoal()) c.lineTo(p.x, p.z)
@@ -850,7 +868,7 @@ function chart(full) {
         c.restore()
       }
     }
-  if (aim) {
+  if (aim && !team?.match.active) {
     let k = full ? 1 : min(1, 124 / max(0.01, dist(aim)))
     dot(x + (aim.x - x) * k, z + (aim.z - z) * k, 12, '#ffc529')
   }
@@ -899,6 +917,8 @@ function showMap(on) {
   drag = null
   $('shade').hidden = !on
   if (!on) return
+  for (const id of ['scenery', 'visit', 'reset', 'south', 'race', 'resume'])
+    $(id).disabled = !!team?.match.active
   chart(true)
   $('list').replaceChildren()
   for (let p of poi) {
@@ -922,6 +942,7 @@ function showMap(on) {
 }
 function select(id) {
   race = -1
+  if (team?.match.active) return showMap(false)
   nav = id
   next()
   showMap(false)
@@ -936,6 +957,7 @@ $('chart').onclick = (e) => {
   if (d(p) * s < 33) select(p.id)
 }
 $('race').onclick = () => {
+  if (team?.match.signed) return toast('请先取消大逃杀报名')
   if (isEntry(x, z, 1.01)) home()
   race = 0
   elapsed = 0
@@ -1078,6 +1100,7 @@ const visits = [
   ...meetups,
 ]
 function visit() {
+  if (team?.match.active) return
   if (race >= 0) {
     toast('结束计时赛后可切换取景点')
     showMap(false)
@@ -1124,7 +1147,7 @@ function visit() {
   }
   showMap(false)
   if (meeting) $('toast').style.opacity = 0
-  else toast(matchMedia('(pointer:coarse)').matches ? n : n + '　·　L 切换取景点')
+  else toast(n)
 }
 $('visit').onclick = visit
 function southVisit() {
@@ -1133,7 +1156,7 @@ function southVisit() {
 }
 $('south').onclick = southVisit
 const scenery = $('scenery')
-// Keep L cycling in the same order while grouping the direct jumps on mobile.
+// Keep the next-view button cycling in the same order while grouping the direct jumps on mobile.
 const districts = {
   图书馆北门正面: '图书馆',
   公教楼西入口: '教学区',
@@ -1170,6 +1193,7 @@ scenery.onchange = () => {
 // Park the ordinary ride in place so closing the ticket restores the trip.
 const theatre = createTheatre({
   canStart() {
+    if (team?.match.active || team?.match.signed) return false
     if (race >= 0) {
       toast('计时赛结束后可看戏票')
       return false
@@ -1207,14 +1231,7 @@ function press(k) {
   if (map) return
   if (k === 'Escape' || k === 'KeyP') paused(true)
   if (k === 'KeyH' || (k === 'KeyE' && !riding && theatre.atPanel(x, z, diningY))) return theatre.open()
-  if (k === 'KeyR') home()
-  if (k === 'KeyL') visit()
-  if (k === 'KeyG') southVisit()
-  if (k === 'KeyI') {
-    if (race < 0) angleIndex = visits.indexOf(meetups[0])
-    visit()
-    return
-  }
+  if (team?.match.active && (team.match.ghost || k === 'KeyF')) return
   if (k === 'KeyK' || k === 'KeyQ' || k === 'KeyE') {
     if (riding) {
       toast('按 F 下车后可以和路人互动')
@@ -1310,7 +1327,7 @@ linkedView()
 // Find a clear spot a few metres ahead and to the side of the other
 // player. Honor the local collision mesh and never interrupt a timed run.
 function meet(friend, roster) {
-  if (race >= 0 || theatre.active) return false
+  if (race >= 0 || theatre.active || team?.match.active || friend.playing) return false
   if (theatre.nearFriend(friend.pose)) {
     // Don't copy a friend's pose behind a closed panel into street mode.
     angleIndex = visits.findIndex(([name]) => name === '三楼活动中心')
@@ -1353,14 +1370,69 @@ function samplePlayer() {
   if (diningY && !riding) pose.push(round(diningY))
   return pose
 }
-let team
 if (__ROOMS__) {
+  let saved
+  const ghostMat = new T.MeshBasicMaterial({
+    color: 0x88faff,
+    transparent: true,
+    opacity: 0.38,
+    depthWrite: false,
+  })
+  const parts = []
+  walker.p.traverse((o) => {
+    if (o.isMesh) parts.push([o, o.material])
+  })
   team = multiplayer({
+    canEnter: () => !theatre.active && race < 0,
+    enter(slot) {
+      saved = { x, z, yaw, riding, diningY, onDeck, tilt, fuel }
+      $('party').close()
+      paused(false)
+      showMap(false)
+      ;({ x, z } = poi[slot])
+      onDeck = false
+      diningY = orbit = v = 0
+      yaw = view = atan2(-x, -90 - z)
+      tilt = 0.115
+      fuel = 1
+      mount(false)
+      street.hero.survival = true
+      $('chapter').textContent = '校园大逃杀'
+      $('target').textContent = '前往中央草坪'
+      $('detail').textContent = '沿青色指引进圈 · 圈外累计 12 秒淘汰'
+      toast('大逃杀开始 · 向中央草坪移动')
+    },
+    spectral(on) {
+      for (const [part, mat] of parts) part.material = on ? ghostMat : mat
+      if (on) {
+        street.reset()
+        keys = {}
+        v = 0
+        $('target').textContent = '幽灵观战'
+        $('detail').textContent = '点击观战栏切换幸存者'
+      }
+    },
+    leave() {
+      if (!saved) return
+      street.hero.survival = false
+      ;({ x, z, yaw, diningY, onDeck, tilt, fuel } = saved)
+      view = yaw
+      v = orbit = 0
+      keys = {}
+      mount(saved.riding)
+      saved = null
+      next()
+      if (map) showMap(true)
+    },
     models: { bike, brake },
     ground: { roadHeight, floorAt, pitch, wrap },
     sample: samplePlayer,
     hero: street.hero,
-    canFight: () => !riding && !theatre.active && !pause && !map && race < 0 && !document.hidden,
+    canFight: () =>
+      !riding &&
+      !theatre.active &&
+      race < 0 &&
+      (team?.match.active || (!pause && !map && !document.hidden)),
     receive: (pose) => street.receive(playerHere(), pose),
     theatre,
     arrive: meet,

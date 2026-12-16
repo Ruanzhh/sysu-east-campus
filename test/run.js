@@ -66,11 +66,14 @@ try {
         null,
         { timeout: 5000 },
       )
-      await page.keyboard.press('l')
+      await page.keyboard.press('m')
+      await page.locator('#visit').click()
       await page.locator('#place').filter({ hasText: '图书馆北门 · 台阶' }).waitFor({ timeout: 5000 })
-      await page.keyboard.press('g')
+      await page.keyboard.press('m')
+      await page.locator('#south').click()
       await page.locator('#place').filter({ hasText: '图书馆南门' }).waitFor({ timeout: 5000 })
-      await page.keyboard.press('l')
+      await page.keyboard.press('m')
+      await page.locator('#visit').click()
       await page.locator('#place').filter({ hasText: '公教楼' }).waitFor({ timeout: 5000 })
       await page.keyboard.press('m')
       await page.locator('#scenery').selectOption({ label: '北门牌坊' })
@@ -96,7 +99,10 @@ try {
         await page.locator('#place').filter({ hasText: place }).waitFor({ timeout: 5000 })
       }
       assert.equal(await page.locator('#mode').textContent(), '步行')
-      await page.keyboard.press('r')
+      for (const key of ['r', 'l', 'g', 'i']) await page.keyboard.press(key)
+      assert.match(await page.locator('#place').textContent(), /生活区侧梯/)
+      await page.keyboard.press('m')
+      await page.locator('#reset').click()
       await page.waitForFunction(
         () => document.getElementById('mode').textContent.includes('小电驴'),
         null,
@@ -153,7 +159,8 @@ try {
         assert.deepEqual(overlaps, [], '窄屏按键或速度表重叠 ' + JSON.stringify(overlaps))
       }
       await page.setViewportSize({ width: 960, height: 640 })
-      await page.keyboard.press('i')
+      await page.keyboard.press('m')
+      await page.locator('#scenery').selectOption({ label: '草坪互动' })
       await page.locator('#npcName').filter({ hasText: '小程' }).waitFor({ timeout: 5000 })
       await page.keyboard.press('e')
       await page.locator('#remark').filter({ hasText: '跑步' }).waitFor({ timeout: 5000 })
@@ -167,7 +174,8 @@ try {
       assert.equal(await page.locator('#npcHP').isVisible(), false, '拖镜头不会出拳')
       await page.mouse.click(525, 310)
       await page.locator('#npcHP[aria-label="体力 2 / 3"]').waitFor({ timeout: 5000 })
-      await page.keyboard.press('i')
+      await page.keyboard.press('m')
+      await page.locator('#scenery').selectOption({ label: '草坪互动' })
       await page.setViewportSize({ width: 390, height: 844 })
       await page.locator('[data-key="KeyK"]').click()
       await page.locator('#npcHP[aria-label="体力 2 / 3"]').waitFor({ timeout: 5000 })

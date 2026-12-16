@@ -151,3 +151,51 @@ test('对战默认关闭、双向同意、出拳冷却、退出及骑行保护',
   await sync(a, 6, punch, 2500, 1)
   assert.equal((await sync(b, 6, on, 2600)).fight, null)
 })
+
+test('大逃杀仅房主能开局，随机分配、缩圈、淘汰、观战和结算', async (t) => {
+  const send = await service(t)
+  const a = participant(),
+    { room } = await send(a),
+    b = participant(room),
+    c = participant(room)
+  await send(b)
+  await send(c)
+  let seq = 1,
+    now = 1100
+  const sync = (u, match, pose = [0, -90, 0, 0, 0]) =>
+    send({ ...u, room, op: 'sync', sequence: ++seq, match, pose }, 200, now++)
+  const ready = { ready: true },
+    start = { ...ready, start: true }
+  assert.equal((await sync(a, start)).match.round, 0)
+  await sync(b, ready)
+  assert.equal((await sync(c, start)).match.round, 0)
+  const game = await sync(a, start)
+  const round = game.match.round
+  assert.ok(round)
+  const slots = [
+    game.match.spawn,
+    (await sync(b, { round })).match.spawn,
+    (await sync(c, { round })).match.spawn,
+  ]
+  assert.equal(new Set(slots).size, 3)
+  assert.ok(slots.every((i) => i >= 0 && i < 12 && i !== 2))
+  const late = participant(room)
+  assert.equal((await send(late, 200, now)).players.at(-1).playing, false)
+  for (let i = 0; i < 10; i++) {
+    now += 10000
+    await sync(a, { round })
+    await sync(b, { round })
+    await sync(c, { round })
+  }
+  const far = [0, 1000, 0, 0, 0]
+  now += 6000
+  const burn = await sync(b, { round }, far)
+  assert.ok(burn.match.radius < 800 && burn.match.exposure >= 6000)
+  now += 6100
+  const ghost = await sync(b, { round }, far)
+  assert.ok(ghost.players[1].ghost)
+  assert.ok((await sync(b, { round })).players[1].ghost)
+  const end = await sync(c, { round, out: true })
+  assert.equal(end.match.round, 0)
+  assert.equal(end.match.winner, game.self)
+})

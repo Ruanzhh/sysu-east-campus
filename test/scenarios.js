@@ -5,6 +5,7 @@ import { bridgePath, streetPath } from './bridge.js'
 import { frame as localFrame, stairs3, porches } from './diningPlan.js'
 function runScenarios() {
   function scan() {
+    for (const p of poi) if (p.id !== 2 && collision(p.x, p.z)) throw Error('大逃杀出生点阻塞 ' + p.name)
     const errors = []
     let count = 0
     for (let { p, name } of roads)
@@ -83,7 +84,8 @@ function runScenarios() {
       keys[key] = false
     }
     const choose = () => {
-      tap('KeyI')
+      angleIndex = visits.indexOf(meetups[0])
+      visit()
       simulate(0)
     }
     const expect = (ok, why) => {

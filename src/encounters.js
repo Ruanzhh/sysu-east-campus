@@ -256,6 +256,7 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
     }
     if (a.progress === 1) {
       if (a.kind === 'down') {
+        if (hero.survival) return
         hero.hp = maxHP
         hero.guard = 1
       }
@@ -382,7 +383,7 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
     chain -= dt
     hero.guard -= dt
     hero.dodge -= dt
-    if (rest <= 0 && hero.action?.kind !== 'down') hero.hp = maxHP
+    if (!hero.survival && rest <= 0 && hero.action?.kind !== 'down') hero.hp = maxHP
     if (linger <= 0 || (focus && distance(focus, me) > 6)) focus = null
     if (impact && clock - impact.time > 0.27) impact = null
     for (const n of npcs) {
