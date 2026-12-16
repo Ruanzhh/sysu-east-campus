@@ -129,6 +129,20 @@ export async function roomAPI(request, db, now = Date.now()) {
     )
   } else {
     survival(batch, sql, id, member, msg, now, now - silence)
+    // Advance the sequence without changing frozen positions or retaining attacks.
+    batch.push(
+      sql(
+        `UPDATE players SET updated=?,sequence=?,strike_pose=NULL
+      WHERE room=? AND member=? AND sequence<? AND updated>? AND entered>0 AND EXISTS
+      (SELECT 1 FROM rooms WHERE id=players.room AND started=players.entered AND paused_at>0 AND finished=0)`,
+        now,
+        sequence,
+        id,
+        member,
+        sequence,
+        now - silence,
+      ),
+    )
     // Only a new pose from an enrolled member may advance the room. Run the
     // check before updating that member's sequence, in the same transaction.
     if (theatre)
@@ -175,7 +189,7 @@ export async function roomAPI(request, db, now = Date.now()) {
   }
   batch.push(
     sql(
-      `SELECT r.loot,p.health,p.wounds,p.kits,p.gear,p.scooter,r.started,r.finished,r.winner,p.ready,p.entered,p.spawn,p.eliminated,p.exposure,p.fight,p.strike_at,p.strike_pose,p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
+      `SELECT r.paused_at,r.paused_ms,r.loot,p.health,p.wounds,p.kits,p.gear,p.scooter,r.started,r.finished,r.winner,p.ready,p.entered,p.spawn,p.eliminated,p.exposure,p.fight,p.strike_at,p.strike_pose,p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
      substr(p.member,1,16) AS uid, r.owner=p.member AS host, r.theatre
      FROM rooms r LEFT JOIN players p ON p.room=r.id AND p.updated>?
      WHERE r.id=? AND r.expires>? ORDER BY p.seat`,
@@ -190,6 +204,7 @@ export async function roomAPI(request, db, now = Date.now()) {
   const self = rows.find((p) => p.mine)
   if (!self) return op === 'sync' ? response({ error: 'rejoin' }, 409) : response({ error: 'full' }, 409)
   const round = self.started && !self.finished ? self.started : 0
+  const clock = (self.paused_at || now) - self.paused_ms
   const participating = (p) => round && p.entered === round
   const visible = (p) =>
     !round ||
@@ -208,7 +223,12 @@ export async function roomAPI(request, db, now = Date.now()) {
         ? { ...JSON.parse(p.fight), ...(participating(p) ? { hp: p.health, gear: p.gear } : {}) }
         : null,
     strike:
-      visible(p) && self.fight && p.fight && p.strike_pose && now - p.strike_at < 600
+      visible(p) &&
+      !(participating(p) && self.paused_at) &&
+      self.fight &&
+      p.fight &&
+      p.strike_pose &&
+      now - p.strike_at < 600
         ? { at: p.strike_at, pose: JSON.parse(p.strike_pose), gear: participating(p) ? p.gear : 'hand' }
         : null,
     tick: p.updated,
@@ -220,10 +240,11 @@ export async function roomAPI(request, db, now = Date.now()) {
       round,
       finished: self.finished,
       winner: self.winner,
-      elapsed: now - round,
-      radius: radiusAt(now - round),
+      paused: !!(round && self.paused_at),
+      elapsed: clock - round,
+      radius: radiusAt(clock - round),
       spawn: self.spawn,
-      exposure: self.exposure ? Math.max(0, now - self.exposure) : 0,
+      exposure: self.exposure ? Math.max(0, clock - self.exposure) : 0,
       health: self.health,
       wounds: self.wounds,
       gear: self.gear,

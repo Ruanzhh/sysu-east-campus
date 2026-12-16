@@ -1,0 +1,3 @@
+ALTER TABLE rooms ADD COLUMN paused_at INTEGER NOT NULL DEFAULT 0;
+--> statement-breakpoint
+ALTER TABLE rooms ADD COLUMN paused_ms INTEGER NOT NULL DEFAULT 0;

@@ -245,3 +245,35 @@ test('物资距离、唯一归属、装备、受击去重、治疗上限和车�
   assert.equal(healed.kits, 0)
   assert.equal((await sync(a, { round, wounds: 38 })).match.health, 86)
 })
+
+test('仅房主可暂停，期间冻结比赛时钟、圈伤、拾取和位移，恢复后接续计时', async (t) => {
+  const send = await service(t)
+  const a = participant(),
+    { room } = await send(a),
+    b = participant(room)
+  await send(b)
+  let seq = 1
+  const sync = (u, now, match, pose = [0, -90, 0, 0, 0]) =>
+    send({ ...u, room, op: 'sync', sequence: ++seq, match, pose }, 200, now)
+  await sync(b, 1100, { ready: true })
+  const {
+    match: { round },
+  } = await sync(a, 1200, { ready: true, start: true })
+  const far = [0, 1200, 0, 0, 0]
+  assert.equal((await sync(b, 1300, { round, pause: true }, far)).match.paused, false)
+  const pause = await sync(a, 2300, { round, pause: true })
+  assert.ok(pause.match.paused)
+  const p = supplies[0]
+  const locked = await sync(b, 12000, { round, pause: false, wounds: 50, pick: 0 }, [p.x, p.z, 0, 0, 0])
+  assert.ok(locked.match.paused)
+  assert.deepEqual(locked.players[1].pose, far)
+  assert.equal(locked.match.elapsed, pause.match.elapsed)
+  assert.equal(locked.match.exposure, 1000)
+  assert.equal(locked.match.health, 100)
+  assert.deepEqual(locked.match.taken, [])
+  const resume = await sync(a, 13000, { round, pause: false })
+  assert.equal(resume.match.paused, false)
+  assert.equal(resume.match.elapsed, pause.match.elapsed)
+  assert.equal((await sync(b, 14999, { round }, far)).match.health, 100)
+  assert.equal((await sync(b, 15000, { round }, far)).match.health, 90)
+})

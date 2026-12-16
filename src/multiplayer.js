@@ -1,3 +1,4 @@
+import { attackFx } from './attackFx.js'
 import { survival } from './survival.js'
 import { $ } from './engine.js'
 import { colors, validName, inviteFormat } from './room-protocol.js'
@@ -51,7 +52,8 @@ export function multiplayer({
     enable: () => setFight(true),
     wake: () => client?.wake(),
   })
-  const available = () => enabled && !match.ghost && canFight() && (!dialog.open || match.active)
+  const available = () =>
+    !match.paused && enabled && !match.ghost && canFight() && (!dialog.open || match.active)
   function setFight(on) {
     if (!on) match.withdraw()
     enabled = on
@@ -99,7 +101,9 @@ export function multiplayer({
   function updateList() {
     const me = sample()
     const list = $('memberList')
-    const key = roster.map((u) => [u.id, u.name, u.pose[4], u.host].join('/')).join('|')
+    const key = roster
+      .map((u) => [u.id, u.name, u.pose[4], u.host, u.playing, match.active].join('/'))
+      .join('|')
     if (revision !== key) {
       revision = key
       list.replaceChildren()
@@ -113,7 +117,7 @@ export function multiplayer({
         const note = document.createElement('small')
         title.append(note)
         row.append(title)
-        if (u.id !== myId) {
+        if (u.id !== myId && !match.active && !u.playing) {
           const b = document.createElement('button')
           b.textContent = '去会合'
           b.onclick = () => {
@@ -137,7 +141,7 @@ export function multiplayer({
         (u.ghost ? '幽灵 · ' : u.playing ? '参赛 · ' : u.ready ? '已报名 · ' : '') +
         (u.host ? '房主 · ' : '') +
         (u.fight ? '对战 · ' + u.fight.hp + (u.playing ? '/100' : '/3') : u.pose[4] ? '骑行' : '步行') +
-        (u.id === myId ? '' : ' · ' + d + ' m')
+        (u.id === myId || u.playing || match.active || (enabled && u.fight) ? '' : ' · ' + d + ' m')
       const node = list.children[i].querySelector('small')
       if (node.textContent !== detail) node.textContent = detail
     }
@@ -169,13 +173,18 @@ export function multiplayer({
         roster = reply.players
         myId = reply.self
         const others = roster.filter((u) => u.id !== myId)
+        const paused = match.paused
         match.update(reply)
-        for (const u of roster)
-          if (
-            u.strike?.gear === 'spark' &&
-            previous.find((p) => p.id === u.id)?.strike?.at !== u.strike.at
-          )
-            match.loot.spark(u.strike.pose)
+        if (paused !== match.paused) {
+          pending = 0
+          armed = false
+          release()
+        }
+        for (const u of others) {
+          if (!u.strike || previous.find((p) => p.id === u.id)?.strike?.at === u.strike.at) continue
+          const [x, z, , , , level = 0] = u.strike.pose
+          attackFx(u.strike.pose, ground.floorAt(x, z, level), u.strike.gear)
+        }
         const active = available() && !!roster.find((u) => u.id === myId)?.fight
         if (active && armed && !initial)
           for (const u of others) {
@@ -265,6 +274,7 @@ export function multiplayer({
     open()
     if (myId) updateList()
   }
+  $('pausedParty').onclick = open
   button.title = '好友联机 (J)'
   $('partyClose').onclick = $('backToGame').onclick = () => dialog.close()
   $('createRoom').onclick = () => {
@@ -365,7 +375,7 @@ export function multiplayer({
     },
     mark(c, s, full) {
       match.mark(c, s, full)
-      if (myId) peers.mark(c, s, full, sample())
+      if (myId && !match.active) peers.mark(c, s, full, sample(), enabled)
     },
     step(now) {
       client?.step(now)

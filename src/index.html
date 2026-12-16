@@ -391,7 +391,7 @@
     }
     [data-key="KeyA"] { left: 16px; }
     [data-key="KeyD"] { left: calc(16px + var(--step)); }
-    [data-key="KeyF"] { left: calc(16px + 2 * var(--step)); }
+    [data-key="KeyV"] { left: calc(16px + 2 * var(--step)); }
     [data-key="KeyS"] { right: calc(18px + var(--step)); }
     #mobile [data-key="KeyW"] {
       right: 18px;
@@ -534,6 +534,12 @@
     }
     #supplyControls {position:fixed;bottom:32%;left:50%;transform:translateX(-50%);display:flex;gap:8px;z-index:2}
     #supplyControls button {color:white;background:#103938ee;padding:10px;border:1px solid #85e7cd;border-radius:12px;white-space:nowrap}
+    #roomPause {
+      position:fixed;inset:0;z-index:6;background:#032227b8;backdrop-filter:blur(5px);
+      display:grid;place-content:center;text-align:center;gap:16px;color:white;font-size:22px
+    }
+    #roomPause button {border-radius:14px;padding:12px 24px;background:var(--gold);color:#103938}
+    #roomPause small {font-size:14px;color:#cbf4e8}
     #matchHud {
       position:fixed; left:50%; transform:translateX(-50%); bottom:24%; z-index:2;
       border-radius:16px; padding:9px 14px; color:white; font-size:14px;
@@ -621,7 +627,7 @@
     body:not(.walking) .on-foot, .walking .on-bike {display:none}
     #mobile .on-foot {bottom:calc(var(--bottom) + var(--step));font-size:14px}
     #mobile [data-key="KeyE"] {right:calc(18px + 3 * var(--step))}
-    #mobile [data-key="KeyK"] {right:calc(18px + var(--step));background:#db6037;color:#fff9ec}
+    #mobile [data-key="KeyF"] {right:calc(18px + var(--step));background:#db6037;color:#fff9ec}
     #mobile #dodge {right:calc(18px + 2 * var(--step));background:#155858dc}
     #mobile #dodge.cooling {opacity:.52}
     #gauge.engaged > :not(#vitals) {display:none}
@@ -756,9 +762,9 @@
     </button>
     <div id="place"></div>
     <div id="keys">
-      <kbd>W A S D</kbd>移动<kbd>F</kbd><span id="switch">下车</span><kbd>Shift</kbd>加速
+      <kbd>W A S D</kbd>移动<kbd>V</kbd><span id="switch">下车</span><kbd>Shift</kbd>加速
       <span class="on-bike extra"><kbd>空格</kbd> 刹车</span>
-      <span class="on-foot"><kbd>E</kbd> <span id="eLabel">招呼</span> <kbd>K</kbd> <span id="kLabel">出拳</span> <kbd>Q</kbd> 闪避</span>
+      <span class="on-foot"><kbd>E</kbd> <span id="eLabel">招呼</span> <kbd>F</kbd> <span id="attackLabel">出拳</span> <kbd>Q</kbd> 闪避</span>
       <kbd>M</kbd>地图与取景
     </div>
     <div id="gauge">
@@ -772,12 +778,12 @@
     <div id="mobile">
       <button data-key="KeyA" aria-label="向左转">◀</button>
       <button data-key="KeyD" aria-label="向右转">▶</button>
-      <button data-key="KeyF">换乘</button>
+      <button data-key="KeyV">换乘</button>
       <button data-key="KeyS">减速</button>
       <button data-key="KeyW">前进</button>
       <button data-key="TouchBoost">加速</button>
       <button class="on-foot" data-key="KeyE">招呼</button>
-      <button class="on-foot" data-key="KeyK">出拳</button>
+      <button class="on-foot" data-key="KeyF">出拳</button>
       <button class="on-foot" data-key="KeyQ" id="dodge">闪避</button>
     </div>
   </main>
@@ -801,12 +807,15 @@
           ><button id="reset">回到中央草坪</button><button id="sound">音效</button>
         </div>
         <p>
-          WASD / 方向键移动，拖动环顾、仰视<br />F 骑车或步行，Shift 加速，空格刹车<br />M 地图，P
+          WASD / 方向键移动，拖动环顾、仰视<br />V 骑车或步行，Shift 加速，空格刹车<br />M 地图，P
           暂停。进度保存在本机。
         </p>
         <p>2024 校图 · 生活区按 2026 年施工公告绕行<br />非官方游戏 · 请勿用于现实导航</p>
       </section>
     </div>
+  </div>
+  <div id="roomPause" hidden role="status"><strong>房主已暂停比赛</strong><small>安全区和伤害计时已冻结</small>
+    <button id="resumeMatch" hidden>继续比赛 · P</button><button id="pausedParty">查看房间 · J</button>
   </div>
   <div id="pause" hidden><button id="unpause">▶　继续漫游</button></div>
   <dialog id="party" aria-labelledby="partyTitle">
@@ -828,9 +837,9 @@
     </div>
     <div id="roomInfo" hidden>
       <div class="row"><button id="joinMatch">报名大逃杀</button><button class="primary" id="startMatch" hidden>房主开局</button></div>
-      <p id="matchInfo"></p>
+      <button class="primary wide" id="pauseMatch" hidden>暂停比赛</button><p id="matchInfo"></p>
       <button id="pvp" class="wide" aria-pressed="false">玩家对战 · 已关闭</button>
-      <p>双方开启并下车后可切磋。K 出拳，Q 闪避。随时关闭即可退出。</p>
+      <p>双方开启并下车后可切磋。F 出拳，Q 闪避。随时关闭即可退出。</p>
       <label class="field" for="invite">邀请链接 · 请只发给同行的朋友</label>
       <div class="row">
         <input id="invite" readonly aria-label="邀请链接" />

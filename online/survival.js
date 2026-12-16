@@ -9,7 +9,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
   if (match?.start === true) {
     batch.push(
       sql(
-        `UPDATE rooms SET started=?,finished=0,winner=NULL,loot='{}'
+        `UPDATE rooms SET started=?,paused_at=0,paused_ms=0,finished=0,winner=NULL,loot='{}'
     WHERE id=? AND owner=? AND expires>? AND (started=0 OR finished>0)
     AND EXISTS(SELECT 1 FROM players WHERE ${fresh} AND ready=1)
     AND (SELECT count(*) FROM players WHERE room=? AND ready=1 AND updated>?)>=2`,
@@ -45,31 +45,65 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
     )
   }
   if (Number.isSafeInteger(match?.round) && match.round > 0) {
-    const elapsed = now - match.round
-    const radius = radiusAt(elapsed)
-    const outside = elapsed > 210000 || Math.hypot(pose[0], pose[1] + 90) > radius
-    // exposure holds the start of the current incomplete outside interval.
-    // Damage reported by the defender is monotone so retries cannot apply it twice.
+    // Only an authenticated host with a fresh command can stop the round clock.
+    // Keep wall time for heartbeats, invitation expiry and disconnect detection.
+    if (match.pause === true) {
+      batch.push(
+        sql(
+          `UPDATE rooms SET paused_at=? WHERE id=? AND owner=? AND started=?
+        AND paused_at=0 AND finished=0 AND EXISTS(SELECT 1 FROM players WHERE ${fresh})`,
+          now,
+          id,
+          member,
+          match.round,
+          ...args,
+        ),
+      )
+    }
+    batch.push(
+      sql(
+        `UPDATE rooms SET paused_ms=paused_ms+max(0,?-paused_at),paused_at=0
+      WHERE id=? AND started=? AND paused_at>0 AND finished=0 AND
+      ((? AND owner=? AND EXISTS(SELECT 1 FROM players WHERE ${fresh})) OR
+       NOT EXISTS(SELECT 1 FROM players WHERE room=rooms.id AND member=rooms.owner AND updated>?))`,
+        now,
+        id,
+        match.round,
+        match.pause === false ? 1 : 0,
+        member,
+        ...args,
+        expiry,
+      ),
+    )
+    // The same round clock drives the circle and partial exposure intervals.
+    const distance = Math.hypot(pose[0], pose[1] + 90)
     const wounds =
       Number.isSafeInteger(match.wounds) && match.wounds >= 0 && match.wounds <= 5000 ? match.wounds : 0
-    const filter = fresh + ' AND entered=? AND eliminated=0'
+    const filter =
+      fresh +
+      ' AND entered=? AND eliminated=0 AND EXISTS(SELECT 1 FROM rooms WHERE id=players.room AND started=players.entered AND paused_at=0 AND finished=0)'
     const binding = [...args, match.round]
-    const ticks = outside
-      ? 'CASE WHEN exposure>0 THEN max(0,cast((?-exposure)/' + zonePeriod + ' AS INTEGER)) ELSE 0 END'
-      : '0'
+    const ticks = `CASE WHEN exposure>0 AND outside THEN max(0,cast((clock-exposure)/${zonePeriod} AS INTEGER)) ELSE 0 END`
     batch.push(
       sql(
         `UPDATE players SET health=max(0,health-max(0,?-wounds)-${zoneDamage}*(${ticks})),
-      wounds=max(wounds,?),exposure=${outside ? 'CASE WHEN exposure=0 THEN ? ELSE exposure+' + zonePeriod + '*(' + ticks + ') END' : '0'},
-      eliminated=? WHERE ${filter}`,
+      wounds=max(wounds,?),exposure=CASE WHEN NOT outside THEN 0 WHEN exposure=0 THEN clock ELSE exposure+${zonePeriod}*(${ticks}) END,
+      eliminated=?
+      FROM (SELECT ?-paused_ms AS clock, ?-paused_ms-started>? AS outside FROM rooms WHERE id=?) AS timer
+      WHERE ${filter}`,
         wounds,
-        ...(outside ? [now] : []),
         wounds,
-        ...(outside ? [now, now] : []),
         match.out === true ? 1 : 0,
+        now,
+        now,
+        zoneArrival(distance),
+        id,
         ...binding,
       ),
     )
+    // Opting out remains possible while play is suspended.
+    if (match.out === true)
+      batch.push(sql(`UPDATE players SET eliminated=1 WHERE ${fresh} AND entered=?`, ...binding))
     const item = Number.isInteger(match.pick) ? supplies[match.pick] : null
     if (item && !pose[4] && !pose[5] && Math.hypot(item.x - pose[0], item.z - pose[1]) <= 3) {
       const kind = kindAt(item.id, match.round)
@@ -122,6 +156,12 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
     ),
   )
 }
+const initialRadius = 1160,
+  grace = 30000,
+  shrink = 180000
+function zoneArrival(distance) {
+  return distance > initialRadius ? -1 : grace + shrink * (1 - distance / initialRadius)
+}
 export function radiusAt(ms) {
-  return Math.max(0, 1160 * (1 - Math.max(0, ms - 30000) / 180000))
+  return Math.max(0, initialRadius * (1 - Math.max(0, ms - grace) / shrink))
 }

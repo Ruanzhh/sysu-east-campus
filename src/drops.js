@@ -54,17 +54,12 @@ export function drops({ bike, ground, sample, wake, toast }) {
     near,
     request = {},
     state
-  const orb = new T.Mesh(new T.SphereGeometry(0.19, 12, 8), new T.MeshBasicMaterial({ color: 0xbd90ff }))
-  scene.add(orb)
-  orb.visible = false
-  let ray
   const reset = () => {
     group.clear()
     items = []
-    state = near = ray = null
+    state = near = null
     request = {}
     pickup.hidden = heal.hidden = true
-    orb.visible = false
   }
   function take() {
     if (!near) return toast('步行靠近物资后按 E 拾取')
@@ -101,8 +96,8 @@ export function drops({ bike, ground, sample, wake, toast }) {
           group.add(mesh)
           return { ...p, mesh, kind }
         })
-      } else if (m.scooter && !state.scooter) toast('已获得小电驴 · F 换乘')
-      else if (m.gear !== state.gear) toast('已装备' + names[m.gear] + ' · K 使用')
+      } else if (m.scooter && !state.scooter) toast('已获得小电驴 · V 换乘')
+      else if (m.gear !== state.gear) toast('已装备' + names[m.gear] + ' · F 使用')
       else if (m.kits > state.kits) toast('获得医疗包 · B 恢复生命')
       else if (m.kits < state.kits) toast('已使用医疗包')
       state = m
@@ -111,8 +106,8 @@ export function drops({ bike, ground, sample, wake, toast }) {
       heal.hidden = !m.kits
       heal.textContent = 'B 医疗包 ×' + m.kits
     },
-    spark([x, z, yaw]) {
-      if (state) ray = { x, z, yaw, start: performance.now() }
+    get gear() {
+      return state?.gear
     },
     draw(now) {
       if (!state) return
@@ -137,16 +132,6 @@ export function drops({ bike, ground, sample, wake, toast }) {
       }
       pickup.hidden = !near
       if (near) pickup.textContent = 'E 拾取' + names[near.kind]
-      if (ray) {
-        const d = (now - ray.start) * 0.065
-        orb.visible = d < 26
-        orb.position.set(
-          ray.x + Math.sin(ray.yaw) * d,
-          ground.floorAt(ray.x, ray.z, 0) + 1.2,
-          ray.z + Math.cos(ray.yaw) * d,
-        )
-        if (!orb.visible) ray = null
-      }
     },
     mark(c, s, full) {
       for (const p of items)

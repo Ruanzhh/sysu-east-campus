@@ -1,3 +1,4 @@
+import { equipGloves } from './attackFx.js'
 import { T, $, cam, scene, V, pi, sin, cos, abs, min, hypot } from './engine.js'
 import { colors } from './room-protocol.js'
 import { seatRider } from './actors.js'
@@ -68,6 +69,7 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
       }
       if (p.tick !== u.tick) {
         if (u.strike && u.strike.at !== p.user?.strike?.at) p.punched = now
+        equipGloves(p.walkRig, u.fight?.gear === 'glove')
         p.user = u
         p.tick = u.tick
         p.updated = now
@@ -131,8 +133,9 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
           'px) translate(-50%,-100%)'
     }
   }
-  function mark(ctx, s, full, me) {
+  function mark(ctx, s, full, me, fighting = false) {
     for (const p of peers.values()) {
+      if (p.user.playing || (fighting && p.user.fight)) continue
       const {
         pose: [x, z],
         seat,

@@ -21,6 +21,18 @@ export function survival({
     start = $('startMatch'),
     info = $('matchInfo'),
     hud = $('matchHud')
+  const panel = $('roomPause'),
+    control = $('pauseMatch'),
+    resume = $('resumeMatch')
+  let host = false,
+    paused = false,
+    command
+  function togglePause() {
+    if (!host) return toast('比赛由房主暂停')
+    command = !paused
+    wake()
+  }
+  control.onclick = resume.onclick = togglePause
   let signed = false,
     request = false,
     round = 0,
@@ -67,6 +79,9 @@ export function survival({
     const was = round
     round = watch = 0
     signed = request = out = ghost = declined = wall.visible = false
+    command = undefined
+    host = paused = false
+    panel.hidden = control.hidden = true
     loot.reset()
     hud.hidden = true
     join.textContent = '报名大逃杀'
@@ -77,6 +92,10 @@ export function survival({
   }
   return {
     loot,
+    togglePause,
+    get paused() {
+      return paused
+    },
     get active() {
       return !!round && !declined
     },
@@ -96,11 +115,14 @@ export function survival({
       else join.textContent = '报名大逃杀'
     },
     message() {
+      const pause = command
+      command = undefined
       const start = request
       request = false
       if (round && (!enabled() || hero.hp <= 0)) out = true
       return {
         round,
+        pause,
         ...(round && !ghost ? { ...loot.message(), wounds: hero.wounds } : {}),
         ready: signed && enabled() && canEnter(),
         start,
@@ -137,6 +159,12 @@ export function survival({
           '已报名 ' +
           n +
           ' / 6 · 至少两人，含房主。报名将开启对战。'
+      host = me.host
+      control.hidden = !round || !host || declined
+      paused = !!(round && !declined && m.paused)
+      panel.hidden = !paused
+      resume.hidden = !host
+      control.textContent = paused ? '继续比赛' : '暂停比赛'
       if (!round || declined || (out && !me.ghost)) return
       if (me.ghost && !ghost) {
         loot.reset()

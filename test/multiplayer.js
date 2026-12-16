@@ -112,7 +112,7 @@ try {
     const heartbeat = setInterval(() => guest('sync').catch(() => {}), 2000)
     heartbeat.unref()
     await active(a, 2)
-    await a.keyboard.press('f')
+    await a.keyboard.press('v')
     const toggle = a.locator('#pvp')
     async function switchMode(wasOn) {
       await a.keyboard.press('j')
@@ -129,9 +129,9 @@ try {
     await switchMode(false)
     await packet((u) => u.fight?.hp === 3)
     const punched = packet((u) => u.strike)
-    await a.keyboard.down('k')
+    await a.keyboard.down('f')
     await punched
-    await a.keyboard.up('k')
+    await a.keyboard.up('f')
     const hurt = a.locator('#heroHP[aria-label="体力 2 / 3"]').waitFor({ state: 'attached' })
     clearInterval(heartbeat)
     // Slow software rendering can miss a single short-lived strike.
@@ -143,8 +143,8 @@ try {
     }
     await switchMode(true)
     // Remount to reset health and invulnerability before testing opt-out.
-    await a.keyboard.press('f')
-    await a.keyboard.press('f')
+    await a.keyboard.press('v')
+    await a.keyboard.press('v')
     await packet((u) => !u.fight && !u.pose[4])
     await guest('sync', true)
     await packet((u) => !u.fight && !u.pose[4])
@@ -161,6 +161,10 @@ try {
     assert.match(await hud.textContent(), /100\/100/)
     await a.evaluate(() => window.dispatchEvent(new Event('blur')))
     assert.equal(await a.locator('#pause').isVisible(), false)
+    await a.keyboard.press('p')
+    await a.locator('#roomPause').waitFor()
+    await a.locator('#resumeMatch').click()
+    await a.locator('#roomPause').waitFor({ state: 'hidden' })
     await a.locator('#pickup').waitFor()
     const picked = a.waitForResponse(
       async (r) => r.url().endsWith('/api/room') && (await r.json()).match?.taken.length > 0,
@@ -169,6 +173,7 @@ try {
     await picked
     await a.keyboard.press('m')
     assert.ok(await a.locator('#reset').isDisabled())
+    assert.ok(!(await a.locator('#party').isVisible()))
     await a.locator('#close').click()
     await a.keyboard.press('j')
     await a.locator('#pvp').click()
@@ -182,7 +187,7 @@ try {
     log('房主报名开局、禁用传送、关闭对战转幽灵、切换视角和结算通过')
     await guest('leave')
     await active(a, 1)
-    await a.keyboard.press('f')
+    await a.keyboard.press('v')
     await a.setViewportSize({ width: 1080, height: 720 })
     log('好友对战开关、出拳、受击及关闭保护通过')
   }
@@ -210,7 +215,7 @@ try {
   } finally {
     await b.keyboard.up('w')
   }
-  await b.keyboard.press('f')
+  await b.keyboard.press('v')
   await waitPose(a, (p) => p[4] === 0)
   log('两端可见、取名、骑行位移与下车同步通过')
   await play(a)

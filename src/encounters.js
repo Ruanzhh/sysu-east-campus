@@ -243,7 +243,7 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
     let a = hero.action
     if (a?.kind === 'wave' && queued) a = hero.action = null
     if (!a && (queued || held)) {
-      begin(me, queued || 'KeyK', steer)
+      begin(me, queued || 'KeyF', steer)
       queued = null
       a = hero.action
     }

@@ -1,3 +1,4 @@
+import { attackFx, drawAttacks, equipGloves } from './attackFx.js'
 import {
   T,
   $,
@@ -303,7 +304,10 @@ const street = createEncounters(npcs, {
   roadHeight,
   collision,
   sound: actionSound,
-  punch: () => team?.punch(),
+  punch: () => {
+    attackFx([x, z, yaw], floorAt(x, z), team?.match.loot.gear, street.hero.hand)
+    team?.punch()
+  },
 })
 function playerHere() {
   return { x, z, y: floorAt(x, z), yaw, riding, level: diningY, speed: v }
@@ -477,7 +481,7 @@ function mount(on, keepPeople = false) {
     street.hero.action = null
     street.hero.dx = street.hero.dz = 0
   } else street.reset(keepPeople)
-  keys.KeyK = false
+  keys.KeyF = false
   document.body.classList.toggle('walking', !on)
   rider.p.visible = on
   walker.p.visible = !on
@@ -576,11 +580,11 @@ function simulate(dt) {
   }
   if (race > 0) elapsed += dt
   if (t > toastTime) $('toast').style.opacity = 0
-  const locked = !riding && (street.locked || keys.KeyK)
+  const locked = !riding && (street.locked || keys.KeyF)
   if (locked) v = 0
   const steer = locked ? 0 : drive(dt)
   const me = playerHere()
-  const hero = street.step(dt, me, keys.KeyK, steering())
+  const hero = street.step(dt, me, keys.KeyF, steering())
   yaw = me.yaw
   const dx = sin(yaw) * v * dt + hero.dx,
     dz = cos(yaw) * v * dt + hero.dz
@@ -605,7 +609,7 @@ function simulate(dt) {
                     ? '体育馆'
                     : b > 4
                       ? '南门'
-                      : '北门') + '台阶 · 按 F 下车步行',
+                      : '北门') + '台阶 · 按 V 下车步行',
         )
         stairHint = t + 4
       }
@@ -729,7 +733,9 @@ function draw(now = performance.now(), dt = 1 / 60) {
   if (team?.match.ghost) $('vitals').hidden = true
   sharpen(x, z)
   updateTiles(x, z)
+  equipGloves(walker, team?.match.loot.gear === 'glove')
   team?.draw(now, dt)
+  drawAttacks(now)
   if (team?.match.active) {
     marker.visible = false
     if (!team.match.loot.scooter || team.match.ghost) bike.visible = false
@@ -1227,6 +1233,10 @@ const theatre = createTheatre({
   },
 })
 function press(k) {
+  if (team?.match.active) {
+    if (k === 'KeyP') return team.match.togglePause()
+    if (team.match.paused || (k === 'Escape' && !map)) return
+  }
   sound()
   if (pause) {
     paused(false)
@@ -1242,18 +1252,18 @@ function press(k) {
     if (team.match.ghost || street.hero.hp <= 0) return
     if (k === 'KeyE') return team.match.loot.take()
     if (k === 'KeyB') return team.match.loot.use()
-    if (k === 'KeyF' && !team.match.loot.scooter) return toast('先拾取蓝色标记的小电驴')
+    if (k === 'KeyV' && !team.match.loot.scooter) return toast('先拾取蓝色标记的小电驴')
   }
   if (k === 'KeyH' || (k === 'KeyE' && !riding && theatre.atPanel(x, z, diningY))) return theatre.open()
-  if (k === 'KeyK' || k === 'KeyQ' || k === 'KeyE') {
+  if (k === 'KeyF' || k === 'KeyQ' || k === 'KeyE') {
     if (riding) {
-      toast(team?.match.active ? '按 F 下车后攻击' : '按 F 下车后可以和路人互动')
+      toast(team?.match.active ? '按 V 下车后攻击' : '按 V 下车后可以和路人互动')
       return
     }
     $('toast').style.opacity = 0
     street.input(k)
   }
-  if (k === 'KeyF') {
+  if (k === 'KeyV') {
     const wasRiding = riding
     if (street.hero.action?.kind === 'down') return
     mount(!riding, true)
@@ -1292,6 +1302,7 @@ for (let b of document.querySelectorAll('[data-key]')) {
 }
 let mouseTap = null
 gl.domElement.onpointerdown = (e) => {
+  if (team?.match.paused) return
   if (theatre.active) return theatre.pointer(e)
   mouseTap =
     e.pointerType === 'mouse' && e.button === 0 && !riding
@@ -1302,6 +1313,7 @@ gl.domElement.onpointerdown = (e) => {
   gl.domElement.setPointerCapture(e.pointerId)
 }
 gl.domElement.onpointermove = (e) => {
+  if (team?.match.paused) return
   if (theatre.active) return theatre.pointer(e)
   if (drag !== null) {
     if (mouseTap && hypot(e.clientX - mouseTap.x, e.clientY - mouseTap.y) < 5) return
@@ -1314,10 +1326,11 @@ gl.domElement.onpointermove = (e) => {
   }
 }
 gl.domElement.onpointerup = (e) => {
+  if (team?.match.paused) return
   if (theatre.active) return theatre.pointer(e)
   if (mouseTap?.id === e.pointerId && drag !== null && !map && !pause && !team?.showing && !riding) {
-    press('KeyK')
-    keys.KeyK = false
+    press('KeyF')
+    keys.KeyF = false
   }
 }
 gl.domElement.onlostpointercapture = () => {
@@ -1414,10 +1427,10 @@ if (__ROOMS__) {
       mount(false)
       street.setSurvival(true)
       $('eLabel').textContent = document.querySelector('[data-key="KeyE"]').textContent = '拾取'
-      $('kLabel').textContent = document.querySelector('[data-key="KeyK"]').textContent = '攻击'
+      $('attackLabel').textContent = document.querySelector('[data-key="KeyF"]').textContent = '攻击'
       $('chapter').textContent = '校园大逃杀'
       $('target').textContent = '前往中央草坪'
-      $('detail').textContent = 'E 拾取 · B 治疗 · F 换乘 · K 攻击'
+      $('detail').textContent = 'E 拾取 · B 治疗 · V 换乘 · F 攻击'
       toast('大逃杀开始 · 向中央草坪移动')
     },
     spectral(on) {
@@ -1435,7 +1448,7 @@ if (__ROOMS__) {
       if (!saved) return
       street.setSurvival(false)
       $('eLabel').textContent = document.querySelector('[data-key="KeyE"]').textContent = '招呼'
-      $('kLabel').textContent = document.querySelector('[data-key="KeyK"]').textContent = '出拳'
+      $('attackLabel').textContent = document.querySelector('[data-key="KeyF"]').textContent = '出拳'
       ;({ x, z, yaw, diningY, onDeck, tilt, fuel } = saved)
       view = yaw
       v = orbit = 0
@@ -1491,7 +1504,7 @@ function start() {
     const frameTime = clamp((now - last) / 1000, 0, 0.25)
     last = now
     team?.step(now)
-    if (!map && !pause && !gl.getContext().isContextLost()) {
+    if (!map && !pause && !team?.match.paused && !gl.getContext().isContextLost()) {
       if (theatre.active && !theatre.needsFrame(now)) {
         requestAnimationFrame(frame)
         return
