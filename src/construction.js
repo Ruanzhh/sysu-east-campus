@@ -81,8 +81,20 @@ export function paintConstruction(c, mask, mini) {
       }
       if (p === site) {
         outline(c, street)
-        c.fillStyle = mini ? '#ffd058' : '#767570'
+        // Keep the closure visually distinct from the yellow route overlay.
+        c.fillStyle = mini ? '#a95032' : '#767570'
         c.fill()
+        if (mini) {
+          c.clip()
+          c.strokeStyle = '#ffca74'
+          c.lineWidth = 2.1
+          for (let u = 392; u < 627; u += 8) {
+            c.beginPath()
+            c.moveTo(u, 1249)
+            c.lineTo(u + 69, 1356)
+            c.stroke()
+          }
+        }
       }
     }
     c.restore()

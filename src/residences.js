@@ -3,10 +3,12 @@ import {
   U,
   W,
   pi,
+  abs,
   sin,
   cos,
   mesh,
   cube,
+  ball,
   box,
   cyl,
   sign,
@@ -98,6 +100,26 @@ function dorm(name, u, w, n, side, length, angle, color, shop) {
       solid(X, z, size, depth - 1.36, 3.16, 0xcdc1a9, id)
       box(cool, X, 1.73, face - j * 0.61, size - 0.42, 2.23, 0.23)
       box(steel, X, 1.57, inner + j * 0.59, size - 0.46, 2.78, 0.29)
+      box(0xa6c3bb, X, 2.29, face - j * 0.472, size - 0.56, 0.44, 0.067)
+      box(plaster, X, 0.53, face - j * 0.48, size - 0.12, 0.13, 0.58)
+      // Notice boards frame the clear opening in the pilotis.
+      if (j === -1) {
+        const board = end * (gap + 1.74)
+        box(0x426062, board, 1.58, face + 0.38, 2.7, 1.58, 0.18)
+        for (let s = -1; s <= 1; s++) {
+          box(s === 0 ? 0xebd9a1 : 0xe3e3cd, board + s * 0.794, 1.58, face + 0.272, 0.694, 1.17, 0.052)
+          for (let row = 0; row < 3; row++)
+            box(
+              row === 0 ? 0x438581 : 0x86a8a2,
+              board + s * 0.794,
+              1.94 - row * 0.225,
+              face + 0.236,
+              0.5,
+              row === 0 ? 0.131 : 0.062,
+              0.028,
+            )
+        }
+      }
       for (let q = 0; q < 2; q++) {
         const x = end * (q ? half - 0.52 : gap + 0.06)
         box(plaster, x, 1.55, face + j * 0.71, 0.54, 3.1, 0.56)
@@ -116,6 +138,9 @@ function dorm(name, u, w, n, side, length, angle, color, shop) {
       box(cool, 0, y + 1.83, inner, width - 3.63, 2.55, 0.24)
       box(color, 0, y + 0.49, face + j * 0.97, width - 2.22, 0.96, 0.18)
       box(plaster, 0, y + 0.015, face + j * 0.57, width + 0.12, 0.22, 1.33)
+      box(steel, 0, y + 1.06, face + j * 0.97, width - 2.2, 0.074, 0.094)
+      box(0x90afb0, 0, y + 2.57, face + j * 0.164, width - 3.34, 0.064, 0.068)
+      box(steel, 0, y + 2.5, face + j * 0.53, width - 3.41, 0.043, 0.052)
       box(plaster, 0, y + 0.02, inner - j * 0.86, width + 0.17, 0.24, 1.83)
       box(color, 0, y + 0.57, inner - j * 1.59, width, 1.02, 0.21)
       box(steel, 0, y + 1.21, inner - j * 1.6, width, 0.062, 0.077)
@@ -126,7 +151,8 @@ function dorm(name, u, w, n, side, length, angle, color, shop) {
       for (let b = (n + i + 1) % 3; b < count; b += 3) {
         const X = -half + 2 + spacing * (b + 0.5)
         const cloth = [0x8bcbca, 0xc9938a, 0xe5dbc4, 0x678faa, 0xfcf5dd][(b + n * 3 + i) % 5]
-        box(cloth, X, y + 1.97, face + j * 0.46, 1.1, 0.99, 0.12)
+        box(cloth, X, y + 1.97, face + j * 0.46, 0.94, 0.99, 0.12)
+        if ((i + b) % 2) box(cloth, X, y + 2.31, face + j * 0.47, 1.39, 0.33, 0.12)
         if (b % 2 === 0) box(0xe4e6de, X + 1.14, y + 2.16, face + j * 0.28, 0.78, 0.61, 0.35)
       }
     }
@@ -135,7 +161,12 @@ function dorm(name, u, w, n, side, length, angle, color, shop) {
       box(plaster, x, 12.49, face + j * 0.54, 0.32, 18.05, 1.27)
       if (i % 2 === 0) box(plaster, x, 12.5, inner - j * 1.47, 0.27, 18.08, 0.45)
       if (i % 3 === 0) box(0x557876, x + 0.37, 12.53, face + j * 1.02, 0.57, 18.04, 0.17)
-      if (i < count) box(plaster, x + spacing / 2, 1.69, face - j * 0.4, 0.115, 2.66, 0.17)
+      if (i < count) {
+        const x0 = x + spacing / 2
+        // A transom and a narrow sliding pane at the back of each balcony.
+        box(0x729096, x0 + 0.49, 12.54, face + j * 0.161, 0.075, 17.98, 0.08)
+        if (abs(x0) > gap + 0.21) box(plaster, x0, 1.69, face - j * 0.4, 0.115, 2.66, 0.17)
+      }
     }
   }
   // Rounded open stair landings tie the wings together at the street end.
@@ -225,9 +256,34 @@ function serviceCentre() {
     for (let i = 0; i < 3; i++) {
       box(glass, 3, 2.4 + i * 4, j * 18.54, 19.42, 2.3, 0.27)
       box(glass, -18.63, 2.4 + i * 4, j * 12.46, 0.26, 2.3, 9.85)
+      box(white, -18.86, 1.24 + i * 4, j * 12.46, 0.62, 0.16, 10.36)
+      box(white, -18.85, 2.94 + i * 4, j * 12.46, 0.13, 0.077, 9.84)
+      for (let m = -2; m <= 2; m++)
+        box(0xbdd1ce, -18.82, 2.4 + i * 4, j * 12.46 + m * 1.97, 0.14, 2.31, 0.1)
+      box(glass, 13.83, 2.42 + i * 4, j * 13, 0.29, 2.37, 8.92)
+      box(cream, 13.94, 1.21 + i * 4, j * 13, 0.57, 0.17, 9.32)
     }
   }
+  for (const j of [-1, 1]) {
+    box(white, -18.88, 6.18, j * 6.8, 0.72, 12.31, 0.69)
+    box(0x29727a, -19.19, 8.18, j * 5.79, 0.15, 7.6, 0.55)
+    box(0x84a9ad, -18.94, 0.54, j * 12.43, 0.41, 1.07, 10.09)
+    cyl(white, -22.35, 1.96, j * 5.43, 0.215, 3.91)
+    block(-22.35, j * 5.43, 0.45, 0.45, 3.96)
+    // Low planters leave the path down the middle of the forecourt open.
+    box(0xc8b798, -20.2, 0.25, j * 12.09, 1.77, 0.5, 8.62)
+    block(-20.2, j * 12.09, 1.77, 8.62, 0.78)
+    for (let i = 0; i < 11; i++)
+      mesh(ball, i % 2 ? 0x458469 : 0x75a457, -20.2, 0.72, j * (8.52 + i * 0.73), 0.79, 0.61, 0.74)
+    box(cream, -19.31, 1.65, j * 4.77, 0.68, 3.3, 0.32)
+    cyl(cream, -19.21, 1.55, j * 0.22, 0.052, 0.93)
+  }
   box(0x396375, -18.76, 2, 0, 0.38, 3.9, 8.3)
+  for (let i = -3; i <= 3; i++) box(0xbacac8, -18.99, 1.94, i * 1.36, 0.136, 3.84, 0.11)
+  for (const h of [1.31, 1.53, 3.15])
+    box(h === 1.31 ? 0x289687 : 0xbadad6, -19.03, h, 0, 0.081, 0.108, 8.28)
+  box(0x337179, -23.04, 4.11, 0, 0.18, 0.31, 12.57)
+  cover(-20.7, 0, 4.76, 12.6, 3.84)
   box(cream, -20.7, 4.1, 0, 4.76, 0.49, 12.6)
   sign('东校园门诊部', -23.15, 4.36, 0, 9.69, 1.29, -pi / 2, '#236870')
   for (const [w, h] of [
@@ -289,6 +345,14 @@ function gezhi() {
   solid(19, 0, 15, 26.8, 8.6, 0xe7d6c5, '格致园 3 号')
   box(0xc78977, 26.42, 5.54, 0, 1.4, 11.05, 16.23)
   box(0x2e585d, 27.26, 3.31, 0, 0.51, 6.6, 10.41)
+  for (let i = -4; i <= 4; i++) box(plaster, 27.57, 3.31, i * 1.28, 0.114, 6.61, 0.093)
+  for (const h of [1.13, 1.32, 3.51])
+    box(h === 1.13 ? 0x5bada6 : plaster, 27.63, h, 0, 0.09, 0.104, 10.3)
+  for (const j of [-1, 1]) {
+    cyl(plaster, 29.65, 2.04, j * 5.58, 0.24, 4.08)
+    block(29.65, j * 5.58, 0.5, 0.5, 4.12)
+  }
+  cover(28.13, 0, 3.86, 12.06, 4.03)
   box(stone, 28.13, 4.16, 0, 3.86, 0.25, 12.06)
   sign('格 致 园', 27.37, 8.65, 0, 9, 1.72, pi / 2, '#ddcbb2', '#255552')
   cyl(0xa98c72, 35, 0.35, 0, 3.38, 0.73)

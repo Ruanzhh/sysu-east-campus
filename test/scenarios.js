@@ -440,7 +440,60 @@ function runScenarios() {
     mount(true)
     if (!riding || d() > -6 || floorAt(x, z) !== 0 || state.found.filter((id) => id === 2).length !== 1)
       throw Error('一饭出门、取车或重复打卡异常')
+    // The two red construction areas and the intervening closed street must
+    // stay impassable, including after route smoothing in either direction.
+    const closed = [
+      [488, 1267],
+      [511, 1350],
+      [541, 1386],
+      [601, 1346],
+      [567, 1311],
+      [511, 1307],
+      [751, 1444],
+    ]
+    for (const p of closed) {
+      if (terrain(...p) >= 46 || !collision(...point(p))) throw Error('施工区仍可通行 ' + p)
+    }
+    for (const pos of [
+      [636.1, 1310.2],
+      [640, 1314],
+    ]) {
+      start(point(pos), (134 * pi) / 180)
+      tilt = 0.247
+      draw()
+      const X = cam.position.x,
+        Z = cam.position.z
+      if (terrain(mu(X), mw(Z)) < 46 || collision(X, Z, cam.position.y))
+        throw Error('三饭门口的镜头穿过施工围挡 ' + [mu(X), mw(Z)])
+    }
+    const detours = [
+      [8, 9],
+      [9, 8],
+      [2, 9],
+      [9, 2],
+    ]
+    for (const [from, to] of detours) {
+      start([poi[from].x, poi[from].z], 0)
+      const way = findPath(x, z, poi[to])
+      const points = [[x, z], ...way.map((p) => [p.x, p.z])]
+      // Cross east of the fence at w=1310. Do not use the old diagonal road.
+      let outside = false
+      for (let i = 1; i < points.length; i++) {
+        const [a, b] = points[i - 1],
+          [A, B] = points[i]
+        const n = max(1, Math.ceil(hypot(A - a, B - b) / 0.46))
+        for (let k = 0; k <= n; k++) {
+          const X = lerp(a, A, k / n),
+            Z = lerp(b, B, k / n)
+          if (collision(X, Z)) throw Error('施工绕行碰撞 ' + [from, to, mu(X), mw(Z)])
+          if (abs(mw(Z) - 1310) < 0.5 && mu(X) > 630) outside = true
+        }
+      }
+      if (!outside) throw Error('导航未绕到工地东侧 ' + [from, to])
+      ride(points, '施工绕行')
+    }
     return {
+      detours: detours.length,
       tunnelLow: lowest,
       bridgeHigh: bridgeHeight(...point(bridgePoint(30))),
       hillHigh: peak,

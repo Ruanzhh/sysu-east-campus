@@ -354,7 +354,7 @@ function terrain(u, w) {
     : pixels[(Math.floor(w) * mwid + Math.floor(u)) * 4]
 }
 const texCan = canvas(3072, 3904),
-  tc = texCan.getContext('2d')
+  tc = texCan.getContext('2d', { willReadFrequently: true })
 tc.scale(3072 / mwid, 3904 / mhei)
 land(tc)
 const groundTex = new T.CanvasTexture(texCan)
@@ -375,7 +375,7 @@ mesh(
 hillMesh(groundTex, mwid, mhei)
 box(0x8bb265, 0, -6, 0, 4200, 1, 4300)
 const detailCanvas = canvas(2048, 2048),
-  dc = detailCanvas.getContext('2d')
+  dc = detailCanvas.getContext('2d', { willReadFrequently: true })
 const nearTex = new T.CanvasTexture(detailCanvas)
 nearTex.colorSpace = T.SRGBColorSpace
 nearTex.anisotropy = 8
@@ -412,7 +412,7 @@ function sharpen(X, Z) {
   nearTex.needsUpdate = true
 }
 const miniCan = canvas(2440, 3100),
-  mc = miniCan.getContext('2d')
+  mc = miniCan.getContext('2d', { willReadFrequently: true })
 mc.scale(2, 2)
 land(mc, false, true)
 

@@ -115,7 +115,13 @@ function mesh(geo, c, x, y, z, w, h, d, ry = 0, rx = 0, rz = 0, p = null) {
     dummy.scale.set(w, h, d)
     dummy.rotation.set(rx, ry, rz, 'YXZ')
     dummy.updateMatrix()
-    batch.get(geo).push([dummy.matrix.clone(), new T.Color(c), y > 0.09])
+    // Keep tiny hardware at the end of the instance array. A distant tile
+    // can skip those instances without another draw call or collision change.
+    const detail =
+      (geo === cube || geo === tube || geo === round || geo === ball) &&
+      max(w * h, w * d, h * d) < 1.14 &&
+      max(w, h, d) < 3
+    batch.get(geo).push([dummy.matrix.clone(), new T.Color(c), y > 0.09, detail])
     return
   }
   const m = new T.Mesh(geo, material(c))
@@ -139,13 +145,17 @@ const distant = new Map([
 function updateTiles(x, z) {
   // Signs are textured planes, outside the instanced batches.
   for (const m of signs) m.visible = (m.position.x - x) ** 2 + (m.position.z - z) ** 2 < 170 ** 2
-  for (const { mesh, near, far } of tiles3d) {
+  for (const { mesh, near, far, full, coarse } of tiles3d) {
     const { center, radius } = mesh.boundingSphere
     const d = hypot(x - center.x, z - center.z) - radius
     mesh.visible = d < 190
-    if (far && mesh.visible) {
-      if (d > 69) mesh.geometry = far
-      if (d < 62) mesh.geometry = near
+    if (!mesh.visible) continue
+    if (d > 69) {
+      mesh.count = coarse
+      mesh.geometry = far || near
+    } else if (d < 62) {
+      mesh.count = full
+      mesh.geometry = near
     }
   }
 }
@@ -160,7 +170,7 @@ function bake() {
     }
     for (const items of tiles.values())
       for (const shadow of [true, false]) {
-        const list = items.filter((i) => i[2] === shadow)
+        const list = items.filter((i) => i[2] === shadow).sort((a, b) => a[3] - b[3])
         if (!list.length) continue
         const m = new T.InstancedMesh(geo, base, list.length)
         list.forEach(([a, b], i) => {
@@ -171,7 +181,14 @@ function bake() {
         m.receiveShadow = true
         scene.add(m)
         m.computeBoundingSphere()
-        tiles3d.push({ mesh: m, near: geo, far: distant.get(geo) })
+        const cut = list.findIndex((entry) => entry[3])
+        tiles3d.push({
+          mesh: m,
+          near: geo,
+          far: distant.get(geo),
+          full: list.length,
+          coarse: cut < 0 ? list.length : cut,
+        })
       }
   }
   batch.clear()
@@ -215,7 +232,9 @@ function sign(
   const px = clamp(Math.ceil(w * 1.5) * 64, 320, 1024)
   canvas.width = px
   canvas.height = Math.round((px * h) / w)
-  const ctx = canvas.getContext('2d')
+  // These canvases are sources for texture uploads. Keep backing pixels on
+  // the CPU so the scene can re-upload signs after a WebGL context reset.
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
   ctx.fillStyle = bg
   ctx.fillRect(0, 0, px, canvas.height)
   ctx.font = 'bold ' + min((px * 0.835) / s.length, canvas.height * 0.67) + 'px ' + font

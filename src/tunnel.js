@@ -136,7 +136,7 @@ function pavement(side) {
   const W = side ? half - kerb : 2 * kerb,
     L = finish - start + 2
   const tex = canvas(side ? 128 : 512, 4096),
-    c = tex.getContext('2d')
+    c = tex.getContext('2d', { willReadFrequently: true })
   c.scale(tex.width / W, tex.height / L)
   c.translate(W / 2, 1 - start)
   c.fillStyle = side ? '#c8bfb2' : '#606872'
@@ -267,7 +267,7 @@ function interior() {
   wall.lineTo(north, top)
   wall.closePath()
   const tex = canvas(2048, 192),
-    c = tex.getContext('2d')
+    c = tex.getContext('2d', { willReadFrequently: true })
   c.fillStyle = '#7b878e'
   c.fillRect(0, 0, tex.width, tex.height)
   for (let n = 0; n < bays; n++) {
@@ -303,7 +303,7 @@ function interior() {
   for (let i = 0; i < tex.width; i += 10) c.fillRect(i, 0, 0.95, tex.height)
   for (let i = 0; i < tex.height; i += 7) c.fillRect(0, i, tex.width, 1)
   const tiles = texture(tex, false)
-  const light = new T.MeshBasicMaterial({ color: 0xf0faff })
+  const light = new T.Color(2.13, 2.78, 3.33)
   section(wall, 0, 0.75, 0xd9e2e2)
   // No traversable opening at floor level, including between the piers.
   block(0, middle, 0.75, length, 4.32, '隧道中柱')
@@ -336,7 +336,7 @@ function interior() {
       const s = north + bay * (i + 0.5)
       box(0x6b838e, j * 4.36, top - 0.025, s, 8.21, 0.065, 0.053)
       box(steel, j * 7.81, top - 0.3, s, 1.19, 0.19, 0.31)
-      box(light, j * 7.81, top - 0.416, s, 1.07, 0.056, 0.26).receiveShadow = false
+      box(light, j * 7.81, top - 0.416, s, 1.07, 0.056, 0.26)
       box(0xe5eae9, j * 4.42, top - 0.052, s, 5.68, 0.062, 0.13)
       box(0x729194, j * 0.414, floor + 0.46, s - bay / 2, 0.068, 0.8, 0.43)
       box(0xeff7e8, j * 0.458, floor + 0.66, s - bay / 2, 0.037, 0.18, 0.28)

@@ -64,7 +64,12 @@ export function createActors() {
     oval(yellow, j * 0.272, 0.63, -0.83, 0.059, 0.045, 0.077, bike)
   }
   const npcMat = new T.MeshLambertMaterial({ vertexColors: true })
+  const heroOval = oval
+  const pedestrianShape = new T.SphereGeometry(1, 9, 7)
   function person(hero, color, ride) {
+    const oval = hero
+      ? heroOval
+      : (c, x, y, z, w, h, d, p) => mesh(pedestrianShape, c, x, y, z, w, h, d, 0, 0, 0, p)
     const p = group(),
       body = group(p, 0, ride ? 0.96 : 0.84, 0),
       legs = []
@@ -132,6 +137,21 @@ export function createActors() {
   }
   const rider = person(true, yellow, true),
     walker = person(true, yellow, false)
+  // Clones share the merged geometry. Only the leg transforms are animated.
+  const students = new Map()
+  function student(color) {
+    if (!students.has(color)) {
+      const model = person(false, color, false)
+      students.set(color, model)
+      return model
+    }
+    const source = students.get(color),
+      p = group(),
+      body = source.body.clone()
+    const legs = source.legs.map((leg) => leg.clone())
+    p.add(body, ...legs)
+    return { p, body, legs }
+  }
   const npcs = []
   const south = []
   for (const j of [-1, 1]) {
@@ -141,7 +161,7 @@ export function createActors() {
     south.push(promenade([560 + j * 1.9, 1197 + j * 1.9], [598 + j * 1.9, 1163 + j * 1.9]))
   }
   for (let i = 0; i < 31 + south.length; i++) {
-    let n = person(false, pick([0xe56c50, 0x3685bb, 0xffe69c, 0xfffed9, 0x63b8a9]))
+    const n = student(pick([0xe56c50, 0x3685bb, 0xffe69c, 0xfffed9, 0x63b8a9]))
     const j = i % 2 ? 1 : -1
     let a =
       i < 12

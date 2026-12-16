@@ -502,12 +502,6 @@ function draw() {
     mobile = cam.aspect < 0.85,
     follow = (riding ? 5.8 : 4.65) + (mobile ? 1.9 : 0) + abs(v) * 0.068
   const standY = standHeight(x, z)
-  let r = follow
-  for (let i = 0.5; i <= follow; i += 0.25)
-    if (collision(x - dx * i, z - dz * i, 1.5 + standY + i * 0.36)) {
-      r = i - 0.35
-      break
-    }
   const entry = isEntry(x, z)
   const groundY = standY
     ? (standHeight(x - 0.13, z) + 2 * standY + standHeight(x + 0.13, z)) / 4
@@ -523,7 +517,18 @@ function draw() {
         : max(-dz, 0) * southPitch(x, z)
   const angle = clamp(0.18 - tilt - slope - climbing, -0.86, 0.86)
   const lensY = groundY + 1.59
-  const behindY = lensY + r * (0.14 + Math.tan(angle))
+  // Trace the actual view slope. A fixed upward ray lets the following camera
+  // fall behind the construction fence when the player looks up at a facade.
+  const lift = 0.14 + Math.tan(angle)
+  let r = follow
+  for (let i = 0.5; i <= follow; i += 0.25) {
+    const height = max(0.54, 1.48 + standY + i * min(0.36, lift))
+    if (collision(x - dx * i, z - dz * i, height)) {
+      r = i - 0.35
+      break
+    }
+  }
+  const behindY = lensY + r * lift
   const eyeY = min(
     libraryEntry(x, z) && z > 4 ? southCeiling : Infinity,
     headroom(x - dx * r, z - dz * r),
@@ -842,7 +847,7 @@ const surroundings = [
   ['门诊部', 529, 1027, 91, 0.23],
   ['格致园 3 号', 476, 1182, -47, 0.25],
   ['中二横路', 645, 1224, -150, 0.26],
-  ['三饭和四饭', 634, 1306, 135, 0.246],
+  ['三饭和四饭', 636.1, 1310.2, 134, 0.247],
   ['生活区环岛', 728, 1369, -117, 0.191],
   ['至善园', 766, 1298, 176, 0.208],
   ['慎思园', 621, 1421, -147, 0.221],
@@ -900,7 +905,7 @@ function visit() {
     bike.rotation.set(0, pi / 2, 0)
   }
   showMap(false)
-  toast(n + '　·　L 切换取景点')
+  toast(matchMedia('(pointer:coarse)').matches ? n : n + '　·　L 切换取景点')
 }
 $('visit').onclick = visit
 function southVisit() {
@@ -992,6 +997,16 @@ addEventListener('resize', () => {
   if (map) chart(true)
 })
 home()
+// A name is stable when collaborators add or reorder camera positions.
+function linkedView() {
+  const label = new URLSearchParams(location.hash.slice(1)).get('view')
+  const i = visits.findIndex(([name]) => name === label)
+  if (i < 0 || race >= 0) return
+  angleIndex = i
+  visit()
+}
+addEventListener('hashchange', linkedView)
+linkedView()
 simulate(0)
 
 if (__SIMULATION_TEST__) {
@@ -1004,7 +1019,7 @@ function start() {
   function frame(now) {
     let dt = min((now - last) / 1000, 0.1)
     last = now
-    if (!map && !pause) {
+    if (!map && !pause && !gl.getContext().isContextLost()) {
       while (dt > 1e-8) {
         let step = min(1 / 60, dt)
         simulate(step)

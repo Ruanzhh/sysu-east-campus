@@ -64,8 +64,15 @@ try {
         null,
         { timeout: 5000 },
       )
+      const link = pathToFileURL(file).href + '#view='
+      await page.goto(link + encodeURIComponent('贝岗村大街西段'))
+      await page.locator('#place').filter({ hasText: '施工绕行' }).waitFor({ timeout: 5000 })
+      await page.goto(link + encodeURIComponent('一饭里面'))
+      await page.reload()
+      await page.locator('#place').filter({ hasText: '第一食堂 · 就餐区' }).waitFor({ timeout: 5000 })
+      assert.equal(await page.locator('#mode').textContent(), '步行')
       assert.equal(await page.evaluate(() => 'testResults' in window), false)
-      console.log('离线文件启动、地图、取景、复位通过')
+      console.log('离线启动、地图、取景、复位、场景直达和刷新通过')
     }
     assert.deepEqual(errors, [])
     await page.close()
