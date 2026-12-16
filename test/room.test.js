@@ -128,3 +128,26 @@ test('纸影调查只接受有效成员的新进度，可并行合并，跨房�
   await send(sync(a, 1023, 7), 409, 1001 + silence)
   assert.equal((await send(participant(room), 200, 1001 + silence)).theatre, 1023)
 })
+
+test('对战默认关闭、双向同意、出拳冷却、退出及骑行保护', async (t) => {
+  const send = await service(t)
+  const a = participant(),
+    { room } = await send(a),
+    b = participant(room)
+  await send(b)
+  const sync = async (user, sequence, fight, time, ride = 0) =>
+    (await send({ ...user, op: 'sync', room, sequence, fight, pose: [0, -90, 0, 0, ride] }, 200, time))
+      .players[0]
+  const on = { hp: 3 },
+    punch = { ...on, punch: true }
+  await sync(a, 2, punch, 1100)
+  assert.equal((await sync(b, 2, null, 1200)).strike, null)
+  await sync(b, 3, on, 1800)
+  await sync(a, 3, punch, 1900)
+  await sync(a, 4, punch, 1950)
+  assert.equal((await sync(b, 4, on, 2000)).strike.at, 1900)
+  await sync(a, 5, null, 2010)
+  assert.equal((await sync(b, 5, on, 2020)).strike, null)
+  await sync(a, 6, punch, 2500, 1)
+  assert.equal((await sync(b, 6, on, 2600)).fight, null)
+})

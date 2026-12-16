@@ -1,6 +1,8 @@
 import { strict as assert } from 'node:assert'
 import { chromium } from 'playwright-core'
+import { freshToken } from '../src/room-protocol.js'
 import { preview } from '../online/preview.js'
+import { existsSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 
 // Optional target is the actual deployed game. Use separate storage, session
@@ -9,6 +11,12 @@ const prod = process.env.CAMPUS_URL
 const server = prod ? null : await preview()
 const origin = server?.origin || new URL(prod).origin
 const browser = await chromium.launch({
+  // Use native Chrome on macOS for real-time WebGL interactions when available.
+  channel:
+    process.platform === 'darwin' &&
+    existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
+      ? 'chrome'
+      : undefined,
   args: [
     '--enable-unsafe-swiftshader',
     '--disable-background-timer-throttling',
@@ -78,6 +86,74 @@ try {
   await photo(a, 'room')
   await a.locator('#backToGame').click()
   log('创建邀请通过，初始单机无联机请求')
+  if (!prod) {
+    // A scripted guest stands one metre away, facing the browser player.
+    const room = new URL(invite).hash.slice(6),
+      session = freshToken()
+    let sequence = 0
+    async function guest(op, punch = false) {
+      const r = await fetch(origin + '/api/room', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          op,
+          room,
+          session,
+          sequence: ++sequence,
+          pose: [0, -91, 0, 0, 0],
+          fight: { hp: 3, punch },
+        }),
+      })
+      assert.equal(r.status, 200)
+    }
+    await a.setViewportSize({ width: 480, height: 320 })
+    await guest('join')
+    const heartbeat = setInterval(() => guest('sync').catch(() => {}), 2000)
+    heartbeat.unref()
+    await active(a, 2)
+    await a.keyboard.press('f')
+    const toggle = a.locator('#pvp')
+    async function switchMode(wasOn) {
+      await a.keyboard.press('j')
+      assert.equal(await toggle.getAttribute('aria-pressed'), String(wasOn))
+      await toggle.click()
+      await a.locator('#backToGame').click()
+    }
+    const packet = (predicate) =>
+      a.waitForResponse(async (r) => {
+        if (!r.url().endsWith('/api/room')) return false
+        const msg = await r.json()
+        return predicate(msg.players.find((u) => u.id === msg.self))
+      })
+    await switchMode(false)
+    await packet((u) => u.fight?.hp === 3)
+    const punched = packet((u) => u.strike)
+    await a.keyboard.down('k')
+    await punched
+    await a.keyboard.up('k')
+    const hurt = a.locator('#heroHP[aria-label="体力 2 / 3"]').waitFor({ state: 'attached' })
+    clearInterval(heartbeat)
+    // Slow software rendering can miss a single short-lived strike.
+    const strikes = setInterval(() => guest('sync', true).catch(() => {}), 500)
+    try {
+      await hurt
+    } finally {
+      clearInterval(strikes)
+    }
+    await switchMode(true)
+    // Remount to reset health and invulnerability before testing opt-out.
+    await a.keyboard.press('f')
+    await a.keyboard.press('f')
+    await packet((u) => !u.fight && !u.pose[4])
+    await guest('sync', true)
+    await packet((u) => !u.fight && !u.pose[4])
+    assert.equal(await a.locator('#heroHP').getAttribute('aria-label'), '体力 3 / 3')
+    await guest('leave')
+    await active(a, 1)
+    await a.keyboard.press('f')
+    await a.setViewportSize({ width: 1080, height: 720 })
+    log('好友对战开关、出拳、受击及关闭保护通过')
+  }
   b = await user(390, 844, true)
   await b.goto(invite, { waitUntil: 'domcontentloaded' })
   await active(b, 2)

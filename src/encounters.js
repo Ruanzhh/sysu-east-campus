@@ -1,5 +1,4 @@
-// People and actions are local to this browser. Only the actors created by
-// createActors enter this list. Multiplayer peers are never possible targets.
+// NPCs remain local. Remote punches use the same defensive checks.
 import { abs, atan2, clamp, cos, hypot, lerp, min, pi, sin } from './engine.js'
 import { tunnelWorld } from './tunnel.js'
 import { animatePerson, contactTime } from './people.js'
@@ -44,7 +43,7 @@ function contact(action) {
   return true
 }
 
-export function createEncounters(npcs, { floorAt, roadHeight, collision, sound }) {
+export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, punch }) {
   const hero = {}
   let queued, focus, linger, combo, chain, rest, clock, impact
   function ground(n, x = n.x, z = n.z) {
@@ -179,7 +178,7 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound }
       act(other, 'startled', 0.48)
     }
   }
-  function retaliate(me, n) {
+  function retaliate(me, n, remote = false) {
     if (
       hero.guard > 0 ||
       hero.action?.kind === 'down' ||
@@ -195,8 +194,9 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound }
     queued = null
     const a = act(hero, hero.hp ? 'hurt' : 'down', hero.hp ? 0.38 : 2.65)
     a.dir = bearing(n, me)
-    attend(n, 3.2)
+    if (!remote) attend(n, 3.2)
     flash(n, me, true)
+    return true
   }
 
   function begin(me, key, steer) {
@@ -403,7 +403,10 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound }
   // Only commit contact after the host has resolved movement against walls.
   function resolve(dt, me, autoCamera) {
     const a = hero.action
-    if (a?.kind === 'punch' && contact(a)) hit(me, a.target)
+    if (a?.kind === 'punch' && contact(a)) {
+      hit(me, a.target)
+      punch?.()
+    }
     for (const n of npcs) {
       if (n.action) respond(n, me, dt)
     }
@@ -462,6 +465,9 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound }
   }
   return {
     hero,
+    receive(me, [x, z, yaw, , ride, level = 0]) {
+      if (!ride && !me.riding) return retaliate(me, { x, z, yaw, level, y: floorAt(x, z, level) }, true)
+    },
     step,
     resolve,
     reset,

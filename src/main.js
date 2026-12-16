@@ -298,7 +298,13 @@ function actionSound(kind) {
   o.start(start)
   o.stop(start + 0.16)
 }
-const street = createEncounters(npcs, { floorAt, roadHeight, collision, sound: actionSound })
+const street = createEncounters(npcs, {
+  floorAt,
+  roadHeight,
+  collision,
+  sound: actionSound,
+  punch: () => team?.punch(),
+})
 function playerHere() {
   return { x, z, y: floorAt(x, z), yaw, riding, level: diningY, speed: v }
 }
@@ -1353,6 +1359,9 @@ if (__ROOMS__) {
     models: { bike, brake },
     ground: { roadHeight, floorAt, pitch, wrap },
     sample: samplePlayer,
+    hero: street.hero,
+    canFight: () => !riding && !theatre.active && !pause && !map && race < 0 && !document.hidden,
+    receive: (pose) => street.receive(playerHere(), pose),
     theatre,
     arrive: meet,
     toast,

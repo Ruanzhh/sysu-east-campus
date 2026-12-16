@@ -82,6 +82,15 @@ export async function roomAPI(request, db, now = Date.now()) {
   if (!validName(nickname) || !validPose(pose) || !Number.isSafeInteger(sequence) || sequence < 1)
     return invalid()
   const data = JSON.stringify(pose)
+  const f = msg.fight
+  const fight =
+    f && !pose[4] && Number.isInteger(f.hp) && f.hp >= 0 && f.hp <= 3
+      ? JSON.stringify({
+          hp: f.hp,
+          action: ['hurt', 'down', 'dodge'].includes(f.action) ? f.action : null,
+        })
+      : null
+  const strike = fight && f.hp && f.punch === true ? now : 0
   const batch = []
   if (op === 'create') {
     batch.push(
@@ -134,13 +143,21 @@ export async function roomAPI(request, db, now = Date.now()) {
       )
     batch.push(
       sql(
-        `UPDATE players SET pose=?,nickname=?,updated=?,sequence=?
+        `UPDATE players SET pose=?,nickname=?,updated=?,sequence=?,fight=?,
+        strike_pose=CASE WHEN ? IS NULL THEN NULL WHEN ?>strike_at+350 THEN ? ELSE strike_pose END,
+        strike_at=CASE WHEN ?>strike_at+350 THEN ? ELSE strike_at END
       WHERE room=? AND member=? AND sequence<? AND updated>?
         AND EXISTS (SELECT 1 FROM rooms WHERE id=? AND expires>?)`,
         data,
         nickname,
         now,
         sequence,
+        fight,
+        fight,
+        strike,
+        data,
+        strike,
+        strike,
         id,
         member,
         sequence,
@@ -152,7 +169,7 @@ export async function roomAPI(request, db, now = Date.now()) {
   }
   batch.push(
     sql(
-      `SELECT p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
+      `SELECT p.fight,p.strike_at,p.strike_pose,p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
      substr(p.member,1,16) AS uid, r.owner=p.member AS host, r.theatre
      FROM rooms r LEFT JOIN players p ON p.room=r.id AND p.updated>?
      WHERE r.id=? AND r.expires>? ORDER BY p.seat`,
@@ -171,6 +188,11 @@ export async function roomAPI(request, db, now = Date.now()) {
     seat: p.seat,
     name: p.nickname || seats[p.seat],
     pose: JSON.parse(p.pose),
+    fight: p.fight && now - p.updated < 2000 ? JSON.parse(p.fight) : null,
+    strike:
+      self.fight && p.fight && p.strike_pose && now - p.strike_at < 600
+        ? { at: p.strike_at, pose: JSON.parse(p.strike_pose) }
+        : null,
     tick: p.updated,
     host: !!p.host,
   }))

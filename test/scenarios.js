@@ -89,6 +89,14 @@ function runScenarios() {
     const expect = (ok, why) => {
       if (!ok) throw Error('人物互动 · ' + why)
     }
+    choose()
+    const me = playerHere()
+    const attack = [me.x, me.z - 1, 0, 0, 0]
+    expect(!street.receive(me, [me.x, me.z - 1, 3.14, 0, 0]), '背向不能命中')
+    expect(!street.receive(me, [me.x, me.z - 4, 0, 0, 0]), '远处不能命中')
+    expect(street.receive(me, attack) && hero.hp === 2, '好友近身命中')
+    expect(!street.receive(me, attack) && hero.hp === 2, '受击保护')
+    choose()
     // Exercise remote animation and map pins locally, without joining a room.
     const peers = companions({ bike, brake }, { roadHeight, floorAt, pitch, wrap })
     const peopleBefore = scene.children.length

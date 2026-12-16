@@ -3,7 +3,19 @@ import { colors, validName, inviteFormat } from './room-protocol.js'
 import { connectRoom } from './room-client.js'
 import { companions } from './companions.js'
 
-export function multiplayer({ models, ground, sample, theatre, arrive, release, toast, refreshMap }) {
+export function multiplayer({
+  models,
+  ground,
+  sample,
+  hero,
+  canFight,
+  receive,
+  theatre,
+  arrive,
+  release,
+  toast,
+  refreshMap,
+}) {
   const dialog = $('party'),
     button = $('onlineBtn'),
     name = $('nickname')
@@ -16,6 +28,22 @@ export function multiplayer({ models, ground, sample, theatre, arrive, release, 
     retrying = false,
     ending = false,
     revision = ''
+  const toggle = $('pvp')
+  let enabled = false,
+    pending = 0,
+    armed = false
+  const available = () => enabled && canFight() && !dialog.open
+  function setFight(on) {
+    enabled = on
+    pending = 0
+    armed = false
+    toggle.setAttribute('aria-pressed', String(on))
+    toggle.classList.toggle('primary', on)
+    toggle.textContent = on ? '玩家对战 · 已开启' : '玩家对战 · 已关闭'
+    client?.wake()
+  }
+  toggle.onclick = () => setFight(!enabled)
+  dialog.addEventListener('close', () => client?.wake())
   let nickname = ''
   try {
     nickname = localStorage.getItem('east_nickname') || ''
@@ -87,7 +115,7 @@ export function multiplayer({ models, ground, sample, theatre, arrive, release, 
       const d = Math.round(Math.hypot(u.pose[0] - me[0], u.pose[1] - me[1]))
       const detail =
         (u.host ? '房主 · ' : '') +
-        (u.pose[4] ? '骑行' : '步行') +
+        (u.fight ? '对战 · ' + u.fight.hp + '/3' : u.pose[4] ? '骑行' : '步行') +
         (u.id === myId ? '' : ' · ' + d + ' m')
       const node = list.children[i].querySelector('small')
       if (node.textContent !== detail) node.textContent = detail
@@ -103,12 +131,33 @@ export function multiplayer({ models, ground, sample, theatre, arrive, release, 
       room,
       name: nickname,
       sample,
+      fighting() {
+        const punch = performance.now() < pending
+        pending = 0
+        if (!available()) {
+          armed = false
+          return null
+        }
+        return { hp: hero.hp, action: hero.action?.kind, punch }
+      },
       theatre,
       ready(reply, secret, initial) {
         const changed = reply.players.length !== roster.length
+        const previous = roster
         roster = reply.players
         myId = reply.self
         const others = roster.filter((u) => u.id !== myId)
+        const active = available() && !!roster.find((u) => u.id === myId)?.fight
+        if (active && armed && !initial)
+          for (const u of others) {
+            if (
+              u.strike &&
+              previous.find((p) => p.id === u.id)?.strike?.at !== u.strike.at &&
+              receive(u.strike.pose)
+            )
+              toast(u.name + ' 击中你 · 体力 ' + hero.hp + '/3')
+          }
+        armed = active
         if (initial) {
           room = secret
           address(room)
@@ -149,6 +198,7 @@ export function multiplayer({ models, ground, sample, theatre, arrive, release, 
       stopped(reason) {
         theatre?.disconnect()
         client = null
+        setFight(false)
         room = myId = revision = ''
         roster = []
         peers.update([], 0)
@@ -272,6 +322,12 @@ export function multiplayer({ models, ground, sample, theatre, arrive, release, 
     open() {
       open()
       if (myId) updateList()
+    },
+    punch() {
+      if (available()) {
+        pending = performance.now() + 300
+        client?.wake()
+      }
     },
     mark(c, s, full) {
       if (myId) peers.mark(c, s, full, sample())

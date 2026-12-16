@@ -25,8 +25,9 @@ async function request(data) {
 
 // Cap the send rate and keep at most one exchange in flight. If the connection
 // stalls we always send the latest pose, never a queue of out-of-date frames.
-export function connectRoom({ room, name, sample, theatre, ready, status, stopped }) {
+export function connectRoom({ room, name, sample, fighting, theatre, ready, status, stopped }) {
   const session = freshToken()
+  let urgent = false
   let sequence = 0,
     ended = false,
     initial = true,
@@ -75,6 +76,7 @@ export function connectRoom({ room, name, sample, theatre, ready, status, stoppe
         ...message(op),
         nickname: name,
         pose: previous,
+        fight: op === 'sync' ? fighting() : null,
         ...(op === 'sync' && completed & ~shared ? { theatre: completed } : {}),
         sequence: ++sequence,
       })
@@ -86,7 +88,7 @@ export function connectRoom({ room, name, sample, theatre, ready, status, stoppe
       const now = performance.now()
       const players = reply.players
       group = players.length
-      if (players.some((p) => Math.abs(p.pose[3]) > 0.08)) activeUntil = now + 550
+      if (players.some((p) => p.fight || Math.abs(p.pose[3]) > 0.08)) activeUntil = now + 550
       enrolled = true
       failuresInRow = 0
       shared = reply.theatre || 0
@@ -94,7 +96,8 @@ export function connectRoom({ room, name, sample, theatre, ready, status, stoppe
       ready(reply, room, initial)
       initial = false
       const period = document.hidden ? 3600 : group === 1 ? 1300 : now < activeUntil ? 155 : 580
-      schedule(Math.max(12, period - (now - sentAt)))
+      schedule(urgent ? 0 : Math.max(12, period - (now - sentAt)))
+      urgent = false
     } catch (e) {
       if (ended) return
       if (e.message === 'rejoin') {
@@ -120,6 +123,7 @@ export function connectRoom({ room, name, sample, theatre, ready, status, stoppe
     },
     wake() {
       if (!busy) schedule(0)
+      else urgent = true
     },
     async close() {
       if (!enrolled || ended) return

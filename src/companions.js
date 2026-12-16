@@ -67,10 +67,11 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         peers.set(u.id, p)
       }
       if (p.tick !== u.tick) {
+        if (u.strike && u.strike.at !== p.user?.strike?.at) p.punched = now
         p.user = u
         p.tick = u.tick
         p.updated = now
-        p.label.textContent = u.name
+        p.label.textContent = u.name + (u.fight ? ' · 对战 ' + u.fight.hp + '/3' : '')
       }
     }
   }
@@ -103,7 +104,14 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         p.phase += speed * dt * 3
         p.walking.position.set(p.x, y, p.z)
         p.walking.rotation.y = p.yaw
-        animatePerson(p.walkRig, p.phase, speed, null, now / 1000)
+        const progress = (now - p.punched) / 435
+        const kind = p.user.fight?.action
+        const action = kind
+          ? { kind, side: 1, progress: 0.5 }
+          : p.user.fight && progress < 1
+            ? { kind: 'punch', side: 1, progress }
+            : null
+        animatePerson(p.walkRig, p.phase, speed, action, now / 1000)
       }
       projected.set(p.x, y + 1.98 + d * 0.015, p.z).project(cam)
       const on =
