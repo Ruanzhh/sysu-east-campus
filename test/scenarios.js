@@ -1,5 +1,5 @@
 import { tunnelLocal } from './tunnel.js'
-import { bridgePath } from './bridge.js'
+import { bridgePath, streetPath } from './bridge.js'
 function runScenarios() {
   function scan() {
     const errors = []
@@ -310,7 +310,8 @@ function runScenarios() {
           yaw = atan2(X - x, Z - z)
           simulate(dt)
           const h = floorAt(x, z)
-          if (abs(prev - h) > 0.1) throw Error(name + ' 出现断层 ' + [mu(x), mw(z), prev, h])
+          if (abs(prev - h) > (riding ? 0.1 : 0.17))
+            throw Error(name + ' 出现断层 ' + [mu(x), mw(z), prev, h])
           maxY = max(h, maxY)
         }
       }
@@ -436,8 +437,33 @@ function runScenarios() {
     if (bore < 59) throw Error('一饭任务绕开隧道 ' + bore)
     const bridge = []
     for (let i = 0; i < bridgePath.length; i += 2) bridge.push(point(bridgePath.slice(i, i + 2)))
-    for (const path of [bridge, [...bridge].reverse()]) {
-      if (ride(path, '跨路天桥') < 5 || floorAt(x, z) > 0.05) throw Error('天桥高度或落地异常')
+    for (const [s, q, j] of [
+      [0, 36.5, -1],
+      [65 * S, -54.5, 1],
+    ]) {
+      start(point(bridgePoint(s, q)), atan2(25, 60) + (j * pi) / 2)
+      mount(true)
+      if (!riding) throw Error('天桥入口外无法骑行')
+      keys = { KeyW: true }
+      for (let i = 0; i < 150; i++) simulate(dt)
+      if (onBridge(x, z) || bridgeHeight(x, z) > 0) throw Error('骑车冲上天桥')
+      mount(false)
+      const path = j === -1 ? bridge : [...bridge].reverse()
+      const peak = ride(path, '天桥步行')
+      if (abs(peak - 5.85) > 0.015 || floorAt(x, z) > 0.05 || riding) throw Error('天桥高度或落地异常')
+      mount(true)
+      if (riding) throw Error('天桥上不应允许骑车')
+      home()
+    }
+    const cross = []
+    for (let i = 0; i < streetPath.length; i += 2) cross.push(point(streetPath.slice(i, i + 2)))
+    for (const path of [cross, [...cross].reverse()]) {
+      if (ride(path, '天桥旁过街线') > 0.01) throw Error('地面过街误上天桥')
+      const [a, b] = path[0],
+        [u, w] = path.at(-1)
+      const navPath = findPath(a, b, { x: u, z: w }, false, true)
+      if (ride([[a, b], ...navPath.map((p) => [p.x, p.z])], '骑行导航过街') > 0.01)
+        throw Error('骑行导航误上天桥')
     }
     const trail = roads.find(({ name, p }) => name === '林间步道' && p[0] === 586).p
     const path = []
@@ -547,7 +573,8 @@ function runScenarios() {
       tunnelLow: lowest,
       tunnelMaxError: Number(deviation.toFixed(3)),
       stairFlights: tunnelStairs.length * 2,
-      bridgeHigh: bridgeHeight(...point(bridgePoint(30))),
+      bridgeHigh: bridgeHeight(...point(bridgePoint(36))),
+      streetCrossings: 4,
       hillHigh: peak,
       diningSteps: 2,
       arcades: 3,

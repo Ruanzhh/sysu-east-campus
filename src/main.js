@@ -45,7 +45,7 @@ import { buildLibrary, isEntry as libraryEntry, floorAt as libraryFloor, foot } 
 import { atLockers, southPitch, southCeiling, southRear, southWall } from './southEntrance.js'
 import { standHeight } from './sports.js'
 import { hillHeight, livingPlace } from './living.js'
-import { bridgePoint, bridgeHeight } from './bridge.js'
+import { bridgePoint, bridgeHeight, onBridge } from './bridge.js'
 import {
   tunnelPoint,
   tunnelWorld,
@@ -100,9 +100,10 @@ bake()
 const { bike, brake, rider, walker, npcs } = createActors()
 const findPath = createNavigator()
 const pathToGoal = () =>
-  findPath(x, z, aim, riding && nav < 0 && race < 0 && aim === poi[2] && state.step === 2)
+  findPath(x, z, aim, riding && nav < 0 && race < 0 && aim === poi[2] && state.step === 2, riding)
 function isEntry(x, z, margin = 0) {
   return (
+    onBridge(x, z, margin) ||
     tunnelStep(x, z, margin) ||
     diningHeight(x, z, margin) > 0 ||
     libraryEntry(x, z, margin) ||
@@ -121,7 +122,7 @@ function floorAt(x, z) {
   return standHeight(x, z) || gymHeight(x, z) || libraryFloor(x, z)
 }
 function region() {
-  if (bridgeHeight(x, z) > 0) return '跨路天桥'
+  if (onBridge(x, z)) return '跨路天桥'
   if (diningHeight(x, z)) return doorCoords(x, z)[1] < 0 ? '第一食堂 · 门廊' : '第一食堂 · 就餐区'
   if (standHeight(x, z)) return '体育场 · 看台'
   if (gymHeight(x, z)) return '体育馆 · 台阶'
@@ -182,8 +183,12 @@ function region() {
 let state = { step: 0, found: [], best: 0, sound: true },
   storage = true
 try {
-  const current = localStorage.getItem('east_routes_v2')
-  const prior = JSON.parse(current || localStorage.getItem('east_v1') || '{}')
+  // Updated race checkpoints use the curved ramp and street crossing.
+  // Preserve old scores in their original key and carry progress forward.
+  const current = localStorage.getItem('east_routes_v3')
+  const prior = JSON.parse(
+    current || localStorage.getItem('east_routes_v2') || localStorage.getItem('east_v1') || '{}',
+  )
   Object.assign(state, prior)
   if (!current) state.best = 0
 } catch {
@@ -191,7 +196,7 @@ try {
 }
 function save() {
   try {
-    localStorage.setItem('east_routes_v2', JSON.stringify(state))
+    localStorage.setItem('east_routes_v3', JSON.stringify(state))
   } catch {
     storage = false
   }
@@ -452,7 +457,8 @@ function simulate(dt) {
   const incline = pitch(x, z, yaw)
   let speedGoal = goal
   if (riding && goal > 1) speedGoal += incline * 41
-  if (!riding && isEntry(x, z)) speedGoal = clamp(goal, -1.9, 2.25)
+  if (!riding && isEntry(x, z) && !(onBridge(x, z) && bridgeHeight(x, z) > 5.07))
+    speedGoal = clamp(goal, -1.9, 2.25)
   v += clamp(speedGoal - v, -accel * dt, accel * dt)
   yaw += steer * (riding ? lerp(2.45, 1.55, abs(v) / 17) : 3.3) * dt
   const dx = sin(yaw) * v * dt,
@@ -464,17 +470,19 @@ function simulate(dt) {
     if (riding && isEntry(a, b, 0.83)) {
       if (t > stairHint) {
         toast(
-          (tunnelStep(a, b, 0.83)
-            ? '隧道'
-            : diningHeight(a, b, 0.83)
-              ? '一饭'
-              : standHeight(a, b, 0.83)
-                ? '看台'
-                : gymHeight(a, b, 0.83)
-                  ? '体育馆'
-                  : b > 4
-                    ? '南门'
-                    : '北门') + '台阶 · 按 F 下车步行',
+          (onBridge(a, b, 0.83)
+            ? '天桥'
+            : tunnelStep(a, b, 0.83)
+              ? '隧道'
+              : diningHeight(a, b, 0.83)
+                ? '一饭'
+                : standHeight(a, b, 0.83)
+                  ? '看台'
+                  : gymHeight(a, b, 0.83)
+                    ? '体育馆'
+                    : b > 4
+                      ? '南门'
+                      : '北门') + '台阶 · 按 F 下车步行',
         )
         stairHint = t + 4
       }
@@ -873,7 +881,7 @@ const surroundings = [
   ['慎思园', 621, 1421, -147, 0.221],
   ['三饭西侧绕行', 587, 1253, 42, 0.16],
   ['林间步道', 543, 1133, -151, 0.173],
-  ['天桥教学区入口', ...bridgePoint(0, 33.3), -67.38, 0.155],
+  ['天桥教学区入口', ...bridgePoint(0, 33.3), -67.38, 0.058],
   ['天桥上看明德园', ...bridgePoint(21), 22.62, 0.104],
   ['贝岗村大街西段', 595, 1245, -52, 0.163],
   ['至善园 10 号改造', 769, 1416, -43, 0.218],
@@ -886,6 +894,8 @@ const surroundings = [
     dir === 1 ? 2 : 207.2,
     0.11,
   ]),
+  ['天桥过街线', ...bridgePoint(24.5, -11), 24.9, 0.235],
+  ['明德园侧下桥', ...bridgePoint(65 * S, -23.8), -67.38, 0.095],
 ]
 const visits = [
   ['图书馆北门正面', 0, -90, 0, 0.115, true],
@@ -901,7 +911,10 @@ const visits = [
     W(w),
     (yaw * pi) / 180,
     tilt,
-    !standHeight(U(u), W(w)) && !diningHeight(U(u), W(w)) && !tunnelStep(U(u), W(w)),
+    !standHeight(U(u), W(w)) &&
+      !diningHeight(U(u), W(w)) &&
+      !tunnelStep(U(u), W(w)) &&
+      !onBridge(U(u), W(w)),
   ]),
 ]
 function visit() {
@@ -925,7 +938,10 @@ function visit() {
   keys = {}
   mount(on)
   if (!on) {
-    if (tunnelStep(x, z)) {
+    if (onBridge(x, z)) {
+      const [u, w] = bridgePoint(3.1, 35.6)
+      bike.position.set(U(u), 0.06, W(w))
+    } else if (tunnelStep(x, z)) {
       const { base, dir } = tunnelStairs.find((p) => p.name === n)
       const [X, Z] = tunnelWorld(base - dir * 2.1, -6.99)
       bike.position.set(X, roadHeight(X, Z) + 0.06, Z)
@@ -958,6 +974,7 @@ const districts = {
   天桥教学区入口: '跨路天桥',
   贝岗村大街西段: '施工绕行',
   西运动场下坡: '隧道两侧',
+  天桥过街线: '天桥两侧',
 }
 let options
 visits.forEach(([name], i) => {

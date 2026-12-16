@@ -12,6 +12,14 @@ try {
     const page = await browser.newPage({ viewport: { width: 960, height: 640 } })
     const errors = []
     page.on('pageerror', (e) => errors.push(e.stack))
+    if (!test)
+      await page.addInitScript(() => {
+        if (!localStorage.getItem('east_routes_v2'))
+          localStorage.setItem(
+            'east_routes_v2',
+            JSON.stringify({ best: 125, found: [2, 7], sound: false, step: 1 }),
+          )
+      })
     await page.goto(pathToFileURL(file).href)
     assert.deepEqual(errors, [])
     if (test) {
@@ -53,17 +61,34 @@ try {
         ['隧道内', '中环路隧道'],
         ['一饭里面', '就餐区'],
         ['天桥上看明德园', '跨路天桥'],
+        ['教学区侧梯', '教学区侧梯'],
+        ['生活区侧梯', '生活区侧梯'],
       ]) {
         await page.keyboard.press('m')
         await page.locator('#scenery').selectOption({ label })
         await page.locator('#place').filter({ hasText: place }).waitFor({ timeout: 5000 })
       }
+      assert.equal(await page.locator('#mode').textContent(), '步行')
       await page.keyboard.press('r')
       await page.waitForFunction(
         () => document.getElementById('mode').textContent.includes('小电驴'),
         null,
         { timeout: 5000 },
       )
+      // Progress is written lazily. Trigger a real save instead of relying
+      // on a visit marker landing within the radius of an uncollected POI.
+      await page.keyboard.press('m')
+      await page.locator('#sound').click()
+      await page.locator('#sound').click()
+      await page.keyboard.press('m')
+      const migrated = await page.evaluate(() => [
+        JSON.parse(localStorage.getItem('east_routes_v2')),
+        JSON.parse(localStorage.getItem('east_routes_v3')),
+      ])
+      assert.equal(migrated[0].best, 125)
+      assert.equal(migrated[1].best, 0)
+      assert.ok(migrated[1].found.includes(2) && migrated[1].found.includes(7))
+      assert.equal(migrated[1].sound, false)
       const link = pathToFileURL(file).href + '#view='
       await page.goto(link + encodeURIComponent('贝岗村大街西段'))
       await page.locator('#place').filter({ hasText: '施工绕行' }).waitFor({ timeout: 5000 })

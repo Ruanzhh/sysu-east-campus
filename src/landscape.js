@@ -1,5 +1,6 @@
 import {
   T,
+  S,
   tau,
   sin,
   cos,
@@ -30,6 +31,7 @@ import {
   block,
 } from './engine.js'
 import { hillHeight, livingDetails } from './living.js'
+import { bridgePoint } from './bridge.js'
 import { tunnelPoint } from './tunnel.js'
 import { roads, courts, ring } from './roads.js'
 import { terrain } from './terrain.js'
@@ -181,6 +183,24 @@ function middleRing() {
   }
   random.seed = seed
 }
+// The dorm-side return lies under a line of trees. Keep the parallel
+// route to the zebra crossing clear.
+function bridgeShade() {
+  const seed = random.seed
+  for (const [s, start, gap, n, scale] of [
+    [65 * S + 6.26, -7.46, -7.25, 6, 1.68],
+    [73.16, -10, -7.01, 6, 1.49],
+    [-6.85, 5.8, 7.25, 4, 1.47],
+    [6.85, 5.8, 7.25, 4, 1.39],
+  ]) {
+    for (let i = 0; i < n; i++) {
+      const [u, w] = bridgePoint(s, start + i * gap)
+      if (busy(u, w, 1.53) || terrain(u, w) > 200) continue
+      tree(U(u), W(w), scale + 0.13 * sin(i * 4))
+    }
+  }
+  random.seed = seed
+}
 export function plantCampus() {
   // The inner paths frame an uninterrupted lawn. Keep the west and east
   // edges clear at the cross street and opposite each entrance.
@@ -212,6 +232,7 @@ export function plantCampus() {
         '林间步道',
         '门诊部',
         '跨路天桥',
+        '天桥旁过街线',
         '谷河桥',
         '公教楼',
         '公教楼西侧',
@@ -241,6 +262,7 @@ export function plantCampus() {
   // Approaches to the underpass and the palm-lined walk at 至善园.
   livingDetails()
   middleRing()
+  bridgeShade()
   for (let j of [-1, 1]) {
     for (let s = -176; s < 147; s += 8.9) {
       if ((s > -26 && s < 37) || (j < 0 && s > -70 && s < 80)) continue

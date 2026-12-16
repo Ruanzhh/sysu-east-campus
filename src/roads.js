@@ -1,5 +1,5 @@
 import { pi, sin, cos } from './engine.js'
-import { bridgePath } from './bridge.js'
+import { bridgePath, streetPath } from './bridge.js'
 import { tunnelLanes, tunnelPoint } from './tunnel.js'
 
 const roads = [],
@@ -435,6 +435,7 @@ road(
 road('格致园北口', 5, 414, 1107, 420, 1096)
 road('运动区', 5, 673, 848, 662, 849, ...bridgePath.slice(0, 2))
 road('跨路天桥', 5.5, ...bridgePath)
+road('天桥旁过街线', 6.8, ...streetPath)
 // The clinic branch is a surface street. The hillside branch below it
 // is part of the sunken approach, not an additional flat road.
 road('明德园 6 号', 6, ...tunnelPoint(30, 16), 450, 1069, 455, 1072, 517, 1015, 539, 998, 562, 981)

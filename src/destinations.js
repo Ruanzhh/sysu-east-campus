@@ -1,4 +1,6 @@
 import { pt } from './engine.js'
+import { tunnelPoint } from './tunnel.js'
+import { bridgePoint } from './bridge.js'
 const poi = [
   ['图书馆', 730, 553],
   ['公共教学楼', 789, 422],
@@ -19,10 +21,10 @@ const route = [
   [692, 682],
   [532, 714],
   [390, 824],
-  [350, 1024],
+  tunnelPoint(-134, -3),
   [540, 1206],
   [629, 1159],
-  [627, 863],
+  bridgePoint(1, -11),
   [695, 779],
   [757, 682],
   [868, 583],

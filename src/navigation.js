@@ -1,4 +1,5 @@
 import { abs, min, max, hypot, S, U, W, mu, mw, trees, blocks } from './engine.js'
+import { onBridge } from './bridge.js'
 import { tunnelLocal } from './tunnel.js'
 import { poi } from './destinations.js'
 import { terrain, mwid, mhei } from './terrain.js'
@@ -23,6 +24,7 @@ export function createNavigator() {
     const u = (i % cols) * stride,
       w = Math.floor(i / cols) * stride
     if (w > 870 && w < 904 && u > 610 && u < 676) crossing[i] = 2
+    if (onBridge(gx(i), gz(i), 1.73)) crossing[i] = 3
     if (w > 899 && w < 1178 && u > 372 && u < 510) {
       const [s, q] = tunnelLocal(gx(i), gz(i))
       if (s > -178 && s < 154 && abs(q) < 8.6) {
@@ -50,9 +52,13 @@ export function createNavigator() {
   for (let o of trees) stamp(o.x, o.z, 2, (x, z) => x * x + z * z < 3.9)
   let cached = null,
     lastUnderpass = false,
+    lastRiding = false,
     prevPath = [],
     oldX,
     oldZ
+  // A bike must stay off the stepped footbridge, even when cutting
+  // corners in the route simplifier. Walkers can use both crossings.
+  const open = (i) => grid[i] && !(lastRiding && crossing[i] === 3)
   function closeCell(p, ready) {
     let i = cell(p.x, p.z),
       best = 1e7,
@@ -62,7 +68,7 @@ export function createNavigator() {
         for (let k = -r; k <= r; k++) {
           if (max(abs(j), abs(k)) !== r) continue
           let a = i + j * cols + k
-          if (!grid[a] || (ready && parent[a] === -1)) continue
+          if (!open(a) || (ready && parent[a] === -1)) continue
           let D = (gx(a) - p.x) ** 2 + (gz(a) - p.z) ** 2
           if (D < best) {
             best = D
@@ -72,7 +78,8 @@ export function createNavigator() {
       if (ans !== undefined) return ans
     }
   }
-  function solve(aim, underpass) {
+  function solve(aim, underpass, riding) {
+    lastRiding = riding
     lastUnderpass = underpass
     cached = aim
     const end = closeCell(aim, false)
@@ -96,7 +103,7 @@ export function createNavigator() {
       if (cost[i] !== d) continue
       for (let m = 0; m < 8; m++) {
         let k = i + dirs[m]
-        if (!grid[k]) continue
+        if (!open(k)) continue
         // This search works backwards. Prefer the right-hand bore in each
         // direction. A delivery rider should follow the tunnel signs instead
         // of the shortcut over the footbridge.
@@ -106,7 +113,7 @@ export function createNavigator() {
         else if ((side === 1 && k < i) || (side === -1 && k > i)) move += 3
         const D = d + move * (m >= 4 ? 7 : 5)
         if (D >= cost[k]) continue
-        if (m >= 4 && (!grid[i + (m < 6 ? 1 : -1)] || !grid[i + (m % 2 ? -cols : cols)])) continue
+        if (m >= 4 && (!open(i + (m < 6 ? 1 : -1)) || !open(i + (m % 2 ? -cols : cols)))) continue
         parent[k] = i
         cost[k] = D
         buckets[D % 128].push(k)
@@ -114,12 +121,18 @@ export function createNavigator() {
       }
     }
   }
-  function pathToGoal(x, z, aim, underpass = false) {
+  function pathToGoal(x, z, aim, underpass = false, riding = true) {
     if (aim === poi[0] && abs(x) < 25 && z < -23 && z > -162) return [aim]
     if (!aim) return []
-    if (cached === aim && lastUnderpass === underpass && hypot(x - oldX, z - oldZ) < 1.12)
+    if (
+      cached === aim &&
+      lastRiding === riding &&
+      lastUnderpass === underpass &&
+      hypot(x - oldX, z - oldZ) < 1.12
+    )
       return prevPath
-    if (cached !== aim || lastUnderpass !== underpass) solve(aim, underpass)
+    if (cached !== aim || lastRiding !== riding || lastUnderpass !== underpass)
+      solve(aim, underpass, riding)
     oldX = x
     oldZ = z
     let curr = closeCell({ x, z }, true),
@@ -141,8 +154,8 @@ export function createNavigator() {
           n = Math.ceil(hypot(dx, dz) / 0.82),
           ok = true
         for (let i = 1; i < n; i++) {
-          let p = grid[cell(a.x + (dx * i) / n, a.z + (dz * i) / n)]
-          if (!p || (p > 2 && k > start + 2)) {
+          let p = cell(a.x + (dx * i) / n, a.z + (dz * i) / n)
+          if (!open(p) || (grid[p] > 2 && k > start + 2)) {
             ok = false
             break
           }
