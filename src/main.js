@@ -72,7 +72,10 @@ import {
   doorCoords,
 } from './diningPlan.js'
 import { plantCampus } from './landscape.js'
-import { createActors, seatRider } from './actors.js'
+import { createActors, seatRider, meetups } from './actors.js'
+import { animatePerson } from './people.js'
+import { createEncounters } from './encounters.js'
+import { showInteraction } from './interactionHud.js'
 import { multiplayer } from './multiplayer.js'
 import { poi, route, quests } from './destinations.js'
 import { createNavigator } from './navigation.js'
@@ -276,6 +279,28 @@ function ping(win = false) {
     o.stop(start + 0.42)
   })
 }
+function actionSound(kind) {
+  if (!ac || !state.sound) return
+  if (kind === 'hi') return ping()
+  const hit = kind === 'hit'
+  const o = ac.createOscillator(),
+    g = ac.createGain(),
+    start = ac.currentTime
+  o.type = hit ? 'triangle' : 'sine'
+  o.frequency.setValueAtTime(hit ? 189 : 510, start)
+  o.frequency.exponentialRampToValueAtTime(hit ? 49 : 132, start + 0.105)
+  o.connect(g)
+  g.connect(ac.destination)
+  g.gain.setValueAtTime(0.0001, start)
+  g.gain.exponentialRampToValueAtTime(hit ? 0.23 : 0.034, start + 0.016)
+  g.gain.exponentialRampToValueAtTime(0.0001, start + 0.148)
+  o.start(start)
+  o.stop(start + 0.16)
+}
+const street = createEncounters(npcs, { floorAt, roadHeight, collision, sound: actionSound })
+function playerHere() {
+  return { x, z, y: floorAt(x, z), yaw, riding, level: diningY, speed: v }
+}
 function toast(s) {
   $('toast').textContent = s
   $('toast').style.opacity = 1
@@ -424,7 +449,7 @@ function slopeBetween(a, b, dx, dz) {
 function pitch(a, b, h) {
   return -Math.atan(slopeBetween(a, b, 0.67 * sin(h), 0.67 * cos(h)))
 }
-function mount(on) {
+function mount(on, keepPeople = false) {
   if (on && isEntry(x, z, 1.01)) {
     toast(diningHeight(x, z, 1.01) ? '走出食堂再骑车' : '走下台阶再骑车')
     return
@@ -440,6 +465,9 @@ function mount(on) {
     v = 0
   }
   riding = on
+  street.reset(keepPeople)
+  keys.KeyK = false
+  document.body.classList.toggle('walking', !on)
   rider.p.visible = on
   walker.p.visible = !on
   $('switch').textContent = on ? '下车' : '骑车'
@@ -453,7 +481,7 @@ function home() {
   yaw = view = 0
   tilt = 0.115
   angleIndex = 1
-  v = orbit = 0
+  hold = v = orbit = 0
   fuel = 1
   mount(true)
   nav = race = -1
@@ -464,13 +492,16 @@ let tilt = 0,
   stairHint = 0,
   turnTime = 0
 const cruise = 17
+function steering() {
+  return Number(!!(keys.KeyA || keys.ArrowLeft)) - Number(!!(keys.KeyD || keys.ArrowRight))
+}
 function drive(dt) {
   // A touch boost button includes forward motion, so the other thumb
   // can steer. Keyboard Shift remains a modifier for W or Up.
   const forward = keys.KeyW || keys.ArrowUp || keys.TouchBoost
   const reverse = keys.KeyS || keys.ArrowDown
   const braking = keys.Space || (forward && reverse)
-  const steer = Number(!!(keys.KeyA || keys.ArrowLeft)) - Number(!!(keys.KeyD || keys.ArrowRight))
+  const steer = steering()
   const careful =
     !riding &&
     isEntry(x, z) &&
@@ -518,13 +549,18 @@ function simulate(dt) {
   t += dt
   if (race > 0) elapsed += dt
   if (t > toastTime) $('toast').style.opacity = 0
-  const steer = drive(dt)
-  const dx = sin(yaw) * v * dt,
-    dz = cos(yaw) * v * dt
+  const locked = !riding && (street.locked || keys.KeyK)
+  if (locked) v = 0
+  const steer = locked ? 0 : drive(dt)
+  const me = playerHere()
+  const hero = street.step(dt, me, keys.KeyK, steering())
+  yaw = me.yaw
+  const dx = sin(yaw) * v * dt + hero.dx,
+    dz = cos(yaw) * v * dt + hero.dz
   const prevX = x,
     prevZ = z
   function pass(a, b) {
-    if (collision(a, b)) return false
+    if ((!riding && street.blocked(me, a, b)) || collision(a, b)) return false
     if (riding && isEntry(a, b, 0.83)) {
       if (t > stairHint) {
         toast(
@@ -562,8 +598,12 @@ function simulate(dt) {
   walkPhase += clamp(v * 3, -14.7, 14.7) * dt
   walker.p.position.set(x, floorAt(x, z), z)
   walker.p.rotation.y = yaw
-  walker.legs.forEach((l, i) => (l.rotation.x = sin(walkPhase + i * pi) * min(abs(v) * 0.15, 0.65)))
-  walker.body.position.y = 0.84 + 0.04 * abs(sin(walkPhase))
+  me.x = x
+  me.z = z
+  me.y = walker.p.position.y
+  me.level = diningY
+  street.resolve(dt, me, drag === null && t >= hold && Math.abs(orbit) < 0.12)
+  if (!riding) animatePerson(walker, walkPhase, v, hero.action, t, hero.ready)
   if (riding) {
     bike.position.set(x, 0.06 + roadHeight(x, z), z)
     bike.rotation.set(
@@ -579,10 +619,11 @@ function simulate(dt) {
   check()
 }
 function draw(now = performance.now(), dt = 1 / 60) {
-  const dx = sin(view),
-    dz = cos(view),
+  const close = street.hero.close
+  const dx = sin(view + 1.06 * close),
+    dz = cos(view + 1.06 * close),
     mobile = cam.aspect < 0.85,
-    follow = (riding ? 5.8 : 4.65) + (mobile ? 1.9 : 0) + abs(v) * 0.068
+    follow = (riding ? 5.8 : 4.65) + (mobile ? 1.9 : 0) + abs(v) * 0.068 - close * (mobile ? 2.87 : 1.65)
   const standY = standHeight(x, z)
   const entry = isEntry(x, z)
   const groundY = standY
@@ -640,7 +681,13 @@ function draw(now = performance.now(), dt = 1 / 60) {
   rider.p.visible = riding && r > 2.45
   bike.visible = !riding || rider.p.visible
   cam.position.set(x - dx * r, eyeY, z - dz * r)
-  cam.lookAt(x + dx * 4, lensY + 0.14 * r - 4 * Math.tan(angle), z + dz * 4)
+  const nearTarget = 0.59 * close
+  const ahead = 4 * (1 - close)
+  cam.lookAt(
+    x + dx * ahead + sin(yaw) * nearTarget,
+    lerp(lensY + 0.14 * r - 4 * Math.tan(angle), groundY + 1.06, close),
+    z + dz * ahead + cos(yaw) * nearTarget,
+  )
   sky.position.copy(cam.position)
   clouds.position.copy(cam.position)
   let X = Math.round(x / 5) * 5,
@@ -649,30 +696,17 @@ function draw(now = performance.now(), dt = 1 / 60) {
   sun.target.position.set(X, 0, Z)
   jewel.position.y = 2.48 + 0.25 * sin(t * 3)
   jewel.rotation.y = t * 1.9
-  for (let n of npcs) {
-    let [a, b, u, w] = n.a,
-      l = hypot(u, w),
-      f = (n.t + t * n.v) % (2 * l),
-      k = f > l ? 2 - f / l : f / l
-    const [nx, nz, facing] =
-      n.a.length === 5 ? tunnelWorld(a + k * u, n.a[4]) : [a + k * u, b + k * w, atan2(u, w)]
-    n.p.position.set(nx, roadHeight(nx, nz, false), nz)
-    n.p.rotation.y = facing + (f > l ? pi : 0)
-    n.legs[0].rotation.x = sin(f * 4) * 0.44
-    n.legs[1].rotation.x = -n.legs[0].rotation.x
-    n.p.visible = dist(n.p.position) < 67
-  }
+  cam.updateMatrixWorld()
+  const interaction = street.draw(playerHere())
+  showInteraction(interaction)
   sharpen(x, z)
   updateTiles(x, z)
-  if (team) {
-    cam.updateMatrixWorld()
-    team.draw(now, dt)
-  }
+  team?.draw(now, dt)
   gl.render(scene, cam)
   // Keep the north-side route off the entrance while the locker pickup is closer.
   const nearSouth = aim === poi[0] && abs(x) < 11 && z >= southRear && z < 110
   const underRoof = diningY > 0 && inDiningRoom(x, z)
-  $('tag').hidden = !aim || nearSouth || underRoof
+  $('tag').hidden = !aim || nearSouth || underRoof || !!interaction.target || close > 0.1
   if (aim === poi[0] && state.step === 0 && nav < 0) {
     $('detail').textContent = nearSouth ? '走到南门一楼预约书柜' : quests[0][1]
   }
@@ -852,6 +886,7 @@ function chart(full) {
 }
 
 function showMap(on) {
+  street.release()
   map = on
   keys = {}
   drag = null
@@ -923,6 +958,7 @@ $('sound').onclick = () => {
 for (let el of ['mission', 'stats', 'mapBtn']) $(el).onclick = () => showMap(true)
 $('close').onclick = () => showMap(false)
 function paused(b) {
+  street.release()
   pause = b
   keys = {}
   drag = null
@@ -1032,6 +1068,7 @@ const visits = [
       !onBridge(U(u), W(w)),
     floor,
   ]),
+  ...meetups,
 ]
 function visit() {
   if (race >= 0) {
@@ -1055,8 +1092,15 @@ function visit() {
   orbit = v = 0
   keys = {}
   mount(on)
+  const meeting = meetups.some(([label]) => label === n)
   if (!on) {
-    if (onBridge(x, z)) {
+    if (meeting) {
+      const bx = x + Math.cos(h) * 3.45,
+        bz = z - Math.sin(h) * 3.45
+      bike.position.set(bx, roadHeight(bx, bz) + 0.06, bz)
+      hold = 0
+      street.invite(playerHere())
+    } else if (onBridge(x, z)) {
       const [u, w] = bridgePoint(3.1, 35.6)
       bike.position.set(U(u), 0.06, W(w))
     } else if (tunnelStep(x, z)) {
@@ -1072,7 +1116,8 @@ function visit() {
     bike.rotation.set(0, pi / 2, 0)
   }
   showMap(false)
-  toast(matchMedia('(pointer:coarse)').matches ? n : n + '　·　L 切换取景点')
+  if (meeting) $('toast').style.opacity = 0
+  else toast(matchMedia('(pointer:coarse)').matches ? n : n + '　·　L 切换取景点')
 }
 $('visit').onclick = visit
 function southVisit() {
@@ -1097,6 +1142,7 @@ const districts = {
   西岸小桥: '谷河西岸',
   一饭外梯: '一饭三层',
   三饭东门: '三饭和四饭',
+  草坪互动: '人物互动',
 }
 let options
 visits.forEach(([name], i) => {
@@ -1128,10 +1174,24 @@ function press(k) {
   if (k === 'KeyR') home()
   if (k === 'KeyL') visit()
   if (k === 'KeyG') southVisit()
+  if (k === 'KeyI') {
+    if (race < 0) angleIndex = visits.indexOf(meetups[0])
+    visit()
+    return
+  }
+  if (k === 'KeyK' || k === 'KeyQ' || k === 'KeyE') {
+    if (riding) {
+      toast('按 F 下车后可以和路人互动')
+      return
+    }
+    $('toast').style.opacity = 0
+    street.input(k)
+  }
   if (k === 'KeyF') {
     const wasRiding = riding
-    mount(!riding)
-    if (riding !== wasRiding) toast(riding ? '骑上小电驴' : '步行中 · 按 F 随时召回小电驴')
+    if (street.hero.action?.kind === 'down') return
+    mount(!riding, true)
+    if (riding !== wasRiding) toast(riding ? '骑上小电驴' : '步行中 · 靠近路人互动')
   }
   keys[k] = true
 }
@@ -1156,13 +1216,20 @@ for (let b of document.querySelectorAll('[data-key]')) {
   }
   b.onlostpointercapture = b.onpointerup = b.onpointercancel = () => (keys[b.dataset.key] = false)
 }
+let mouseTap = null
 gl.domElement.onpointerdown = (e) => {
+  mouseTap =
+    e.pointerType === 'mouse' && e.button === 0 && !riding
+      ? { x: e.clientX, y: e.clientY, id: e.pointerId }
+      : null
   drag = e.clientX
   dragY = e.clientY
   gl.domElement.setPointerCapture(e.pointerId)
 }
 gl.domElement.onpointermove = (e) => {
   if (drag !== null) {
+    if (mouseTap && hypot(e.clientX - mouseTap.x, e.clientY - mouseTap.y) < 5) return
+    mouseTap = null
     orbit = wrap(orbit + (e.clientX - drag) * 0.009)
     tilt = clamp(tilt + (e.clientY - dragY) * 0.004, -0.46, 1.02)
     dragY = e.clientY
@@ -1170,7 +1237,16 @@ gl.domElement.onpointermove = (e) => {
     hold = t + 1.7
   }
 }
-gl.domElement.onlostpointercapture = () => (drag = null)
+gl.domElement.onpointerup = (e) => {
+  if (mouseTap?.id === e.pointerId && drag !== null && !map && !pause && !team?.showing && !riding) {
+    press('KeyK')
+    keys.KeyK = false
+  }
+}
+gl.domElement.onlostpointercapture = () => {
+  drag = null
+  mouseTap = null
+}
 addEventListener('resize', () => {
   if (map) chart(true)
 })
@@ -1227,12 +1303,13 @@ function samplePlayer() {
 let team
 if (__ROOMS__) {
   team = multiplayer({
-    models: { bike, brake, rider, walker },
+    models: { bike, brake },
     ground: { roadHeight, floorAt, pitch, wrap },
     sample: samplePlayer,
     arrive: meet,
     toast,
     release() {
+      street.release()
       keys = {}
       drag = null
       v = 0

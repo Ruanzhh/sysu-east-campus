@@ -1,0 +1,346 @@
+// Lightweight jointed figures. Each outfit is baked once. One skinned mesh
+// per person keeps a group of pedestrians from costing a draw per limb.
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import {
+  T,
+  group,
+  combine,
+  mesh,
+  box,
+  cyl,
+  rod,
+  white,
+  dark,
+  cream,
+  clamp,
+  sin,
+  cos,
+  pi,
+  abs,
+  lerp,
+} from './engine.js'
+
+const kit = [
+  // jacket, trim, trousers, hair, skin, bag
+  [0xffb128, 0xf37a29, 0x243b54, 0x29303d, 0xffb780, 0x117b76],
+  [0xd95540, 0xf39c68, 0x314863, 0x493232, 0xeaa272, 0x34414d],
+  [0x398b80, 0x8bc5b1, 0x313d56, 0x242c38, 0xf4ad78, 0xbd683e],
+  [0xe3b454, 0xffe4a1, 0x465472, 0x352c2c, 0xffc99e, 0x4c6b93],
+  [0x5069ae, 0x90bad7, 0x233448, 0x43302b, 0xe09c69, 0x7b4536],
+  [0xd7e5e4, 0x55917a, 0x374a4d, 0x293040, 0xf3b882, 0xc08246],
+  [0x9a79b7, 0xd6b9c8, 0x313951, 0x532f29, 0xf8b98d, 0x304861],
+]
+const mat = new T.MeshLambertMaterial({ vertexColors: true })
+const bead = new T.SphereGeometry(1, 10, 7)
+const helmet = new T.SphereGeometry(1, 16, 8, 0, 2 * pi, 0, pi / 2 + 0.079)
+const taper = new T.CylinderGeometry(1, 0.85, 1, 10)
+const tube = (p, c, x, y, z, w, h, d) => mesh(taper, c, x, y, z, w, h, d, 0, 0, 0, p)
+const soft = (p, c, x, y, z, w, h, d) => mesh(bead, c, x, y, z, w, h, d, 0, 0, 0, p)
+const cache = new Map()
+const waist = 0.9,
+  neck = 0.532,
+  thigh = 0.417,
+  shin = 0.39,
+  upper = 0.302,
+  lower = 0.294
+const sides = [-1, 1]
+
+function outfit(index, ride, rig) {
+  const [cloth, edge, pants, hair, skin, bag] = kit[index]
+  const parts = []
+  function part(bone, paint) {
+    const shape = new T.Group()
+    paint(shape)
+    combine(shape, mat)
+    const geo = shape.children[0].geometry.applyMatrix4(bone.matrixWorld)
+    const count = geo.attributes.position.count
+    const joints = new Uint16Array(count * 4),
+      weights = new Float32Array(count * 4)
+    const joint = rig.bones.indexOf(bone)
+    for (let i = 0; i < count; i++) {
+      joints[i * 4] = joint
+      weights[i * 4] = 1
+    }
+    geo.setAttribute('skinIndex', new T.BufferAttribute(joints, 4))
+    geo.setAttribute('skinWeight', new T.BufferAttribute(weights, 4))
+    parts.push(geo)
+  }
+  const hoodie = index === 0 || index === 2 || index === 4
+  const pony = index === 1 || index === 6
+  const glasses = index === 2 || index === 5
+  part(rig.hips, (p) => {
+    soft(p, pants, 0, 0.005, 0, 0.199, 0.119, 0.131)
+  })
+  part(rig.body, (p) => {
+    tube(p, cloth, 0, 0.243, 0, 0.218, 0.428, 0.137)
+    soft(p, cloth, 0, 0.409, 0, 0.225, 0.085, 0.14)
+    tube(p, edge, 0, 0.045, 0, 0.192, 0.07, 0.131)
+    cyl(skin, 0, 0.517, 0, 0.067, 0.124, p)
+    if (hoodie) {
+      soft(p, edge, 0, 0.456, -0.081, 0.21, 0.086, 0.142)
+      soft(p, cloth, 0, 0.49, -0.091, 0.191, 0.068, 0.122)
+      box(cream, 0, 0.243, 0.131, 0.014, 0.406, 0.017, 0, p)
+      for (const s of sides) {
+        rod(cream, [s * 0.079, 0.461, 0.093], [s * 0.055, 0.346, 0.152], 0.008, p)
+        box(dark, s * 0.055, 0.336, 0.153, 0.014, 0.026, 0.01, 0, p)
+      }
+    } else {
+      soft(p, edge, 0, 0.475, 0.026, 0.108, 0.024, 0.102)
+      box(white, 0, 0.283, 0.128, 0.385, 0.075, 0.024, 0, p)
+    }
+    // Small enamel school badge, piping, padded straps and a zipped pocket.
+    box(cream, -0.118, 0.371, 0.125, 0.063, 0.058, 0.019, 0, p)
+    box(bag, -0.118, 0.374, 0.136, 0.043, 0.026, 0.009, 0, p)
+    if (index === 4 || index === 6) {
+      rod(bag, [-0.151, 0.478, 0.084], [0.181, 0.126, 0.11], 0.028, p)
+      box(bag, 0.145, 0.114, 0.112, 0.168, 0.157, 0.078, -0.31, p)
+    } else if (index !== 3) {
+      for (const s of sides) {
+        rod(bag, [s * 0.141, 0.465, -0.174], [s * 0.149, 0.477, 0.112], 0.031, p)
+        rod(bag, [s * 0.149, 0.477, 0.112], [s * 0.17, 0.144, 0.077], 0.026, p)
+        box(0x2b4146, s * 0.144, 0.151, -0.169, 0.036, 0.157, 0.077, 0, p)
+        box(cream, s * 0.162, 0.255, 0.109, 0.031, 0.033, 0.021, 0, p)
+      }
+      soft(p, bag, 0, 0.357, -0.17, 0.177, 0.119, 0.085)
+      box(bag, 0, 0.239, -0.173, 0.34, 0.298, 0.169, 0, p)
+      soft(p, bag, 0, 0.101, -0.169, 0.17, 0.053, 0.084)
+      box(0x123f48, 0, 0.179, -0.265, 0.31, 0.149, 0.051, 0, p)
+      box(0x255758, 0, 0.183, -0.292, 0.281, 0.101, 0.012, 0, p)
+      box(cream, 0, 0.187, -0.301, 0.088, 0.039, 0.012, 0, p)
+      box(0x183944, 0, 0.312, -0.265, 0.3, 0.017, 0.014, 0, p)
+      box(0xf9c669, 0.091, 0.291, -0.28, 0.021, 0.056, 0.019, 0, p)
+      if (!index) box(0xf9c669, 0, 0.377, -0.258, 0.047, 0.047, 0.014, 0, p)
+    }
+  })
+  part(rig.head, (p) => {
+    soft(p, skin, 0, 0.13, 0.02, 0.133, 0.159, 0.13)
+    soft(p, skin, 0, 0.103, 0.144, 0.021, 0.019, 0.021)
+    box(0x8a503c, 0, 0.057, 0.139, 0.054, 0.008, 0.012, 0, p)
+    for (const s of sides) {
+      soft(p, skin, s * 0.127, 0.115, 0.003, 0.031, 0.043, 0.034)
+      soft(p, dark, s * 0.054, 0.133, 0.14, 0.012, 0.018, 0.012)
+      box(hair, s * 0.055, 0.166, 0.13, 0.039, 0.009, 0.016, 0, p)
+      if (glasses) {
+        box(0x233440, s * 0.061, 0.136, 0.148, 0.102, 0.064, 0.019, 0, p)
+        box(0x8bb5bc, s * 0.061, 0.14, 0.159, 0.078, 0.041, 0.006, 0, p)
+        box(dark, s * 0.11, 0.135, 0.091, 0.012, 0.012, 0.11, 0, p)
+      }
+    }
+    if (glasses) box(dark, 0, 0.139, 0.153, 0.05, 0.016, 0.01, 0, p)
+    if (ride) {
+      soft(p, hair, 0, 0.124, -0.077, 0.137, 0.099, 0.073)
+      mesh(helmet, cream, 0, 0.187, -0.011, 0.176, 0.199, 0.182, 0, 0, 0, p)
+      mesh(helmet, edge, 0, 0.19, -0.011, 0.041, 0.203, 0.185, 0, 0, 0, p)
+      soft(p, dark, 0, 0.181, 0.086, 0.178, 0.032, 0.163)
+      soft(p, cream, 0, 0.2, 0.137, 0.173, 0.033, 0.145)
+      for (const s of sides) {
+        soft(p, cream, s * 0.133, 0.095, -0.034, 0.042, 0.078, 0.061)
+        rod(dark, [s * 0.127, 0.105, 0.016], [s * 0.055, 0.007, 0.081], 0.012, p)
+      }
+    } else {
+      soft(p, hair, 0, 0.191, -0.029, 0.151, 0.127, 0.138)
+      soft(p, hair, 0, 0.119, -0.084, 0.131, 0.1, 0.079)
+      for (const s of sides) soft(p, hair, 0.12 * s, 0.166, -0.015, 0.033, 0.074, 0.08)
+      soft(p, hair, -0.045, 0.237, 0.087, 0.101, 0.056, 0.066)
+      soft(p, hair, 0.063, 0.224, 0.098, 0.078, 0.054, 0.051)
+      if (pony) {
+        soft(p, hair, 0, 0.146, -0.182, 0.074, 0.083, 0.079)
+        soft(p, edge, 0, 0.114, -0.199, 0.067, 0.041, 0.062)
+        soft(p, hair, 0, 0.029, -0.201, 0.074, 0.114, 0.071)
+      } else if (index === 3 || index === 4) {
+        soft(p, edge, 0, 0.258, -0.017, 0.163, 0.085, 0.153)
+        soft(p, edge, 0, 0.225, 0.105, 0.15, 0.018, 0.141)
+        box(white, 0, 0.281, 0.127, 0.056, 0.04, 0.011, 0, p)
+      } else {
+        for (let i = -1; i <= 1; i++) soft(p, hair, i * 0.076, 0.237, -0.066, 0.07, 0.066, 0.082)
+      }
+    }
+  })
+  for (const [i, s] of sides.entries()) {
+    const { arm, fore, leg, knee, shoe } = rig.sides[i]
+    part(arm, (p) => {
+      soft(p, cloth, 0, 0, 0, 0.091, 0.088, 0.088)
+      tube(p, cloth, 0, -upper / 2, 0, 0.089, upper, 0.086)
+      tube(p, edge, 0, -0.178, 0, 0.09, 0.06, 0.09)
+      soft(p, cloth, 0, -upper, 0, 0.076, 0.077, 0.075)
+    })
+    part(fore, (p) => {
+      tube(p, cloth, 0, -0.119, 0, 0.075, 0.24, 0.076)
+      tube(p, edge, 0, -0.238, 0, 0.066, 0.058, 0.071)
+      soft(p, skin, 0, -lower, 0, 0.065, 0.079, 0.067)
+      soft(p, skin, -s * 0.045, -0.284, 0.047, 0.032, 0.047, 0.039)
+    })
+    part(leg, (p) => {
+      tube(p, pants, 0, -thigh / 2, 0, 0.105, thigh, 0.114)
+      soft(p, pants, 0, -thigh, 0, 0.091, 0.085, 0.099)
+      box(pants, s * 0.082, -0.18, 0, 0.037, 0.133, 0.127, 0, p)
+    })
+    part(knee, (p) => {
+      tube(p, pants, 0, -0.177, 0, 0.09, 0.357, 0.094)
+      tube(p, 0x192f43, 0, -0.331, 0, 0.079, 0.053, 0.085)
+      cyl(white, 0, -0.369, 0, 0.065, 0.061, p)
+    })
+    part(shoe, (p) => {
+      soft(p, white, 0, -0.014, 0.038, 0.091, 0.066, 0.143)
+      tube(p, 0xdce2d9, 0, -0.061, 0.04, 0.093, 0.049, 0.147)
+      soft(p, edge, 0, -0.023, -0.079, 0.063, 0.035, 0.029)
+      for (const dz of [-0.015, 0.015])
+        box(edge, s * 0.084, -0.016, 0.034 + dz, 0.011, 0.029, 0.016, 0, p)
+    })
+  }
+  return mergeGeometries(parts)
+}
+
+export function makePerson(index = 0, ride = false) {
+  const p = group(),
+    bones = []
+  function joint(parent, x, y, z) {
+    const bone = new T.Bone()
+    bone.position.set(x, y, z)
+    parent?.add(bone)
+    bones.push(bone)
+    return bone
+  }
+  const hips = joint(null, 0, waist, 0)
+  const body = joint(hips, 0, 0, 0)
+  const head = joint(body, 0, neck, 0)
+  const limbs = sides.map((s) => {
+    const arm = joint(body, s * 0.215, 0.423, 0)
+    const fore = joint(arm, 0, -upper, 0)
+    const leg = joint(hips, s * (ride ? 0.181 : 0.108), 0, 0)
+    const knee = joint(leg, 0, -thigh, 0)
+    const shoe = joint(knee, 0, -shin, 0)
+    return { arm, fore, leg, knee, shoe }
+  })
+  const rig = { p, body, head, hips, sides: limbs, bones }
+  hips.updateMatrixWorld(true)
+  const key = ride ? 'rider' : index
+  if (!cache.has(key)) cache.set(key, outfit(index, ride, rig))
+  const model = new T.SkinnedMesh(cache.get(key), mat)
+  model.add(hips)
+  model.bind(new T.Skeleton(bones))
+  rig.skeleton = model.skeleton
+  model.castShadow = true
+  // Visibility is distance-limited in the street simulation. A static
+  // bounding sphere is not reliable when the character falls or lunges.
+  model.frustumCulled = false
+  p.add(model)
+  if (ride) {
+    hips.position.y = 0.75
+    for (const [i, { arm, fore, leg, knee, shoe }] of limbs.entries()) {
+      const s = sides[i]
+      arm.rotation.set(-0.645, 0, s * 0.48, 'ZXY')
+      fore.rotation.set(-1.42, 0, -s * 0.028)
+      leg.rotation.set(-1.28, 0, s * 0.093)
+      knee.rotation.x = 1.96
+      shoe.rotation.x = -0.68
+    }
+  }
+  return rig
+}
+const smooth = (t) => {
+  t = clamp(t, 0, 1)
+  return t * t * (3 - 2 * t)
+}
+export const contactTime = 0.38
+
+// All motion is sampled at simulation time. Torso rotation carries the
+// backpack, head and both shoulders. A falling actor keeps its foot anchor.
+export function animatePerson(rig, phase, speed, action = null, time = 0, ready = 0) {
+  const { hips, body, head } = rig
+  const move = clamp(abs(speed) / 1.45, 0, 1),
+    run = clamp((abs(speed) - 1.9) / 5, 0, 1)
+  const kind = action?.kind,
+    t = action?.progress || 0
+  const wave = kind === 'wave' ? smooth(t * 6) * smooth((1 - t) * 5) : 0
+  const swing = kind === 'punch' || kind === 'counter'
+  const strike = swing ? smooth((t - 0.095) / (contactTime - 0.095)) * smooth((0.92 - t) / 0.46) : 0
+  const load = swing ? sin(pi * clamp(t / 0.31, 0, 1)) : 0
+  const hurt = kind === 'hurt' ? sin(pi * Math.sqrt(t)) : 0
+  const down = kind === 'down' ? smooth(t / 0.18) * smooth((0.99 - t) / 0.34) : 0
+  const dodge = kind === 'dodge' ? sin(t * pi) : 0
+  const startled = kind === 'startled' ? sin(pi * t) : 0
+  const warn = kind === 'warn' ? smooth(t * 3) : 0
+  const guard =
+    kind === 'approach' || kind === 'warn'
+      ? 1
+      : kind === 'counter'
+        ? smooth((1 - t) * 4)
+        : Math.max(ready, swing ? smooth(t * 6) * smooth((1 - t) * 4) : 0)
+  const side = action?.side || 1
+  const stride = move * (1 - down) * (1 - dodge) * (1 - strike * 0.78)
+  const roll = sin(phase) * stride
+  const step = 0.39 + run * 0.214
+  const bodyTurn = side * (-strike * 0.89 + 0.34 * load + 0.54 * warn) - 0.12 * guard * (1 - strike)
+  hips.position.set(-side * dodge * 0.117, 0, strike * 0.097)
+  let support = 0
+  body.rotation.set(
+    0.152 * move +
+      0.129 * run +
+      0.226 * strike -
+      0.319 * hurt -
+      1.376 * down +
+      0.211 * dodge +
+      0.057 * guard,
+    -0.113 * roll + bodyTurn,
+    0.043 * roll + 0.051 * wave + side * (0.287 * dodge + 0.103 * hurt) + 0.102 * down,
+  )
+  body.position.y = 0.004 * sin(time * 2.7) * (1 - move)
+  head.rotation.set(
+    -0.114 * move - 0.123 * run + 0.197 * down - 0.15 * hurt + 0.082 * wave * sin(t * pi * 4),
+    -0.63 * bodyTurn + 0.061 * roll,
+    side * 0.13 * hurt - 0.064 * wave,
+  )
+  for (const [i, { arm, fore, leg, knee, shoe }] of rig.sides.entries()) {
+    const s = sides[i]
+    const swingLeg = roll * s
+    const kneeLift = stride * Math.max(0, -s * cos(phase)) ** 2
+    const bend =
+      0.09 * stride +
+      kneeLift * (0.74 + 0.59 * run) +
+      guard * (0.42 - 0.12 * s) +
+      0.54 * warn +
+      1.19 * dodge +
+      0.77 * hurt
+    const hip = lerp(step * swingLeg - 0.5 * bend + 0.234 * guard * s, -1.49, down)
+    const spread = s * (0.033 + 0.126 * guard + 0.147 * down + 0.141 * dodge)
+    const kneeAngle = lerp(bend, 0.255, down)
+    leg.rotation.set(hip, 0, spread)
+    knee.rotation.x = kneeAngle
+    // Cancel hip and knee rotation on a planted sole. Use the lower ankle
+    // as the support point, even during crouches and the recovery motion.
+    shoe.quaternion.copy(leg.quaternion).multiply(knee.quaternion).invert()
+    shoe.rotateX(0.29 * kneeLift - 1.49 * down)
+    const reach =
+      cos(hip) * cos(spread) * (thigh + shin * cos(kneeAngle)) - shin * sin(hip) * sin(kneeAngle)
+    support = Math.max(support, reach)
+    let x = -swingLeg * (0.45 + 0.39 * run) + 0.075 * move + 0.042 * s * sin(time * 2.35) * (1 - move),
+      z = s * 0.13,
+      elbow = -0.173 - move * (0.358 + 0.524 * run)
+    if (guard) {
+      x = lerp(x, -0.331 - 0.17 * swingLeg, guard)
+      elbow = lerp(elbow, -1.844, guard)
+      z = lerp(z, s * 0.242, guard)
+      if (s === side) {
+        x += 0.67 * (warn + load) - 1.443 * strike
+        elbow += 1.78 * strike + 0.27 * load
+        z += s * (0.39 * warn - 0.119 * strike)
+      }
+    }
+    if (wave && s < 0) {
+      z = lerp(z, -1.655, wave)
+      x = lerp(x, -0.203, wave)
+      elbow = lerp(elbow, -0.245, wave)
+    }
+    x += -0.67 * hurt - 0.437 * down - 0.68 * startled + 0.331 * dodge
+    z += s * (0.64 * hurt + 0.48 * down + 0.47 * startled + 0.39 * dodge)
+    arm.rotation.set(x, -s * 0.045 + (s === side ? 0.623 * s * strike : 0), z, 'YZX')
+    fore.rotation.set(elbow - 0.24 * hurt, 0, s < 0 ? -wave * (1.196 + 0.37 * sin(t * 6 * pi)) : 0)
+  }
+  hips.position.y =
+    support +
+    (waist - thigh - shin) +
+    0.066 * run * abs(roll) ** 3 +
+    0.018 * down +
+    0.032 * sin(pi * down)
+}

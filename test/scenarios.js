@@ -1,3 +1,4 @@
+import { companions } from './companions.js'
 import { tunnelLocal } from './tunnel.js'
 import { bridgePath, streetPath } from './bridge.js'
 import { frame as localFrame, stairs3, porches } from './diningPlan.js'
@@ -68,13 +69,227 @@ function runScenarios() {
     if (!state.best || race >= 0) throw Error('race')
     return [results, state]
   }
+  function characterBounds(p) {
+    // These scenarios skip rendering. Refresh bone transforms as WebGLRenderer
+    // would before sampling the vertices of a SkinnedMesh.
+    p.updateMatrixWorld(true)
+    return new T.Box3().setFromObject(p, true)
+  }
+  function interactionTest() {
+    const hero = street.hero
+    const tap = (key) => {
+      press(key)
+      keys[key] = false
+    }
+    const choose = () => {
+      tap('KeyI')
+      simulate(0)
+    }
+    const expect = (ok, why) => {
+      if (!ok) throw Error('人物互动 · ' + why)
+    }
+    // Exercise remote animation and map pins locally, without joining a room.
+    const peers = companions({ bike, brake }, { roadHeight, floorAt, pitch, wrap })
+    const peopleBefore = scene.children.length
+    const guest = { id: 'guest', seat: 1, tick: 1, name: '访客', pose: [1, -87, 0, 2, 0] }
+    peers.update([guest], 100)
+    peers.draw(100, 1 / 60, [0, -90])
+    const models = scene.children
+      .slice(peopleBefore)
+      .flatMap((group) => group.children.filter((m) => m.isSkinnedMesh))
+    expect(
+      models.length === 2 &&
+        models.every((m) => m.skeleton !== walker.skeleton && m.skeleton !== rider.skeleton),
+      '联机角色各用独立骨架',
+    )
+    const ctx = document.createElement('canvas').getContext('2d')
+    peers.mark(ctx, 1, true, [0, -90])
+    peers.update([{ ...guest, tick: 2, pose: [1, -86, 0, 5, 1] }], 200)
+    peers.draw(200, 1 / 60, [0, -90])
+    peers.mark(ctx, 1, false, [0, -90])
+    peers.update([], 300)
+    expect(scene.children.length === peopleBefore && !$('names').children.length, '好友离开时回收角色')
+    const target = npcs.find((n) => n.name === '小程')
+    const observer = npcs.find((n) => n.name === '小乔')
+    home()
+    tap('KeyK')
+    advanceFrame(0.3)
+    expect(!hero.action && npcs.every((n) => n.hp === 3), '骑车不能出拳')
+    tap('KeyF')
+    tap('KeyK')
+    advanceFrame(0.09)
+    tap('KeyF')
+    advanceFrame(0.28)
+    expect(riding && !hero.action && npcs.every((n) => n.hp === 3), '上车取消未命中的动作')
+    choose()
+    tap('KeyE')
+    advanceFrame(0.55)
+    expect(hero.action?.kind === 'wave' && target.action?.kind === 'wave' && target.hp === 3, '挥手回应')
+    tap('KeyK')
+    advanceFrame(0.11)
+    expect(target.hp === 3, '蓄力期间不命中')
+    advanceFrame(0.16)
+    expect(
+      target.hp === 2 && target.action?.kind === 'hurt' && observer.action?.kind === 'startled',
+      '受击和旁观反应',
+    )
+    advanceFrame(0.55)
+    expect(
+      target.hp === 2 && target.action?.kind === 'warn' && observer.action?.kind === 'flee',
+      '只扣一次体力并提示反击',
+    )
+    advanceFrame(0.74)
+    expect(hero.hp === 2 && hero.action?.kind === 'hurt', 'NPC 近身还手')
+    advanceFrame(5.3)
+    expect(
+      hero.hp === 3 && target.hp === 3 && observer.action === null && !target.action,
+      '结束互动后体力和原路线恢复',
+    )
+    choose()
+    tap('KeyK')
+    advanceFrame(0.9)
+    const before = z
+    tap('KeyQ')
+    advanceFrame(0.8)
+    expect(hero.hp === 3 && before - z > 1.35, '后撤避开反击')
+    choose()
+    const side = x
+    keys.KeyA = true
+    tap('KeyQ')
+    advanceFrame(0.19)
+    const footY = characterBounds(walker.p).min.y - walker.p.position.y
+    expect(footY > -0.01 && footY < 0.03, '侧移时脚底贴地 ' + footY)
+    advanceFrame(0.19)
+    keys.KeyA = false
+    expect(x - side > 1.34, '向左闪避')
+    tap('KeyQ')
+    advanceFrame(0.05)
+    expect(!hero.action, '闪避有冷却时间')
+    // Take counters from two nearby walkers. Switching opponents must not
+    // heal the player, and a knockdown must not reset progress or mount up.
+    choose()
+    tap('KeyK')
+    advanceFrame(1.98)
+    tap('KeyK')
+    advanceFrame(2.52)
+    expect(hero.hp === 1, '连续承受两次反击')
+    const friend = npcs.find((n) => n.name === '阿然')
+    x = friend.x
+    z = friend.z - 1.23
+    yaw = 0
+    const progress = state.step
+    tap('KeyK')
+    advanceFrame(1.71)
+    expect(hero.hp === 0 && hero.action?.kind === 'down', '主角体力用尽倒地')
+    tap('KeyF')
+    tap('KeyK')
+    advanceFrame(0.21)
+    expect(!riding && hero.action?.kind === 'down', '倒地期间不能换乘或出拳')
+    advanceFrame(2.75)
+    expect(!hero.action && hero.hp === 3 && state.step === progress, '主角恢复且保留任务')
+    choose()
+    const timid = npcs.find((n) => n.name === '小乔')
+    x = timid.x
+    z = timid.z - 1.17
+    yaw = 0
+    tap('KeyK')
+    advanceFrame(0.65)
+    expect(timid.hp === 2 && timid.action?.kind === 'flee', '非还手路人逃离')
+    advanceFrame(4)
+    expect(hero.hp === 3, '逃离的路人不反击')
+    choose()
+    tap('KeyK')
+    showMap(true)
+    showMap(false)
+    advanceFrame(0.5)
+    expect(!hero.action && target.hp === 3, '地图清空尚未开始的按键')
+    for (const fps of [20, 60, 120]) {
+      choose()
+      press('KeyK')
+      for (let i = 0; i < Math.ceil(fps * 1.26); i++) advanceFrame(1 / fps)
+      keys.KeyK = false
+      expect(
+        target.hp === 0 && target.action?.kind === 'down' && street.draw(playerHere()).combo === 3,
+        '连续三下倒地 ' + fps,
+      )
+      tap('KeyK')
+      advanceFrame(0.52)
+      expect(target.hp === 0, '倒地不重复扣体力')
+      advanceFrame(4.4)
+      expect(
+        target.hp === 3 && !target.action && abs(target.z - target.homeZ) < 0.06,
+        '起身回原地 ' + fps,
+      )
+      tap('KeyE')
+      advanceFrame(0.51)
+      expect(
+        hypot(target.x - x, target.z - z) > 1.12 && target.action?.kind === 'wave',
+        '起身后挥手留出间距',
+      )
+    }
+    choose()
+    yaw = pi
+    tap('KeyK')
+    advanceFrame(0.5)
+    expect(target.hp === 3, '不能攻击背后的人')
+    choose()
+    z -= 2.5
+    tap('KeyK')
+    advanceFrame(0.5)
+    expect(target.hp === 3, '远处挥空')
+    choose()
+    const wall = { x, z: z + 0.65, c: 1, s: 0, w: 2, d: 0.05, base: 0, h: 10 }
+    blocks.push(wall)
+    try {
+      tap('KeyK')
+      advanceFrame(0.5)
+      expect(target.hp === 3 && z < wall.z - 0.53, '不能穿墙命中')
+    } finally {
+      blocks.pop()
+    }
+    choose()
+    const upper = npcs.find((n) => n.level === storey(1))
+    x = upper.x
+    z = upper.z - 1.04
+    yaw = 0
+    diningY = storey(0)
+    simulate(0)
+    expect(floorAt(x, z) + 3 < upper.y && !collision(x, z), '上下层测试位置')
+    tap('KeyK')
+    advanceFrame(0.51)
+    expect(upper.hp === 3, '不能隔层攻击四饭路人')
+    choose()
+    keys.KeyW = true
+    let gap = Infinity
+    for (let i = 0; i < 42; i++) {
+      simulate(1 / 60)
+      gap = min(gap, hypot(target.x - x, target.z - z))
+    }
+    keys.KeyW = false
+    expect(gap > 0.58 && z > target.homeZ + 0.4, '路人主动让路 ' + gap)
+    advanceFrame(3)
+    expect(!target.action && abs(target.x - target.homeX) < 0.06, '让路后回归')
+    choose()
+    tap('KeyK')
+    advanceFrame(0.22)
+    home()
+    expect(!hero.action && npcs.every((n) => n.hp === 3 && !n.action), '复位清理互动')
+    return {
+      actors: npcs.length,
+      comboFPS: [20, 60, 120],
+      gap: +gap.toFixed(2),
+      footY: +footY.toFixed(4),
+    }
+  }
   function movementTest() {
     home()
     walkPhase = 0
+    mount(false)
     simulate(0)
-    const top = (p) => new T.Box3().setFromObject(p, true).max.y
-    const walkerH = top(walker.p) - walker.p.position.y
-    const riderH = top(rider.p) - bike.position.y + 0.06
+    const walkerH = characterBounds(walker.p).max.y - walker.p.position.y
+    mount(true)
+    simulate(0)
+    const riderH = characterBounds(rider.p).max.y - bike.position.y + 0.06
     if (abs(walkerH - 1.75) > 0.02 || riderH > walkerH || riderH < 1.69)
       throw Error('站立和骑行人物高度异常 ' + [walkerH, riderH])
     function run(frames, input, bike = true, lawn = false) {
@@ -994,5 +1209,6 @@ function runScenarios() {
     surroundings: surroundingsTest(),
     living: livingTest(),
     movement: movementTest(),
+    interaction: interactionTest(),
   }
 }

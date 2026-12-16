@@ -1,0 +1,81 @@
+import { $, V, cam, clamp, pi, sin } from './engine.js'
+
+const pos = V()
+function place(el, x, y, z, pad = 0) {
+  pos.set(x, y, z).project(cam)
+  el.hidden = pos.z >= 1 || pos.z <= -1 || Math.abs(pos.x) > 1.03 || Math.abs(pos.y) > 1.08
+  if (el.hidden) return
+  el.style.left = clamp(((1 + pos.x) * innerWidth) / 2, pad, innerWidth - pad) + 'px'
+  el.style.top = clamp(((1 - pos.y) * innerHeight) / 2, pad ? 61 : 0, innerHeight) + 'px'
+}
+function health(id, hp) {
+  const el = $(id)
+  el.style.setProperty('--remaining', (hp * 100) / 3 + '%')
+  el.setAttribute('aria-label', '体力 ' + hp + ' / 3')
+}
+export function showInteraction({ hero, target, impact, combo, clock, greeting }) {
+  const label = $('npcInfo'),
+    hit = $('impact'),
+    status = $('response')
+  const engaged = !!(target || hero.hp < 3 || hero.action)
+  $('gauge').classList.toggle('engaged', engaged)
+  $('vitals').hidden = !engaged
+  label.hidden = !target
+  if (target) {
+    const a = target.action,
+      k = a?.kind
+    const prone = k === 'down' && a.progress > 0.18 && a.progress < 0.72
+    place(label, target.x, target.y + (prone ? 0.81 : 1.91), target.z, k === 'wave' ? 106 : 62)
+    $('npcName').textContent = target.name
+    const line =
+      k === 'wave'
+        ? greeting
+        : k === 'down'
+          ? a.progress < 0.68
+            ? '倒地'
+            : '正在起身'
+          : k === 'warn'
+            ? '要还手了！'
+            : k === 'flee'
+              ? '先走一步！'
+              : ''
+    $('remark').textContent = line
+    label.classList.toggle('warn', k === 'warn')
+    $('npcHP').hidden = target.hp === 3
+    health('npcHP', target.hp)
+  }
+  const kind = hero.action?.kind
+
+  health('heroHP', hero.hp)
+  const warn = target?.action?.kind === 'warn'
+  status.textContent =
+    kind === 'down'
+      ? '稍等，马上起身'
+      : kind === 'hurt'
+        ? '受击'
+        : kind === 'dodge'
+          ? '闪避'
+          : warn
+            ? matchMedia('(pointer:coarse), (max-width:680px)').matches
+              ? '快闪避！'
+              : '按 Q 闪避'
+            : combo > 1
+              ? combo + ' 连击'
+              : combo === 1
+                ? '命中'
+                : kind === 'wave' && !target
+                  ? '嗨！'
+                  : ''
+  status.hidden = !status.textContent
+  status.classList.toggle('danger', warn || kind === 'hurt')
+  $('dodge').classList.toggle('cooling', hero.dodge > 0)
+  hit.hidden = !impact
+  if (impact) {
+    place(hit, impact.x, impact.y, impact.z)
+    const p = (clock - impact.time) / 0.27
+    hit.style.color = impact.received ? '#ff775e' : '#ffce40'
+    hit.style.opacity = String(clamp((1 - p) * 2, 0, 1))
+    hit.style.transform =
+      'translate(-50%, -50%) scale(' + (0.46 + sin(p * pi * 0.61) * 0.76) + ') rotate(' + p * 26 + 'deg)'
+  }
+}

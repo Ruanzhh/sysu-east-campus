@@ -1,15 +1,16 @@
 import { T, $, cam, scene, V, pi, sin, cos, abs, min, hypot } from './engine.js'
 import { colors } from './room-protocol.js'
 import { seatRider } from './actors.js'
+import { makePerson, animatePerson } from './people.js'
 
-// Peers share the local meshes. Only each scooter's paint and a small DOM
-// nameplate belong to that peer, so joining and leaving do not clone textures.
-function avatar({ bike, brake, rider, walker }, user) {
+// Peers share geometry and textures. Each has its own skeletons, scooter
+// paint and nameplate, released when that player leaves the room.
+function avatar({ bike, brake }, user) {
   const scooter = bike.clone(),
-    seated = rider.p.clone(),
-    walking = walker.p.clone()
-  const legs = walker.legs.map((leg) => walking.children[walker.p.children.indexOf(leg)])
-  const torso = walking.children[walker.p.children.indexOf(walker.body)]
+    rideRig = makePerson(0, true),
+    walkRig = makePerson(),
+    seated = rideRig.p,
+    walking = walkRig.p
   const paint = new T.MeshLambertMaterial({ color: colors[user.seat] })
   const tail = brake.clone()
   scooter.traverse((o) => {
@@ -21,14 +22,13 @@ function avatar({ bike, brake, rider, walker }, user) {
   label.style.setProperty('--player', colors[user.seat])
   label.hidden = true
   $('names').append(label)
-  scene.add(scooter, seated, walking)
+  scene.add(scooter)
   const [x, z, yaw] = user.pose
   return {
     scooter,
     seated,
     walking,
-    legs,
-    torso,
+    walkRig,
     label,
     x,
     z,
@@ -38,6 +38,8 @@ function avatar({ bike, brake, rider, walker }, user) {
     tick: -1,
     remove() {
       scene.remove(scooter, seated, walking)
+      rideRig.skeleton.dispose()
+      walkRig.skeleton.dispose()
       paint.dispose()
       tail.dispose()
       label.remove()
@@ -101,8 +103,7 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         p.phase += speed * dt * 3
         p.walking.position.set(p.x, y, p.z)
         p.walking.rotation.y = p.yaw
-        p.legs.forEach((l, i) => (l.rotation.x = sin(p.phase + i * pi) * min(abs(speed) * 0.15, 0.65)))
-        p.torso.position.y = 0.84 + 0.04 * abs(sin(p.phase))
+        animatePerson(p.walkRig, p.phase, speed, null, now / 1000)
       }
       projected.set(p.x, y + 1.98 + d * 0.015, p.z).project(cam)
       const on =

@@ -38,6 +38,7 @@ try {
         ...result.surroundings,
         ...result.living,
         movement: result.movement,
+        interaction: result.interaction,
       })
     } else {
       await page.locator('#game canvas').waitFor()
@@ -151,7 +152,31 @@ try {
         })
         assert.deepEqual(overlaps, [], '窄屏按键或速度表重叠 ' + JSON.stringify(overlaps))
       }
-      console.log('离线启动、地图、取景、复位、场景直达、刷新和窄屏按键通过')
+      await page.setViewportSize({ width: 960, height: 640 })
+      await page.keyboard.press('i')
+      await page.locator('#npcName').filter({ hasText: '小程' }).waitFor({ timeout: 5000 })
+      await page.keyboard.press('e')
+      await page.locator('#remark').filter({ hasText: '跑步' }).waitFor({ timeout: 5000 })
+      await page.mouse.move(525, 310)
+      await page.mouse.down()
+      await page.mouse.move(567, 332, { steps: 4 })
+      await page.mouse.up()
+      await page.waitForFunction(() => !document.getElementById('remark').textContent, null, {
+        timeout: 8500,
+      })
+      assert.equal(await page.locator('#npcHP').isVisible(), false, '拖镜头不会出拳')
+      await page.mouse.click(525, 310)
+      await page.locator('#npcHP[aria-label="体力 2 / 3"]').waitFor({ timeout: 5000 })
+      await page.keyboard.press('i')
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.locator('[data-key="KeyK"]').click()
+      await page.locator('#npcHP[aria-label="体力 2 / 3"]').waitFor({ timeout: 5000 })
+      await page.locator('[data-key="KeyQ"]').click()
+      await page.locator('#dodge.cooling').waitFor({ timeout: 5000 })
+      await page.locator('[data-key="KeyF"]').click()
+      await page.locator('#vitals').waitFor({ state: 'hidden', timeout: 5000 })
+      assert.equal(await page.locator('[data-key="KeyK"]').isVisible(), false, '骑车隐藏步行动作')
+      console.log('离线启动、地图、取景、复位、场景直达、刷新、鼠标和窄屏动作键通过')
     }
     assert.deepEqual(errors, [])
     await page.close()
