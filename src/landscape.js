@@ -1,4 +1,4 @@
-import { diningPoint } from './diningPlan.js'
+import { diningPoint, thirdPoint, treeBays, frame, northSide } from './diningPlan.js'
 import {
   T,
   S,
@@ -336,6 +336,19 @@ export function plantCampus() {
     if (q > 0) palm(U(u), W(w), q < 6 ? 4.7 : 6.1)
     else tree(U(u), W(w), d > 30 ? 1.32 : 1.03)
   }
+  // The trees follow the dining terraces. Isolate their random crowns from
+  // the planting sequence on the opposite side of campus.
+  const savedSeed = random.seed
+  for (const q of treeBays) {
+    const [u, w] = thirdPoint(q, -5.78)
+    tree(U(u), W(w), 0.79 + 0.11 * cos(q))
+  }
+  for (const q of [3, 15, 26, 34, 48, 58, 69]) {
+    const p = frame(northSide, q, -17.4)
+    const [u, w] = thirdPoint(p.x, p.z)
+    if (!busy(u, w, 1.9)) tree(U(u), W(w), 1.04 + 0.12 * sin(q))
+  }
+  random.seed = savedSeed
   middleRing()
   bridgeShade()
   for (let j of [-1, 1]) {

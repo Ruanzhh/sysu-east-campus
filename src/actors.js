@@ -27,6 +27,15 @@ import { bridgePoint } from './bridge.js'
 function promenade([u, w], [v, b]) {
   return [U(u), W(w), (v - u) * S, (b - w) * S]
 }
+// Keep the hands and feet attached in scooter space, including on slopes.
+// Shared with the multiplayer copies, whose positions are in world metres.
+export function seatRider(bike, person) {
+  person.position
+    .set(0, 0, -0.1 * bike.scale.z)
+    .applyQuaternion(bike.quaternion)
+    .add(bike.position)
+  person.quaternion.copy(bike.quaternion)
+}
 export function createActors() {
   const orange = 0xff551e,
     skin = 0xf5aa73,
@@ -34,13 +43,14 @@ export function createActors() {
     yellow = 0xffad19,
     mint = 0x128575
   const bike = group()
+  bike.scale.setScalar(0.81)
   for (let z of [-0.66, 0.67]) {
     for (let [c, r, w] of [
       [dark, 0.306, 0.165],
       [0xd8e4dc, 0.188, 0.18],
       [steel, 0.091, 0.19],
     ])
-      mesh(wheel, c, 0, 0.34, z, r, w, r, 0, 0, pi / 2, bike)
+      mesh(wheel, c, 0, 0.314, z, r, w, r, 0, 0, pi / 2, bike)
     oval(orange, 0, 0.53, z, 0.16, 0.155, 0.35, bike)
   }
   box(steel, 0, 0.36, 0.01, 0.45, 0.13, 1.17, 0, bike)
@@ -72,9 +82,14 @@ export function createActors() {
     const p = group(),
       body = group(p, 0, ride ? 0.96 : 0.84, 0),
       legs = []
+    // Preserve the walking hip pivot. The crown of the head is 1.75 m
+    // above the ground at rest, and the helmet tops out just below it.
+    if (ride) p.scale.copy(bike.scale)
+    else body.scale.set(0.82, 0.873, 0.84)
     oval(color, 0, 0.29, 0, 0.289, 0.416, 0.204, body)
     oval(color, 0, 0.54, -0.086, 0.29, 0.15, 0.23, body)
     cyl(skin, 0, 0.62, 0, 0.095, 0.19, body)
+    const headStart = body.children.length
     oval(skin, 0, 0.826, 0.03, 0.204, 0.244, 0.196, body)
     oval(dark, 0, 0.91, -0.038, 0.229, 0.237, 0.2, body)
     if (!ride) {
@@ -86,6 +101,12 @@ export function createActors() {
       oval(orange, 0, 0.946, 0.016, 0.063, 0.284, 0.283, body)
       oval(steel, 0, 0.824, 0.066, 0.275, 0.063, 0.287, body)
       oval(cream, 0, 0.96, 0.247, 0.267, 0.049, 0.168, body)
+    }
+    // Scale face, hair and helmet together about the neck before merging.
+    for (const piece of body.children.slice(headStart)) {
+      piece.position.multiplyScalar(0.8)
+      piece.position.y += 0.62 * (1 - 0.8)
+      piece.scale.multiplyScalar(0.8)
     }
     box(mint, 0, 0.288, -0.226, 0.426, 0.464, 0.163, 0, body)
     oval(mint, 0, 0.51, -0.226, 0.214, 0.084, 0.083, body)
@@ -111,20 +132,20 @@ export function createActors() {
         0.076,
         body,
       )
-      const leg = group(p, j * (ride ? 0.21 : 0.127), ride ? 0.969 : 0.87, 0)
+      const leg = group(p, j * (ride ? 0.21 : 0.111), ride ? 0.969 : 0.87, 0)
       legs.push(leg)
       if (ride) {
         rod(jeans, [0, 0, 0], [j * 0.047, -0.19, 0.37], 0.117, leg)
         rod(jeans, [j * 0.047, -0.19, 0.37], [j * 0.047, -0.45, 0.213], 0.096, leg)
-      } else cyl(jeans, 0, -0.356, 0, 0.104, 0.744, leg)
+      } else cyl(jeans, 0, -0.373, 0, 0.093, 0.773, leg)
       oval(
         white,
         ride ? j * 0.047 : 0,
-        ride ? -0.45 : -0.733,
+        ride ? -0.45 : -0.772,
         ride ? 0.255 : 0.069,
-        0.112,
+        0.101,
         0.083,
-        0.174,
+        0.162,
         leg,
       )
       combine(leg, npcMat)

@@ -24,16 +24,16 @@ const glow = new T.Color(2.5, 2.93, 3.14),
   warm = new T.Color(2.79, 1.75, 0.64)
 const seats = [0x6e7485, 0x74a03f, 0x248374]
 const tones = [0x82b699, 0xe49063, 0x739db7, 0xe8c96f, 0xcb807b]
-function seated(x, z, j, shirt, hair) {
+export function seated(x, z, j, shirt, hair) {
   const skin = 0xf8b47e
-  oval(shirt, x, 0.805, z, 0.264, 0.366, 0.188)
-  cyl(skin, x, 1.139, z, 0.1, 0.16)
-  oval(skin, x, 1.301, z - j * 0.047, 0.191, 0.214, 0.18)
-  oval(hair, x, 1.372, z + j * 0.018, 0.211, 0.21, 0.186)
-  if (j > 0) oval(hair, x, 1.221, z + j * 0.16, 0.089, 0.23, 0.099)
+  oval(shirt, x, 0.732, z, 0.236, 0.301, 0.163)
+  cyl(skin, x, 1.008, z, 0.08, 0.156)
+  oval(skin, x, 1.154, z - j * 0.038, 0.142, 0.166, 0.141)
+  oval(hair, x, 1.221, z + j * 0.014, 0.154, 0.162, 0.146)
+  if (j > 0) oval(hair, x, 1.115, z + j * 0.14, 0.079, 0.173, 0.077)
   for (const d of [-1, 1]) {
-    oval(hair, x + d * 0.083, 1.31, z - j * 0.204, 0.015, 0.025, 0.013)
-    rod(shirt, [x + d * 0.197, 1.01, z], [x + d * 0.328, 0.78, z - j * 0.17], 0.085)
+    oval(hair, x + d * 0.061, 1.154, z - j * 0.164, 0.014, 0.02, 0.012)
+    rod(shirt, [x + d * 0.178, 0.906, z], [x + d * 0.328, 0.78, z - j * 0.17], 0.085)
     rod(skin, [x + d * 0.328, 0.78, z - j * 0.17], [x + d * 0.21, 0.91, z - j * 0.46], 0.065)
     rod(0x334755, [x + d * 0.115, 0.568, z], [x + d * 0.116, 0.512, z - j * 0.37], 0.098)
     cyl(0x334755, x + d * 0.116, 0.306, z - j * 0.37, 0.092, 0.427)
@@ -44,7 +44,7 @@ function seated(x, z, j, shirt, hair) {
 // Soft contact shadows are shared by all the chairs at one table. Indoor
 // furniture is lit diffusely and does not need to enter the campus shadow map.
 const shadows = []
-function contact(x, z, w, d) {
+export function contact(x, z, w, d) {
   const point = frame(placement.tr, x, z)
   shadows.push(
     new T.Matrix4()
@@ -53,7 +53,7 @@ function contact(x, z, w, d) {
       .setPosition(point.x, placement.level + 0.021, point.z),
   )
 }
-function bakeContacts() {
+export function bakeContacts() {
   const shape = new T.CircleGeometry(1, 16).rotateX(-pi / 2)
   const colors = new Float32Array(shape.attributes.position.count * 4)
   colors[3] = 0.32
@@ -64,7 +64,7 @@ function bakeContacts() {
   shadows.length = 0
   scene.add(m)
 }
-function table(x, z, level, order, layout) {
+export function table(x, z, level, order, layout) {
   const bar = layout === 'long' && level === 1
   const wall = layout === 'lightWall'
   const w = bar ? 3.18 : 2.05,
@@ -133,7 +133,7 @@ const menu = [
   ['烧腊', '石锅拌饭', '面食', '麻辣烫', '西北风味', '饮品'],
   ['中华美食荟', '亚太美食荟', '无界美食荟', '自选餐', '烤鱼', '饮品'],
 ]
-function counters(tr, count, level, start = 0) {
+export function counters(tr, count, level, start = 0, stalls = null) {
   placement.tr = tr
   const bay = 5.95,
     w = bay * count
@@ -164,9 +164,11 @@ function counters(tr, count, level, start = 0) {
       }
     }
     for (let k = 0; k < 6; k++) cyl(white, x + 1.51, 1.217 + k * 0.057, 1.434, 0.207, 0.045)
-    placement.interior = false
-    const label = menu[level][(start + j) % 6]
-    const bg = level === 2 ? '#1e3031' : level === 1 ? '#646968' : j % 2 ? '#a75228' : '#1b685e'
+    placement.interior = !!stalls
+    const label = stalls?.[j]?.[0] ?? menu[level][(start + j) % 6]
+    const bg =
+      stalls?.[j]?.[1] ??
+      (level === 2 ? '#1e3031' : level === 1 ? '#646968' : j % 2 ? '#a75228' : '#1b685e')
     sign(
       label,
       x,
@@ -209,6 +211,7 @@ function counters(tr, count, level, start = 0) {
       box([0x89a541, 0xeead59, 0xcf7144, 0xe4dc8e][(3 + j + n) % 4], q, 1.265, 1.22, 0.523, 0.084, 0.512)
     }
   }
+  placement.interior = false
 }
 function pendant(x, z) {
   cyl(0x9b703d, x, 3.75, z, 0.028, 0.809)

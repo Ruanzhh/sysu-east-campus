@@ -145,7 +145,12 @@ const distant = new Map([
 ])
 function updateTiles(x, z) {
   // Signs are textured planes, outside the instanced batches.
-  for (const m of signs) m.visible = (m.position.x - x) ** 2 + (m.position.z - z) ** 2 < 170 ** 2
+  for (const m of signs) {
+    const y = m.userData.room
+    m.visible =
+      (y === undefined || (cam.position.y > y - 0.5 && cam.position.y < y + 4.95)) &&
+      (m.position.x - x) ** 2 + (m.position.z - z) ** 2 < 170 ** 2
+  }
   for (const { mesh, near, far, full, coarse, room } of tiles3d) {
     const { center, radius } = mesh.boundingSphere
     const d = hypot(x - center.x, z - center.z) - radius
@@ -264,6 +269,7 @@ function sign(
     0,
     p,
   )
+  if (placement.interior) panel.userData.room = placement.level
   if (!p) signs.push(panel)
   return panel
 }

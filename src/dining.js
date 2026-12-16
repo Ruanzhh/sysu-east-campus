@@ -1,8 +1,5 @@
 import {
   T,
-  U,
-  W,
-  S,
   pi,
   abs,
   sin,
@@ -19,7 +16,6 @@ import {
   white,
   cream,
   steel,
-  stone,
   rod,
   scene,
   cube,
@@ -45,9 +41,9 @@ import {
   roomBlock,
 } from './diningPlan.js'
 import { diningRooms } from './diningRooms.js'
+import { thirdHall } from './thirdHall.js'
 
-const plaster = 0xfff9e8,
-  windowBlue = 0x335e68,
+const windowBlue = 0x335e68,
   aluminium = 0xc2ced0
 const sand = 0xe2b47c,
   grout = 0xc39c70,
@@ -550,9 +546,33 @@ function colonnade(tr, width, depth) {
     block(x, depth - 0.29, 0.5, 0.5, roof)
   }
 }
+const tire = new T.TorusGeometry(0.328, 0.034, 5, 14)
+function parkedCycles(t, count) {
+  const previous = placement.tr
+  placement.tr = t
+  block(0, 0, 2.51, count - 0.18, 1.31)
+  box(guard, 0.77, 0.29, 0, 0.073, 0.076, count - 0.23)
+  for (let j = 0; j < count; j++) {
+    const x = 0.12 * (j % 3),
+      z = j - (count - 1) / 2
+    const paint = [0x216978, 0xdaa337, 0x669585, 0xb45136][j % 4]
+    for (const side of [-1, 1]) {
+      mesh(tire, 0x223640, x + side * 0.61, 0.375, z, 1, 1, 1)
+      cyl(aluminium, x + side * 0.61, 0.375, z, 0.068, 0.11)
+    }
+    rod(paint, [x - 0.61, 0.375, z], [x + 0.12, 0.36, z], 0.041)
+    rod(paint, [x - 0.61, 0.375, z], [x - 0.26, 0.868, z], 0.039)
+    rod(paint, [x - 0.26, 0.868, z], [x + 0.12, 0.36, z], 0.042)
+    rod(paint, [x + 0.12, 0.36, z], [x + 0.47, 0.85, z], 0.049)
+    rod(steel, [x + 0.61, 0.375, z], [x + 0.4, 1.19, z], 0.031)
+    box(steel, x - 0.26, 0.91, z, 0.33, 0.081, 0.19)
+    box(steel, x + 0.4, 1.168, z, 0.068, 0.068, 0.52)
+    box(paint, x + 0.7, 0.87, z, 0.31, 0.246, 0.363)
+  }
+  placement.tr = previous
+}
 function forecourt() {
   placement.tr = west
-  const tire = new T.TorusGeometry(0.328, 0.034, 5, 14)
   // The free-standing menu board is tucked against the inner stringer.
   box(steel, -14.1, 0.517, 0.78, 0.82, 0.12, 0.55)
   box(0x85412c, -14.1, 1.37, 0.78, 0.84, 1.68, 0.141)
@@ -576,25 +596,7 @@ function forecourt() {
   }
   block(-14.1, 0.78, 0.84, 0.56, 2.21)
   // Parked cycles under the landing in the 03:08 side view.
-  block(-15.42, cz / 2, 2.51, 6.82, 1.31)
-  box(guard, -14.65, 0.29, cz / 2, 0.073, 0.076, 6.77)
-  for (let j = 0; j < 7; j++) {
-    const x = -15.39 + 0.12 * (j % 3),
-      z = 14.24 + j
-    const paint = [0x216978, 0xdaa337, 0x669585, 0xb45136][j % 4]
-    for (const side of [-1, 1]) {
-      mesh(tire, 0x223640, x + side * 0.61, 0.375, z, 1, 1, 1)
-      cyl(aluminium, x + side * 0.61, 0.375, z, 0.068, 0.11)
-    }
-    rod(paint, [x - 0.61, 0.375, z], [x + 0.12, 0.36, z], 0.041)
-    rod(paint, [x - 0.61, 0.375, z], [x - 0.26, 0.868, z], 0.039)
-    rod(paint, [x - 0.26, 0.868, z], [x + 0.12, 0.36, z], 0.042)
-    rod(paint, [x + 0.12, 0.36, z], [x + 0.47, 0.85, z], 0.049)
-    rod(steel, [x + 0.61, 0.375, z], [x + 0.4, 1.19, z], 0.031)
-    box(steel, x - 0.26, 0.91, z, 0.33, 0.081, 0.19)
-    box(steel, x + 0.4, 1.168, z, 0.068, 0.068, 0.52)
-    box(paint, x + 0.7, 0.87, z, 0.31, 0.246, 0.363)
-  }
+  parkedCycles(frame(west, -15.39, 17.24), 7)
   // Raised grass border, tree pits and fine contrasting joints around the apron.
   box(0x77934a, -21.5, 0.024, 16, 5.16, 0.047, 31.9)
   for (const x of [-24.13, -18.86]) box(0xb6a88b, x, 0.04, 16, 0.134, 0.08, 31.9)
@@ -662,97 +664,10 @@ function firstHall() {
   return move
 }
 
-function thirdHall() {
-  // Tangents around the three rounded corners. Build the shell, glass and
-  // collision from the same perimeter, leaving the diagonal lane open.
-  const curve = new T.Shape()
-  curve.moveTo(613, -1275)
-  curve.quadraticCurveTo(606, -1267, 617, -1263)
-  curve.lineTo(662, -1247)
-  curve.quadraticCurveTo(672, -1243, 673, -1253)
-  curve.lineTo(680, -1327)
-  curve.quadraticCurveTo(681, -1341, 670, -1335)
-  curve.lineTo(613, -1275)
-  const points = curve.getPoints(5)
-  const solid = new T.ExtrudeGeometry(curve, { depth: 13.51, bevelEnabled: false })
-  placement.level = 0
-  mesh(solid, 0xcb9265, U(0), 0, W(0), S, S, 1, 0, -pi / 2)
-  placement.level = null
-  for (let i = 1; i < points.length; i++) {
-    const p = points[i - 1],
-      q = points[i],
-      w = p.distanceTo(q) * S
-    if (w < 0.1) continue
-    const x = U((p.x + q.x) / 2),
-      z = W(-(p.y + q.y) / 2)
-    placement.tr = { x, z, a: atan2(q.y - p.y, q.x - p.x), k: 1, y: 1 }
-    block(0, 0, w + 0.1, 0.57, 13.51, '至善园 11 号')
-    for (const h of [2.38, 6.72, 11.12]) {
-      box(windowBlue, 0, h, 0, w + 0.21, 2.81, 0.54)
-      box(plaster, 0, h + 1.59, 0, w + 0.48, 0.39, 1.12)
-      box(0x83a8a8, 0, h + 0.896, -0.29, w + 0.057, 0.76, 0.092)
-      box(cream, 0, h - 1.406, -0.23, w + 0.12, 0.126, 0.45)
-    }
-    const n = Math.ceil(w / 4.82)
-    for (let k = 0; k < n; k++) {
-      box(cream, w * (k / n - 0.5), 6.73, 0, 0.36, 13.49, 0.76)
-      if (w > 4.25) box(0xb4c8c3, w * ((k + 0.5) / n - 0.5), 6.73, -0.318, 0.097, 13.49, 0.119)
-    }
-    box(cream, 0, 13.51, 0, w + 0.4, 0.49, 1.12)
-    if (w > 40) {
-      box(0x254e52, 0, 1.96, 0, 10, 3.93, 0.95)
-      for (let m = -4; m <= 4; m++) box(aluminium, m * 1.23, 1.7, -0.487, 0.075, 3.37, 0.077)
-      for (const h of [1.2, 1.39, 3.31])
-        box(h === 1.2 ? 0xb75437 : aluminium, 0, h, -0.516, 9.91, 0.095, 0.054)
-      for (const j of [-1, 1]) cyl(white, j * 0.26, 1.41, -0.658, 0.046, 1.19)
-      box(stone, 0, 4.02, 0, 14.2, 0.38, 4.44)
-      box(0x236362, 0, 4.03, -2.13, 14.23, 0.31, 0.23)
-      for (const j of [-1, 1]) {
-        box(0x164f51, j * 8.4, 1.54, -0.44, 1.93, 2.48, 0.2)
-        box(0xf0e4c2, j * 8.4, 1.54, -0.562, 1.7, 2.16, 0.052)
-        for (let row = 0; row < 5; row++) {
-          box(
-            row % 2 ? 0x81654a : 0x438178,
-            j * 8.4,
-            2.33 - row * 0.364,
-            -0.61,
-            1.31,
-            row === 0 ? 0.24 : 0.058,
-            0.06,
-          )
-        }
-      }
-      for (const j of [-1, 1]) {
-        cyl(plaster, j * 6.48, 1.93, -1.69, 0.24, 3.9)
-        block(j * 6.48, -1.69, 0.45, 0.45, 3.86)
-      }
-      sign(
-        i === 12 ? '至善园 11 号' : '三饭  1F    ·    四饭  2F',
-        0,
-        4.37,
-        -2.24,
-        11,
-        1.2,
-        pi,
-        '#17655d',
-      )
-    }
-  }
-  placement.tr = null
-  // Fill the footprint on the map without a rectangular obstruction at the tip.
-  for (let w = 1249; w < 1336; w += 3) {
-    const cuts = []
-    for (let i = 1; i < points.length; i++) {
-      const p = points[i - 1],
-        q = points[i]
-      if (p.y > -w !== q.y > -w) cuts.push(p.x + ((q.x - p.x) * (-w - p.y)) / (q.y - p.y))
-    }
-    if (cuts.length === 2 && abs(cuts[1] - cuts[0]) > 7)
-      block(U((cuts[0] + cuts[1]) / 2), W(w), (abs(cuts[1] - cuts[0]) - 6) * S, 3.03 * S, 13.51)
-  }
-}
 export function dining() {
   const update = firstHall()
-  thirdHall()
+  const { pane, finish } = glazing()
+  thirdHall(pane, rail, parkedCycles)
+  finish()
   return update
 }

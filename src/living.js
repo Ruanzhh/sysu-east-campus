@@ -16,6 +16,7 @@ import {
   cyl,
   block,
   mesh,
+  rod,
   sign,
   cream,
   steel,
@@ -24,7 +25,16 @@ import {
   placement,
 } from './engine.js'
 import { roads } from './roads.js'
-import { angle as hallAngle, diningPoint } from './diningPlan.js'
+import {
+  angle as hallAngle,
+  diningPoint,
+  third,
+  thirdPoint,
+  thirdFrame,
+  northSide,
+  rotunda,
+  siteSide,
+} from './diningPlan.js'
 
 const summit = [533, 1115],
   rx = 45 * S,
@@ -104,6 +114,8 @@ export function livingPaving(c, mask, mini) {
   pave(c, ...diningPoint(-9, -6.3), hallAngle, 28, 13, near)
   pave(c, ...diningPoint(-14, 17.3), hallAngle, 9, 35.55, near)
   pave(c, ...diningPoint(17.8, -8.1), hallAngle, 27.4, 7.5, near)
+  pave(c, ...thirdPoint(48, -3.45), third.a, 86, 7.45, near)
+  pave(c, ...thirdPoint(3.9, 27.3), thirdFrame(northSide).a, 25.2, 16.6, near)
   pave(c, 486, 1048.4, 0.744, 77.7, 5.1, near)
   pave(c, 533, 1027, 0.08, 10.05, 22.2, near)
   const path = (p, width, color) => {
@@ -116,20 +128,35 @@ export function livingPaving(c, mask, mini) {
   // Asphalt continues smoothly past the crest into the fork. On the other
   // side of the junction the narrower paths are paved in warm concrete.
   c.lineJoin = c.lineCap = 'round'
-  const forks = roads.filter((r) =>
-    [
-      '生活区入口',
-      '教学区门岗',
-      '生活区门岗',
-      '第一食堂',
-      '中二横路',
-      '明德园 6 号',
-      '生活区环岛',
-    ].includes(r.name),
+  const forks = roads.filter(
+    (r) =>
+      (r.name === '至善园' && r.p[0] === 691 && r.p[1] === 1210) ||
+      [
+        '生活区入口',
+        '教学区门岗',
+        '生活区门岗',
+        '第一食堂',
+        '中二横路',
+        '明德园 6 号',
+        '生活区环岛',
+        '第三食堂',
+      ].includes(r.name),
   )
   const north = [348, 1025, 354, 1019]
   // Red pavers along the two streets meet at the foot of the exterior stairs.
   const walk = [551, 1209, 580.2, 1241, 610.5, 1229.4, 636.5, 1218.9, 680.6, 1206.3]
+  // The brick path wraps the glazed tip and continues towards the works.
+  const rim = rotunda.map(([q, d]) => thirdPoint(94.8 + (q - 94.8) * 1.37, 8 + (d - 8) * 1.37))
+  const lane = [
+    ...rim.flat(),
+    ...thirdPoint(
+      siteSide.x + 43 * cos(siteSide.a) - 2.32 * sin(siteSide.a),
+      siteSide.z - 43 * sin(siteSide.a) - 2.32 * cos(siteSide.a),
+    ),
+    ...thirdPoint(29.2, 73.1),
+  ]
+  path(lane, 2.39, '#b9aca2')
+  path(lane, 2.05, '#b87965')
   path(walk, 5.58, '#cbb8a1')
   path(walk, 4.98, '#b86e55')
   path(north, 12.7, '#d3c4af')
@@ -138,7 +165,8 @@ export function livingPaving(c, mask, mini) {
   for (const r of forks) path(r.p, r.width, '#69737b')
   c.setLineDash([2.86, 3.55])
   for (const r of forks)
-    if (r.name !== '生活区环岛' && r.name !== '明德园 6 号') path(r.p, 0.152, '#fff5d5')
+    if (!['生活区环岛', '明德园 6 号', '第三食堂', '至善园'].includes(r.name))
+      path(r.p, 0.152, '#fff5d5')
   c.setLineDash([])
   for (const [u, w, a, d] of [
     [384, 902, 0, 7.6],
@@ -147,7 +175,7 @@ export function livingPaving(c, mask, mini) {
     [557, 1199, 2.3, 6.6],
     [555, 1220, 0.72, 7.18],
     [610, 1160, 1.57, 6.42],
-    [693, 1242, 0.07, 5.32],
+    [681.23, 1242, 0.037, 5.34],
     [723, 1371, pi / 2, 6.11],
     [689, 1211, 1.22, 8.12],
     [676, 1354, 0.7, 5.61],
@@ -181,6 +209,25 @@ function plantedRing() {
     z = W(1371)
   cyl(0xb6ae97, x, 0.12, z, 18.17 * S, 0.26)
   cyl(0x85aa52, x, 0.27, z, 17.76 * S, 0.12)
+  // Circular walk and crown light visible behind the glazed corner.
+  cyl(0xc9c4ad, x, 0.34, z, 9.25, 0.067)
+  cyl(0x83aa4f, x, 0.39, z, 7.7, 0.06)
+  cyl(0xaba993, x, 0.64, z, 0.83, 0.61)
+  cyl(0xf4f2db, x, 8.22, z, 0.142, 15.52)
+  block(x, z, 1.25, 1.25, 15.9)
+  for (let j = 0; j < 9; j++) {
+    const a = (j * tau) / 9,
+      dx = cos(a),
+      dz = sin(a)
+    rod(cream, [x, 15.26, z], [x + 1.55 * dx, 17.52, z + 1.55 * dz], 0.065)
+    rod(
+      cream,
+      [x + 1.55 * dx, 17.52, z + 1.55 * dz],
+      [x + 1.55 * cos(a + tau / 9), 17.52, z + 1.55 * sin(a + tau / 9)],
+      0.045,
+    )
+    mesh(ball, 0xfff5ce, x + 1.55 * dx, 17.72, z + 1.55 * dz, 0.187, 0.217, 0.187)
+  }
   for (let i = 0; i < 74; i++) {
     const a = (i * tau) / 74,
       r = 19.33

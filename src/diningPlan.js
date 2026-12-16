@@ -47,19 +47,29 @@ export const outline = [
 ]
 // The same contour drives the map, slab and floor lookup at every storey.
 export function diningMap(ctx) {
-  ctx.save()
-  ctx.translate(west.x, west.z)
-  ctx.rotate(-angle)
-  ctx.beginPath()
-  for (const [x, z] of outline) ctx.lineTo(x, z)
-  ctx.closePath()
-  ctx.fill()
-  ctx.fillRect(stair.left, 0, stair.right - stair.left, cz)
-  ctx.restore()
+  for (const [base, points] of [
+    [west, outline],
+    [third, thirdOutline],
+  ]) {
+    ctx.save()
+    ctx.translate(base.x, base.z)
+    ctx.rotate(-base.a)
+    ctx.beginPath()
+    for (const [x, z] of points) ctx.lineTo(x, z)
+    ctx.closePath()
+    ctx.fill()
+    if (base === west) ctx.fillRect(stair.left, 0, stair.right - stair.left, cz)
+    ctx.restore()
+  }
 }
-export function slab(points, top, depth, color) {
-  const shape = new T.Shape(points.map(([x, z]) => new T.Vector2(x, -z)))
-  const slab = new T.ExtrudeGeometry(shape, { depth, bevelEnabled: false })
+export function planShape(points, holes) {
+  const vertices = (p) => p.map(([x, z]) => new T.Vector2(x, -z))
+  const shape = new T.Shape(vertices(points))
+  for (const hole of holes) shape.holes.push(new T.Path(vertices(hole)))
+  return shape
+}
+export function slab(points, top, depth, color, holes = []) {
+  const slab = new T.ExtrudeGeometry(planShape(points, holes), { depth, bevelEnabled: false })
   mesh(slab, color, 0, top - depth, 0, 1, 1, 1, 0, -pi / 2)
 }
 export const levelHeight = 4.5,
@@ -81,11 +91,11 @@ const floorNumber = (height) => clamp(Math.round((height - sill) / levelHeight),
 export function roomBlock(x, z, w, d, h = 1.15) {
   block(x, z, w, d, h, '', placement.level)
 }
-function inside(x, z) {
+function inside(x, z, contour = outline) {
   let hit = false
-  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
-    const [x1, z1] = outline[i],
-      [x2, z2] = outline[j]
+  for (let i = 0, j = contour.length - 1; i < contour.length; j = i++) {
+    const [x1, z1] = contour[i],
+      [x2, z2] = contour[j]
     if (z1 > z !== z2 > z && x < ((x2 - x1) * (z - z1)) / (z2 - z1) + x1) hit = !hit
   }
   return hit
@@ -94,7 +104,8 @@ function inside(x, z) {
 // the third floor is stacked over the outer run. The height hint separates
 // those two runs, including when descending from the upper landing.
 export function diningHeight(X, Z, margin = 0, near = 0) {
-  if (X < U(548) || X > U(684) || Z < W(1161) || Z > W(1243)) return 0
+  if (Z > W(1243)) return thirdHeight(X, Z, margin, near)
+  if (X < U(548) || X > U(684) || Z < W(1161)) return 0
   const [x, z] = doorCoords(X, Z)
   const { left, mid, right, foot, turn, returnAt, end, steps } = stair
   const d = Math.min(z, cz - z)
@@ -126,10 +137,12 @@ export function diningHeight(X, Z, margin = 0, near = 0) {
   return inside(x, z) ? storey(floorNumber(near)) : 0
 }
 export function inDiningRoom(X, Z) {
+  if (Z > W(1243)) return thirdInterior(X, Z)
   const [x, z] = doorCoords(X, Z)
   return x > stair.right && z > 0.85 && (x > 0 || z < cz)
 }
 export function diningRegion(X, Z, y) {
+  if (Z > W(1243)) return thirdRegion(X, Z, y)
   const [x, z] = doorCoords(X, Z)
   if (x < stair.right && z >= 0 && z <= cz) {
     if (y <= sill) return '一饭外梯 · 入口'
@@ -140,4 +153,110 @@ export function diningRegion(X, Z, y) {
   if (y >= storey(2) - 0.01) return '第五食堂 · 三楼'
   if (y >= storey(1) - 0.01) return '第二食堂 · 二楼'
   return '第一食堂 · 就餐区'
+}
+
+// 至善园 11 号. Local x points along the dormitory side towards the roundabout.
+// The column grid and doors use metres from axes 1 / L of the ground-floor plan.
+const u3 = 671.65,
+  w3 = 1249.65
+export const third = { x: U(u3), z: W(w3), a: (-85.35 * pi) / 180, k: 1, y: 1 }
+const c3 = cos(third.a),
+  s3 = sin(third.a)
+export function thirdPoint(x, z) {
+  return [u3 + (x * c3 + z * s3) / S, w3 + (z * c3 - x * s3) / S]
+}
+function relative({ x, z, a }, X, Z) {
+  return [(X - x) * cos(a) - (Z - z) * sin(a), (X - x) * sin(a) + (Z - z) * cos(a)]
+}
+export const thirdFrame = ({ x, z, a }) => frame(third, x, z, a)
+function arc(x, z, r, a, b, n) {
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const t = ((a + ((b - a) * i) / n) * pi) / 180
+    return [x + r * cos(t), z + r * sin(t)]
+  })
+}
+export const rotunda = arc(94.8, 8, 8, -90, 51.5, 17),
+  kitchenEnd = arc(23.7, 63, 9.2, 51.5, 164, 12),
+  cafeEnd = arc(3.9, 7.7, 7.7, 164, 270, 12)
+export const thirdOutline = [...rotunda, ...kitchenEnd, ...cafeEnd]
+function edge([x, z], [X, Z]) {
+  return { x, z, a: Math.atan2(z - Z, X - x), length: Math.hypot(X - x, Z - z) }
+}
+const dormSide = edge([0, 0], rotunda[0])
+export const siteSide = edge(rotunda.at(-1), kitchenEnd[0]),
+  northSide = edge(kitchenEnd.at(-1), cafeEnd[0])
+// Recesses, approach steps and openings are measured along each facade.
+export const treeBays = [1.5, 10.55, 22.48, 34.6, 46.8, 61.85, 71.1, 81.86, 95.33]
+export const porches = [
+  { side: dormSide, start: 43.2, end: 94.2, setback: 3.7, doors: [56, 67.5, 85.5, 91] },
+  { side: siteSide, start: 18, end: 40, setback: 3.1, doors: [26, 33.5] },
+  { side: northSide, start: 34, end: 48, setback: 3.25, doors: [41] },
+]
+// The first two stairs open off opposite galleries. The third is the shorter
+// north entrance route. Upper flights follow the ground-floor wells.
+export const well = { run: tread * stair.steps, length: 7.65, width: 6 }
+export const stairs3 = [
+  frame(dormSide, 39.6, 7.2, pi),
+  frame(siteSide, 16.8, 6.8, pi),
+  frame(dormSide, 10.6, 16.8, pi),
+]
+// Start a few paces before the up flight, aligned with its centre line.
+export function thirdStairView(index) {
+  const t = stairs3[index],
+    p = frame(t, -3.5, well.width / 4)
+  return [...thirdPoint(p.x, p.z), 90 + ((third.a + t.a) * 180) / pi, 0.225]
+}
+export const wells = stairs3.map((t) =>
+  [
+    [0, 0],
+    [well.length, 0],
+    [well.length, well.width],
+    [0, well.width],
+  ].map(([x, z]) => {
+    const p = frame(t, x, z)
+    return [p.x, p.z]
+  }),
+)
+function onStair(x, z) {
+  for (const t of stairs3) {
+    const [q, d] = relative(t, x, z)
+    if (q >= 0 && q <= well.length && d >= 0 && d <= well.width) return [q, d]
+  }
+}
+function thirdHeight(X, Z, margin, near) {
+  if (X < U(605) || X > U(689) || Z > W(1341)) return 0
+  const [x, z] = relative(third, X, Z)
+  for (const { side, start, end } of porches) {
+    const [q, d] = relative(side, x, z)
+    if (q >= start - margin && q <= end + margin && d < 0 && d >= -2.7 - margin) {
+      if (d >= -1.9 - margin) return sill
+      return d >= -2.3 - margin ? 0.3 : 0.15
+    }
+  }
+  if (!inside(x, z, thirdOutline)) return 0
+  const flight = onStair(x, z)
+  if (!flight) return storey(floorNumber(near))
+  const [q, d] = flight
+  // A single XY can be a return from 3F or a climb from 1F. At exactly 2F
+  // the two adjacent lanes lead in opposite vertical directions.
+  const up = d < well.width / 2
+  const base = storey(near > storey(1) + (up ? -0.01 : 0.01) ? 1 : 0)
+  const n = clamp(Math.ceil(q / tread), 0, stair.steps)
+  return base + (up ? n : 2 * stair.steps - n) * riser
+}
+function thirdInterior(X, Z) {
+  const [x, z] = relative(third, X, Z)
+  if (onStair(x, z)) return false
+  return !porches.some(({ side, start, end, setback }) => {
+    const [q, d] = relative(side, x, z)
+    return q >= start && q <= end && d < setback
+  })
+}
+function thirdRegion(X, Z, y) {
+  const [x, z] = relative(third, X, Z)
+  if (onStair(x, z)) return y > storey(1) + 0.01 ? '至善园 · 三楼活动中心楼梯' : '至善园 · 二楼四饭楼梯'
+  if (y >= storey(2) - 0.01) return '至善园 · 三楼活动中心'
+  if (y >= storey(1) - 0.01) return '第四食堂 · 二楼'
+  if (x > 92) return '第三食堂 · 弧形厅'
+  return thirdInterior(X, Z) ? '第三食堂 · 就餐区' : '第三食堂 · 门廊'
 }

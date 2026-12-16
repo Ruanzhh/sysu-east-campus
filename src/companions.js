@@ -1,5 +1,6 @@
 import { T, $, cam, scene, V, pi, sin, cos, abs, min, hypot } from './engine.js'
 import { colors } from './room-protocol.js'
+import { seatRider } from './actors.js'
 
 // Peers share the local meshes. Only each scooter's paint and a small DOM
 // nameplate belong to that peer, so joining and leaving do not clone textures.
@@ -94,8 +95,7 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
       if (ride) {
         p.scooter.position.set(p.x, y, p.z)
         p.scooter.rotation.set(pitch(p.x, p.z, p.yaw), p.yaw, 0, 'YXZ')
-        p.seated.position.set(p.x - 0.1 * sin(p.yaw), y, p.z - 0.1 * cos(p.yaw))
-        p.seated.rotation.copy(p.scooter.rotation)
+        seatRider(p.scooter, p.seated)
       } else {
         const speed = age > 0.65 ? 0 : v
         p.phase += speed * dt * 3
@@ -104,7 +104,7 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         p.legs.forEach((l, i) => (l.rotation.x = sin(p.phase + i * pi) * min(abs(speed) * 0.15, 0.65)))
         p.torso.position.y = 0.84 + 0.04 * abs(sin(p.phase))
       }
-      projected.set(p.x, y + (ride ? 2.42 : 2.22) + d * 0.015, p.z).project(cam)
+      projected.set(p.x, y + 1.98 + d * 0.015, p.z).project(cam)
       const on =
         d < 95 &&
         projected.z < 1 &&

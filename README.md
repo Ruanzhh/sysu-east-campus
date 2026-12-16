@@ -26,7 +26,7 @@ npm run dev
 | Shift / 空格 | 按住前进键时加速 / 刹车 |
 | 鼠标拖动 | 环视、仰视 |
 | M | 打开地图，可选取景点、导航、任务或环校计时赛 |
-| L | 依次切换 70 个取景点，前 7 个仍是图书馆机位 |
+| L | 依次切换 82 个取景点，前 7 个仍是图书馆机位 |
 | G | 以步行状态到达南门近景，按住 W 进入预约书柜区 |
 | P / R | 暂停 / 回到中央草坪 |
 
@@ -40,7 +40,9 @@ npm run dev
 
 **从一饭上三楼**　按 M 选「一饭门前」，按 F 下车，走左侧坡道或正门台阶进入第一食堂。要上楼，走玻璃门右侧的外梯。二楼平台通向第二食堂，沿旁边一段楼梯折返，再转一次就到三楼的第五食堂。也可直达「一饭二楼」「三楼五饭」「五饭灯墙」。[查看楼层路线和实机画面](docs/living.md#明德园-11-号的三层食堂)。
 
-**从图书馆出发**。按 M 选择「公教楼西入口」，穿过连廊沿院内小路骑到筱园东路。想走另一侧，选「谷河桥头」，沿湖岸经过筱园 2 号和三座人行桥。选「体育场入口」可骑到看台下，穿出后左右两边都有楼梯，按 F 下车再登上看台。取景点可以直接跳转，打卡导航则保留当前位置。
+**从三饭去四饭**　按 M 选「三饭东门」，按 F 下车。进门后沿窗边长廊向右走到东侧楼梯，或向左走到靠环岛的西侧楼梯。上半层、转身接着走，二楼是第四食堂。沿同一组楼梯再上一层能到活动中心。选「环岛看三饭」可以看弧形玻璃厅。[查看三饭平面依据和实机画面](docs/living.md#至善园-11-号的三饭四饭与活动中心)。
+
+**从图书馆出发**　按 M 选择「公教楼西入口」，穿过连廊沿院内小路骑到筱园东路。想走另一侧，选「谷河桥头」，沿湖岸经过筱园 2 号和三座人行桥。选「体育场入口」可骑到看台下，穿出后左右两边都有楼梯，按 F 下车再登上看台。取景点可以直接跳转，打卡导航则保留当前位置。
 
 **去谷河西岸**　按 M 选「环岛进山」，沿弯路上到圆台。向东沿山脊走到水边，原路回到圆台再往南下山，经过西岸小桥回到教学区门岗。也可以直接选「西岸小桥」，从河边反向上山。三条山径按校图描线，山脊、圆台的高度和林下铺装按画面估算。
 
@@ -70,8 +72,9 @@ npm run dev
 | 下穿隧道、顶层横路及跨路天桥 | [tunnel.js](src/tunnel.js)、[gates.js](src/gates.js)、[bridge.js](src/bridge.js) |
 | 谷河西岸林道、山脊与桥头 | [westBank.js](src/westBank.js) |
 | 生活区步道和宿舍组团 | [living.js](src/living.js)、[residences.js](src/residences.js) |
-| 食堂外立面、入口和外梯 | [dining.js](src/dining.js) |
-| 一饭轮廓、楼层和室内陈设 | [diningPlan.js](src/diningPlan.js)、[diningRooms.js](src/diningRooms.js) |
+| 两栋食堂的轮廓、楼层、楼梯高度和小地图 | [diningPlan.js](src/diningPlan.js) |
+| 一饭外立面、入口、外梯与通用餐桌、档口 | [dining.js](src/dining.js)、[diningRooms.js](src/diningRooms.js) |
+| 三饭、四饭和三楼活动中心 | [thirdHall.js](src/thirdHall.js)、[thirdRooms.js](src/thirdRooms.js) |
 | 2026 年施工区域、围挡和封路 | [construction.js](src/construction.js) |
 | 树木、路灯、绿化 | [landscape.js](src/landscape.js) |
 | 角色、行人和车辆 | [actors.js](src/actors.js) |
@@ -105,6 +108,6 @@ npm run build
 - 侧路向体育馆方向下坡。铺面参考[中大总务部的道路维修公告](https://zwc.sysu.edu.cn/article/631)。
 
 - 隧道参考[校方转载的历史照片](https://www.sysu.edu.cn/news/info/2171/640991.htm)和[改造公告](https://zwc.sysu.edu.cn/article/675)。两条引坡参考[航拍分流位置](https://www.bilibili.com/video/BV1DQ4y1Z762/?t=60)和[骑行视角](https://www.bilibili.com/video/BV1xa4y1u7Ad/?t=14)。路面比地面低约 4.9 米，教学区、生活区的模型最大纵坡分别约为 3.5% 和 4.7%。高差、纵坡、侧梯级数、柱距、顶板长度和天桥高度均为游戏估算。
-- 生活区按[研究生公寓施工公告](https://zwc.sysu.edu.cn/article/943)和[至善园 10 号改造公告](https://zwc.sysu.edu.cn/article/960)调整。贝岗村大街西段封闭，围挡位置以示意图估算。宿舍和食堂参照[东校园指南](https://ischool.sysu.edu.cn/zh-hans/article/541)。一饭三层均可步行，入口和内装参照[分段影像](docs/road-video.md)，首层保留装修前的就餐场景。
+- 生活区按[研究生公寓施工公告](https://zwc.sysu.edu.cn/article/943)和[至善园 10 号改造公告](https://zwc.sysu.edu.cn/article/960)调整。贝岗村大街西段封闭，围挡位置以示意图估算。宿舍和食堂参照[东校园指南](https://ischool.sysu.edu.cn/zh-hans/article/541)。一饭与三饭两栋楼的三层均可步行，入口和内装参照[分段影像](docs/road-video.md)，首层保留装修前的就餐场景。
 
 游戏模型由代码生成。仓库内的预览图均为实机截图。Three.js 的 MIT 许可随构建产物保留。

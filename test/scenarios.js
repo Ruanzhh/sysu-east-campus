@@ -1,5 +1,6 @@
 import { tunnelLocal } from './tunnel.js'
 import { bridgePath, streetPath } from './bridge.js'
+import { frame as localFrame, stairs3, porches } from './diningPlan.js'
 function runScenarios() {
   function scan() {
     const errors = []
@@ -68,6 +69,14 @@ function runScenarios() {
     return [results, state]
   }
   function movementTest() {
+    home()
+    walkPhase = 0
+    simulate(0)
+    const top = (p) => new T.Box3().setFromObject(p, true).max.y
+    const walkerH = top(walker.p) - walker.p.position.y
+    const riderH = top(rider.p) - bike.position.y + 0.06
+    if (abs(walkerH - 1.75) > 0.02 || riderH > walkerH || riderH < 1.69)
+      throw Error('站立和骑行人物高度异常 ' + [walkerH, riderH])
     function run(frames, input, bike = true, lawn = false) {
       home()
       x = U(lawn ? 735 : 379.7)
@@ -114,7 +123,14 @@ function runScenarios() {
     if (v > 12.6 || v < 9 || yaw < 0.9) throw Error('持续转向控速异常 ' + [v, yaw])
     home()
     keys = {}
-    return { road: road.speed, boost: mobile.speed, grass: lawn.speed, brake: Number(stop.toFixed(2)) }
+    return {
+      walkerH,
+      riderH,
+      road: road.speed,
+      boost: mobile.speed,
+      grass: lawn.speed,
+      brake: Number(stop.toFixed(2)),
+    }
   }
   function stepsTest() {
     const dt = 1 / 60
@@ -280,6 +296,11 @@ function runScenarios() {
       visit()
       simulate(0)
       if (collision(x, z)) throw Error('取景点不可达 ' + visits[i][0])
+      if (visits[i][0] === '三饭和四饭') {
+        draw()
+        if (!rider.p.visible || hypot(cam.position.x - x, cam.position.z - z) < 4.6)
+          throw Error('三饭西门镜头过近')
+      }
     }
     home()
     // Camera behind the player in the low portico, including the exit.
@@ -776,6 +797,120 @@ function runScenarios() {
     mount(true)
     if (!riding || d() > -6 || floorAt(x, z) !== 0 || state.found.filter((id) => id === 2).length !== 1)
       throw Error('一饭出门、取车或重复打卡异常')
+    // Ride up to the east entrance. Then take the three stairwells without
+    // using visit() to change floors, and leave through the other facades.
+    angleIndex = visits.findIndex(([name]) => name === '三饭东门')
+    visit()
+    go(134)
+    const atThird = (q, d) => point(thirdPoint(q, d))
+    const [stopX, stopZ] = atThird(56, -3.53)
+    if (!riding || hypot(x - stopX, z - stopZ) > 0.49 || diningY) throw Error('三饭门前骑行越界')
+    mount(false)
+    let stairTreads = 0
+    function walk3(q, d, expected = 0.45) {
+      const [X, Z] = atThird(q, d)
+      const budget = 90 + Math.ceil(hypot(x - X, z - Z) / 0.033)
+      keys = { KeyW: true }
+      for (let i = 0; hypot(x - X, z - Z) > 0.06; i++) {
+        if (i > budget) throw Error('三饭步行受阻 ' + [q, d, mu(x), mw(z), diningY])
+        const y = diningY
+        yaw = view = atan2(X - x, Z - z)
+        simulate(dt)
+        const dy = abs(y - diningY)
+        if (dy > 0.17) throw Error('三饭台阶断层 ' + [q, d, dy])
+        if (dy > 0.156) stairTreads++
+      }
+      keys = {}
+      if (abs(diningY - expected) > 0.01 || abs(walker.p.position.y - expected) > 0.01)
+        throw Error('三饭高度异常 ' + [q, d, expected, diningY])
+    }
+    function followFrame(transform, q, d, y) {
+      const p = localFrame(transform, q, d)
+      walk3(p.x, p.z, y)
+    }
+    function staircase3(t) {
+      const lane = (q, d, y) => followFrame(t, q, d, y)
+      const guard = localFrame(t, 2, 3)
+      if (!collision(...atThird(guard.x, guard.z))) throw Error('三饭楼梯中央扶手可穿过')
+      for (const [f, to] of [
+        [0, 1],
+        [1, 2],
+        [2, 1],
+        [1, 0],
+      ]) {
+        const up = f < to,
+          a = up ? 1.5 : 4.5,
+          b = 6 - a,
+          half = (storey(f) + storey(to)) / 2
+        lane(-1.94, a, storey(f))
+        lane(6.12, a, half)
+        tilt = -0.17
+        draw()
+        if (cam.position.y < half + 0.49 || cam.position.y > half + 3.75)
+          throw Error('三饭转角相机穿楼板')
+        lane(6.12, b, half)
+        lane(-1.94, b, storey(to))
+        if (!region().includes(['第三食堂', '第四食堂', '活动中心'][to]))
+          throw Error('三饭楼层定位 ' + region())
+        mount(true)
+        if (riding) throw Error('三饭楼内可骑车')
+        if (t === stairs3[0] && to === 2) {
+          walk3(42, 8.9, 9.45)
+          walk3(42, 24.5, 9.45)
+          if (!collision(...atThird(42, 27))) throw Error('三楼舞台无碰撞')
+          walk3(42, 8.9, 9.45)
+        }
+      }
+    }
+    walk3(56, -2.51, 0.15)
+    walk3(56, -2.1, 0.3)
+    walk3(56, 20.74)
+    if (!collision(...atThird(58.6, 17.73)) || !collision(...atThird(56, 31.89)))
+      throw Error('三饭卡座或档口无碰撞')
+    walk3(56, 8.87)
+    walk3(41.54, 8.87)
+    staircase3(stairs3[0])
+    walk3(41.54, 8.87)
+    walk3(12.79, 8.87)
+    walk3(12.79, 15.26)
+    staircase3(stairs3[2])
+    walk3(12.79, 15.26)
+    walk3(12.79, 8.87)
+    for (const q of [67.5, 85.5, 91]) {
+      walk3(q, 8.87)
+      walk3(q, -4.42, 0)
+      walk3(q, 8.87)
+    }
+    walk3(94.86, 8.39)
+    if (!region().includes('弧形厅') || !collision(...atThird(102.78, 8)))
+      throw Error('三饭弧形厅或玻璃窗异常')
+    walk3(76.47, 8.52)
+    walk3(76.47, 21.4)
+    staircase3(stairs3[1])
+    walk3(79.46, 24)
+    walk3(78.1, 26.3)
+    const side = porches[1].side
+    followFrame(side, 26, 5.13)
+    followFrame(side, 26, -4.5, 0)
+    followFrame(side, 33.5, -4.5, 0)
+    followFrame(side, 33.5, 5.1)
+    followFrame(side, 26, 5.13)
+    walk3(77.92, 26.32)
+    walk3(77.92, 20.78)
+    walk3(18, 20.78)
+    walk3(18, 25.63)
+    walk3(13.4, 25.63)
+    followFrame(porches[2].side, 41, 7)
+    followFrame(porches[2].side, 41, -4.5, 0)
+    mount(true)
+    if (!riding || stairTreads !== 336) throw Error('三饭取车或楼梯总级数异常 ' + stairTreads)
+    for (const label of ['三饭东侧楼梯', '三饭西侧楼梯', '三饭北侧楼梯']) {
+      angleIndex = visits.findIndex(([name]) => name === label)
+      visit()
+      go(215)
+      if (riding || abs(diningY - 2.7) > 0.01) throw Error(label + '直行未到半层平台')
+    }
+    home()
     // The two red construction areas and the intervening closed street must
     // stay impassable, including after route smoothing in either direction.
     const closed = [
@@ -841,6 +976,8 @@ function runScenarios() {
       diningSteps: 3,
       diningStairTreads: stairCount,
       diningFloors: 3,
+      thirdHallStairTreads: stairTreads,
+      thirdHallDoors: porches.flatMap((p) => p.doors).length,
       arcades: 3,
     }
   }

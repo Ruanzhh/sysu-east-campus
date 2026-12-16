@@ -62,6 +62,8 @@ import { dining } from './dining.js'
 import {
   diningHeight,
   diningPoint,
+  thirdPoint,
+  thirdStairView,
   diningRegion,
   inDiningRoom,
   diningMap,
@@ -70,7 +72,7 @@ import {
   doorCoords,
 } from './diningPlan.js'
 import { plantCampus } from './landscape.js'
-import { createActors } from './actors.js'
+import { createActors, seatRider } from './actors.js'
 import { multiplayer } from './multiplayer.js'
 import { poi, route, quests } from './destinations.js'
 import { createNavigator } from './navigation.js'
@@ -531,7 +533,9 @@ function simulate(dt) {
             : tunnelStep(a, b, 0.83)
               ? '隧道'
               : diningHeight(a, b, 0.83)
-                ? '一饭'
+                ? b > W(1243)
+                  ? '三饭'
+                  : '一饭'
                 : standHeight(a, b, 0.83)
                   ? '看台'
                   : gymHeight(a, b, 0.83)
@@ -556,8 +560,6 @@ function simulate(dt) {
   updateSouthDoors(x, z, dt)
   updateDiningDoors(x, z, dt, diningY)
   walkPhase += clamp(v * 3, -14.7, 14.7) * dt
-  rider.p.position.set(x, 0.06 + roadHeight(x, z), z - 0.1 * cos(yaw))
-  rider.p.position.x -= 0.1 * sin(yaw)
   walker.p.position.set(x, floorAt(x, z), z)
   walker.p.rotation.y = yaw
   walker.legs.forEach((l, i) => (l.rotation.x = sin(walkPhase + i * pi) * min(abs(v) * 0.15, 0.65)))
@@ -570,7 +572,7 @@ function simulate(dt) {
       lerp(bike.rotation.z, -steer * v * 0.016, 1 - Math.exp(-7 * dt)),
       'YXZ',
     )
-    rider.p.rotation.copy(bike.rotation)
+    seatRider(bike, rider.p)
   }
   if (drag === null && hold < t) orbit *= Math.exp(-5 * dt)
   view += wrap(yaw + orbit - view) * (1 - Math.exp(-9 * dt))
@@ -634,7 +636,9 @@ function draw(now = performance.now(), dt = 1 / 60) {
   )
   // In narrow corners ease into the view through the doorway rather
   // than filling the frame with the back of the avatar's head.
-  walker.p.visible = !riding && (!diningY || r > 1.67)
+  walker.p.visible = !riding && r > 2.08
+  rider.p.visible = riding && r > 2.45
+  bike.visible = !riding || rider.p.visible
   cam.position.set(x - dx * r, eyeY, z - dz * r)
   cam.lookAt(x + dx * 4, lensY + 0.14 * r - 4 * Math.tan(angle), z + dz * 4)
   sky.position.copy(cam.position)
@@ -956,7 +960,7 @@ const surroundings = [
   ['门诊部', 529, 1027, 91, 0.23],
   ['格致园 3 号', 476, 1182, -47, 0.25],
   ['中二横路', 645, 1224, -150, 0.26],
-  ['三饭和四饭', 636.1, 1310.2, 134, 0.247],
+  ['三饭和四饭', ...thirdPoint(83.45, 35.48), 133.14, 0.313],
   ['生活区环岛', 728, 1369, -117, 0.191],
   ['至善园', 766, 1298, 176, 0.208],
   ['慎思园', 621, 1421, -147, 0.221],
@@ -995,6 +999,18 @@ const surroundings = [
   ['一饭临街外梯', ...diningPoint(-17.54, 36.86), -137, 0.253],
   ['中二横路看一饭', 629, 1233, -163, 0.365],
   ['一饭路口', ...diningPoint(-18, -16.8), 76, 0.31],
+  ['三饭东门', ...thirdPoint(56, -11.4), -85.35, 0.298],
+  ['三饭主厅', ...thirdPoint(21.01, 20.7), -4, 0.21],
+  ['三饭东侧楼梯', ...thirdStairView(0)],
+  ['二楼四饭', ...thirdPoint(33.63, 21.34), -57, 0.154, 2],
+  ['三楼活动中心', ...thirdPoint(42, 17.6), -85.35, 0.19, 3],
+  ['三饭弧形厅', ...thirdPoint(93.6, 7.81), 4.65, 0.183],
+  ['三饭西侧楼梯', ...thirdStairView(1)],
+  ['中二横路看三饭', ...thirdPoint(-13.3, 31.62), 23, 0.328],
+  ['环岛看三饭', ...thirdPoint(119, 12), -168, 0.371],
+  ['三饭东廊', ...thirdPoint(66.7, 0.03), -17, 0.26],
+  ['三饭打饭窗口', ...thirdPoint(55.9, 27.58), -144, 0.191],
+  ['三饭北侧楼梯', ...thirdStairView(2)],
 ]
 const visits = [
   ['图书馆北门正面', 0, -90, 0, 0.115, true],
@@ -1048,7 +1064,7 @@ function visit() {
       const [X, Z] = tunnelWorld(base - dir * 2.1, -6.99)
       bike.position.set(X, roadHeight(X, Z) + 0.06, Z)
     } else if (diningHeight(x, z)) {
-      const [u, w] = diningPoint(-6, -6.7)
+      const [u, w] = z > W(1243) ? thirdPoint(50, -5.22) : diningPoint(-6, -6.7)
       bike.position.set(U(u), 0.06, W(w))
     } else if (standHeight(x, z)) bike.position.set(U(853), 0.06, W(700))
     else if (z > 80) bike.position.set(-11, 0.06, 98.9)
@@ -1080,6 +1096,7 @@ const districts = {
   教学区门岗: '中环路门岗',
   西岸小桥: '谷河西岸',
   一饭外梯: '一饭三层',
+  三饭东门: '三饭和四饭',
 }
 let options
 visits.forEach(([name], i) => {
