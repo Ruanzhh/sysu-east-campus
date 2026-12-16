@@ -529,6 +529,42 @@ function runScenarios() {
     for (let i = 0; i < trail.length; i += 2) path.push(point(trail.slice(i, i + 2)))
     const peak = ride(path, '林间步道')
     if (peak < 9 || floorAt(x, z) > 0.05) throw Error('生活区山顶或步道高度异常')
+    // From the roundabout to the landing, across the spine to the
+    // river and back down to the southern bridge, in both directions.
+    function westPath(name) {
+      const { p } = roads.find((r) => r.name === name)
+      const points = []
+      for (let i = 0; i < p.length; i += 2) points.push(point(p.slice(i, i + 2)))
+      return points
+    }
+    const ridge = westPath('西岸山脊')
+    const west = [
+      ...westPath('西岸林道'),
+      ...ridge.slice(1),
+      ...ridge.slice(0, -1).reverse(),
+      ...westPath('西岸南坡').slice(1),
+      ...westPath('西岸山脚').slice(1),
+      ...westPath('西岸小桥').slice(1),
+      point([364, 1028]),
+    ]
+    let westHigh = 0
+    for (const byBike of [true, false]) {
+      mount(byBike)
+      if (riding !== byBike) throw Error('西岸下车切换失败')
+      westHigh = ride(byBike ? west : west.slice().reverse(), '谷河西岸')
+      if (westHigh < 16 || floorAt(x, z) > 0.05) throw Error('西岸地形或小桥接地异常')
+    }
+    const level = floorAt(U(242), W(967))
+    for (const j of [-1, 1])
+      for (const [u, w] of [
+        [242 + j * 4.6, 967],
+        [242, 967 + j * 4.6],
+      ]) {
+        if (abs(floorAt(U(u), W(w)) - level) > 0.01) throw Error('西岸圆台边缘不平')
+      }
+    if (!collision(U(360), W(915)) || !collision(U(350.2), W(897)))
+      throw Error('谷河水线或山脊尽头未封闭')
+    home()
     // The centres of the paired wings are open at ground level.
     for (const [u, w, a] of [
       [649, 1046, 0.08],
@@ -636,6 +672,7 @@ function runScenarios() {
       streetCrossings: 4,
       deckCrossings,
       hillHigh: peak,
+      westHigh: Number(westHigh.toFixed(2)),
       diningSteps: 2,
       arcades: 3,
     }

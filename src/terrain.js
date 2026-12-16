@@ -1,4 +1,4 @@
-import { T, pi, tau, rnd, pick, lay, mesh, box, S, U, W, mu, mw, canvas } from './engine.js'
+import { T, pi, tau, rnd, pick, lay, mesh, box, S, U, W, mu, mw, canvas, gl } from './engine.js'
 import {
   roads,
   ponds,
@@ -11,6 +11,7 @@ import {
   lawnLanes,
   southBank,
 } from './roads.js'
+import { paintWood, paintWestTrails, westHeight, westMesh } from './westBank.js'
 import { paintSports } from './sports.js'
 import { livingPaving, hillMesh } from './living.js'
 import { paintConstruction } from './construction.js'
@@ -156,8 +157,15 @@ function land(c, mask = false, mini = false) {
   c.fillStyle = mask ? '#000' : mini ? '#53795f' : '#8bb265'
   c.fillRect(-500, -500, 2400, 2550)
   for (let shape of [outline, south]) fill(c, shape, mask ? '#555' : mini ? '#9ac98a' : '#9ac667')
+  if (!mask) paintWood(c, mini)
+  // Use the same river colours on the static ground and the moving
+  // high-resolution patch. Blend back to blue upstream of the bend.
+  const river = c.createRadialGradient(348, 949, 5, 347, 949, 132)
+  river.addColorStop(0, '#607d5b')
+  river.addColorStop(0.55, '#699679')
+  river.addColorStop(1, '#6aaea9')
   for (let p of ponds) {
-    fill(c, p, mask ? '#000' : mini ? '#65becd' : '#6aaea9')
+    fill(c, p, mask ? '#000' : mini ? '#65becd' : p === ponds[1] ? river : '#6aaea9')
     if (!mask && !mini) {
       line(c, p, 0.9, '#a4b682')
       line(c, p, 0.22, '#cad68e')
@@ -188,8 +196,8 @@ function land(c, mask = false, mini = false) {
       trace(c, points)
       c.clip()
       for (let i = 0; i < 12000; i++) {
-        const u = 230 + ((i * 451.4312) % 798),
-          w = 225 + ((i * 277.1937) % 520)
+        const u = i < 10200 ? 230 + ((i * 451.4312) % 798) : 301 + ((i * 13.271) % 78),
+          w = i < 10200 ? 225 + ((i * 277.1937) % 520) : 830 + ((i * 17.2843) % 227)
         if (
           bounds.a * u + bounds.e < -7 ||
           bounds.a * u + bounds.e > c.canvas.width ||
@@ -332,6 +340,7 @@ function land(c, mask = false, mini = false) {
   c.fill()
   paintSports(c, mask, mini)
   livingPaving(c, mask, mini)
+  paintWestTrails(c, mask, mini)
   paintCrossing(c, mask, mini)
   if (!mini) paintGates(c, mask, mini)
   paintTunnel(c, mask, mini)
@@ -378,14 +387,17 @@ mesh(
   -pi / 2,
 )
 hillMesh(groundTex, mwid, mhei)
+westMesh(groundTex, mwid, mhei)
 box(0x8bb265, 0, -6, 0, 4200, 1, 4300)
 const detailCanvas = canvas(2048, 2048),
   dc = detailCanvas.getContext('2d', { willReadFrequently: true })
 const nearTex = new T.CanvasTexture(detailCanvas)
 nearTex.colorSpace = T.SRGBColorSpace
 nearTex.anisotropy = 8
+const flatPatch = new T.PlaneGeometry(160 * S, 160 * S, 1, 160)
+const ridgePatch = new T.PlaneGeometry(160 * S, 160 * S, 160, 160)
 const streetPatch = mesh(
-  new T.PlaneGeometry(160 * S, 160 * S, 1, 160),
+  flatPatch,
   new T.MeshLambertMaterial({
     map: nearTex,
     alphaTest: 0.45,
@@ -412,13 +424,33 @@ function sharpen(X, Z) {
   oldV = b
   dc.setTransform(12.8, 0, 0, 12.8, 12.8 * (80 - a), 12.8 * (80 - b))
   land(dc)
-  lay(streetPatch.geometry, W(b))
+  if (a < 431 && b > 795 && b < 1122) {
+    streetPatch.geometry = ridgePatch
+    const p = ridgePatch.attributes.position
+    for (let i = 0; i < p.count; i++) p.setZ(i, westHeight(U(a) + p.getX(i), W(b) - p.getY(i)))
+    p.needsUpdate = true
+    ridgePatch.computeVertexNormals()
+    ridgePatch.computeBoundingSphere()
+  } else {
+    streetPatch.geometry = flatPatch
+    lay(flatPatch, W(b))
+  }
   streetPatch.position.set(U(a), 0.015, W(b))
   nearTex.needsUpdate = true
 }
 const miniCan = canvas(2440, 3100),
   mc = miniCan.getContext('2d', { willReadFrequently: true })
-mc.scale(2, 2)
-land(mc, false, true)
+function paintAtlas() {
+  mc.setTransform(2, 0, 0, 2, 0, 0)
+  land(mc, false, true)
+}
+paintAtlas()
+miniCan.addEventListener('contextrestored', paintAtlas)
+gl.domElement.addEventListener('webglcontextrestored', () => {
+  // A GPU reset can also clear the offscreen canvases used for the map
+  // and the moving texture patch, even after the 3D view has returned.
+  oldU = oldV = -100
+  paintAtlas()
+})
 
 export { mwid, mhei, terrain, sharpen, miniCan }

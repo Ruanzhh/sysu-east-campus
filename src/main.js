@@ -44,6 +44,7 @@ import { terrain, miniCan, sharpen, mwid, mhei } from './terrain.js'
 import { buildLibrary, isEntry as libraryEntry, floorAt as libraryFloor, foot } from './library.js'
 import { atLockers, southPitch, southCeiling, southRear, southWall } from './southEntrance.js'
 import { standHeight } from './sports.js'
+import { westHeight } from './westBank.js'
 import { hillHeight, livingPlace } from './living.js'
 import { bridgePoint, bridgeHeight, onBridge } from './bridge.js'
 import {
@@ -122,6 +123,7 @@ function isEntry(x, z, margin = 0) {
 }
 function roadHeight(x, z, upper = onDeck) {
   if (upper && upperBlocked(x, z, 0) !== undefined) return upperHeight(x, z)
+  if (x < U(352) && z > W(875) && z < W(1041)) return westHeight(x, z)
   if (z > W(899) && x < U(510)) return tunnelHeight(x, z) || hillHeight(x, z)
   if (z > W(995)) return hillHeight(x, z)
   if (z > W(840) && z < W(950)) return bridgeHeight(x, z)
@@ -156,6 +158,9 @@ function region() {
     w = mw(z),
     best = 17,
     n = ''
+  if (hypot(u - 242, w - 967) < 5.4) return '谷河西岸 · 圆台'
+  if (u < 355 && u > 327 && w > 998 && w < 1025 && abs(u - w + 671) < 10.9) return '谷河西岸 · 小桥'
+  if (hypot(u - 348, w - 897) < 6.1) return '谷河西岸 · 水边'
   if (w > 899 && w < 1178) {
     const name = tunnelLocation(x, z)
     if (name) return name
@@ -473,7 +478,12 @@ function simulate(dt) {
   let accel = !riding ? 19 : keys.Space ? 28 : v * goal < 0 ? 19 : goal === 0 ? 8 : 9
   const incline = pitch(x, z, yaw)
   let speedGoal = goal
-  if (riding && goal > 1) speedGoal += incline * 41
+  if (riding && goal > 1) {
+    // Cap speed on the narrow, steeper trails. An uphill grade must
+    // never turn a forward input into reverse, even on the grass.
+    speedGoal = max(1.85, goal + incline * 41)
+    if (westHeight(x, z) > 0.02) speedGoal = min(speedGoal, boost ? 8 : 6.4)
+  }
   if (!riding && isEntry(x, z) && !(onBridge(x, z) && bridgeHeight(x, z) > 5.07))
     speedGoal = clamp(goal, -1.9, 2.25)
   v += clamp(speedGoal - v, -accel * dt, accel * dt)
@@ -701,6 +711,7 @@ function chart(full) {
     for (let [name, u, v, a] of [
       ['大学城中环东路', 470, 1015, -0.64],
       ['谷河', 377, 692, -0.67],
+      ['西岸圆台', 242, 966, -0.3],
       ['筱园西路', 527, 731, -0.38],
       ['筱园东路', 908, 488, -1.23],
       ['中环路隧道', 441, 1117, 0.8],
@@ -918,6 +929,12 @@ const surroundings = [
   ['生活区门岗', 429.5, 1112.7, 214, 0.163],
   ['出坡右转掉头', ...tunnelPoint(159, -3), 34, 0.095],
   ['隧道顶横路', ...tunnelPoint(30, -16), 135, 0.12],
+  ['西岸小桥', 351, 1022, -135, 0.141],
+  ['西岸南坡', 241.5, 1006.8, -132, 0.195],
+  ['西岸圆台', 238, 964, 68, 0.25],
+  ['西岸山脊', 310, 938.4, 129, 0.127],
+  ['谷河西岸水边', 343.8, 898.2, 101, 0.195],
+  ['环岛进山', 234, 874, 5, 0.16],
 ]
 const visits = [
   ['图书馆北门正面', 0, -90, 0, 0.115, true],
@@ -999,6 +1016,7 @@ const districts = {
   西运动场下坡: '隧道两侧',
   天桥过街线: '天桥两侧',
   教学区门岗: '中环路门岗',
+  西岸小桥: '谷河西岸',
 }
 let options
 visits.forEach(([name], i) => {

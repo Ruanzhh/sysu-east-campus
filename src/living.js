@@ -134,8 +134,6 @@ export function livingPaving(c, mask, mini) {
     if (r.name !== '生活区环岛' && r.name !== '明德园 6 号') path(r.p, 0.152, '#fff5d5')
   c.setLineDash([])
   for (const [u, w, a, d] of [
-    [349, 1024, -pi / 4, 8.5],
-    [361, 1025, pi / 4, 13.8],
     [384, 902, 0, 7.6],
     [518.6, 1190.2, pi / 4, 12.9],
     [524, 1200, 0.77, 8.36],

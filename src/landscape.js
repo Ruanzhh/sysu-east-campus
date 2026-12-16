@@ -30,6 +30,7 @@ import {
   blocks,
   block,
 } from './engine.js'
+import { westHeight } from './westBank.js'
 import { hillHeight, livingDetails } from './living.js'
 import { bridgePoint } from './bridge.js'
 import { tunnelPoint } from './tunnel.js'
@@ -38,7 +39,8 @@ import { terrain } from './terrain.js'
 
 function tree(x, z, size = 1, bloom = false) {
   const old = placement.level
-  if (z > W(995)) placement.level = hillHeight(x, z)
+  if (x < U(353) && z > W(875)) placement.level = westHeight(x, z)
+  else if (z > W(995)) placement.level = hillHeight(x, z)
   let h = rnd(3.7, 5.1) * size
   mesh(cone, 0x775640, x, h / 2, z, 0.28 * size, h, 0.28 * size)
   cyl(0xffedcc, x, 0.57, z, 0.294 * size, 1.12)
@@ -77,8 +79,19 @@ function groveTree(u, w, h) {
   const x = U(u),
     z = W(w)
   if (trees.some((t) => abs(x - t.x) < 3.5 && abs(z - t.z) < 3.5)) return
+  const originalLevel = placement.level
+  if (w > 875) placement.level = westHeight(x, z) || hillHeight(x, z)
   mesh(cone, 0x71503b, x, h * 0.31, z, 0.29, h * 0.62, 0.29)
-  box(cream, x, 0.46, z, 0.52, 0.92, 0.52)
+  if (u < 354 && w > 855 && w < 1041) {
+    // In the flyover the trunks disappear into undergrowth at the
+    // water's edge. Leave the rockier high ground open around the path.
+    const t = sin(u * 3.71 + w * 0.92)
+    if (placement.level < 7.8 && t < 0.64) {
+      const size = 1.46 + 0.56 * t
+      mesh(ball, t < 0 ? 0x32734d : 0x4f853c, x, 0.65, z, size, 1.21, size + 0.12, w)
+      mesh(ball, 0x749e49, x + 0.29, 0.81, z + 0.47, size * 0.71, 0.84, size * 0.8, u)
+    }
+  } else cyl(cream, x, 0.46, z, 0.297, 0.92)
   for (let j = -1; j <= 1; j++) {
     const a = u * 0.13 + w * 0.21
     mesh(
@@ -94,6 +107,7 @@ function groveTree(u, w, h) {
     )
   }
   trees.push({ x, z })
+  placement.level = originalLevel
 }
 function bush(x, z, len, flowers = false) {
   box(0x41864e, x, 0.42, z, 0.96, 0.78, len)
@@ -201,6 +215,53 @@ function bridgeShade() {
   }
   random.seed = seed
 }
+// The 2024 plan and the 2021 flyover both show two distinct rows:
+// the narrow strip outside the retaining wall and the riverside walk.
+function shadeStadiumApproach() {
+  const seed = random.seed
+  const line = (u, w, h) => {
+    if (terrain(u, w) < 80 || terrain(u, w) > 152 || busy(u, w, 0.98)) return
+    if (trees.some((t) => hypot(t.x - U(u), t.z - W(w)) < 3.58)) return
+    tree(U(u), W(w), h)
+  }
+  for (let i = 0; i < 25; i++) {
+    const [u, w] = tunnelPoint(-177 + 5.62 * i, -10.38)
+    if (w < 1010) line(u, w, 0.91 + 0.14 * cos(i))
+  }
+  for (let i = 0; i < 24; i++) {
+    const w = 866 + 5.22 * i
+    const u = 372.49 - Math.max(0, 906 - w) * 0.094 - Math.max(0, w - 966) * 0.124
+    line(u, w, 1.03 + 0.14 * sin(i))
+  }
+  for (const [u, w] of [
+    [366.3, 994.6],
+    [363.3, 1000],
+    [359.5, 1004.7],
+    [355.6, 1009.1],
+    [344.2, 1021.4],
+    [340, 1025.2],
+    [335.7, 1028.3],
+    [332.9, 1032.3],
+  ])
+    line(u, w, 1.07)
+  for (let i = 0; i < 34; i++) {
+    const a = 2.4 * i,
+      r = Math.sqrt((i + 0.5) / 34)
+    line(378 + 8 * r * cos(a), 1009 + 13 * r * sin(a), 1.05 + 0.22 * sin(i * 3))
+  }
+  // The clear patch south of the track has a worn outline in older
+  // footage. Leave grass in the opening and plant along the perimeter.
+  for (let i = 0; i < 112; i++) {
+    const u = 405 + ((i * 31.277) % 68),
+      w = 958 + ((i * 27.188) % 70)
+    if (w < 959 + (u - 413) * 0.244 || w > 1024 - (u - 404) * 0.78) continue
+    if (u > 414 && u < 448 && w > 969 && w < 988) continue
+    groveTree(u, w, 8.92 + 1.65 * sin(i * 4.1))
+  }
+  for (let i = 0; i < 27; i++)
+    groveTree(408.6 + 2.1 * sin(i * 1.31), 861 + i * 5.32, 9.39 + 1.34 * cos(i))
+  random.seed = seed
+}
 export function plantCampus() {
   // The inner paths frame an uninterrupted lawn. Keep the west and east
   // edges clear at the cross street and opposite each entrance.
@@ -226,6 +287,7 @@ export function plantCampus() {
   }
   for (let { p, width, name } of roads) {
     if (
+      name.startsWith('西岸') ||
       [
         '中央草坪',
         '中环路隧道',
@@ -347,6 +409,26 @@ export function plantCampus() {
         d = rnd(0, r)
       plant(u + cos(a) * d, w + sin(a) * d, rnd(1, 2.1))
     }
+  }
+  shadeStadiumApproach()
+  // Dense rim, lighter ridge. Use a fixed spiral so the rest of the
+  // campus retains its procedural planting sequence.
+  for (let i = 0; i < 665; i++) {
+    const r = Math.sqrt((i + 0.5) / 665),
+      a = i * 2.4
+    const u = 253 + 102 * r * cos(a),
+      w = 946 - 28 * r * cos(a) + 78 * r * sin(a)
+    if (hypot(u - 242, w - 967) < 10 || (r < 0.57 && i % 3 === 0)) continue
+    if (westHeight(U(u), W(w)) > 13.5 && i % 2) continue
+    groveTree(u, w, 7.24 + 1.76 * cos(a * 3) + r * 2.33)
+  }
+  for (let i = 0; i < 72; i++) {
+    const a = i * 2.4
+    groveTree(319 + cos(a) * (9 + i * 0.35), 994 + sin(a) * (10 + i * 0.25), 8.9 + 1.57 * sin(a * 3))
+  }
+  for (let i = 0; i < 24; i++) {
+    const w = 868 + 5 * i
+    groveTree(371 + 1.6 * sin(i * 0.53), w, 8.3 + sin(i))
   }
   for (let j of [-1, 1]) {
     for (let i = 0; i < 6; i++) {

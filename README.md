@@ -6,7 +6,7 @@
 
 ## 启动游戏
 
-使用 Node.js 20 或更高版本，以及支持 WebGL 2 的浏览器。首次拉取私有仓库需要先接受 GitHub 协作邀请。
+使用 Node.js 20 或更高版本，以及支持 WebGL 2 的浏览器。公开仓库可以直接拉取。
 
 ```sh
 git clone https://github.com/Ruanzhh/sysu-east-campus.git
@@ -26,17 +26,19 @@ npm run dev
 | Shift / 空格 | 加速 / 刹车 |
 | 鼠标拖动 | 环视、仰视 |
 | M | 打开地图，可选取景点、导航、任务或环校计时赛 |
-| L | 依次切换 56 个取景点，前 7 个仍是图书馆机位 |
+| L | 依次切换 62 个取景点，前 7 个仍是图书馆机位 |
 | G | 以步行状态到达南门近景，按住 W 进入预约书柜区 |
 | P / R | 暂停 / 回到中央草坪 |
 
-[道路与地形影像索引](docs/road-video.md) · [图书馆周边建模对照与实拍索引](docs/surroundings.md) · [校园路网](docs/map.jpg) · [北门楼梯](docs/stairs.jpg) · [东侧下坡](docs/slope.jpg) · [南门全景](docs/south-wide.jpg) · [南门近景](docs/south.jpg) · [回望体育馆](docs/south-reverse.jpg) · [图书馆实拍索引](docs/library-video.md)
+[从谷河西岸到生活区](docs/living.md) · [道路与地形影像索引](docs/road-video.md) · [图书馆周边建模对照与实拍索引](docs/surroundings.md) · [校园路网](docs/map.jpg) · [北门楼梯](docs/stairs.jpg) · [东侧下坡](docs/slope.jpg) · [南门全景](docs/south-wide.jpg) · [南门近景](docs/south.jpg) · [回望体育馆](docs/south-reverse.jpg) · [图书馆实拍索引](docs/library-video.md)
 
-**从教学区去生活区**。按 M 选「西运动场下坡」，靠右骑行，顺着红墙左转进入双孔隧道，再向右转弯爬坡。靠河的平路通往门岗。想从坡底上到地面，按 F 下车，从一侧人行道走上「教学区侧梯」或「生活区侧梯」。出坡后到一饭门前可以按 F 下车，沿台阶走进餐厅。也可以在篮球场南侧按 F 下车，步行翻过中大天桥到明德园。骑车经过这一带时，导航会走桥旁的过街线。选择「贝岗村大街西段」看封路位置，选择「三饭西侧绕行」沿围挡往环岛和慎思园走。
+**从教学区去生活区**　按 M 选「西运动场下坡」，靠右骑行，顺着红墙左转进入双孔隧道，再向右转弯爬坡。靠河的平路通往门岗。想从坡底上到地面，按 F 下车，从一侧人行道走上「教学区侧梯」或「生活区侧梯」。出坡后到一饭门前可以按 F 下车，沿台阶走进餐厅。也可以在篮球场南侧按 F 下车，步行翻过中大天桥到明德园。骑车经过这一带时，导航会走桥旁的过街线。选择「贝岗村大街西段」看封路位置，选择「三饭西侧绕行」沿围挡往环岛和慎思园走。
 
 **从图书馆出发**。按 M 选择「公教楼西入口」，穿过连廊沿院内小路骑到筱园东路。想走另一侧，选「谷河桥头」，沿湖岸经过筱园 2 号和三座人行桥。选「体育场入口」可骑到看台下，穿出后左右两边都有楼梯，按 F 下车再登上看台。取景点可以直接跳转，打卡导航则保留当前位置。
 
-**从隧道去门诊部**。按 M 选「出坡右转掉头」，绕过红色分流岛后在靠宿舍的一侧往回骑。在生活区门岗前右转，沿「隧道顶横路」经过明德园 6 号，继续去门诊部。路线参考[校方体检指引第 2 页](https://mpa.sysu.edu.cn/sites/default/files/2023-08/%E9%99%84%E4%BB%B6%EF%BC%9A2023%E5%B9%B4%E4%B8%AD%E5%B1%B1%E5%A4%A7%E5%AD%A6MPA%E6%96%B0%E7%94%9F%E5%85%A5%E5%AD%A6%E4%BD%93%E6%A3%80%E9%A1%BB%E7%9F%A5_0.pdf#page=2)。
+**去谷河西岸**　按 M 选「环岛进山」，沿弯路上到圆台。向东沿山脊走到水边，原路回到圆台再往南下山，经过西岸小桥回到教学区门岗。也可以直接选「西岸小桥」，从河边反向上山。三条山径按校图描线，山脊、圆台的高度和林下铺装按画面估算。
+
+**从隧道去门诊部**　按 M 选「出坡右转掉头」，绕过红色分流岛后在靠宿舍的一侧往回骑。在生活区门岗前右转，沿「隧道顶横路」经过明德园 6 号，继续去门诊部。路线参考[校方体检指引第 2 页](https://mpa.sysu.edu.cn/sites/default/files/2023-08/%E9%99%84%E4%BB%B6%EF%BC%9A2023%E5%B9%B4%E4%B8%AD%E5%B1%B1%E5%A4%A7%E5%AD%A6MPA%E6%96%B0%E7%94%9F%E5%85%A5%E5%AD%A6%E4%BD%93%E6%A3%80%E9%A1%BB%E7%9F%A5_0.pdf#page=2)。
 
 环校赛的两处检查点已移到西运动场引坡和天桥旁的过街线。新赛道单独计时，旧成绩仍在原存档。打卡、任务进度和声音设置沿用。
 
@@ -59,7 +61,8 @@ npm run dev
 | 跑道、看台、球场和泳池 | [sports.js](src/sports.js) |
 | 北门牌坊、逸仙道双桥和中轴广场 | [northAxis.js](src/northAxis.js) |
 | 体育馆南北台阶、其余校园建筑 | [buildings.js](src/buildings.js) |
-| 下穿隧道及跨路天桥 | [tunnel.js](src/tunnel.js)、[bridge.js](src/bridge.js) |
+| 下穿隧道、顶层横路及跨路天桥 | [tunnel.js](src/tunnel.js)、[gates.js](src/gates.js)、[bridge.js](src/bridge.js) |
+| 谷河西岸林道、山脊与桥头 | [westBank.js](src/westBank.js) |
 | 生活区步道、宿舍组团和食堂 | [living.js](src/living.js)、[residences.js](src/residences.js)、[dining.js](src/dining.js) |
 | 2026 年施工区域、围挡和封路 | [construction.js](src/construction.js) |
 | 树木、路灯、绿化 | [landscape.js](src/landscape.js) |

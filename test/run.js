@@ -42,6 +42,22 @@ try {
       await page.locator('#game canvas').waitFor()
       await page.keyboard.press('m')
       await page.locator('#panel').waitFor({ timeout: 5000 })
+      // Text, markers and block outlines can survive a cleared atlas.
+      // Require actual water and lawn pixels in the rendered map as well.
+      const layers = await page.locator('#chart').evaluate((canvas) => {
+        const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
+        let green = 0,
+          water = 0
+        for (let k = 0; k < data.length; k += 32) {
+          if (data[k] === 154 && data[k + 1] === 201 && data[k + 2] === 138) green++
+          if (data[k] === 101 && data[k + 1] === 190 && data[k + 2] === 205) water++
+        }
+        return { green, water }
+      })
+      assert.ok(
+        layers.green > 2000 && layers.water > 300,
+        '地图草地或水系缺失 ' + JSON.stringify(layers),
+      )
       await page.locator('#visit').click()
       await page.waitForFunction(
         () => document.getElementById('mode').textContent.includes('步行'),

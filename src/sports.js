@@ -59,7 +59,22 @@ function circle(c, x, z, r) {
 }
 function pitch(c, x, z, mask, mini) {
   c.fillStyle = mask ? '#bbb' : '#ce8867'
-  c.fillRect(x - 44, z - 80, 88, 160)
+  if (x === 460) {
+    // The west field abuts the diagonal campus boundary. The track
+    // itself stays oval within the clipped sandstone apron.
+    if (!mask) c.fillStyle = '#cfb89a'
+    c.beginPath()
+    for (const [u, w] of [
+      [414, 820],
+      [441, 804],
+      [512, 804],
+      [512, 931],
+      [467, 974],
+      [414, 960],
+    ])
+      c.lineTo(u, w)
+    c.fill()
+  } else c.fillRect(x - 44, z - 80, 88, 160)
   oval(c, x, z, 42, 36, mask ? '#aaa' : '#bc634d')
   if (mask) return
   oval(c, x, z, 33, 36, '#d8ae7d')
