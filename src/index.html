@@ -540,6 +540,11 @@
     }
     #roomPause button {border-radius:14px;padding:12px 24px;background:var(--gold);color:#103938}
     #roomPause small {font-size:14px;color:#cbf4e8}
+    #nightCard {background:linear-gradient(120deg,#101728,#46212b);color:#fff1d9;padding:14px;border-radius:14px;margin:12px 0}
+    #party #nightCard p {color:#dacacf;margin:8px 0;font-size:13px}
+    #nightCard strong {font:700 16px serif;letter-spacing:1px}
+    #party #nightCard button {background:#efd6bd;color:#381621}
+    #nightHint {position:fixed;pointer-events:none;inset:0;box-shadow:inset 0 0 15vw #030311cc;display:flex;justify-content:center;align-items:flex-start;padding:18vh 12px 0;color:#ffe2ce;text-shadow:0 2px 5px black;font:bold clamp(14px,2vw,21px) serif;letter-spacing:2px;text-align:center}
     #matchHud {
       position:fixed; left:50%; transform:translateX(-50%); bottom:24%; z-index:2;
       border-radius:16px; padding:9px 14px; color:white; font-size:14px;
@@ -752,6 +757,7 @@
       ><span id="count"></span>
     </button>
     <div id="supplyControls"><button id="pickup" hidden></button><button id="useKit" hidden></button></div>
+    <div id="nightHint" hidden></div>
     <button id="matchHud" hidden></button>
     <a id="onlineBtn" hidden href="#play" title="和朋友跨网同游">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8.5" cy="7.5" r="3.5"/><path d="M2 20v-1a6.5 5 0 0 1 13 0v1M15.5 4.5a3.5 3.5 0 0 1 0 6.7M18 14a5.5 5.5 0 0 1 4 5v1"/></svg>
@@ -815,7 +821,7 @@
     </div>
   </div>
   <button id="mjDoor" hidden>竹影牌室 · E 打川麻</button>
-  <div id="roomPause" hidden role="status"><strong>房主已暂停比赛</strong><small>安全区和伤害计时已冻结</small>
+  <div id="roomPause" hidden role="status"><strong>房主已暂停比赛</strong><small>比赛时间和伤害计时已冻结</small>
     <button id="resumeMatch" hidden>继续比赛 · P</button><button id="pausedParty">查看房间 · J</button>
   </div>
   <div id="pause" hidden><button id="unpause">▶　继续漫游</button></div>
@@ -837,6 +843,11 @@
       <button id="createRoom" class="primary wide">创建房间</button>
     </div>
     <div id="roomInfo" hidden>
+      <div id="nightCard">
+        <strong>东校异闻录　·　凌晨两点的东校</strong>
+        <p id="nightInfo"></p>
+        <div class="row"><button id="joinNight">报名逃亡</button><button id="startNight" hidden>房主开启逃亡</button></div>
+      </div>
       <button id="toTiles" class="wide">前往三楼麻将房 · 川麻</button>
       <div class="row"><button id="joinMatch">报名大逃杀</button><button class="primary" id="startMatch" hidden>房主开局</button></div>
       <button class="primary wide" id="pauseMatch" hidden>暂停比赛</button><p id="matchInfo"></p>

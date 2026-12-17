@@ -6,6 +6,7 @@ import { connectRoom } from './room-client.js'
 import { companions } from './companions.js'
 
 export function multiplayer({
+  nightScene,
   spectral,
   enter,
   leave,
@@ -39,6 +40,7 @@ export function multiplayer({
     pending = 0,
     armed = false
   const match = survival({
+    nightScene,
     bike: models.bike,
     ground,
     hero,
@@ -53,7 +55,12 @@ export function multiplayer({
     wake: () => client?.wake(),
   })
   const available = () =>
-    !match.paused && enabled && !match.ghost && canFight() && (!dialog.open || match.active)
+    !match.night &&
+    !match.paused &&
+    enabled &&
+    !match.ghost &&
+    canFight() &&
+    (!dialog.open || match.active)
   function setFight(on) {
     if (!on) match.withdraw()
     enabled = on
@@ -138,7 +145,17 @@ export function multiplayer({
     for (const [i, u] of roster.entries()) {
       const d = Math.round(Math.hypot(u.pose[0] - me[0], u.pose[1] - me[1]))
       const detail =
-        (u.ghost ? '幽灵 · ' : u.playing ? '参赛 · ' : u.ready ? '已报名 · ' : '') +
+        (u.down
+          ? '倒地 · '
+          : u.ghost
+            ? '幽灵 · '
+            : u.playing
+              ? '参赛 · '
+              : u.nightReady
+                ? '逃亡 · '
+                : u.ready
+                  ? '已报名 · '
+                  : '') +
         (u.host ? '房主 · ' : '') +
         (u.fight ? '对战 · ' + u.fight.hp + (u.playing ? '/100' : '/3') : u.pose[4] ? '骑行' : '步行') +
         (u.id === myId || u.playing || match.active || (enabled && u.fight) ? '' : ' · ' + d + ' m')

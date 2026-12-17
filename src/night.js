@@ -1,0 +1,400 @@
+import { $, T, scene, cam, sky, sun } from './engine.js'
+import { makePerson, animatePerson } from './people.js'
+import { colors } from './room-protocol.js'
+import { deadline, routeFor, inReach, objectives } from './nightRules.js'
+
+const rules = [
+  '回头客 · 转身盯住它',
+  '晚归者 · 下车，别奔跑',
+  '查寝人 · 下车、熄灯并静止',
+  '模仿者 · 靠近队友或拍照驱散',
+]
+const whispers = [
+  '广播　请不要回答自己的点名。',
+  '楼上的麻将还在响。',
+  '你身后多了一双脚步。',
+  '广播　四点以后，校门不再开放。',
+]
+export function nightGame({ clouds, audio, ground, sample, hero, wake, toast }) {
+  const hud = $('matchHud'),
+    hint = $('nightHint')
+  const hemi = scene.children.find((o) => o.isHemisphereLight)
+  const beam = new T.SpotLight(0xffedc3, 150, 46, 0.48, 0.68, 1.4)
+  const signal = new T.Mesh(new T.OctahedronGeometry(0.48), new T.MeshBasicMaterial({ color: 0xffcc85 }))
+  const shade = new T.MeshBasicMaterial({ color: 0x080612 })
+  const label = document.createElement('div')
+  label.className = 'nametag'
+  label.hidden = true
+
+  let rescue,
+    kit,
+    rig,
+    original,
+    normal,
+    saved,
+    route,
+    targets,
+    me,
+    alive,
+    clock,
+    stamp,
+    done,
+    clue,
+    light,
+    battery,
+    monster,
+    next,
+    flash,
+    cool,
+    until,
+    notice,
+    beat,
+    seed,
+    shield,
+    inspection,
+    last
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+  function tone(hz, len = 0.6, gain = 0.06) {
+    const ac = audio()
+    if (!ac) return
+    const o = ac.createOscillator(),
+      g = ac.createGain(),
+      t = ac.currentTime
+    o.frequency.setValueAtTime(hz, t)
+    o.frequency.exponentialRampToValueAtTime(hz * 0.53, t + len)
+    g.gain.setValueAtTime(0.0001, t)
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.03)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + len)
+    o.connect(g).connect(ac.destination)
+    o.start()
+    o.stop(t + len)
+  }
+  function say(text, seconds = 5) {
+    notice = text
+    until = clock + seconds
+  }
+  function begin(round, user) {
+    $('names').append(label)
+    if (!rig) {
+      rig = makePerson()
+      original = rig.p.children.find((o) => o.isSkinnedMesh)
+      normal = original.material
+    }
+    rig.p.visible = false
+    saved = {
+      fog: scene.fog,
+      bg: scene.background,
+      sun: sun.intensity,
+      hemi: hemi.intensity,
+      sky: sky.visible,
+      clouds: clouds.visible,
+    }
+    scene.add(beam, beam.target, signal)
+    scene.fog = new T.FogExp2(0x101627, 0.033)
+    scene.background = new T.Color(0x101627)
+    sky.visible = clouds.visible = false
+    sun.intensity = 0.09
+    hemi.intensity = 0.24
+    hint.hidden = false
+    route = routeFor(round)
+    seed = round + user.seat * 941
+    done = clock = flash = cool = beat = 0
+    stamp = performance.now()
+    next = 32 + random() * 12
+    light = false
+    battery = 100
+    shield = false
+    last = -1
+    inspection = 1
+    $('chapter').textContent = '东校异闻录　/　02:00'
+    say('最后一局散了。广播说，四点以前必须离校。', 7)
+  }
+  function vanish() {
+    monster = null
+    rig.p.visible = false
+    label.hidden = true
+    next = clock + (done === 15 ? 13 : 22) + random() * 16
+  }
+  function reset() {
+    if (!saved) return
+    vanish()
+    label.remove()
+    rescue = undefined
+    scene.remove(beam, beam.target, signal)
+    scene.fog = saved.fog
+    scene.background = saved.bg
+    sky.visible = saved.sky
+    clouds.visible = saved.clouds
+    sun.intensity = saved.sun
+    hemi.intensity = saved.hemi
+    me = null
+    saved = null
+    clue = undefined
+    hint.hidden = true
+    hint.textContent = ''
+  }
+  function update(m, user, players) {
+    if (!me?.down && user.down) say('对讲机已发出求救 · 等待队友', 4)
+    if (me?.down && !user.down && !user.ghost) say('你被扶了起来。', 3)
+    me = user
+    alive = players
+    kit = m.kits
+    if (user.down) {
+      vanish()
+      hud.textContent = '倒地 · 等待救援 ' + Math.max(0, 20 - Math.floor(m.exposure / 1000)) + 's'
+    }
+    stamp = performance.now()
+    clock = m.elapsed / 1000
+    if (done !== m.night.done) {
+      const old = done
+      done = m.night.done
+      battery = 100
+      if (!old) {
+        light = true
+        say('纸条　沿走廊下楼。不要相信第二个自己。')
+      } else {
+        shield = true
+        say(
+          done === 15
+            ? '广播　出口已开放。每个人都必须亲自离开。'
+            : '调查完成 · 获得护符，抵挡下一次袭击',
+        )
+      }
+      tone(517)
+      if (done === 15) {
+        scene.fog.color.setHex(0x35131e)
+        scene.background.copy(scene.fog.color)
+        next = Math.min(next, clock + 4)
+      }
+    }
+    targets = objectives(route, done)
+    if (me.ghost) vanish()
+  }
+  const distance = (p, x, z) => Math.hypot(p.x - x, p.z - z)
+  function nearby([x, z, , , , h = 0]) {
+    return alive.find(
+      (p) =>
+        p.down && Math.abs((p.pose[5] || 0) - h) < 1 && Math.hypot(x - p.pose[0], z - p.pose[1]) <= 4,
+    )
+  }
+  function key(k) {
+    const pose = sample()
+    if (k === 'KeyE' || k === 'KeyB') {
+      const friend = nearby(pose)
+      if (friend && kit && !pose[4]) {
+        rescue = friend.seat
+        wake()
+        return
+      }
+      if (k === 'KeyB') return toast(kit ? '下车靠近倒地队友后救援' : '急救包已用完')
+      const p = targets.find((t) => inReach(t, pose))
+      if (!p) return toast(pose[4] ? '下车后调查' : '靠近地图上的菱形标记')
+      clue = p.i
+      wake()
+      return
+    }
+    if (!done) return toast('先按 E 调查麻将桌')
+    if (k === 'KeyF') {
+      light = !light && battery > 0
+      return
+    }
+    if (k === 'KeyQ') {
+      if (clock < cool) return toast('相机正在充电')
+      cool = clock + 55
+      flash = clock + 0.25
+      tone(1390, 0.12)
+      if (monster) {
+        vanish()
+        say('底片上只有你一个人。', 3)
+      } else say('快门响了。没有拍到任何东西。', 2)
+    }
+  }
+  function spawn(x, z, yaw, check = false) {
+    const kind = check ? 2 : done === 15 && last !== 3 ? 3 : (last + 1 + Math.floor(random() * 3)) % 4
+    last = kind
+    const a = yaw + (kind === 0 ? Math.PI : random() - 0.5)
+    const copy = alive.find((p) => p.id !== me.id) || me
+    monster = { kind, x: x + Math.sin(a) * 16, z: z + Math.cos(a) * 16, start: clock }
+    original.material = kind === 3 ? normal : shade
+    rig.p.scale.y = kind === 3 ? 1 : 1.22
+    label.textContent = copy.name
+    label.style.setProperty('--player', colors[copy.seat])
+    tone(119, 1.8)
+  }
+  function haunt(dt, x, z, yaw, speed, ride, h) {
+    // Each campus-wide inspection uses the room clock, even if players split up.
+    const countdown = inspection * 150 - clock
+    if (countdown <= 0) {
+      inspection = Math.floor(clock / 150) + 1
+      if (done) spawn(x, z, yaw, true)
+    } else if (countdown < 8 && done) {
+      if (monster) vanish()
+      say('广播　八秒内下车、熄灯，原地静止。', 1)
+    } else if (!monster && clock >= next && done) spawn(x, z, yaw)
+    if (clock >= beat) {
+      beat = clock + (monster ? 0.74 : 7 + random() * 7)
+      tone(monster ? 83 : 52, monster ? 0.32 : 2.9)
+      if (!monster && random() < 0.32 && clock > until)
+        say(
+          random() < 0.3
+            ? '广播　' + me.name + '，请留在原地。'
+            : whispers[Math.floor(random() * whispers.length)],
+          3,
+        )
+    }
+    if (!monster) return
+    const m = monster,
+      d = distance(m, x, z),
+      age = clock - m.start
+    const gaze = ((m.x - x) * Math.sin(yaw) + (m.z - z) * Math.cos(yaw)) / Math.max(d, 0.01)
+    const safe = [
+      gaze > 0.76,
+      !ride && Math.abs(speed) < 5.5,
+      !light && Math.abs(speed) < 0.2 && !ride,
+      alive.some(
+        (p) =>
+          p.id !== me.id &&
+          Math.hypot(x - p.pose[0], z - p.pose[1]) < 8 &&
+          Math.abs((p.pose[5] || 0) - h) < 2,
+      ),
+    ][m.kind]
+    if (age > 19 || d > 65) return vanish()
+    const velocity = safe || age < 2 ? 0 : [6, 17, 12, 7][m.kind]
+    const step = Math.min(1, (velocity * dt) / Math.max(0.01, d))
+    m.x += (x - m.x) * step
+    m.z += (z - m.z) * step
+    const y = ground.floorAt(m.x, m.z, h)
+    rig.p.visible = true
+    rig.p.position.set(m.x, y, m.z)
+    rig.p.rotation.y = Math.atan2(x - m.x, z - m.z)
+    animatePerson(rig, clock * 13, Math.min(velocity, 5), null, clock)
+    const screen = new T.Vector3(m.x, y + 2, m.z).project(cam)
+    label.hidden = m.kind !== 3 || Math.abs(screen.z) > 1
+    if (!label.hidden)
+      label.style.transform =
+        'translate(' +
+        ((1 + screen.x) * innerWidth) / 2 +
+        'px,' +
+        ((1 - screen.y) * innerHeight) / 2 +
+        'px) translate(-50%,-100%)'
+    if (!safe && age > 2 && d < 1.8) {
+      if (!shield) {
+        hero.wounds += 35
+        hero.hp = Math.max(0, hero.hp - 35)
+        wake()
+      }
+      say(shield ? '护符碎了。' : '被抓住了 · 体力 −35', 3)
+      shield = false
+      tone(203, 1, 0.12)
+      vanish()
+    }
+  }
+  function frame(dt) {
+    const [x, z, yaw, v, ride, h = 0] = sample()
+    clock += Math.min(dt, Math.max(0, 3 - (performance.now() - stamp) / 1000))
+    const left = Math.max(0, Math.ceil(deadline / 1000 - clock))
+    const time = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0')
+    let p = targets.slice().sort((a, b) => distance(a, x, z) - distance(b, x, z))[0]
+    // Point to the descending flight on the upper floors of the starting building.
+    const stairs = done && z > 820 && h > 1 && Math.abs(x + 85) < 75
+    if (stairs) p = { x: -70.1, z: 865.7, level: h, name: '三饭东侧 · 折返下楼' }
+    else if (done && z > 820 && h > 0 && Math.abs(x + 85) < 75)
+      p = { x: -63.2, z: 891, level: 0, name: '三饭 · 一楼出口' }
+    signal.position.set(p.x, ground.floorAt(p.x, p.z, p.level) + 1.5 + 0.18 * Math.sin(clock * 3), p.z)
+    signal.rotation.y = clock * 2
+    signal.material.color.setHex(done === 15 ? 0x8dffdd : 0xffc276)
+    if (!me.ghost && !me.down) {
+      if (light) {
+        battery = Math.max(0, battery - dt * 0.27)
+        if (!battery) light = false
+      } else battery = Math.min(100, battery + dt * 0.5)
+      haunt(dt, x, z, yaw, v, ride, h)
+      const angle = yaw - Math.atan2(p.x - x, p.z - z)
+      const arrow = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][
+        (Math.round((angle * 4) / Math.PI) + 16) % 8
+      ]
+      $('target').textContent = p.name
+      $('detail').textContent =
+        stairs && distance(p, x, z) < 5
+          ? '沿向下的梯段折返到一楼'
+          : p.i != null && inReach(p, sample())
+            ? 'E 调查 · 共享进度'
+            : arrow + ' ' + Math.ceil(distance(p, x, z)) + ' m · M 查看目标'
+      hud.style.background = monster ? '#721d32ed' : '#121624ed'
+      hud.textContent =
+        time +
+        '　' +
+        (done === 15 ? '撤离' : done ? 3 - targets.length + '/3 线索' : 'E 调查麻将桌') +
+        ' · 体力 ' +
+        hero.hp +
+        (shield ? ' ◇' : '') +
+        (done
+          ? ' · F ' +
+            (light ? '灯亮' : '灯灭') +
+            Math.ceil(battery) +
+            '% · Q ' +
+            (clock >= cool ? '拍照' : Math.ceil(cool - clock) + 's')
+          : '')
+    }
+    const patient = alive.find((p) => p.down)
+    if (patient && !me.down && !me.ghost && kit && nearby(sample()))
+      $('detail').textContent = 'E 使用急救包'
+    hint.textContent = me.ghost
+      ? ''
+      : me.down
+        ? '请等待救援'
+        : kit && nearby(sample())
+          ? '下车按 E 救援'
+          : monster
+            ? monster.kind === 3 && clock - monster.start < 2
+              ? '有人跟上来了。'
+              : rules[monster.kind]
+            : clock < until
+              ? notice
+              : patient
+                ? '对讲机　' + patient.name + ' 倒地求救！'
+                : ''
+    beam.position.set(x, ground.floorAt(x, z, h) + 1.65, z)
+    beam.target.position.set(x + Math.sin(yaw) * 12, beam.position.y - 1.6, z + Math.cos(yaw) * 12)
+    beam.intensity =
+      clock < flash ? 650 : light || me.ghost ? (monster && Math.sin(clock * 9) > 0.85 ? 28 : 165) : 0
+  }
+  function mark(c, s, full) {
+    const [x, z] = sample()
+    c.save()
+    for (const p of targets) {
+      const k = full ? 1 : Math.min(1, 104 / Math.max(1, distance(p, x, z)))
+      const a = x + k * (p.x - x),
+        b = z + k * (p.z - z)
+      c.fillStyle = '#ffd085'
+      c.strokeStyle = '#211221'
+      c.lineWidth = 3 / s
+      c.font = 'bold ' + 24 / s + 'px sans-serif'
+      const text = '◆' + (full ? ' ' + p.name : '')
+      c.strokeText(text, a, b)
+      c.fillText(text, a, b)
+    }
+    c.restore()
+  }
+  return {
+    begin,
+    reset,
+    update,
+    frame,
+    key,
+    mark,
+    get ready() {
+      return !!done
+    },
+    get minutes() {
+      return 120 + Math.floor(clock / 10)
+    },
+    ending: (n) =>
+      n.escaped ? '结局 · 末班车带走了 ' + n.escaped + ' 人' : '结局 · 牌桌又坐满了，无人逃出',
+    message() {
+      const cmd = { clue, rescue }
+      clue = rescue = undefined
+      return cmd
+    },
+  }
+}

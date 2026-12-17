@@ -1,0 +1,84 @@
+import { deadline, routeFor, inReach } from '../src/nightRules.js'
+
+// The room's round-specific loot document also holds the shared case progress.
+// Claim bits and the escape count change in the same D1 batch as the player's pose.
+export function nightMove(batch, sql, id, match, pose, now, fresh, binding, wounds) {
+  const live = fresh + ' AND entered=? AND eliminated=0 AND health>0'
+  const clock =
+    "started=? AND finished=0 AND paused_at=0 AND json_extract(loot,'$.night')=1 AND ?-started-paused_ms<?"
+  const args = [match.round, now, deadline]
+  batch.push(
+    sql(
+      `UPDATE players SET health=max(0,health-max(0,?-wounds)),wounds=max(wounds,?),
+ exposure=CASE WHEN health<=max(0,?-wounds) THEN ?-(SELECT paused_ms FROM rooms WHERE id=players.room) ELSE exposure END
+ WHERE ${live} AND EXISTS(SELECT 1 FROM rooms WHERE id=? AND ${clock})`,
+      wounds,
+      wounds,
+      wounds,
+      now,
+      ...binding,
+      id,
+      ...args,
+    ),
+  )
+  if (Number.isInteger(match.rescue) && !pose[4]) {
+    // Both sides must be in this round and on the same floor. A rescue costs the helper's kit.
+    batch.push(
+      sql(
+        `UPDATE players SET health=50,exposure=0
+   WHERE room=? AND entered=? AND seat=? AND eliminated=0 AND health=0 AND exposure>0 AND updated>?
+   AND abs(coalesce(json_extract(pose,'$[5]'),0)-?)<1
+   AND (json_extract(pose,'$[0]')-?)*(json_extract(pose,'$[0]')-?)+(json_extract(pose,'$[1]')-?)*(json_extract(pose,'$[1]')-?)<=16
+   AND EXISTS(SELECT 1 FROM rooms WHERE id=? AND ${clock} AND ?-paused_ms-players.exposure<20000)
+   AND EXISTS(SELECT 1 FROM players WHERE ${live} AND kits=1)`,
+        id,
+        match.round,
+        match.rescue,
+        binding[3],
+        pose[5] || 0,
+        pose[0],
+        pose[0],
+        pose[1],
+        pose[1],
+        id,
+        ...args,
+        now,
+        ...binding,
+      ),
+    )
+    batch.push(sql(`UPDATE players SET kits=0 WHERE ${live} AND changes()=1`, ...binding))
+  }
+  if (!Number.isInteger(match.clue) || match.out) return
+  const point = routeFor(match.round)[match.clue]
+  if (!point || !inReach(point, pose)) return
+  if (point.i === 4) {
+    batch.push(
+      sql(
+        `UPDATE players SET eliminated=2 WHERE ${live} AND EXISTS
+   (SELECT 1 FROM rooms WHERE id=? AND ${clock} AND json_extract(loot,'$.done')=15)`,
+        ...binding,
+        id,
+        ...args,
+      ),
+    )
+    batch.push(
+      sql(
+        "UPDATE rooms SET loot=json_set(loot,'$.escaped',json_extract(loot,'$.escaped')+1) WHERE id=? AND changes()=1",
+        id,
+      ),
+    )
+  } else {
+    batch.push(
+      sql(
+        `UPDATE rooms SET loot=json_set(loot,'$.done',json_extract(loot,'$.done') | ?)
+   WHERE id=? AND ${clock} AND (?=0 OR json_extract(loot,'$.done')>0)
+   AND EXISTS(SELECT 1 FROM players WHERE ${live})`,
+        1 << point.i,
+        id,
+        ...args,
+        point.i,
+        ...binding,
+      ),
+    )
+  }
+}

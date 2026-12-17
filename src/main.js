@@ -601,7 +601,7 @@ function simulate(dt) {
   }
   if (race > 0) elapsed += dt
   if (t > toastTime) $('toast').style.opacity = 0
-  const locked = !riding && (street.locked || keys.KeyF)
+  const locked = (team?.match.night && street.hero.hp <= 0) || (!riding && (street.locked || keys.KeyF))
   if (locked) v = 0
   const steer = locked ? 0 : drive(dt)
   const me = playerHere()
@@ -759,7 +759,8 @@ function draw(now = performance.now(), dt = 1 / 60) {
   drawAttacks(now)
   if (team?.match.active) {
     marker.visible = false
-    if (!team.match.loot.scooter || team.match.ghost) bike.visible = false
+    if (team.match.night) team.match.horror.frame(dt)
+    if ((team.match.night ? !riding : !team.match.loot.scooter) || team.match.ghost) bike.visible = false
   }
   gl.render(scene, cam)
   // Keep the north-side route off the entrance while the locker pickup is closer.
@@ -787,7 +788,9 @@ function draw(now = performance.now(), dt = 1 / 60) {
     $('arrow').style.transform = 'rotate(' + -a + 'rad)'
     $('dist').textContent = (turn === aim ? aim.name : '沿路') + ' ' + Math.round(total) + ' m'
   }
-  const minutes = (16 * 60 + 30 + Math.floor(t / 12)) % 1440
+  const minutes = team?.match.night
+    ? team.match.horror.minutes
+    : (16 * 60 + 30 + Math.floor(t / 12)) % 1440
   $('time').textContent = pad(Math.floor(minutes / 60)) + ':' + pad(minutes % 60)
   $('speed').textContent = pad(Math.round(abs(v) * 3.6))
   $('fuel').style.width = 100 * fuel + '%'
@@ -1273,9 +1276,14 @@ function press(k) {
   if (k === 'Escape' || k === 'KeyP') paused(true)
   if (team?.match.active) {
     if (team.match.ghost || street.hero.hp <= 0) return
-    if (k === 'KeyE') return team.match.loot.take()
+    if (team.match.night) {
+      if (['KeyE', 'KeyF', 'KeyQ', 'KeyB'].includes(k)) return team.match.horror.key(k)
+      if (k === 'KeyV' && !riding && (!team.match.horror.ready || diningY))
+        return toast('先调查麻将桌，再到室外骑车')
+    } else if (k === 'KeyE') return team.match.loot.take()
     if (k === 'KeyB') return team.match.loot.use()
-    if (k === 'KeyV' && !team.match.loot.scooter) return toast('先拾取蓝色标记的小电驴')
+    if (k === 'KeyV' && !team.match.night && !team.match.loot.scooter)
+      return toast('先拾取蓝色标记的小电驴')
   }
   if (k === 'KeyE' && nearTiles()) return playTiles()
   if (k === 'KeyH' || (k === 'KeyE' && !riding && theatre.atPanel(x, z, diningY))) return theatre.open()
@@ -1292,7 +1300,17 @@ function press(k) {
     if (street.hero.action?.kind === 'down') return
     mount(!riding, true)
     if (riding !== wasRiding)
-      toast(riding ? '骑上小电驴' : team?.match.active ? '步行中 · E 拾取物资' : '步行中 · 靠近路人互动')
+      toast(
+        team?.match.night
+          ? riding
+            ? '车声会惊动晚归者'
+            : '步行中 · E 调查'
+          : riding
+            ? '骑上小电驴'
+            : team?.match.active
+              ? '步行中 · E 拾取物资'
+              : '步行中 · 靠近路人互动',
+      )
   }
   keys[k] = true
 }
@@ -1454,7 +1472,8 @@ if (__ROOMS__) {
   }
   team = multiplayer({
     canEnter: () => !tableGame.active && !theatre.active && race < 0,
-    enter(slot) {
+    nightScene: { clouds, audio: () => (state.sound ? ac : null) },
+    enter(slot, night) {
       saved = { x, z, yaw, riding, diningY, onDeck, tilt, fuel }
       $('party').close()
       paused(false)
@@ -1467,6 +1486,17 @@ if (__ROOMS__) {
       fuel = 1
       mount(false)
       street.setSurvival(true)
+      if (night) {
+        const [u, w] = thirdPoint(67.5, 19.96)
+        x = U(u)
+        z = W(w)
+        diningY = storey(2)
+        yaw = view = (-85.35 * pi) / 180
+        $('eLabel').textContent = document.querySelector('[data-key="KeyE"]').textContent = '调查'
+        $('attackLabel').textContent = document.querySelector('[data-key="KeyF"]').textContent = '手电'
+        $('dodge').textContent = '拍照'
+        return
+      }
       $('eLabel').textContent = document.querySelector('[data-key="KeyE"]').textContent = '拾取'
       $('attackLabel').textContent = document.querySelector('[data-key="KeyF"]').textContent = '攻击'
       $('chapter').textContent = '校园大逃杀'
@@ -1487,6 +1517,7 @@ if (__ROOMS__) {
     },
     leave() {
       if (!saved) return
+      $('dodge').textContent = '闪避'
       street.setSurvival(false)
       $('eLabel').textContent = document.querySelector('[data-key="KeyE"]').textContent = '招呼'
       $('attackLabel').textContent = document.querySelector('[data-key="KeyF"]').textContent = '出拳'
@@ -1546,6 +1577,7 @@ function start() {
     const frameTime = clamp((now - last) / 1000, 0, 0.25)
     last = now
     team?.step(now)
+    if (map && team?.match.night && !team.match.paused) team.match.horror.frame(frameTime)
     if (tableGame?.active) {
       if (!team.connected) tableGame.close()
       requestAnimationFrame(frame)

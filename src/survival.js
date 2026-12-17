@@ -1,8 +1,10 @@
+import { nightGame } from './night.js'
 import { drops } from './drops.js'
 import { names, zonePeriod, zoneDamage } from './supplies.js'
 import { $, T, scene } from './engine.js'
 
 export function survival({
+  nightScene,
   bike,
   ground,
   hero,
@@ -16,6 +18,10 @@ export function survival({
   toast,
   canEnter,
 }) {
+  const horror = nightGame({ ...nightScene, ground, sample, hero, wake, toast })
+  const enroll = $('joinNight'),
+    launch = $('startNight')
+  let night = false
   const loot = drops({ bike, ground, sample, wake, toast })
   const join = $('joinMatch'),
     start = $('startMatch'),
@@ -56,6 +62,22 @@ export function survival({
   wall.position.set(0, 14, -90)
   wall.visible = false
   scene.add(wall)
+  enroll.onclick = () => {
+    if (round) return
+    if (!canEnter()) return toast('请先结束其他活动')
+    signed = !night || !signed
+    night = signed
+    join.textContent = '报名大逃杀'
+    enroll.textContent = signed ? '取消逃亡报名' : '报名逃亡'
+    wake()
+  }
+  launch.onclick = () => {
+    if (signed && night) {
+      request = true
+      launch.disabled = true
+      wake()
+    }
+  }
   join.onclick = () => {
     if (round) {
       out = true
@@ -63,7 +85,8 @@ export function survival({
       return
     }
     if (!signed && !canEnter()) return toast('请先结束计时赛或剧场')
-    signed = !signed
+    signed = night || !signed
+    night = false
     if (signed) enable()
     join.textContent = signed ? '取消报名' : '报名大逃杀'
     wake()
@@ -78,6 +101,8 @@ export function survival({
   }
   function reset() {
     const was = round
+    horror.reset()
+    night = false
     round = watch = 0
     signed = request = out = ghost = declined = wall.visible = false
     command = undefined
@@ -93,6 +118,10 @@ export function survival({
   }
   return {
     loot,
+    horror,
+    get night() {
+      return night && !!round && !declined
+    },
     togglePause,
     get paused() {
       return paused
@@ -111,6 +140,7 @@ export function survival({
     },
     reset,
     withdraw() {
+      if (night) return
       signed = false
       if (round) out = true
       else join.textContent = '报名大逃杀'
@@ -120,12 +150,15 @@ export function survival({
       command = undefined
       const start = request
       request = false
-      if (round && (!enabled() || hero.hp <= 0)) out = true
+      if (round && !night && (!enabled() || hero.hp <= 0)) out = true
       return {
         round,
+        night,
         pause,
-        ...(round && !ghost ? { ...loot.message(), wounds: hero.wounds } : {}),
-        ready: signed && enabled() && canEnter(),
+        ...(round && !ghost
+          ? { ...(night ? horror.message() : loot.message()), wounds: hero.wounds }
+          : {}),
+        ready: signed && (night || enabled()) && canEnter(),
         start,
         out,
       }
@@ -136,26 +169,42 @@ export function survival({
       const winnerName = players.find((p) => p.id === m.winner)?.name
       if (round && round !== m.round) {
         reset()
-        toast(winnerName ? '本局胜者 · ' + winnerName : '本局结束')
+        toast(m.night ? horror.ending(m.night) : winnerName ? '本局胜者 · ' + winnerName : '本局结束')
       }
       if (me.playing && !round) {
         round = m.round
-        declined = out = !signed || !enabled() || !canEnter()
+        declined = out = !signed || night !== !!m.night || (!night && !enabled()) || !canEnter()
         signed = false
-        if (!out) enter(m.spawn)
-        else {
+        if (!out) {
+          enter(m.spawn, night)
+          if (night) horror.begin(round, me)
+        } else {
           wake()
           return
         }
         wake()
       }
       alive = players.filter((p) => p.playing && !p.ghost)
+      const count = players.filter((p) => p.nightReady).length
+      enroll.hidden = !!m.round
+      enroll.textContent = night && signed ? '取消逃亡报名' : '报名逃亡'
+      launch.hidden = !!m.round || !me.host
+      launch.disabled = !me.nightReady || !night
+      $('nightCard').hidden = !!m.round && !m.night
+      $('nightInfo').textContent = m.round
+        ? '已逃出 ' +
+          (m.night?.escaped || 0) +
+          ' 人 · E 调查或救援，F 手电，Q 拍照，V 室外骑车，M 看地图。护符可挡一次袭击。'
+        : (m.night ? horror.ending(m.night) + ' · ' : '') +
+          count +
+          '/6 人报名 · 可单人。20 分钟内调查三处异象，找到出口。含追逐与突发音效。'
+      $('pvp').hidden = !!m.night && !!m.round
       start.hidden = !me.host || !!m.round
-      start.disabled = !me.ready || n < 2
+      start.disabled = night || !me.ready || n < 2
       join.hidden = !!m.round && (!round || me.ghost)
-      join.textContent = round ? '退出本局并观战' : signed ? '取消报名' : '报名大逃杀'
+      join.textContent = round ? '退出本局并观战' : signed && !night ? '取消报名' : '报名大逃杀'
       info.textContent = m.round
-        ? '大逃杀进行中 · 存活 ' + alive.length
+        ? (m.night ? '逃亡中 · 存活 ' : '大逃杀进行中 · 存活 ') + alive.length
         : (winnerName ? '上局胜者 · ' + winnerName + '　' : '') +
           '已报名 ' +
           n +
@@ -171,11 +220,23 @@ export function survival({
         loot.reset()
         ghost = true
         spectral(true)
-        toast('已淘汰 · 幽灵观战')
+        toast(me.escaped ? '成功逃出 · 观战' : '已淘汰 · 幽灵观战')
       }
       if (!ghost) {
         hero.hp = Math.max(0, m.health - Math.max(0, hero.wounds - m.wounds))
-        loot.update(m)
+        if (!night) loot.update(m)
+      }
+      if (night) {
+        horror.update(m, me, alive)
+        hud.hidden = false
+        hud.disabled = !ghost
+        if (ghost)
+          hud.textContent =
+            (me.escaped ? '已逃出' : '幽灵观战') +
+            ' · ' +
+            (alive[watch % alive.length]?.name || '') +
+            ' · 点击切换'
+        return
       }
       nextRadius = m.nextRadius
       radius = m.radius
@@ -218,6 +279,7 @@ export function survival({
     },
     mark(c, s, full) {
       if (!round || declined) return
+      if (night) return horror.mark(c, s, full)
       const [x, z] = sample(),
         d = Math.hypot(x, z + 90)
       c.save()

@@ -314,3 +314,93 @@ test('六段缩圈的等待、匀速收缩、边界安全与最终闭圈一致',
   assert.equal(zoneAt(410000).phase, 'closed')
   assert.equal(zoneAt(500000).radius, 0)
 })
+
+import { routeFor, deadline } from '../src/nightRules.js'
+test('逃亡需房主启动，进度共享，禁止远程调查或提前逃离，逃出者观战', async (t) => {
+  const send = await service(t)
+  const a = participant()
+  a.room = (await send(a)).room
+  const b = participant(a.room)
+  await send(b)
+  let now = 1100
+  function sync(p, cmd = {}, point) {
+    const pose = point ? [point.x, point.z, 0, 0, 0, point.level] : p.pose
+    return send(
+      { ...p, pose, op: 'sync', sequence: ++p.sequence, match: { night: true, ...cmd } },
+      200,
+      now++,
+    )
+  }
+  assert.equal((await sync(b, { ready: true, start: true })).match.round, 0)
+  const {
+    match: { round },
+  } = await sync(a, { ready: true, start: true })
+  assert.ok(round)
+  const r = routeFor(round)
+  assert.equal((await sync(a, { round, clue: 1 }, r[1])).match.night.done, 0)
+  assert.equal((await sync(a, { round, clue: 0 })).match.night.done, 0)
+  assert.equal((await sync(a, { round, clue: 0 }, r[0])).match.night.done, 1)
+  assert.equal((await sync(b, { round, clue: 4 }, r[4])).match.night.escaped, 0)
+  await sync(a, { round, pause: true })
+  assert.equal((await sync(b, { round, clue: 1 }, r[1])).match.night.done, 1)
+  await sync(a, { round, pause: false })
+  for (let i = 1; i < 4; i++) await sync(i === 2 ? b : a, { round, clue: i }, r[i])
+  const escaped = await sync(b, { round, clue: 4 }, r[4])
+  assert.equal(escaped.match.night.escaped, 1)
+  assert.ok(escaped.players.find((p) => p.id === escaped.self).ghost)
+  assert.equal((await sync(b, { round, clue: 4 }, r[4])).match.night.escaped, 1)
+  const end = await sync(a, { round, wounds: 105 })
+  assert.equal(end.match.round, 0)
+  assert.equal(end.match.night.escaped, 1)
+})
+test('单人逃亡按房间时间结束，不受毒圈伤害', async (t) => {
+  const send = await service(t)
+  const a = participant()
+  a.room = (await send(a)).room
+  const sync = (now, match) =>
+    send({ ...a, op: 'sync', sequence: ++a.sequence, match: { night: true, ...match } }, 200, now)
+  const {
+    match: { round },
+  } = await sync(2000, { ready: true, start: true })
+  assert.equal(round, 2000)
+  for (let ms = 20000; ms < deadline; ms += 20000) {
+    const { match } = await sync(ms + round, { round })
+    assert.equal(match.health, 100)
+    assert.equal(match.round, round)
+  }
+  assert.equal((await sync(round + deadline, { round })).match.round, 0)
+})
+test('倒地后只允许同层近距离救援一次，保留已结算伤害', async (t) => {
+  const send = await service(t)
+  const a = participant()
+  a.room = (await send(a)).room
+  const b = participant(a.room)
+  await send(b)
+  let now = 1200
+  const sync = (p, cmd, x = 0) =>
+    send(
+      {
+        ...p,
+        op: 'sync',
+        sequence: ++p.sequence,
+        pose: [x, 0, 0, 0, 0],
+        match: { night: true, ...cmd },
+      },
+      200,
+      now++,
+    )
+  await sync(b, { ready: true })
+  const {
+    match: { round },
+  } = await sync(a, { ready: true, start: true })
+  const hit = await sync(b, { round, wounds: 105 })
+  const patient = hit.players.find((p) => p.id === hit.self)
+  assert.equal(patient.down, true)
+  assert.equal((await sync(a, { round, rescue: patient.seat }, 12)).match.kits, 1)
+  assert.equal((await sync(a, { round, rescue: patient.seat })).match.kits, 0)
+  assert.equal((await sync(b, { round, wounds: 105 })).match.health, 50)
+  assert.equal(
+    (await sync(b, { round, wounds: 175 })).players.find((p) => p.id === hit.self).ghost,
+    true,
+  )
+})

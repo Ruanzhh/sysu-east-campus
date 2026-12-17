@@ -207,6 +207,7 @@ export async function roomAPI(request, db, now = Date.now()) {
   if (!rows.length) return gone()
   const self = rows.find((p) => p.mine)
   if (!self) return op === 'sync' ? response({ error: 'rejoin' }, 409) : response({ error: 'full' }, 409)
+  const loot = JSON.parse(self.loot)
   const round = self.started && !self.finished ? self.started : 0
   const clock = (self.paused_at || now) - self.paused_ms
   const participating = (p) => round && p.entered === round
@@ -216,7 +217,10 @@ export async function roomAPI(request, db, now = Date.now()) {
     (participating(self) && participating(p) && !self.eliminated && !p.eliminated)
   const players = rows.map((p) => ({
     id: p.uid,
-    ready: !!p.ready,
+    ready: p.ready === 1,
+    nightReady: p.ready === 2,
+    escaped: p.eliminated === 2,
+    down: !!(loot.night && participating(p) && !p.eliminated && !p.health),
     playing: !!participating(p),
     ghost: !!(participating(p) && p.eliminated),
     seat: p.seat,
@@ -242,6 +246,7 @@ export async function roomAPI(request, db, now = Date.now()) {
     room: op === 'create' ? room : undefined,
     match: {
       round,
+      night: loot.night ? loot : null,
       finished: self.finished,
       winner: self.winner,
       paused: !!(round && self.paused_at),
@@ -254,9 +259,10 @@ export async function roomAPI(request, db, now = Date.now()) {
       gear: self.gear,
       scooter: !!self.scooter,
       kits: self.kits,
-      taken: participating(self)
-        ? Object.keys(JSON.parse(self.loot)).map((k) => Number(k.slice(1)))
-        : [],
+      taken:
+        !loot.night && participating(self)
+          ? Object.keys(JSON.parse(self.loot)).map((k) => Number(k.slice(1)))
+          : [],
     },
     self: self.uid,
     players,

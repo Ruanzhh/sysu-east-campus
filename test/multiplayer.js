@@ -87,6 +87,38 @@ try {
   await a.locator('#backToGame').click()
   log('创建邀请通过，初始单机无联机请求')
   if (!prod) {
+    await a.keyboard.press('j')
+    await a.locator('#joinNight').click()
+    await a.locator('#startNight').click()
+    await a.locator('#matchHud').filter({ hasText: '调查麻将桌' }).waitFor()
+    await a.keyboard.press('e')
+    await a.locator('#matchHud').filter({ hasText: '0/3' }).waitFor()
+    await a.keyboard.press('f')
+    await a.locator('#matchHud').filter({ hasText: '灯灭' }).waitFor()
+    // Advance only the displayed room clock to exercise a personal apparition.
+    const skip = async (route) => {
+      const response = await route.fetch()
+      const json = await response.json()
+      if (json.match?.night) json.match.elapsed += 46000
+      await route.fulfill({ response, json })
+    }
+    await a.route('**/api/room', skip)
+    await a
+      .locator('#nightHint')
+      .filter({ hasText: /回头客|晚归者|查寝人|模仿者|跟上来了/ })
+      .waitFor()
+    await a.keyboard.press('q')
+    await a.locator('#nightHint').filter({ hasText: '底片' }).waitFor()
+    await a.unroute('**/api/room', skip)
+    await a.keyboard.press('p')
+    await a.locator('#roomPause').waitFor()
+    await a.locator('#resumeMatch').click()
+    await a.locator('#roomPause').waitFor({ state: 'hidden' })
+    await a.keyboard.press('j')
+    await a.locator('#joinMatch').click()
+    await a.locator('#backToGame').click()
+    await a.locator('#matchHud').waitFor({ state: 'hidden' })
+    log('逃亡开局、调查、手电、暂停与返回校园通过')
     // A scripted guest stands one metre away, facing the browser player.
     const room = new URL(invite).hash.slice(6),
       session = freshToken()
