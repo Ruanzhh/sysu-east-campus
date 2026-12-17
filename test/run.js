@@ -27,6 +27,7 @@ try {
       assert.ok(result)
       const { roadCount, samples, errors: blocked, steps, stops, legs } = result
       assert.deepEqual(blocked, [])
+      assert.deepEqual(result.school, { flights: 124, crossings: 48, entrances: 7, rooms: 86 })
       assert.ok(samples > 0 && stops >= 12 && legs >= 29)
       console.log({
         roadCount,
@@ -36,6 +37,7 @@ try {
         steps,
         southHeight: result.southHeight,
         ...result.surroundings,
+        school: result.school,
         ...result.living,
         movement: result.movement,
         interaction: result.interaction,
@@ -90,6 +92,12 @@ try {
         ['二楼四饭', '第四食堂 · 二楼'],
         ['三楼活动中心', '活动中心'],
         ['三饭弧形厅', '第三食堂 · 弧形厅'],
+        ['筱园', '心理学系楼前'],
+        ['C202 教室', 'C202'],
+        ['筱园连廊', '跨院连廊 3 楼'],
+        ['管理学院旧址', 'B 座 · 2 楼'],
+        ['筱园 A 座', 'A 座 · 6 楼'],
+        ['法学院报告厅', '模拟法庭'],
         ['天桥上看明德园', '跨路天桥'],
         ['教学区侧梯', '教学区侧梯'],
         ['生活区侧梯', '生活区侧梯'],
@@ -131,11 +139,17 @@ try {
       assert.equal(await page.locator('#mode').textContent(), '步行')
       assert.equal(await page.evaluate(() => 'testResults' in window), false)
 
+      await page.goto(link + encodeURIComponent('筱园 A 座'))
+      await page.locator('#mapBtn[data-floor="A 座 · 6F"]').waitFor({ timeout: 5000 })
       for (const [width, height] of [
         [320, 568],
         [667, 375],
       ]) {
         await page.setViewportSize({ width, height })
+        const floor = await page
+          .locator('#mapBtn')
+          .evaluate((el) => getComputedStyle(el, '::after').content)
+        assert.match(floor, /6F/, '窄屏应显示筱园楼层')
         const overlaps = await page.evaluate(() => {
           const items = [...document.querySelectorAll('#mobile button,#mapBtn,#gauge')]
           const failures = []
@@ -162,6 +176,7 @@ try {
       await page.keyboard.press('m')
       await page.locator('#scenery').selectOption({ label: '草坪互动' })
       await page.locator('#npcName').filter({ hasText: '小程' }).waitFor({ timeout: 5000 })
+      assert.equal(await page.locator('#mapBtn').getAttribute('data-floor'), null)
       await page.keyboard.press('e')
       await page.locator('#remark').filter({ hasText: '跑步' }).waitFor({ timeout: 5000 })
       await page.mouse.move(525, 310)

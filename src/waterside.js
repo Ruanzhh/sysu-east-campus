@@ -25,7 +25,7 @@ import {
 } from './engine.js'
 import { roads, southBank } from './roads.js'
 
-// The buildings on the south bank follow both the canal and an east-west grid.
+// The remaining east-campus wings use simple exterior masses.
 // Use ends of each range so all sections follow the same slant as the site plan.
 function range(u, w, v, t, width, floors, name = '', direction = pi) {
   const a = atan2(w - t, v - u),
@@ -77,21 +77,6 @@ function range(u, w, v, t, width, floors, name = '', direction = pi) {
 }
 
 function institutes() {
-  // 筱园 2 号. Three offset links on a diagonal gallery, with the computer
-  // science and psychology wings extending east toward the library.
-  range(622, 596, 652, 596, 15.6, 6, '筱园 2 号', 0)
-  range(576, 609, 636, 609, 5.5, 4)
-  range(537, 642, 612, 642, 8.1, 5, '筱园 2 号')
-  range(495, 673, 573, 673, 8.2, 5, '心理学系')
-  range(497, 661, 568, 605, 5.6, 4)
-  for (const [u, w] of [
-    [485, 654],
-    [524, 622],
-    [564, 590],
-  ])
-    range(u, w, u + 13, w + 16, 9.1, 5)
-  range(538, 637, 538, 671, 3.8, 3)
-  range(579, 608, 579, 645, 3.7, 3)
   // 筱园 1 号. Two open courts with long wings parallel to 筱园东路.
   range(943, 408, 992, 424, 12.6, 5, '化学学院')
   range(945, 410, 923, 479, 13.2, 6)

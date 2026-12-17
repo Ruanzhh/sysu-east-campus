@@ -1,3 +1,4 @@
+import { schoolHeight } from './xiaoyuanPlan.js'
 import { diningPoint, thirdPoint, treeBays, frame, northSide } from './diningPlan.js'
 import {
   T,
@@ -39,6 +40,8 @@ import { roads, courts, ring } from './roads.js'
 import { terrain } from './terrain.js'
 
 function tree(x, z, size = 1, bloom = false) {
+  // A trunk can clear the wall while the crown enters a classroom above.
+  if (schoolHeight(x, z, 0, 4.5 * size)) return
   const old = placement.level
   if (x < U(353) && z > W(875)) placement.level = westHeight(x, z)
   else if (z > W(995)) placement.level = hillHeight(x, z)
@@ -76,7 +79,7 @@ function tree(x, z, size = 1, bloom = false) {
 }
 // A lighter tree for masses of foliage behind the roadside trees.
 function groveTree(u, w, h) {
-  if (terrain(u, w) !== 85 || busy(u, w, 2.1)) return
+  if (terrain(u, w) !== 85 || busy(u, w, 2.1) || schoolHeight(U(u), W(w), 0, 0.59 * h)) return
   const x = U(u),
     z = W(w)
   if (trees.some((t) => abs(x - t.x) < 3.5 && abs(z - t.z) < 3.5)) return
@@ -261,6 +264,56 @@ function shadeStadiumApproach() {
   }
   for (let i = 0; i < 27; i++)
     groveTree(408.6 + 2.1 * sin(i * 1.31), 861 + i * 5.32, 9.39 + 1.34 * cos(i))
+  random.seed = seed
+}
+// The south galleries are screened by tree crowns. The two triangular
+// courtyards have smaller groups, leaving the walkways and doorways clear.
+function xiaoyuanTrees() {
+  const seed = random.seed
+  function insert(u, w, size, bloom = false) {
+    const x = U(u),
+      z = W(w)
+    if (trees.some((o) => hypot(o.x - x, o.z - z) < 4.6)) return
+    plant(u, w, size, bloom)
+  }
+  for (let i = 0; i < 11; i++) {
+    const u = 492 + 7.5 * i
+    if (abs(u - 536) < 6) continue
+    insert(u, 684 + 1.3 * cos(i), 1.39 + 0.24 * sin(i * 2))
+    insert(u - 2, 692 + 1.4 * sin(i), 1.07 + 0.26 * cos(i * 3), i === 3)
+    insert(u + 1.2, 699 + 1.6 * cos(i), 1.44 + 0.24 * cos(i))
+  }
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 3; i++) insert(536 + side * 7, 687 + 8.1 * i, 1.32 + 0.14 * cos(i))
+    for (let i = 0; i < 5; i++) insert(576 + side * 7.6, 655 + 8.5 * i, 1.14 + 0.13 * sin(i))
+    insert(616 + side * 8.1, 621.3, 1.19)
+    for (const [x, z] of [
+      [536, 694],
+      [576, 663],
+      [576, 684],
+    ]) {
+      bush(U(x + side * 3.75), W(z), 8, true)
+      lamp(U(x + side * 3.75), W(z + 3.99), 0)
+    }
+  }
+  for (const [u, w] of [
+    [496, 672],
+    [536, 640.5],
+  ]) {
+    for (const [x, z, size] of [
+      [12, -12, 1.09],
+      [22, -15, 1.34],
+      [31, -11, 1.1],
+      [29, -20, 1.21],
+      [6, -10, 0.96],
+      [52, -16, 1.19],
+      [63, -17, 1.26],
+      [70, -12, 1.03],
+    ]) {
+      insert(u + x, w + z, size)
+    }
+    for (let n = 0; n < 6; n++) groveTree(u + 42 + 6.23 * n, w - 21 + cos(n), 9.6 + 1.5 * sin(n))
+  }
   random.seed = seed
 }
 export function plantCampus() {
@@ -666,6 +719,7 @@ export function plantCampus() {
     box(0x538039, edge, 0.5, 119.4, 1, 1, 11.5)
     for (let i = 0; i < 3; i++) palm(edge - j * (2.75 + i * 2), 116 + i * 3.2, 5.7 + (i % 2) * 2)
   }
+  xiaoyuanTrees()
 }
 
 function palm(x, z, h) {

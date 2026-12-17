@@ -5,6 +5,7 @@ import { companions } from './companions.js'
 import { tunnelLocal } from './tunnel.js'
 import { bridgePath, streetPath } from './bridge.js'
 import { frame as localFrame, stairs3, porches } from './diningPlan.js'
+import { wings, links, hall, depth, river, roomNumber, storeys, annex, riser } from './xiaoyuanPlan.js'
 function runScenarios() {
   function scan() {
     for (const p of supplies)
@@ -311,7 +312,7 @@ function runScenarios() {
     x = upper.x
     z = upper.z - 1.04
     yaw = 0
-    diningY = storey(0)
+    indoorY = storey(0)
     simulate(0)
     expect(floorAt(x, z) + 3 < upper.y && !collision(x, z), '上下层测试位置')
     tap('KeyF')
@@ -956,7 +957,7 @@ function runScenarios() {
       keys = { KeyW: true }
       const budget = 90 + Math.ceil(hypot(x - X, z - Z) / 0.035)
       for (let i = 0; hypot(x - X, z - Z) > 0.06; i++) {
-        if (i > budget) throw Error('一饭步行受阻 ' + [q, d, ...doorCoords(x, z), diningY])
+        if (i > budget) throw Error('一饭步行受阻 ' + [q, d, ...doorCoords(x, z), indoorY])
         const before = floorAt(x, z)
         yaw = atan2(X - x, Z - z)
         simulate(dt)
@@ -966,8 +967,8 @@ function runScenarios() {
         if (dy > 0.1 && side < -10.8 && depth > 0 && depth < 34.5) stairCount++
       }
       keys = {}
-      if (abs(diningY - expected) > 0.01 || abs(walker.p.position.y - expected) > 0.01)
-        throw Error('一饭层高异常 ' + [q, d, expected, diningY])
+      if (abs(indoorY - expected) > 0.01 || abs(walker.p.position.y - expected) > 0.01)
+        throw Error('一饭层高异常 ' + [q, d, expected, indoorY])
     }
     walkTo(0, 12.73, 0.45)
     walkTo(11.35, 12.73, 0.45)
@@ -1022,7 +1023,7 @@ function runScenarios() {
         walkTo(q, loc(d), y)
         view = yaw
         draw()
-        if (cam.position.y < diningY + 0.53 || cam.position.y > diningY + 3.79)
+        if (cam.position.y < indoorY + 0.53 || cam.position.y > indoorY + 3.79)
           throw Error('外梯镜头穿板')
       }
       walkTo(outer, loc(0.47), 0.45)
@@ -1117,7 +1118,7 @@ function runScenarios() {
     }
     if (!inWing(26.33, 24.14)) throw Error('礼堂暗门未重新锁定')
     const [stopX, stopZ] = atThird(56, -3.53)
-    if (!riding || hypot(x - stopX, z - stopZ) > 0.49 || diningY) throw Error('三饭门前骑行越界')
+    if (!riding || hypot(x - stopX, z - stopZ) > 0.49 || indoorY) throw Error('三饭门前骑行越界')
     mount(false)
     let stairTreads = 0
     function walk3(q, d, expected = 0.45) {
@@ -1125,17 +1126,17 @@ function runScenarios() {
       const budget = 90 + Math.ceil(hypot(x - X, z - Z) / 0.033)
       keys = { KeyW: true }
       for (let i = 0; hypot(x - X, z - Z) > 0.06; i++) {
-        if (i > budget) throw Error('三饭步行受阻 ' + [q, d, mu(x), mw(z), diningY])
-        const y = diningY
+        if (i > budget) throw Error('三饭步行受阻 ' + [q, d, mu(x), mw(z), indoorY])
+        const y = indoorY
         yaw = view = atan2(X - x, Z - z)
         simulate(dt)
-        const dy = abs(y - diningY)
+        const dy = abs(y - indoorY)
         if (dy > 0.17) throw Error('三饭台阶断层 ' + [q, d, dy])
         if (dy > 0.156) stairTreads++
       }
       keys = {}
-      if (abs(diningY - expected) > 0.01 || abs(walker.p.position.y - expected) > 0.01)
-        throw Error('三饭高度异常 ' + [q, d, expected, diningY])
+      if (abs(indoorY - expected) > 0.01 || abs(walker.p.position.y - expected) > 0.01)
+        throw Error('三饭高度异常 ' + [q, d, expected, indoorY])
     }
     function followFrame(transform, q, d, y) {
       const p = localFrame(transform, q, d)
@@ -1191,7 +1192,7 @@ function runScenarios() {
             theatre.active ||
             hypot(x - parked[0], z - parked[1]) > 0.01 ||
             riding ||
-            diningY !== storey(2)
+            indoorY !== storey(2)
           )
             throw Error('离场后校园位置改变')
           walk3(42, 24.14, 9.45)
@@ -1245,7 +1246,7 @@ function runScenarios() {
       angleIndex = visits.findIndex(([name]) => name === label)
       visit()
       go(215)
-      if (riding || abs(diningY - 2.7) > 0.01) throw Error(label + '直行未到半层平台')
+      if (riding || abs(indoorY - 2.7) > 0.01) throw Error(label + '直行未到半层平台')
     }
     home()
     // The two red construction areas and the intervening closed street must
@@ -1318,6 +1319,174 @@ function runScenarios() {
       arcades: 3,
     }
   }
+  function schoolTest() {
+    let flights = 0,
+      crossings = 0,
+      entrances = 0,
+      rooms = 0
+    const dt = 1 / 60
+    function startAt(frame, q, d, level = 0) {
+      home()
+      const p = localFrame(frame, q, d)
+      x = p.x
+      z = p.z
+      indoorY = level
+      mount(false)
+      v = 0
+      simulate(0)
+      if (collision(x, z)) throw Error('筱园起点受阻 ' + [mu(x), mw(z), indoorY])
+    }
+    function walk(t, q, d, y) {
+      const end = localFrame(t, q, d)
+      const budget = 65 + Math.ceil(hypot(x - end.x, z - end.z) / 0.039)
+      keys = { KeyW: true }
+      for (let i = 0; hypot(x - end.x, z - end.z) > 0.061; i++) {
+        if (i > budget)
+          throw Error('筱园步行受阻 ' + [q, d, mu(x), mw(z), indoorY, mu(end.x), mw(end.z), y])
+        yaw = view = atan2(end.x - x, end.z - z)
+        const before = floorAt(x, z)
+        simulate(dt)
+        if (abs(walker.p.position.y - before) > 0.202)
+          throw Error('筱园楼板跳变 ' + [q, d, mu(x), mw(z), before, indoorY])
+      }
+      keys = {}
+      if (abs(indoorY - y) > 0.015) throw Error('筱园落点错误 ' + [q, d, y, indoorY])
+    }
+    function stairs(w, well, from, to) {
+      const dir = Math.sign(to - from)
+      const lane = dir * 1.44
+      for (let i = from; i !== to; i += dir) {
+        const y = w.base + i * pitchY,
+          half = y + (dir * pitchY) / 2
+        walk(well, -2.35, lane, y)
+        walk(well, 6.41, lane, half)
+        walk(well, 6.41, -lane, half)
+        walk(well, -2.35, -lane, y + dir * pitchY)
+        flights += 2
+      }
+    }
+    for (const w of wings) {
+      for (const door of w.doors) {
+        const [a, b, c, d] = door.path
+        startAt(door.t, 0, hypot(c - a, d - b) * S)
+        walk(door.t, 0, -1.97, w.base)
+        mount(true)
+        if (riding) throw Error('室内可以骑车 ' + w.id)
+        walk(door.t, 0, door.length + 1.48, 0)
+        for (const side of [-1, 1]) {
+          const offset = side * (door.halfWidth - 0.98)
+          startAt(door.t, offset, door.length + 1.06)
+          walk(door.t, offset, -0.84, w.base)
+          walk(door.t, offset, door.length + 1.06, 0)
+        }
+        entrances++
+      }
+      for (let i = 0; i < storeys; i++) {
+        const y = w.base + i * pitchY
+        const rail = localFrame(w.t, hall, 5.92)
+        if (i && !collision(rail.x, rail.z, 0, 0, y)) throw Error('筱园外廊缺少护栏 ' + w.id + i)
+        for (const { gate, n } of w.rooms) {
+          startAt(w.t, gate, 4, y)
+          walk(w.t, gate, 0.09, y)
+          if (!region().includes(roomNumber(w.id, i, n))) throw Error('筱园门牌与室内定位不符')
+          walk(w.t, gate, 4, y)
+          rooms++
+        }
+        if (w.id === 'A') {
+          const passage = localFrame(w.t, hall, -5.91)
+          if (i >= 2) {
+            if (!collision(passage.x, passage.z, 0, 0, y)) throw Error('报告厅屋顶缺少外墙')
+          } else {
+            startAt(w.t, hall, 4, y)
+            walk(w.t, hall, annex.back + 2.5, y)
+            if (!i) {
+              const high = y + annex.rows * riser
+              walk(w.t, 81, annex.back + 2.5, y)
+              walk(w.t, 81, annex.middle - annex.aisle, y)
+              walk(w.t, 58.43, annex.middle - annex.aisle, high)
+              walk(w.t, 58.43, annex.middle + annex.aisle, high)
+              walk(w.t, 81, annex.middle + annex.aisle, y)
+            } else {
+              const wall = localFrame(w.t, annex.lobby, annex.back + 2.5)
+              if (!collision(wall.x, wall.z)) throw Error('研讨室外墙缺失')
+            }
+            if (!region().includes(i ? '案例研讨室' : '模拟法庭')) throw Error('筱园附楼楼层不符')
+            rooms++
+          }
+        }
+      }
+      for (const well of [w.east, w.west]) {
+        const guard = localFrame(well, 2.3, 0)
+        startAt(well, -2.35, 1.44, w.base)
+        if (!collision(guard.x, guard.z)) throw Error('筱园楼梯中线缺失')
+        stairs(w, well, 0, storeys - 1)
+        if (!region().includes('6 楼')) throw Error('筱园楼层标记丢失')
+        stairs(w, well, storeys - 1, 0)
+      }
+    }
+    for (const link of links) {
+      for (let i = 0; i < storeys; i++) {
+        const a = link.from.base + i * pitchY,
+          b = link.to.base + i * pitchY
+        startAt(link.t, -1.86, 0, a)
+        walk(link.t, link.length + 1.86, 0, b)
+        walk(link.t, -1.86, 0, a)
+        crossings += 2
+      }
+    }
+    const [c, b, a] = wings
+    // The B stair tower must not interrupt the riverside route on 6F.
+    const high = (storeys - 1) * pitchY
+    startAt(a.bend, 0, river, a.base + high)
+    walk(b.bend, 0, river, b.base + high)
+    walk(c.bend, 0, river, c.base + high)
+    // Reproduce the sight line through both hanging signs on the steeper
+    // gallery. The overhead sign starts 2.515 m above the sloping deck.
+    const link = links[2]
+    for (const dir of [-1, 1]) {
+      const s = dir > 0 ? 6.71 : link.length - 6.71
+      startAt(link.t, s, 0, link.from.base + s * link.slope + pitchY)
+      v = 5
+      yaw = view = link.t.a + (dir * pi) / 2
+      tilt = 0.09
+      draw()
+      const eye = cam.position
+      const clearance = eye.y - schoolHeight(eye.x, eye.z, indoorY)
+      if (!walker.p.visible || clearance < 1.25 || clearance > 2.39)
+        throw Error('跨院连廊镜头被吊牌遮挡 ' + clearance)
+    }
+    // One continuous trip from the C entrance, upstairs to an open
+    // seminar room, through both bridges and down to the river at A.
+    const y = c.base + pitchY
+    startAt(c.t, hall, 19.4)
+    mount(true)
+    yaw = view = pi
+    keys = { KeyW: true }
+    for (let i = 0; i < 150; i++) simulate(dt)
+    if (!riding || indoorY || z < c.t.z + depth + c.doors[0].length + 0.65)
+      throw Error('骑车越过筱园台阶')
+    mount(false)
+    v = 0
+    walk(c.t, hall, 4, c.base)
+    walk(c.east, -2.35, 5.02, c.base)
+    stairs(c, c.east, 0, 1)
+    walk(c.east, -2.35, 5.02, y)
+    walk(c.t, 22.83, 4, y)
+    walk(c.t, 22.83, -1.23, y)
+    walk(c.t, 22.83, 4, y)
+    walk(c.t, hall, 4, y)
+    walk(b.t, 0, 4, b.base + pitchY)
+    walk(b.t, hall, 4, b.base + pitchY)
+    walk(a.t, 0, 4, a.base + pitchY)
+    walk(a.t, 0, 0, a.base + pitchY)
+    stairs(a, a.west, 1, 0)
+    walk(a.bend, -4.4, -3.3, a.base)
+    walk(a.bend, -4.4, river, a.base)
+    walk(a.bend, 0, river, a.base)
+    walk(a.doors[1].t, 0, a.doors[1].length + 1.5, 0)
+    home()
+    return { flights, crossings, entrances, rooms }
+  }
   const [roadCount, samples, errors] = scan()
   const [legs, progress] = tour()
   window.testResults = {
@@ -1329,6 +1498,7 @@ function runScenarios() {
     steps: stepsTest(),
     southHeight: verifySouth(),
     surroundings: surroundingsTest(),
+    school: schoolTest(),
     living: livingTest(),
     movement: movementTest(),
     interaction: interactionTest(),

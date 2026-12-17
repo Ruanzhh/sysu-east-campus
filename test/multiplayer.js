@@ -149,6 +149,7 @@ try {
     const room = new URL(invite).hash.slice(6),
       session = freshToken()
     let sequence = 0
+    let guestPose = [0, -91, 0, 0, 0]
     async function guest(op, punch = false, key = session, match) {
       const r = await fetch(origin + '/api/room', {
         method: 'POST',
@@ -159,7 +160,7 @@ try {
           session: key,
           match,
           sequence: ++sequence,
-          pose: [0, -91, 0, 0, 0],
+          pose: guestPose,
           fight: { hp: 3, punch },
         }),
       })
@@ -188,8 +189,12 @@ try {
     await packet((u) => u.fight?.hp === 3)
     const punched = packet((u) => u.strike)
     await a.keyboard.down('f')
-    await punched
+    const reply = await (await punched).json()
     await a.keyboard.up('f')
+    // Locking onto a passing NPC can make the browser player lunge. Stand
+    // one metre from the resulting position, not the original spawn.
+    const [px, pz] = reply.players.find((u) => u.id === reply.self).pose
+    guestPose = [px, pz - 1, 0, 0, 0]
     const hurt = a.locator('#heroHP[aria-label="体力 2 / 3"]').waitFor({ state: 'attached' })
     clearInterval(heartbeat)
     // Slow software rendering can miss a single short-lived strike.
@@ -290,6 +295,20 @@ try {
   await photo(b, 'meet')
   log('跨区域定位与会合通过')
   if (!prod) {
+    // Above the old 10 m cap, a dropped height silently strands the other
+    // client five storeys below. Check the remote packet and the actual HUD.
+    const upstairs = (p) => !p[4] && Math.abs(p[5] - 23.66) < 0.01
+    await play(a)
+    await a.keyboard.press('m')
+    await a.locator('#scenery').selectOption({ label: '筱园 A 座' })
+    await waitPose(b, upstairs)
+    await play(b)
+    await b.locator('#onlineBtn').click()
+    await b.locator('#memberList button').first().click()
+    await b.locator('#party').waitFor({ state: 'hidden' })
+    await b.locator('#place').filter({ hasText: 'A 座 · 6 楼' }).waitFor({ state: 'attached' })
+    await waitPose(a, upstairs)
+    log('筱园六楼高度同步与同层会合通过')
     const click = (p, name) => p.locator('#mj').getByRole('button', { name, exact: true }).click()
     const status = (p, hasText) => p.locator('#mj .status').filter({ hasText }).waitFor()
     for (const [i, p] of [a, b].entries()) {

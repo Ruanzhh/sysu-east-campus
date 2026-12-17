@@ -61,6 +61,16 @@ import {
 import { upperLane, upperHeight, upperBlocked } from './gates.js'
 import { buildCampus, gymHeight } from './buildings.js'
 import { dining } from './dining.js'
+import { buildXiaoyuan } from './xiaoyuan.js'
+import {
+  locateSchool,
+  schoolHeight,
+  schoolName,
+  schoolMap,
+  schoolViews,
+  nearXiaoyuan,
+  pitchY,
+} from './xiaoyuanPlan.js'
 import {
   diningHeight,
   diningPoint,
@@ -88,6 +98,7 @@ placement.onGround = true
 const updateSouthDoors = buildLibrary()
 buildCampus()
 const updateDiningDoors = dining()
+buildXiaoyuan()
 plantCampus()
 placement.onGround = false
 const clouds = group()
@@ -120,9 +131,9 @@ bake()
 const { bike, brake, rider, walker, npcs } = createActors()
 const findPath = createNavigator()
 let onDeck = false
-// The height hint distinguishes overlapping dining floors and the two pairs
-// of stairs at the same plan coordinates. Other terrain is single valued.
-let diningY = 0
+// A height hint distinguishes stacked floors and stairs at the same XZ.
+// Zero means outdoors, where the grade may itself be above sea level.
+let indoorY = 0
 const pathToGoal = () =>
   findPath(
     x,
@@ -132,11 +143,19 @@ const pathToGoal = () =>
     riding,
     onDeck,
   )
+function indoorHeight(x, z, near, margin = 0) {
+  return z > W(840) ? diningHeight(x, z, margin, near) : schoolHeight(x, z, near, margin)
+}
+function inRoom(x, z, hint) {
+  if (z > W(840)) return inDiningRoom(x, z)
+  const place = locateSchool(x, z, hint)
+  return !!place && !place.door && !place.well
+}
 function isEntry(x, z, margin = 0) {
   return (
     onBridge(x, z, margin) ||
     tunnelStep(x, z, margin) ||
-    diningHeight(x, z, margin) > 0 ||
+    indoorHeight(x, z, 0, margin) > 0 ||
     libraryEntry(x, z, margin) ||
     gymHeight(x, z, margin) > 0 ||
     standHeight(x, z, margin) > 0
@@ -150,14 +169,18 @@ function roadHeight(x, z, upper = onDeck) {
   if (z > W(840) && z < W(950)) return bridgeHeight(x, z)
   return grade(z)
 }
-function floorAt(x, z, near = diningY) {
+function floorAt(x, z, near = indoorY) {
   if (z > W(840)) return diningHeight(x, z, 0, near) || roadHeight(x, z)
-  return standHeight(x, z) || gymHeight(x, z) || libraryFloor(x, z)
+  return schoolHeight(x, z, near) || standHeight(x, z) || gymHeight(x, z) || libraryFloor(x, z)
 }
 function region() {
   if (onDeck) return '隧道顶横路'
   if (onBridge(x, z)) return '跨路天桥'
-  if (diningY) return diningRegion(x, z, diningY)
+  if (indoorY) {
+    const room = locateSchool(x, z, indoorY)
+    if (room) return schoolName(room, x, z)
+    if (z > W(840)) return diningRegion(x, z, indoorY)
+  }
   if (standHeight(x, z)) return '体育场 · 看台'
   if (gymHeight(x, z)) return '体育馆 · 台阶'
   if (libraryEntry(x, z)) {
@@ -179,6 +202,11 @@ function region() {
     w = mw(z),
     best = 17,
     n = ''
+  if (w >= 676 && w < 701 && u >= 495 && u < 575) return '筱园 2 号 · 心理学系楼前'
+  if (w >= 645 && w < 667 && u >= 507 && u < 610)
+    return u < 536 ? '筱园 2 号 · B/C 座内院' : '筱园 2 号 · B 座楼前'
+  if (w >= 614 && w < 627 && u >= 548 && u < 640)
+    return u < 576 ? '筱园 2 号 · A/B 座内院' : '筱园 2 号 · 法学院楼前'
   if (hypot(u - 242, w - 967) < 5.4) return '谷河西岸 · 圆台'
   if (u < 355 && u > 327 && w > 998 && w < 1025 && abs(u - w + 671) < 10.9) return '谷河西岸 · 小桥'
   if (hypot(u - 348, w - 897) < 6.1) return '谷河西岸 · 水边'
@@ -311,7 +339,7 @@ const street = createEncounters(npcs, {
   },
 })
 function playerHere() {
-  return { x, z, y: floorAt(x, z), yaw, riding, level: diningY, speed: v }
+  return { x, z, y: floorAt(x, z), yaw, riding, level: indoorY, speed: v }
 }
 function toast(s) {
   $('toast').textContent = s
@@ -435,7 +463,7 @@ function check() {
       }
     }
 }
-function collision(a, b, camH = 0, extra = 0, foot = diningY) {
+function collision(a, b, camH = 0, extra = 0, foot = indoorY) {
   if (onDeck) {
     const wall = upperBlocked(a, b, extra)
     if (wall !== undefined) return wall
@@ -463,7 +491,13 @@ function pitch(a, b, h) {
 }
 function mount(on, keepPeople = false) {
   if (on && isEntry(x, z, 1.01)) {
-    toast(diningHeight(x, z, 1.01) ? '走出食堂再骑车' : '走下台阶再骑车')
+    toast(
+      schoolHeight(x, z, indoorY, 1.01)
+        ? '走出筱园再骑车'
+        : diningHeight(x, z, 1.01)
+          ? '走出食堂再骑车'
+          : '走下台阶再骑车',
+    )
     return
   }
   if (!on) {
@@ -498,7 +532,7 @@ function nearTiles() {
     !pause &&
     !team?.match.active &&
     !theatre.active &&
-    Math.abs(diningY - storey(2)) < 0.1 &&
+    Math.abs(indoorY - storey(2)) < 0.1 &&
     hypot(x - U(tileU), z - W(tileW)) < 3.5
   )
 }
@@ -512,7 +546,7 @@ function playTiles() {
 $('mjDoor').onclick = playTiles
 function home() {
   onDeck = false
-  diningY = 0
+  indoorY = 0
   x = 0
   z = -90
   yaw = view = 0
@@ -543,7 +577,7 @@ function drive(dt) {
     !riding &&
     isEntry(x, z) &&
     !(onBridge(x, z) && bridgeHeight(x, z) > 5.07) &&
-    !(diningY && inDiningRoom(x, z))
+    !(indoorY && inRoom(x, z, indoorY))
   const wantsBoost =
     forward && !braking && !careful && (keys.ShiftLeft || keys.ShiftRight || keys.TouchBoost)
   const boost = wantsBoost && fuel > 0.01
@@ -588,7 +622,7 @@ function simulate(dt) {
     const target = team.match.watching
     if (target) {
       const [a, b, h, , , level = 0] = target.pose
-      diningY = level
+      indoorY = level
       x = a - sin(h) * 1.6
       z = b - cos(h) * 1.6
       yaw = h
@@ -620,25 +654,28 @@ function simulate(dt) {
             ? '天桥'
             : tunnelStep(a, b, 0.83)
               ? '隧道'
-              : diningHeight(a, b, 0.83)
-                ? b > W(1243)
-                  ? '三饭'
-                  : '一饭'
-                : standHeight(a, b, 0.83)
-                  ? '看台'
-                  : gymHeight(a, b, 0.83)
-                    ? '体育馆'
-                    : b > 4
-                      ? '南门'
-                      : '北门') + '台阶 · 按 V 下车步行',
+              : schoolHeight(a, b, 0, 0.83)
+                ? '筱园'
+                : diningHeight(a, b, 0.83)
+                  ? b > W(1243)
+                    ? '三饭'
+                    : '一饭'
+                  : standHeight(a, b, 0.83)
+                    ? '看台'
+                    : gymHeight(a, b, 0.83)
+                      ? '体育馆'
+                      : b > 4
+                        ? '南门'
+                        : '北门') + '台阶 · 按 V 下车步行',
         )
         stairHint = t + 4
       }
       return false
     }
-    const nextHeight = diningHeight(a, b, 0, diningY)
-    if (abs(nextHeight - diningY) > 0.24) return false
-    diningY = nextHeight
+    const nextHeight = indoorHeight(a, b, indoorY)
+    if ((nextHeight || indoorY) && abs((nextHeight || grade(b)) - (indoorY || grade(z))) > 0.24)
+      return false
+    indoorY = nextHeight
     return true
   }
   if (pass(x + dx, z)) x += dx
@@ -646,14 +683,14 @@ function simulate(dt) {
   onDeck = upperLane(x, z, onDeck)
   if (dt > 1e-8 && abs(v) > 1 && hypot(x - prevX, z - prevZ) < abs(v) * dt * 0.22) v *= 0.42
   updateSouthDoors(x, z, dt)
-  updateDiningDoors(x, z, dt, diningY)
+  updateDiningDoors(x, z, dt, indoorY)
   walkPhase += clamp(v * 3, -14.7, 14.7) * dt
   walker.p.position.set(x, floorAt(x, z), z)
   walker.p.rotation.y = yaw
   me.x = x
   me.z = z
   me.y = walker.p.position.y
-  me.level = diningY
+  me.level = indoorY
   street.resolve(dt, me, drag === null && t >= hold && Math.abs(orbit) < 0.12)
   if (!riding) animatePerson(walker, walkPhase, v, hero.action, t, hero.ready)
   if (riding) {
@@ -684,7 +721,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
     : entry
       ? (floorAt(x, z - 0.14) + 2 * floorAt(x, z) + floorAt(x, z + 0.14)) / 4
       : floorAt(x, z)
-  let slope = diningY
+  let slope = indoorY
     ? clamp(
         (floorAt(x + dx * 0.66, z + dz * 0.66) - floorAt(x - dx * 0.66, z - dz * 0.66)) * 0.49,
         -0.31,
@@ -693,7 +730,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
     : slopeBetween(x, z, dx * 3, dz * 3)
   // Smooth the eye, not the collision body. Adjacent stair flights can share
   // a plan coordinate but have different heights at the turn.
-  const stairs = !riding && (diningY || standY || entry)
+  const stairs = !riding && (indoorY || standY || entry)
   if (
     !stairs ||
     !stairCamera ||
@@ -706,7 +743,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
     const prev = stairCamera
     prev.x = x
     prev.z = z
-    groundY = prev.y = lerp(prev.y, diningY || groundY, 1 - Math.exp(-12 * dt))
+    groundY = prev.y = lerp(prev.y, indoorY || groundY, 1 - Math.exp(-12 * dt))
     slope = prev.slope = lerp(prev.slope, slope, 1 - Math.exp(-6 * dt))
   }
   const climbing =
@@ -720,17 +757,21 @@ function draw(now = performance.now(), dt = 1 / 60) {
   // Trace the actual view slope. A fixed upward ray lets the following camera
   // fall behind the construction fence when the player looks up at a facade.
   const lift = 0.14 + Math.tan(angle)
+  const atSchool = nearXiaoyuan(x, z)
+  const eyeBase = atSchool ? groundY : standY + indoorY
   let r = follow
   for (let i = 0.5; i <= follow; i += 0.25) {
-    const height = max(0.54, 1.48 + standY + diningY + i * min(0.36, lift))
+    const height = max(0.54, 1.48 + eyeBase + i * min(0.36, lift))
     const bx = x - dx * i,
       bz = z - dz * i
-    const floor = diningHeight(bx, bz, 0, diningY)
+    const floor = indoorHeight(bx, bz, indoorY)
     if (
       collision(bx, bz, height) ||
       (floor &&
         (height < floor + 0.29 ||
-          (height > floor + 3.94 && (inDiningRoom(bx, bz) || abs(floor - diningY) < 2))))
+          (atSchool
+            ? height > floor + pitchY - 0.44
+            : height > floor + 3.94 && (inDiningRoom(bx, bz) || abs(floor - indoorY) < 2))))
     ) {
       r = i - 0.35
       break
@@ -738,16 +779,23 @@ function draw(now = performance.now(), dt = 1 / 60) {
   }
   // Retract immediately at walls but ease back out when a railing clears.
   if (stairCamera) r = stairCamera.r = min(r, lerp(stairCamera.r, r, 1 - Math.exp(-5 * dt)))
+  const bx = x - dx * r,
+    bz = z - dz * r
   const behindY = lensY + r * lift
+  // A sloping bridge can bring the trailing camera into a hanging sign.
+  // Measure the clearance at the lens, not under the player's feet. Keep
+  // stair flights free to pitch up and down inside their open slab voids.
+  const rear = atSchool && locateSchool(bx, bz, indoorY)
   const ceiling = min(
     libraryEntry(x, z) && z > 4 ? southCeiling : Infinity,
-    diningY ? min(diningY, groundY) + 3.67 : Infinity,
-    headroom(x - dx * r, z - dz * r),
+    rear && !rear.well && !rear.lecture ? rear.y + 2.13 : Infinity,
+    indoorY ? min(indoorY, groundY) + (atSchool ? pitchY - 0.51 : 3.67) : Infinity,
+    headroom(bx, bz),
     headroom(x, z),
-    onDeck ? Infinity : tunnelCeiling(x - dx * r, z - dz * r),
+    onDeck ? Infinity : tunnelCeiling(bx, bz),
     onDeck ? Infinity : tunnelCeiling(x, z),
   )
-  const floorEye = floorAt(x - dx * r, z - dz * r) + 0.66
+  const floorEye = floorAt(bx, bz) + 0.66
   const desired = max(behindY, floorEye)
   const eyeY = min(
     ceiling,
@@ -761,7 +809,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
   walker.p.visible = !riding && r > 2.08
   rider.p.visible = riding && r > 2.45
   bike.visible = !riding || rider.p.visible
-  cam.position.set(x - dx * r, eyeY, z - dz * r)
+  cam.position.set(bx, eyeY, bz)
   const nearTarget = 0.59 * close
   const ahead = 4 * (1 - close)
   cam.lookAt(
@@ -794,7 +842,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
   gl.render(scene, cam)
   // Keep the north-side route off the entrance while the locker pickup is closer.
   const nearSouth = aim === poi[0] && abs(x) < 11 && z >= southRear && z < 110
-  const underRoof = diningY > 0 && inDiningRoom(x, z)
+  const underRoof = indoorY > 0 && (nearXiaoyuan(x, z) || inDiningRoom(x, z))
   $('tag').hidden =
     team?.match.active || !aim || nearSouth || underRoof || !!interaction.target || close > 0.1
   if (!team?.match.active && aim === poi[0] && state.step === 0 && nav < 0) {
@@ -829,13 +877,24 @@ function draw(now = performance.now(), dt = 1 / 60) {
 }
 function chart(full) {
   const el = full ? $('chart') : $('mini')
+  const schoolDetail = !full && indoorY > 0 && locateSchool(x, z, indoorY)
+  if (!full) {
+    // Narrow screens have no place label under the mini-map.
+    const button = $('mapBtn')
+    if (schoolDetail) {
+      const { w, floor, well, link } = schoolDetail
+      const wing = link ? w.id + '–' + link.to.id : w.id + ' 座'
+      const level = wing + ' · ' + (floor + 1) + (well ? '–' + (floor + 2) : '') + 'F'
+      if (button.dataset.floor !== level) button.dataset.floor = level
+    } else if (button.hasAttribute('data-floor')) button.removeAttribute('data-floor')
+  }
   if (full) {
     el.width = el.clientWidth * 2
     el.height = el.clientHeight * 2
   }
   const w = el.width,
     h = el.height,
-    s = full ? min(w / (mwid * S), h / (mhei * S)) : 1.44,
+    s = full ? min(w / (mwid * S), h / (mhei * S)) : schoolDetail ? 3.36 : 1.44,
     c = el.getContext('2d')
   c.save()
   c.fillStyle = '#53795f'
@@ -866,6 +925,7 @@ function chart(full) {
       c.fillRect(-o.w, -o.d, o.w * 2, o.d * 2)
       c.restore()
     }
+  if (full || (x < U(785) && x > U(350) && z > W(448) && z < W(818))) schoolMap(c, schoolDetail, full)
   function dot(X, Z, r, color) {
     c.beginPath()
     c.arc(X, Z, r / s, 0, tau)
@@ -877,7 +937,7 @@ function chart(full) {
   }
   c.textAlign = 'center'
   c.textBaseline = 'middle'
-  if (aim && !team?.match.active) {
+  if (aim && !team?.match.active && !schoolDetail) {
     c.beginPath()
     c.moveTo(x, z)
     for (let p of pathToGoal()) c.lineTo(p.x, p.z)
@@ -896,6 +956,7 @@ function chart(full) {
       ['谷河', 377, 692, -0.67],
       ['西岸圆台', 242, 966, -0.3],
       ['筱园西路', 527, 731, -0.38],
+      ['筱园 2 号', 553, 644, 0],
       ['筱园东路', 908, 488, -1.23],
       ['中环路隧道', 441, 1117, 0.8],
       ['天桥', 664, 893, 0],
@@ -936,7 +997,7 @@ function chart(full) {
         c.restore()
       }
     }
-  if (aim && !team?.match.active) {
+  if (aim && !team?.match.active && !schoolDetail) {
     let k = full ? 1 : min(1, 124 / max(0.01, dist(aim)))
     dot(x + (aim.x - x) * k, z + (aim.z - z) * k, 12, '#ffc529')
   }
@@ -1166,6 +1227,15 @@ const visits = [
       !onBridge(U(u), W(w)),
     floor,
   ]),
+  ...schoolViews.map(([name, u, w, yaw, tilt, floor]) => [
+    name,
+    U(u),
+    W(w),
+    (yaw * pi) / 180,
+    tilt,
+    false,
+    floor,
+  ]),
   ...meetups,
 ]
 function visit() {
@@ -1185,7 +1255,8 @@ function visit() {
   x = A
   z = B
   onDeck = upperLane(x, z)
-  diningY = diningHeight(x, z, 0, storey(floor - 1))
+  const school = locateSchool(x, z)
+  indoorY = school ? school.y + (floor - 1) * pitchY : diningHeight(x, z, 0, storey(floor - 1))
   yaw = view = h
   tilt = Tilt
   orbit = v = 0
@@ -1206,6 +1277,8 @@ function visit() {
       const { base, dir } = tunnelStairs.find((p) => p.name === n)
       const [X, Z] = tunnelWorld(base - dir * 2.1, -6.99)
       bike.position.set(X, roadHeight(X, Z) + 0.06, Z)
+    } else if (nearXiaoyuan(x, z)) {
+      bike.position.set(U(541), 0.06, W(688))
     } else if (diningHeight(x, z)) {
       const [u, w] = z > W(1243) ? thirdPoint(50, -5.22) : diningPoint(-6, -6.7)
       bike.position.set(U(u), 0.06, W(w))
@@ -1241,6 +1314,7 @@ const districts = {
   西岸小桥: '谷河西岸',
   一饭外梯: '一饭三层',
   三饭东门: '三饭和四饭',
+  筱园: '筱园 2 号 · 南学院楼',
   草坪互动: '人物互动',
 }
 let options
@@ -1307,7 +1381,7 @@ function press(k) {
     if (team.match.ghost || street.hero.hp <= 0) return
     if (team.match.night) {
       if (['KeyE', 'KeyF', 'KeyQ', 'KeyB'].includes(k)) return team.match.horror.key(k)
-      if (k === 'KeyV' && !riding && (!team.match.horror.ready || diningY))
+      if (k === 'KeyV' && !riding && (!team.match.horror.ready || indoorY))
         return toast('先调查麻将桌，再到室外骑车')
     } else if (k === 'KeyE') return team.match.loot.take()
     if (k === 'KeyB') return team.match.loot.use()
@@ -1315,7 +1389,7 @@ function press(k) {
       return toast('先拾取蓝色标记的小电驴')
   }
   if (k === 'KeyE' && nearTiles()) return playTiles()
-  if (k === 'KeyH' || (k === 'KeyE' && !riding && theatre.atPanel(x, z, diningY))) return theatre.open()
+  if (k === 'KeyH' || (k === 'KeyE' && !riding && theatre.atPanel(x, z, indoorY))) return theatre.open()
   if (k === 'KeyF' || k === 'KeyQ' || k === 'KeyE') {
     if (riding) {
       toast(team?.match.active ? '按 V 下车后攻击' : '按 V 下车后可以和路人互动')
@@ -1459,7 +1533,7 @@ function meet(friend, roster) {
       if (!clear) continue
       x = X
       z = Z
-      diningY = diningHeight(x, z, 0, level)
+      indoorY = indoorHeight(x, z, level)
       yaw = view = h
       orbit = v = 0
       tilt = 0.12
@@ -1476,7 +1550,7 @@ function samplePlayer() {
   if (theatre.playing) return theatre.pose()
   const round = (n) => Math.round(n * 1000) / 1000
   const pose = [round(x), round(z), round(wrap(yaw)), pause || map ? 0 : round(v), riding ? 1 : 0]
-  if (diningY && !riding) pose.push(round(diningY))
+  if (indoorY && !riding) pose.push(round(indoorY))
   return pose
 }
 if (__ROOMS__) {
@@ -1524,13 +1598,13 @@ if (__ROOMS__) {
       audio: () => (state.sound ? ac : null),
     },
     enter(slot, night) {
-      saved = { x, z, yaw, riding, diningY, onDeck, tilt, fuel }
+      saved = { x, z, yaw, riding, indoorY, onDeck, tilt, fuel }
       $('party').close()
       paused(false)
       showMap(false)
       ;({ x, z } = poi[slot])
       onDeck = false
-      diningY = orbit = v = 0
+      indoorY = orbit = v = 0
       yaw = view = atan2(-x, -90 - z)
       tilt = 0.115
       fuel = 1
@@ -1540,7 +1614,7 @@ if (__ROOMS__) {
         const [u, w] = thirdPoint(67.5, 19.96)
         x = U(u)
         z = W(w)
-        diningY = storey(2)
+        indoorY = storey(2)
         yaw = view = (-85.35 * pi) / 180
         $('eLabel').textContent = document.querySelector('[data-key="KeyE"]').textContent = '调查'
         $('attackLabel').textContent = document.querySelector('[data-key="KeyF"]').textContent = '手电'
@@ -1571,7 +1645,7 @@ if (__ROOMS__) {
       street.setSurvival(false)
       $('eLabel').textContent = document.querySelector('[data-key="KeyE"]').textContent = '招呼'
       $('attackLabel').textContent = document.querySelector('[data-key="KeyF"]').textContent = '出拳'
-      ;({ x, z, yaw, diningY, onDeck, tilt, fuel } = saved)
+      ;({ x, z, yaw, indoorY, onDeck, tilt, fuel } = saved)
       view = yaw
       v = orbit = 0
       keys = {}

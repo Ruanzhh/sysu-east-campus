@@ -32,6 +32,18 @@ async function service(t) {
     return reply
   }
 }
+test('筱园六楼同步高度只允许步行且限制在楼群内', async (t) => {
+  const send = await service(t)
+  const a = participant()
+  const first = await send({ ...a, pose: [-161, 47, 0, 0, 0, 23.66] })
+  assert.equal(first.players[0].pose[5], 23.66)
+  for (const pose of [
+    [-161, 47, 0, 0, 1, 23.66],
+    [-161, 47, 0, 0, 0, 25],
+    [0, -90, 0, 0, 0, 23.66],
+  ])
+    await send({ ...participant(), pose }, 400)
+})
 test('创建、独立邀请、凭证隔离、成员上限、释放座位', async (t) => {
   const send = await service(t)
   const a = participant()

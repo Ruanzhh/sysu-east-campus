@@ -432,6 +432,20 @@
       #place {
         display: none;
       }
+      #mapBtn[data-floor]::after {
+        content: attr(data-floor);
+        position: absolute;
+        bottom: -5px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: #103b36;
+        color: #fff6ce;
+        font: bold 12px/20px "PingFang SC", sans-serif;
+        white-space: nowrap;
+        border: 1px solid #fff4cc;
+        border-radius: 12px;
+        padding: 0 9px;
+      }
       #gauge {
         bottom: 172px;
       }

@@ -18,6 +18,7 @@ import { paintConstruction } from './construction.js'
 import { paintGates } from './gates.js'
 import { paintCrossing } from './bridge.js'
 import { paintTunnel } from './tunnel.js'
+import { wings } from './xiaoyuanPlan.js'
 
 function trace(c, p) {
   c.beginPath()
@@ -233,6 +234,21 @@ function land(c, mask = false, mini = false) {
     if (!mask) line(c, p, 2.5, '#93b96f')
   }
   for (let p of paths) fill(c, p, mask ? '#ddd' : '#e1c5a0')
+  for (const w of wings)
+    for (const { path, halfWidth } of w.doors) {
+      const width = (2 * halfWidth) / S
+      line(c, path, width, mask ? '#ddd' : mini ? '#ffebcd' : '#ad9074')
+      if (mask || mini) continue
+      line(c, path, width - 0.52, '#dec9ab')
+      // The light joints follow the grade all the way to each bottom step.
+      c.setLineDash([0.065, 1.32])
+      c.lineCap = 'butt'
+      c.lineWidth = width - 0.7
+      c.strokeStyle = '#c0a88b'
+      c.stroke()
+      c.setLineDash([])
+      c.lineCap = 'round'
+    }
   // Leave the two lanes of the ring road intact underneath the elevated footbridge.
   const visibleRoads = mask || mini ? roads : roads.filter(({ name }) => name !== '跨路天桥')
   for (let { p, width } of visibleRoads)
