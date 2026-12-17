@@ -57,7 +57,7 @@ function avatar({ bike, brake }, user) {
 export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
   const peers = new Map()
   const projected = V()
-  function update(users, now) {
+  function update(users, now, roster = users, self) {
     for (const [id, p] of peers)
       if (!users.some((u) => u.id === id)) {
         p.remove()
@@ -73,7 +73,16 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         p = avatar(models, u)
         peers.set(u.id, p)
       }
-      if (p.tick !== u.tick) {
+      const guest = u.passenger && roster.find((g) => g.id === u.passenger)
+      // Boarding and leaving may arrive between two driver heartbeats.
+      if (
+        p.tick !== u.tick ||
+        p.guest?.id !== guest?.id ||
+        p.guest?.name !== guest?.name ||
+        p.guest?.pose[6] !== guest?.pose[6]
+      ) {
+        p.guest = guest
+        p.carryingMe = !!guest && guest.id === self
         if (u.strike && u.strike.at !== p.user?.strike?.at) {
           p.punched = now
           p.strike = streetStrike(u.strike.form ?? u.fight?.form)
@@ -92,11 +101,16 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         const action = u.fight?.action
         const state = action === 'block' ? '格挡' : action === 'down' ? '倒地' : '体力'
         p.label.textContent =
-          u.name + (u.fight ? ' · ' + state + ' ' + u.fight.hp + (u.playing ? '/100' : '/3') : '')
+          u.name +
+          (guest
+            ? ' · 副驾 ' + guest.name
+            : u.fight
+              ? ' · ' + state + ' ' + u.fight.hp + (u.playing ? '/100' : '/3')
+              : '')
       }
     }
   }
-  function draw(now, dt, me) {
+  function draw(now, dt, me, car) {
     for (const p of peers.values()) {
       const [x, z, yaw, v, ride, level = 0, , slip = 0, effect = 0, steer = 0] = p.user.pose
       const age = (now - p.updated) / 1000
@@ -107,8 +121,10 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
       p.x += (x + sin(yaw - slip) * lead - p.x) * k
       p.z += (z + cos(yaw - slip) * lead - p.z) * k
       p.yaw += wrap(yaw - p.yaw) * k
+      // Use the exact same interpolated transform as the passenger camera.
+      if (p.carryingMe && car?.driver) [p.x, p.z, p.yaw] = me
       const d = hypot(me[0] - p.x, me[1] - p.z)
-      const visible = d > (p.user.fight && !ride ? 0.28 : 0.72) && d < 165 && age < 24
+      const visible = (p.carryingMe || d > (p.user.fight && !ride ? 0.28 : 0.72)) && d < 165 && age < 24
       p.scooter.visible = p.seated.visible = visible && ride === 1
       if (visible && ride === 2) p.gt ??= makeGT()
       if (p.gt) p.gt.root.visible = visible && ride === 2
@@ -117,15 +133,18 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         p.label.hidden = true
         continue
       }
-      const y = ride ? 0.06 + roadHeight(p.x, p.z) : floorAt(p.x, p.z, level)
+      const upper = ride === 2 ? !!p.user.pose[10] : undefined
+      const y = ride ? 0.06 + roadHeight(p.x, p.z, upper) : floorAt(p.x, p.z, level)
       if (ride === 2) {
+        const omitSeat = p.carryingMe && (!car?.driver || car.inside)
+        p.gt.crew(p.user.pose[6], omitSeat ? null : p.guest?.pose[6])
         p.gt.pose(
           p.x,
           y - 0.06,
           p.z,
           p.yaw,
-          pitch(p.x, p.z, p.yaw),
-          bankAt(roadHeight, p.x, p.z, p.yaw),
+          pitch(p.x, p.z, p.yaw, upper),
+          bankAt(roadHeight, p.x, p.z, p.yaw, upper),
           age > 0.65 ? 0 : v,
           steer,
           slip,
@@ -158,6 +177,8 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
       const labelY = p.user.fight?.action === 'down' ? 0.98 : 1.98
       projected.set(p.x, y + labelY + d * 0.015, p.z).project(cam)
       const on =
+        !p.carryingMe &&
+        p.user.id !== car?.target &&
         d < 95 &&
         projected.z < 1 &&
         projected.z > -1 &&
@@ -175,7 +196,7 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
   }
   function mark(ctx, s, full, me) {
     for (const p of peers.values()) {
-      if (p.user.playing) continue
+      if (p.user.playing || p.carryingMe) continue
       const {
         pose: [x, z],
         seat,
@@ -197,8 +218,9 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         ctx.font = 'bold 24px sans-serif'
         ctx.textAlign = 'center'
         ctx.lineWidth = 7
-        ctx.strokeText(name, 0, -29)
-        ctx.fillText(name, 0, -29)
+        const title = p.guest ? name + ' · ' + p.guest.name : name
+        ctx.strokeText(title, 0, -29)
+        ctx.fillText(title, 0, -29)
       }
       ctx.restore()
     }

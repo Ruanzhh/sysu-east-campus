@@ -1,0 +1,195 @@
+import { $ } from './engine.js'
+import { boardingRadius, rideTimeout } from './room-protocol.js'
+
+// One local player can drive, request the seat, or follow a confirmed driver.
+// Never create another GT on a passenger's machine. The driver's normal room
+// model supplies the car, both occupants and the wheel / exhaust animation.
+export function passengerSeat(
+  { gt, allowed, enter, exit, wrap, roadHeight, deck, sound },
+  sample,
+  wake,
+  toast,
+) {
+  const prompt = $('boardCar')
+  const swap = document.querySelector('#mobile [data-key="KeyV"]')
+  const seat = $('gtSeat')
+  let cars = [],
+    traffic = [],
+    requested,
+    target,
+    driver,
+    guest,
+    inside = false,
+    updated = 0,
+    driverAt = 0,
+    lastSafe,
+    requestTime = 0
+  function message() {
+    if (requested) return { ride: requested, deck: deck() }
+    if (gt.active && allowed()) return { trip: gt.trip }
+  }
+  function nearby() {
+    if (!cars.length || gt.active || !allowed() || performance.now() - updated > rideTimeout) return
+    const [x, z] = sample()
+    let best,
+      closest = boardingRadius
+    for (const u of cars) {
+      const distance = Math.hypot(x - u.pose[0], z - u.pose[1])
+      if (distance <= closest && deck() === !!u.pose[10] && gt.canBoard(x, z, u.pose)) {
+        closest = distance
+        best = u
+      }
+    }
+    return best
+  }
+  function updateHud() {
+    const other = driver || guest
+    const text = other ? (driver ? '司机 · ' : '副驾 · ') + other.name : ''
+    if (text !== seat.textContent) seat.textContent = text
+    seat.hidden = !other
+    document.body.classList.toggle('passenger', !!driver)
+    const label = driver ? '下车' : '换乘'
+    if (swap.textContent !== label) swap.textContent = label
+    if (driver && $('mode').textContent !== '副驾驶') $('mode').textContent = '副驾驶'
+  }
+  function leave(reason) {
+    const seated = driver
+    driver = requested = null
+    inside = false
+    $('rideView').textContent = '车内视角'
+    if (seated) exit(lastSafe, seated.pose[2])
+    updateHud()
+    if (reason) toast(reason)
+  }
+  function press() {
+    if (requested) {
+      leave(driver ? '已从副驾下车' : '已取消上车')
+    } else {
+      const car = nearby()
+      if (!car) return false
+      const [x, z] = sample()
+      lastSafe = { x, z, deck: deck() }
+      requested = car.trip
+      requestTime = performance.now()
+    }
+    wake()
+    return true
+  }
+  prompt.onclick = () => {
+    sound()
+    press()
+  }
+  $('rideLeave').onclick = () => press()
+  function camera() {
+    if (!driver) return
+    inside = !inside
+    $('rideView').textContent = inside ? '车外视角' : '车内视角'
+  }
+  $('rideCamera').onclick = camera
+  function sync(players, self, sent) {
+    updated = performance.now()
+    cars = players.filter((p) => p !== self && p.trip && !p.passenger)
+    traffic = players
+      .filter((p) => p !== self && p.trip && !p.playing)
+      .map((p) => {
+        const [x, z, yaw, speed, , , , slip] = p.pose
+        return { x, z, yaw, h: yaw, speed, slip, car: true, y: roadHeight(x, z, !!p.pose[10]) }
+      })
+    const rider = gt.active ? players.find((p) => p.id === self.passenger) : null
+    if (guest?.id !== rider?.id) {
+      if (rider) toast(rider.name + ' 坐上了副驾')
+      else if (gt.active) toast(guest.name + ' 已下车')
+    }
+    guest = rider
+    // A previous heartbeat can finish just after V was pressed.
+    if (requested && sent === requested) {
+      const car = players.find((p) => p.id === self.driver && p.trip === requested)
+      if (!car) {
+        const full = players.some((p) => p.trip === requested && p.passenger)
+        return leave(driver ? '行程结束 · 已在路旁下车' : full ? '副驾已有人' : '请靠近停稳的跑车')
+      }
+      const [x, z, h] = car.pose
+      const upper = !!car.pose[10]
+      const spot = deck() === upper && gt.exitSpot(x, z, h, true)
+      if (spot) lastSafe = { ...spot, deck: upper }
+      if (!driver) {
+        enter(x, z, h)
+        toast('已坐上 ' + car.name + ' 的副驾')
+      }
+      // Polls can return the same driver snapshot more than once. Do not
+      // rewind our motion prediction until that driver actually moves on.
+      if (driver?.tick !== car.tick) driverAt = updated
+      driver = car
+    }
+    updateHud()
+  }
+  function reset() {
+    cars = []
+    traffic = []
+    target = null
+    guest = null
+    leave(driver ? '同行结束 · 已安全下车' : '')
+    prompt.hidden = true
+  }
+  function step(now) {
+    if (requested && now - (driver ? updated : requestTime) > rideTimeout)
+      leave('车辆连接超时 · 已取消搭乘')
+    const car = !requested && nearby()
+    target = car?.id
+    const hidden = !!driver || (!car && !requested)
+    if (prompt.hidden !== hidden) prompt.hidden = hidden
+    if (!prompt.hidden) {
+      const text = requested ? '正在上车 · 取消' : '坐副驾 · ' + car.name
+      if ($('boardName').textContent !== text) $('boardName').textContent = text
+    }
+  }
+  function follow(x, z, yaw, dt) {
+    const [a, b, h, v, , , , slip] = driver.pose
+    const age = Math.max(0, (performance.now() - driverAt) / 1000)
+    const lead = Math.min(0.2, age) * v
+    const k = Math.hypot(x - a, z - b) > 12 ? 1 : 1 - Math.exp(-13 * dt)
+    return {
+      x: x + (a + Math.sin(h - slip) * lead - x) * k,
+      z: z + (b + Math.cos(h - slip) * lead - z) * k,
+      yaw: yaw + wrap(h - yaw) * k,
+      v: age > 0.65 ? 0 : v,
+    }
+  }
+  return {
+    message,
+    press,
+    camera,
+    get inside() {
+      return inside
+    },
+    sync,
+    reset,
+    step,
+    follow,
+    get traffic() {
+      return traffic
+    },
+    blocked(x, z, a, b) {
+      // A parked body stops walkers, but never traps somebody already inside.
+      return traffic.some(
+        (c) =>
+          Math.abs(c.speed) < 0.3 &&
+          gt.occupied(a, b, c) &&
+          !gt.occupied(x, z, c) &&
+          Math.abs(c.y - roadHeight(a, b)) < 0.56,
+      )
+    },
+    get busy() {
+      return !!requested
+    },
+    get driver() {
+      return driver
+    },
+    get guest() {
+      return guest
+    },
+    get target() {
+      return target
+    },
+  }
+}

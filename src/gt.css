@@ -1,4 +1,132 @@
 /* Only the summoned vehicle has a racing dashboard. */
+#boardCar,
+#rideKeys {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  min-height: 44px;
+  background: #0a2929f2;
+  border: 1px solid #fbf2c84a;
+  border-radius: 14px;
+  padding: 8px 14px;
+  white-space: nowrap;
+  box-shadow: 0 4px 18px #021f2b30;
+  font-size: 13px;
+}
+#boardCar:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  bottom: calc(var(--pad) + 84px);
+  color: #ffe692;
+  border-color: #ffe692ae;
+  font-weight: 750;
+}
+#boardCar kbd {
+  color: #143834;
+  background: #ffd365;
+  border: 0;
+}
+#rideKeys,
+.passenger #keys,
+.passenger #meter,
+.passenger #mobile button:not([data-key='KeyV']) {
+  display: none;
+}
+.passenger #rideKeys {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  bottom: var(--pad);
+}
+#rideCamera {
+  color: #a2f6ec;
+}
+#rideLeave {
+  color: #ffe695;
+}
+#gtSeat {
+  margin: 4px 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #88f9ed;
+  max-width: 154px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.passenger #gauge {
+  background: #092630e8;
+  border-bottom: 3px solid #7eecdb;
+  border-radius: 15px;
+  padding: 10px 15px;
+}
+.passenger #mode {
+  display: block;
+  color: #ffe79d;
+  font-size: 13px;
+}
+@media (pointer: coarse), (max-width: 680px) {
+  #boardCar:not([hidden]) {
+    bottom: 158px;
+    max-width: calc(100vw - 32px);
+  }
+  #boardCar kbd,
+  #rideCamera kbd,
+  #rideKeys > span,
+  #rideLeave {
+    display: none;
+  }
+  .passenger #rideKeys {
+    padding: 0;
+    left: 16px;
+    transform: none;
+    bottom: 24px;
+    border-radius: 18px;
+  }
+  #rideCamera {
+    width: 94px;
+    height: 46px;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .passenger #mobile [data-key='KeyV'] {
+    left: auto;
+    right: 16px;
+    background: #ffce51;
+    color: #123c36;
+    font-weight: 800;
+    width: 88px;
+    height: 46px;
+    border-radius: 18px;
+  }
+  .passenger #gauge {
+    bottom: 94px;
+  }
+  #gtSeat {
+    max-width: 110px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 560px) {
+  #boardCar:not([hidden]) {
+    bottom: calc(50% - 54px);
+    padding: 7px 10px;
+    gap: 5px;
+    font-size: 12px;
+  }
+}
+@media (max-height: 500px) {
+  .passenger #rideKeys {
+    bottom: 10px;
+  }
+  #boardCar:not([hidden]) {
+    bottom: 75px;
+  }
+  .passenger #gauge {
+    bottom: 68px;
+  }
+}
 .gt-only,
 body.gt #keys,
 body.gt #meter {

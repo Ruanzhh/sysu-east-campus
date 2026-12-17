@@ -505,6 +505,49 @@ function runScenarios() {
     keys = {}
     summonGT()
     if (!gt.active || samplePlayer()[4] !== 2) throw Error('草坪无法召唤跑车')
+    const { body, root } = gt.model
+    gt.model.crew(0, 2)
+    root.updateMatrixWorld(true)
+    const left = body.getObjectByName('driver')
+    const right = body.getObjectByName('passenger')
+    for (const [rig, side] of [
+      [left, 1],
+      [right, -1],
+    ]) {
+      if (!rig?.visible || rig.position.x * side < 0.31) throw Error('驾驶座或副驾驶方向错误')
+      const bounds = characterBounds(rig).translate(root.position.clone().negate())
+      if (
+        bounds.min.y < 0.238 ||
+        bounds.max.y < 1.1 ||
+        bounds.max.y > 1.34 ||
+        bounds.min.x < -0.79 ||
+        bounds.max.x > 0.79 ||
+        bounds.min.z < -0.56 ||
+        bounds.max.z > 0.81
+      )
+        throw Error('乘员超出座舱 ' + rig.name + ' ' + JSON.stringify(bounds))
+    }
+    gt.model.crew(0)
+    if (right.visible || !left.visible) throw Error('单人驾驶座位错误')
+    const car = samplePlayer()
+    if (
+      !gt.canBoard(x - 2, z, car) ||
+      gt.canBoard(x - 4, z, car) ||
+      gt.canBoard(x - 2, z, [x, z, yaw, 2, 2])
+    )
+      throw Error('上车距离或车速限制错误')
+    for (const side of [-1, 1]) {
+      blocks.push({ x: x + side * 1.85, z, w: 0.04, d: 3.5, c: 1, s: 0, h: 0, base: 0 })
+      try {
+        const d = gt.exitSpot(x, z, yaw)
+        const p = gt.exitSpot(x, z, yaw, true)
+        if (!d || !p || hypot(d.x - p.x, d.z - p.z) < 1 || collision(d.x, d.z) || collision(p.x, p.z))
+          throw Error('靠墙下车落点重叠或被挡')
+        if (gt.canBoard(x + side * 3, z, car)) throw Error('隔墙可以上车')
+      } finally {
+        blocks.pop()
+      }
+    }
     const nose = yaw
     for (const [code, side] of [
       ['KeyQ', 1],
@@ -536,6 +579,7 @@ function runScenarios() {
     if (v !== 0 || gt.drive.nitro || gt.model.jets.visible) throw Error('跑车制动异常')
     press('KeyV')
     if (riding || !gt.parked || !gt.near(x, z)) throw Error('车门落点异常')
+    if (left.visible || right.visible) throw Error('停车后乘员没有离开座舱')
     press('KeyV')
     if (!gt.active || gt.parked) throw Error('原地上车失败')
     press('SummonGT')
@@ -978,6 +1022,9 @@ function runScenarios() {
       draw()
       if (!onDeck || region() !== '隧道顶横路' || cam.position.y < 1.4 || tunnelHeight(x, z) > -4)
         throw Error('隧道顶层识别错误 ' + [mu(x), mw(z), floorAt(x, z), cam.position.y])
+      const lowerGT = [x, z, yaw, 0, 2, 0, 0, 0, 0, 0]
+      if (gt.canBoard(x, z, lowerGT) || !gt.canBoard(x, z, [...lowerGT, 1]))
+        throw Error('横路和隧道下层跑车没有分离')
       const target = point(tunnelPoint(30, dir * 16))
       const part = findPath(x, z, { x: target[0], z: target[1] }, false, true, true)
       if (!part[0].pin || hypot(part[0].x - target[0], part[0].z - target[1]) > 0.22)
@@ -998,6 +1045,8 @@ function runScenarios() {
       home()
       start(mid, pi / 4)
       if (onDeck || floorAt(x, z) > -4.89 || collision(x, z)) throw Error('上层路面干扰地下车道')
+      if (gt.canBoard(x, z, [...lowerGT, 1]) || !gt.canBoard(x, z, lowerGT))
+        throw Error('隧道内可以穿过路面上车')
     }
     // The university's 2023 directions to the clinic call for a U-turn
     // after climbing the ramp, followed by a right at the gate.

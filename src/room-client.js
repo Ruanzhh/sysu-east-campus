@@ -25,7 +25,18 @@ async function request(data) {
 
 // Cap the send rate and keep at most one exchange in flight. If the connection
 // stalls we always send the latest pose, never a queue of out-of-date frames.
-export function connectRoom({ room, name, sample, fighting, match, theatre, ready, status, stopped }) {
+export function connectRoom({
+  room,
+  name,
+  sample,
+  fighting,
+  match,
+  travel,
+  theatre,
+  ready,
+  status,
+  stopped,
+}) {
   // Only a departing document hands its private session to its replacement.
   // Ordinary invite links and newly opened tabs never carry the credential.
   const slot = 'east_room_resume'
@@ -81,10 +92,12 @@ export function connectRoom({ room, name, sample, fighting, match, theatre, read
     previous = sample()
     const completed = theatre?.progress() || 0
     try {
+      const trip = travel?.()
       const reply = await request({
         ...message(op),
         nickname: name,
         pose: previous,
+        ...trip,
         match: op === 'sync' ? match() : null,
         fight: op === 'sync' ? fighting() : null,
         ...(op === 'sync' && completed & ~shared ? { theatre: completed } : {}),
@@ -119,7 +132,7 @@ export function connectRoom({ room, name, sample, fighting, match, theatre, read
       failuresInRow = 0
       shared = reply.theatre || 0
       theatre?.sync(shared, initial)
-      ready(reply, room, initial)
+      ready(reply, room, initial, trip?.ride)
       initial = false
       const period = document.hidden ? 3600 : group === 1 ? 1300 : now < activeUntil ? 155 : 580
       // A hit or a receipt can be queued during this exchange. Flush it

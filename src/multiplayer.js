@@ -5,8 +5,10 @@ import { colors, validName, inviteFormat } from './room-protocol.js'
 import { connectRoom } from './room-client.js'
 import { companions } from './companions.js'
 import { streetStrike, streetWindow } from './streetMoves.js'
+import { passengerSeat } from './passenger.js'
 
 export function multiplayer({
+  transport,
   duels,
   nightScene,
   spectral,
@@ -47,6 +49,7 @@ export function multiplayer({
     nearby = [],
     updated = 0
   const sent = new Set()
+  const car = passengerSeat(transport, sample, () => client?.wake(true), toast)
   const match = survival({
     openRoom: open,
     nightScene,
@@ -62,7 +65,12 @@ export function multiplayer({
     wake: () => client?.wake(),
   })
   const available = () =>
-    !match.night && !match.paused && !match.ghost && canFight() && (!dialog.open || match.active)
+    !car.busy &&
+    !match.night &&
+    !match.paused &&
+    !match.ghost &&
+    canFight() &&
+    (!dialog.open || match.active)
   function suspendCombat() {
     pending = receipt = null
     sent.clear()
@@ -107,8 +115,9 @@ export function multiplayer({
   function updateList() {
     const me = sample()
     const list = $('memberList')
+    $('rideGuide').hidden = !roster.some((p) => p.trip)
     const key = roster
-      .map((u) => [u.id, u.name, u.pose[4], u.host, u.playing, match.active].join('/'))
+      .map((u) => [u.id, u.name, u.pose[4], u.host, u.playing, match.active, car.busy].join('/'))
       .join('|')
     if (revision !== key) {
       revision = key
@@ -123,7 +132,7 @@ export function multiplayer({
         const note = document.createElement('small')
         title.append(note)
         row.append(title)
-        if (u.id !== myId && !match.active && !u.playing) {
+        if (u.id !== myId && !match.active && !u.playing && !car.busy) {
           const b = document.createElement('button')
           b.textContent = '去会合'
           b.onclick = () => {
@@ -163,11 +172,15 @@ export function multiplayer({
         (u.host ? '房主 · ' : '') +
         (u.fight
           ? '体力 ' + u.fight.hp + (u.playing ? '/100' : '/3')
-          : u.pose[4] === 2
-            ? '木棉 GT'
-            : u.pose[4]
-              ? '骑行'
-              : '步行') +
+          : u.driver
+            ? '副驾 · ' + roster.find((p) => p.id === u.driver)?.name
+            : u.pose[4] === 2
+              ? u.passenger
+                ? '木棉 GT · 满座'
+                : '木棉 GT'
+              : u.pose[4]
+                ? '骑行'
+                : '步行') +
         (u.id === myId || u.playing || match.active ? '' : ' · ' + d + ' m')
       const node = list.children[i].querySelector('small')
       if (node.textContent !== detail) node.textContent = detail
@@ -183,6 +196,7 @@ export function multiplayer({
       room,
       name: nickname,
       sample,
+      travel: car.message,
       match: () => match.message(),
       fighting() {
         if (!available()) {
@@ -207,7 +221,7 @@ export function multiplayer({
         }
       },
       theatre,
-      ready(reply, secret, initial) {
+      ready(reply, secret, initial, sentRide) {
         const changed = reply.players.length !== roster.length
         const previous = roster
         roster = reply.players
@@ -222,6 +236,7 @@ export function multiplayer({
           release()
         }
         const self = roster.find((u) => u.id === myId)
+        car.sync(roster, self, sentRide)
         const present = available()
         const active = present && !!self?.fight
         updated = performance.now()
@@ -292,8 +307,10 @@ export function multiplayer({
         retrying = false
         status('同游 ' + roster.length + ' 人', 'online')
         peers.update(
-          others.filter((u) => !u.ghost && (!match.active || u.playing)),
+          others.filter((u) => !u.ghost && !u.driver && (!match.active || u.playing)),
           performance.now(),
+          roster,
+          myId,
         )
         if (dialog.open) updateList()
         duels.sync(reply, client)
@@ -311,6 +328,7 @@ export function multiplayer({
         }
       },
       stopped(reason) {
+        car.reset()
         duels.disconnect()
         theatre?.disconnect()
         match.reset()
@@ -445,6 +463,7 @@ export function multiplayer({
       if (myId) updateList()
     },
     match,
+    car,
     get connected() {
       return !!myId
     },
@@ -473,12 +492,13 @@ export function multiplayer({
       if (myId && !match.active) peers.mark(c, s, full, sample())
     },
     step(now) {
+      if (myId) car.step(now)
       if ((pending || armed) && !available()) suspendCombat()
       client?.step(now)
     },
     draw(now, dt) {
       match.loot.draw(now)
-      if (myId) peers.draw(now, dt, sample())
+      if (myId) peers.draw(now, dt, sample(), car)
     },
     get showing() {
       return dialog.open

@@ -15,6 +15,8 @@ import {
   sign,
   paintedTexture,
 } from './engine.js'
+import { makePerson } from './people.js'
+import { lookFor } from './looks.js'
 
 const red = 0xe63721,
   scarlet = 0xff512c,
@@ -61,6 +63,7 @@ function panels() {
 
 function bodywork(body) {
   const skin = panels(),
+    windows = panels(),
     { face } = skin
   const trim = group(body)
   // Station, half beam, spine height, shoulder height, lower edge. The
@@ -115,8 +118,14 @@ function bodywork(body) {
     for (let i = 1; i < sections.length; i++) {
       const a = hull(sections[i - 1]),
         b = hull(sections[i])
-      for (const [k, c] of [red, red, scarlet, red, red, wine].entries())
-        face(c, a[k], b[k], b[k + 1], a[k + 1])
+      const cabin = sections[i - 1][0] >= -0.92 && sections[i][0] <= 0.92
+      for (const [k, c] of [red, red, scarlet, red, red, wine].entries()) {
+        if (!cabin || k >= 2) face(c, a[k], b[k], b[k + 1], a[k + 1])
+      }
+      if (cabin) {
+        face(carbon, a[2], b[2], pt(0.72, 0.22, b[2][2]), pt(0.72, 0.22, a[2][2]))
+        continue
+      }
       const stripe = ([z, , h], x) => pt(x, h + 0.005 - x * 0.022, z)
       for (const [s, e, col] of [
         [0.021, 0.126, ivory],
@@ -151,22 +160,19 @@ function bodywork(body) {
       const a = roof(glass[i - 1]),
         b = roof(glass[i])
       const screen = i === 1 || i === 4
-      const colors = [
-        i === 1 ? black : 0x143145,
-        red,
-        screen ? 0x254356 : 0x222e37,
-        screen ? 0x295267 : 0x1b2731,
-      ]
-      for (let k = 0; k < 4; k++) face(colors[k], a[k], a[k + 1], b[k + 1], b[k])
+      for (let k = 0; k < 4; k++) {
+        const pane = (k === 0 && i > 1) || (k >= 2 && screen) || k === 3
+        if (pane) windows.face(screen || !k ? 0x6cbaca : 0x275263, a[k], a[k + 1], b[k + 1], b[k])
+        else face(k === 1 ? red : black, a[k], a[k + 1], b[k + 1], b[k])
+      }
       rod(black, a[0], b[0], 0.019, trim)
     }
     const edge = roof(glass.at(-1))
     face(0x233f50, edge[4], edge[3], edge[2], pt(0.584, 0.665, 1.185), pt(0, 0.648, 1.202))
     // Side glass, A and B pillars, intake behind the door, mirror stalk.
     rod(red, pt(0.79, 0.78, -0.642), pt(0.608, 1.21, -0.609), 0.038, trim)
-    rod(black, pt(0.807, 0.781, -0.324), pt(0.622, 1.235, -0.28), 0.024, trim)
+    rod(black, pt(0.807, 0.781, -0.477), pt(0.622, 1.235, -0.46), 0.024, trim)
     rod(red, pt(0.613, 1.211, 0.284), pt(0.722, 0.725, 1.133), 0.033, trim)
-    face(0x38617a, pt(0.628, 1.19, 0.268), pt(0.764, 0.86, 0.761), pt(0.759, 0.856, 0.554))
     face(
       wine,
       pt(0.944, 0.69, -0.935),
@@ -325,9 +331,96 @@ function bodywork(body) {
   box(ivory, 0, 0.627, -2.201, 0.125, 0.025, 0.02, 0, trim)
   box(scarlet, 0, 0.598, -2.201, 0.051, 0.026, 0.02, 0, trim)
   sign('GT·1924', 0, 0.398, -2.192, 0.518, 0.17, pi, '#ffdd89', '#101e2a', body)
+  const glassMesh = windows.finish(body, false)
+  Object.assign(glassMesh.material, {
+    transparent: true,
+    opacity: 0.19,
+    depthWrite: false,
+    forceSinglePass: true,
+  })
+  cabin(trim, body)
   skin.finish(body)
   combine(trim, new T.MeshPhongMaterial({ vertexColors: true, shininess: 36 }))
   trim.children[0].castShadow = trim.children[0].receiveShadow = true
+}
+
+// The +Z nose puts the left-hand steering wheel on local +X.
+const seatX = 0.356
+// The camera is just in front of the passenger's eyes. Keep its position
+// fixed to the chassis, independent of the damped exterior chase camera.
+export function passengerView(cam, x, y, z, yaw, pitch, bank, look, tilt) {
+  cam.rotation.set(pitch, yaw, bank, 'YXZ')
+  cam.position.set(-seatX, 1.093, -0.078).applyQuaternion(cam.quaternion)
+  cam.position.x += x
+  cam.position.y += y
+  cam.position.z += z
+  cam.rotateY(pi + clamp(look, -1.48, 1.77))
+  cam.rotateX(clamp(0.018 - tilt, -0.49, 0.27))
+}
+function cabin(trim, body) {
+  // Leave space below the dash for both pairs of knees and shoes.
+  box(black, 0, 0.625, 0.736, 1.493, 0.155, 0.404, 0, trim)
+  box(black, 0, 0.389, 0.872, 1.49, 0.351, 0.108, 0, trim)
+  box(carbon, 0, 0.695, 0.706, 1.476, 0.061, 0.412, 0, trim)
+  // Meet the lower edge of the windscreen without exposing the hood stripe.
+  box(carbon, 0, 0.736, 1.001, 1.235, 0.046, 0.318, 0, trim).rotation.x = -0.249
+  box(black, 0, 0.731, 0.856, 1.13, 0.012, 0.076, 0, trim)
+  box(0x9eabb1, 0, 0.667, 0.501, 1.389, 0.007, 0.012, 0, trim)
+  box(wine, 0, 0.655, 0.504, 1.39, 0.011, 0.012, 0, trim)
+  box(carbon, -0.35, 0.602, 0.533, 0.441, 0.097, 0.015, 0, trim)
+  sign('木棉 GT', -seatX, 0.698, 0.498, 0.128, 0.029, pi, '#222d38', '#ebd3a0', body)
+  box(black, -0.35, 0.565, 0.522, 0.095, 0.012, 0.009, 0, trim)
+  box(black, 0, 0.49, -0.735, 1.51, 0.595, 0.381, 0, trim)
+  box(carbon, 0, 0.389, 0.01, 0.131, 0.287, 1.091, 0, trim)
+  box(black, 0, 0.698, 0.475, 0.182, 0.17, 0.038, 0, trim).rotation.x = -0.35
+  box(0x4eaec1, 0, 0.7, 0.45, 0.15, 0.1, 0.023, 0, trim).rotation.x = -0.35
+  for (const s of [-1, 1]) {
+    const x = s * seatX
+    const vent = s * 0.647
+    box(0x8896a1, vent, 0.599, 0.521, 0.122, 0.086, 0.022, 0, trim)
+    box(black, vent, 0.599, 0.509, 0.113, 0.077, 0.012, 0, trim)
+    for (let i = -1; i <= 1; i++)
+      box(0x424c58, vent, 0.599 + i * 0.018, 0.499, 0.11, 0.005, 0.012, 0, trim)
+    box(black, s * 0.724, 0.643, 0, 0.058, 0.158, 1.02, 0, trim)
+    box(wine, s * 0.693, 0.665, 0, 0.01, 0.011, 1.01, 0, trim)
+    box(silver, s * 0.681, 0.629, 0.21, 0.026, 0.019, 0.119, 0, trim)
+    box(black, x, 0.277, -0.045, 0.515, 0.085, 0.605, 0, trim)
+    box(carbon, x, 0.583, -0.326, 0.483, 0.644, 0.112, 0, trim).rotation.x = -0.23
+    box(black, x, 0.97, -0.428, 0.261, 0.205, 0.121, 0, trim).rotation.x = -0.14
+    for (const j of [-1, 1])
+      rod(wine, [x + j * 0.222, 0.329, -0.182], [x + j * 0.201, 0.87, -0.363], 0.038, trim)
+  }
+  const hubY = 0.834
+  rod(black, [seatX, hubY, 0.314], [seatX, 0.652, 0.61], 0.049, trim)
+  const point = (i) => [
+    seatX + sin((i * pi) / 10) * 0.158,
+    hubY + cos((i * pi) / 10) * 0.15,
+    0.324 + cos((i * pi) / 10) * 0.05,
+  ]
+  for (let i = 0; i < 20; i++) rod(black, point(i), point(i + 1), 0.019, trim)
+  for (const i of [5, 10, 15]) rod(carbon, [seatX, hubY, 0.324], point(i), 0.023, trim)
+  box(red, seatX, hubY, 0.318, 0.061, 0.064, 0.039, 0, trim)
+}
+
+function sit(body, driver, style) {
+  const rig = makePerson(style)
+  rig.p.name = driver ? 'driver' : 'passenger'
+  body.add(rig.p)
+  rig.p.position.set(driver ? seatX : -seatX, 0, -0.068)
+  rig.hips.position.y = 0.42
+  rig.body.rotation.x = -0.222
+  rig.head.rotation.x = 0.195
+  for (const [i, { arm, fore, leg, knee, shoe }] of rig.sides.entries()) {
+    const side = i ? 1 : -1
+    leg.rotation.set(-2.085, 0, side * 0.05)
+    knee.rotation.x = 1.195
+    shoe.rotation.x = 0.21
+    arm.rotation.set(driver ? -0.72 : -0.13, 0, -side * 0.08)
+    fore.rotation.set(driver ? -1.23 : -1.39, 0, -side * 0.13)
+  }
+  const sign = driver ? 1 : -1
+  rod(0x242938, [sign * 0.166, 0.459, 0.115], [-sign * 0.14, 0.061, 0.132], 0.022, rig.body)
+  return rig
 }
 
 function makeWheel() {
@@ -461,14 +554,34 @@ export function makeGT() {
   tail.material = tail.material.clone()
   root.visible = false
   scene.add(root)
+  // Template geometry is shared, but each occupied seat owns its skeleton.
+  const occupants = []
+  function seat(i, look) {
+    let rig = occupants[i]
+    if (look == null) {
+      if (rig) rig.p.visible = false
+      return
+    }
+    if (!rig) rig = occupants[i] = sit(body, i === 0, lookFor(look).style)
+    rig.p.visible = true
+    if (rig.look !== look) {
+      rig.setStyle(lookFor(look).style)
+      rig.look = look
+    }
+  }
   let wheelAngle = 0
   return {
     root,
     body,
     wheels,
     jets,
+    crew(driver, passenger) {
+      seat(0, driver)
+      seat(1, passenger)
+    },
     remove() {
       root.removeFromParent()
+      for (const rig of occupants) rig?.skeleton.dispose()
       tail.material.dispose()
     },
     pose(x, y, z, yaw, pitch, bank, speed, steer, slip, brake, power, time, dt) {
@@ -481,6 +594,11 @@ export function makeGT() {
       }
       body.rotation.z = -clamp((steer + slip) * speed * 0.0019, -0.057, 0.057)
       body.rotation.x = clamp(brake ? speed * 0.002 : power ? -0.026 : 0, -0.038, 0.046)
+      for (const [i, rig] of occupants.entries()) {
+        if (!rig?.p.visible) continue
+        rig.head.rotation.y = i ? -0.075 : 0.26 * steer - 0.5 * slip
+        rig.body.rotation.z = clamp((steer + slip) * speed * 0.002, -0.075, 0.075)
+      }
       tail.material.color.setRGB(brake ? 3.3 : 1, brake ? 6.8 : 0.74, brake ? 3.7 : 0.71)
       jets.visible = power > 0
       if (jets.visible)

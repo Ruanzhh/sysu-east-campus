@@ -3,7 +3,15 @@ import { looks } from '../src/looks.js'
 import { tableRequest } from './mahjong.js'
 import { survival, zoneAt } from './survival.js'
 import { scope } from '../src/seventhRules.js'
-import { freshToken, inviteFormat, seats, validName } from '../src/room-protocol.js'
+import {
+  boardingRadius,
+  boardingSpeed,
+  freshToken,
+  inviteFormat,
+  rideTimeout,
+  seats,
+  validName,
+} from '../src/room-protocol.js'
 import { streetMove, streetWindow } from '../src/streetMoves.js'
 
 export const lifetime = 6 * 60 * 60 * 1000
@@ -33,7 +41,7 @@ function validPose(p) {
   const validLook = look === 1 || looks.some((item) => item.id === look)
   if (vehicle === 2)
     return (
-      p.length === 10 &&
+      (p.length === 10 || (p.length === 11 && p[10] === 1)) &&
       validLook &&
       level === 0 &&
       speed >= -8 &&
@@ -58,6 +66,48 @@ const invalid = () => response({ error: 'invalid' }, 400)
 const gone = () => response({ error: 'expired' }, 410)
 
 const isMember = (id) => typeof id === 'string' && /^[0-9a-f]{16}$/.test(id)
+// Claim one seat in the same conditional UPDATE as the passenger's sequence.
+// Only boarding requires a stationary car close by. Once aboard, navigation
+// comes exclusively from the driver, including high speeds and drifting.
+const claimSeat = `(SELECT d.trip FROM players d
+    WHERE d.room=players.room AND d.member<>players.member AND d.trip=? AND d.updated>?
+      AND json_extract(d.pose,'$[4]')=2 AND d.ready=0
+      AND ((players.trip=d.trip AND players.updated>?) OR (
+        coalesce(json_extract(d.pose,'$[10]'),0)=? AND
+        abs(json_extract(d.pose,'$[3]'))<=? AND
+        (json_extract(d.pose,'$[0]')-?)*(json_extract(d.pose,'$[0]')-?)+
+        (json_extract(d.pose,'$[1]')-?)*(json_extract(d.pose,'$[1]')-?)<=?))
+      AND NOT EXISTS (SELECT 1 FROM players s WHERE s.room=d.room AND s.trip=d.trip
+        AND s.member<>d.member AND s.member<>players.member AND s.updated>?))`
+
+function linkSeats(players, rows, cutoff) {
+  for (const [i, driver] of players.entries()) {
+    const row = rows[i]
+    if (
+      !row.trip ||
+      driver.pose[4] !== 2 ||
+      row.updated <= cutoff ||
+      driver.playing ||
+      driver.ready ||
+      driver.nightReady
+    )
+      continue
+    driver.trip = row.trip
+    const j = rows.findIndex(
+      (other) => other !== row && other.trip === row.trip && other.updated > cutoff,
+    )
+    const guest = players[j]
+    if (!guest || guest.playing || guest.ready || guest.nightReady) continue
+    driver.passenger = guest.id
+    guest.driver = driver.id
+    const look = guest.pose[6] || 0
+    guest.pose = [...driver.pose]
+    guest.pose[4] = 3
+    guest.pose[6] = look
+    guest.fight = guest.strike = null
+  }
+}
+
 // A roaming contact may wait behind a room sync. Preserve the position,
 // direction and move as a unit, even if the next sample is already a block.
 function streetContact(pose, f) {
@@ -165,8 +215,18 @@ export async function roomAPI(request, db, now = Date.now()) {
   )
     return invalid()
   const data = JSON.stringify(pose)
+  const free = !msg.match?.ready && !msg.match?.round
+  const trip = free && pose[4] === 2 && isMember(msg.trip) ? member.slice(0, 16) + ':' + msg.trip : null
+  const riding =
+    free &&
+    pose[4] !== 2 &&
+    !pose[5] &&
+    typeof msg.ride === 'string' &&
+    /^[0-9a-f]{16}:[0-9a-f]{16}$/.test(msg.ride)
+  const cutoff = now - rideTimeout
   const f = msg.fight
   const fight =
+    !riding &&
     f &&
     (!pose[4] || msg.match?.round) &&
     Number.isInteger(f.hp) &&
@@ -197,14 +257,16 @@ export async function roomAPI(request, db, now = Date.now()) {
     batch.push(sql('DELETE FROM players WHERE room=? AND updated<=?', id, now - silence))
     if (op === 'join') {
       batch.push(elect())
-      batch.push(sql('UPDATE players SET updated=? WHERE room=? AND member=?', now, id, member))
+      batch.push(
+        sql('UPDATE players SET updated=?,trip=NULL WHERE room=? AND member=?', now, id, member),
+      )
     }
     batch.push(
       sql(
         `
       WITH seats(n) AS (VALUES (0),(1),(2),(3),(4),(5))
-      INSERT OR IGNORE INTO players(room,member,seat,nickname,pose,updated,sequence)
-      SELECT ?,?,n,?,?,?,? FROM seats
+      INSERT OR IGNORE INTO players(room,member,seat,nickname,pose,updated,sequence,trip)
+      SELECT ?,?,n,?,?,?,?,? FROM seats
       WHERE EXISTS (SELECT 1 FROM rooms WHERE id=? AND expires>?)
         AND n NOT IN (SELECT seat FROM players WHERE room=?)
       ORDER BY n LIMIT 1`,
@@ -214,6 +276,7 @@ export async function roomAPI(request, db, now = Date.now()) {
         data,
         now,
         sequence,
+        trip,
         id,
         now,
         id,
@@ -255,7 +318,7 @@ export async function roomAPI(request, db, now = Date.now()) {
       )
     batch.push(
       sql(
-        `UPDATE players SET pose=?,nickname=?,updated=?,sequence=?,fight=?,
+        `UPDATE players SET pose=?,nickname=?,updated=?,sequence=?,fight=?,trip=${riding ? claimSeat : '?'},
         strike_pose=CASE WHEN ? IS NULL THEN NULL WHEN ?>strike_at+350 THEN ? ELSE strike_pose END,
         strike_at=CASE WHEN ?>strike_at+350 THEN ? ELSE strike_at END
       WHERE room=? AND member=? AND sequence<? AND updated>?
@@ -265,6 +328,21 @@ export async function roomAPI(request, db, now = Date.now()) {
         now,
         sequence,
         fight,
+        ...(riding
+          ? [
+              msg.ride,
+              cutoff,
+              cutoff,
+              msg.deck === true ? 1 : 0,
+              boardingSpeed,
+              pose[0],
+              pose[0],
+              pose[1],
+              pose[1],
+              boardingRadius ** 2,
+              cutoff,
+            ]
+          : [trip]),
         fight,
         strike,
         strike && !msg.match?.round ? streetContact(pose, f) : data,
@@ -283,7 +361,7 @@ export async function roomAPI(request, db, now = Date.now()) {
     elect(),
     sql(
       `SELECT p.sequence,r.paused_at,r.paused_ms,r.loot,p.health,p.wounds,p.kits,p.gear,p.scooter,r.started,r.finished,r.winner,p.ready,p.entered,p.spawn,p.eliminated,p.exposure,p.fight,p.strike_at,p.strike_pose,p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
-     substr(p.member,1,16) AS uid, r.owner=p.member AS host, r.theatre, CASE WHEN p.member=? THEN r.duel END AS duel
+     p.trip, substr(p.member,1,16) AS uid, r.owner=p.member AS host, r.theatre, CASE WHEN p.member=? THEN r.duel END AS duel
      FROM rooms r LEFT JOIN players p ON p.room=r.id AND p.updated>?
      WHERE r.id=? AND r.expires>? ORDER BY p.seat`,
       member,
@@ -332,6 +410,7 @@ export async function roomAPI(request, db, now = Date.now()) {
     tick: p.updated,
     host: !!p.host,
   }))
+  linkSeats(players, rows, cutoff)
   return response({
     room: op === 'create' ? room : undefined,
     match: {

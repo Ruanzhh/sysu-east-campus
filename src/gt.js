@@ -3,11 +3,16 @@ import { makeGT } from './gtModel.js'
 import { gearbox, driveGT, useNitro, spray, skidDistance, hitBarrier } from './gtDrive.js'
 import { tyreEffects, engineSound } from './gtEffects.js'
 import { cockpit } from './gtHud.js'
+import { freshToken, boardingRadius, boardingSpeed } from './room-protocol.js'
 
-export function bankAt(ground, x, z, heading) {
+export function bankAt(ground, x, z, heading, upper) {
   const dx = cos(heading) * 0.83,
     dz = -sin(heading) * 0.83
-  return clamp(Math.atan((ground(x + dx, z + dz) - ground(x - dx, z - dz)) / 1.66), -0.24, 0.24)
+  return clamp(
+    Math.atan((ground(x + dx, z + dz, upper) - ground(x - dx, z - dz, upper)) / 1.66),
+    -0.24,
+    0.24,
+  )
 }
 export function exhaust(effect) {
   return effect === 3 ? 1.26 : effect === 2 ? 1 : effect === 1 ? 0.63 : 0
@@ -18,6 +23,7 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast }) {
   let vehicle,
     trail,
     audio,
+    trip,
     parked = null,
     active = false
   let car = gearbox()
@@ -46,6 +52,7 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast }) {
   }
   function enter(x, z, h) {
     vehicle ??= makeGT()
+    trip = freshToken().slice(0, 16)
     trail ??= tyreEffects()
     parked = null
     active = true
@@ -58,6 +65,8 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast }) {
     resetDrive()
     parked = spot
     active = false
+    trip = undefined
+    vehicle.crew(null)
     hud.show(false)
     vehicle.root.visible = !!spot
     if (spot) pose(spot.x, spot.z, spot.h, 0, 0, 0)
@@ -75,14 +84,20 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast }) {
     }
     return true
   }
-  function exitSpot(x, z, h) {
+  function exitSpot(x, z, h, passenger = false) {
     const dx = sin(h),
       dz = cos(h)
+    // If one door faces a wall, try a bumper or a staggered position
+    // before putting both players at the same open door.
+    const side = passenger ? -1.84 : 1.84
+    const end = passenger ? -2.95 : 2.95
     for (const [s, f] of [
-      [1.84, 0],
-      [-1.84, 0],
-      [0, -2.95],
-      [0, 2.95],
+      [side, 0],
+      [0, end],
+      [0, -end],
+      [-side, -1.1],
+      [-side, 1.1],
+      [-side, 0],
     ]) {
       const a = x + s * dz + f * dx,
         b = z - s * dx + f * dz
@@ -96,6 +111,16 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast }) {
     }
     return null
   }
+  function canBoard(x, z, pose) {
+    const [a, b, , speed, vehicle] = pose
+    return (
+      vehicle === 2 &&
+      abs(speed) <= boardingSpeed &&
+      hypot(a - x, b - z) <= boardingRadius &&
+      abs(roadHeight(a, b, !!pose[10]) - roadHeight(x, z)) < 0.56 &&
+      clearPath(x, z, a, b)
+    )
+  }
   function near(x, z) {
     return (
       parked &&
@@ -104,12 +129,12 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast }) {
       clearPath(x, z, parked.x, parked.z)
     )
   }
-  function occupied(x, z) {
-    if (!parked) return false
-    const dx = x - parked.x,
-      dz = z - parked.z,
-      c = cos(parked.h),
-      s = sin(parked.h)
+  function occupied(x, z, spot = parked) {
+    if (!spot) return false
+    const dx = x - spot.x,
+      dz = z - spot.z,
+      c = cos(spot.h),
+      s = sin(spot.h)
     return abs(dx * c - dz * s) < 1.25 && abs(dx * s + dz * c) < 2.48
   }
 
@@ -176,7 +201,24 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast }) {
     return { x: a, z: b, yaw: h, v: next.speed }
   }
 
-  function draw(v, dt, r, ac) {
+  function draw(v, dt, r, ac, driver) {
+    if (!active && !driver) return silence()
+    if (ac) {
+      audio ??= engineSound(ac)
+      // The passenger hears the shared engine without gaining a gearbox.
+      const effect = driver && abs(v) > 0.2 ? driver[8] : 0
+      audio.update(
+        abs(v),
+        driver
+          ? {
+              gas: abs(v) > 0.2 && effect >= 0,
+              drift: abs(v) > 6 && abs(driver[7]) > 0.12,
+              nitro: effect > 1,
+              boost: effect === 1,
+            }
+          : car,
+      )
+    } else silence()
     if (!active) return
     hud.draw(car, v)
     vehicle.root.visible = r > 2.69
@@ -186,10 +228,6 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast }) {
       cam.fov = fov
       cam.updateProjectionMatrix()
     }
-    if (ac) {
-      audio ??= engineSound(ac)
-      audio.update(abs(v), car)
-    } else silence()
   }
   return {
     enter,
@@ -197,6 +235,7 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast }) {
     move,
     draw,
     near,
+    canBoard,
     occupied,
     exitSpot,
     fits,
@@ -204,6 +243,9 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast }) {
     silence,
     resetDrive,
     effect,
+    get trip() {
+      return trip
+    },
     get active() {
       return active
     },

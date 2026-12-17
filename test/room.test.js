@@ -5,7 +5,7 @@ import { matchState, fightStep } from '../src/duel.js'
 import assert from 'node:assert/strict'
 import { memoryDB } from '../online/preview.js'
 import { roomAPI, lifetime, silence } from '../online/room.js'
-import { freshToken, inviteFormat, seats } from '../src/room-protocol.js'
+import { freshToken, inviteFormat, rideTimeout, seats } from '../src/room-protocol.js'
 
 const origin = 'https://campus.example'
 const participant = (room) => ({
@@ -201,6 +201,84 @@ test('连续两局仅发送按键，双方收到同一个 KO 和胜负，结算�
   assert.equal((await call(b, 'offer', { peer: self })).phase, 'offer')
 })
 
+test('两人抢同一副驾只有一人成功，司机决定位置和漂移，第三人能看到同乘', async (t) => {
+  const send = await service(t)
+  const car = { ...participant(), trip: 'ab'.repeat(8), pose: [0, -90, 0, 0, 2, 0, 3, 0, 0, 0] }
+  const { room, self, players } = await send(car)
+  const ride = players[0].trip
+  const guests = [participant(room), participant(room)]
+  for (const guest of guests) await send(guest)
+  const sync = (p, sequence, extras) =>
+    send({ ...p, room, op: 'sync', sequence, ...extras }, 200, 1000 + sequence * 100)
+  const join = { ride, pose: [1.87, -90, 0, 0, 0, 0, 4], fight: { hp: 3, punch: true } }
+  await Promise.all(guests.map((p) => sync(p, 2, join)))
+  const moving = [9, -12, 1, 48, 2, 0, 3, 0.37, 2, -0.75]
+  const all = (await sync(car, 3, { pose: moving })).players
+  const index = all.findIndex((p) => p.driver === self)
+  assert.ok(index > 0)
+  assert.equal(all.filter((p) => p.driver).length, 1)
+  assert.equal(all[0].passenger, all[index].id)
+  const guest = guests[index - 1],
+    third = guests[2 - index]
+  const expected = [...moving]
+  expected[4] = 3
+  expected[6] = 4
+  for (const u of [third, guest]) {
+    const reply = await sync(u, 4, join)
+    assert.deepEqual(reply.players[index].pose, expected)
+    assert.equal(reply.players[index].fight, null)
+    assert.equal(reply.players[index].strike, null)
+  }
+  // An out-of-order walking heartbeat cannot drop the confirmed passenger.
+  assert.equal((await sync(guest, 3, {})).players[index].driver, self)
+  assert.equal((await sync(guest, 5, {})).players[0].passenger, undefined)
+  await sync(car, 6, {})
+  assert.equal((await sync(third, 7, join)).players[0].passenger, all[3 - index].id)
+  await send({ ...car, op: 'leave', room }, 200, 1800)
+  assert.ok((await sync(third, 9, join)).players.every((p) => !p.driver))
+})
+
+test('副驾拒绝跨房、远程、楼内、高速和比赛中上车，租期和重新召唤会清座', async (t) => {
+  const send = await service(t)
+  const car = { ...participant(), pose: [0, -90, 0, 0, 2, 0, 0, 0, 0, 0], trip: '12'.repeat(8) }
+  const { room, self, players } = await send(car)
+  const b = participant(room),
+    c = participant(room)
+  await send(b)
+  await send(c)
+  const ride = players[0].trip
+  const foreign = participant((await send(participant())).room)
+  await send(foreign)
+  let n = 1
+  const sync = (p, extra = {}, now = 1100) =>
+    send({ ...p, op: 'sync', sequence: ++n, ...extra }, 200, now)
+  const driver = (extra = {}, now) => sync({ ...car, room }, extra, now)
+  const board = async (p, extra, now) => {
+    const r = await sync(p, { ride, ...extra }, now)
+    return r.players.find((u) => u.id === r.self).driver
+  }
+  assert.equal(await board(foreign), undefined)
+  assert.equal(await board(b, { pose: [0, -86, 0, 0, 0] }), undefined)
+  assert.equal(await board(b, { pose: [1, -90, 0, 0, 0, 4] }), undefined)
+  assert.equal(await board(b, { match: { ready: true } }), undefined)
+  await driver({ pose: [...car.pose, 1] })
+  assert.equal(await board(b), undefined)
+  assert.equal(await board(b, { deck: true }), self)
+  await sync(b)
+  await driver({ pose: [0, -90, 0, 10, 2, 0, 0, 0, 0, 0] })
+  assert.equal(await board(b), undefined)
+  await driver()
+  assert.equal(await board(b), self)
+  const late = 1101 + rideTimeout
+  await driver({}, late)
+  assert.equal(await board(c, {}, late), self)
+  assert.equal(await board(b, {}, late), undefined)
+  const next = await driver({ trip: '34'.repeat(8) }, late)
+  assert.ok(next.players.every((p) => !p.driver && !p.passenger))
+  assert.equal(await board(c, {}, late), undefined)
+  assert.equal(await board(b, { ride: next.players[0].trip }, late + rideTimeout), undefined)
+})
+
 test('跑车的速度、漂移、喷气和方向独立同步，不能套用到室内或生存赛', async (t) => {
   const send = await service(t)
   const host = participant()
@@ -218,6 +296,7 @@ test('跑车的速度、漂移、喷气和方向独立同步，不能套用到�
     [8, 4],
     [8, 0.25],
     [9, 1.1],
+    [10, 2],
   ]) {
     const invalid = pose.slice()
     invalid[i] = bad

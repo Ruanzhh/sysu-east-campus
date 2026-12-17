@@ -39,7 +39,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
     batch.push(
       sql(
         `UPDATE players SET entered=?,spawn=json_extract(?, '$['||seat||']'),
-     eliminated=0,exposure=0,ready=0,health=100,wounds=0,kits=?,scooter=0,gear='hand',fight=NULL,strike_pose=NULL
+     eliminated=0,exposure=0,ready=0,health=100,wounds=0,kits=?,scooter=0,gear='hand',fight=NULL,strike_pose=NULL,trip=NULL
      WHERE room=? AND ready=? AND updated>? AND EXISTS
      (SELECT 1 FROM rooms WHERE id=? AND owner=? AND started=?)`,
         now,

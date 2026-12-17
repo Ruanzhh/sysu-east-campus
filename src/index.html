@@ -829,9 +829,19 @@
       <span class="on-foot"><kbd>R</kbd> <span id="eLabel">招呼</span> <kbd>F</kbd> <span id="attackLabel">出拳</span> <span class="roamMove"><kbd>K</kbd> 踢腿 <kbd>空格</kbd> 格挡</span> <kbd>C</kbd> <span id="dodgeLabel">闪避</span></span>
       <span class="extra">按住 Q / E 看正脸　<kbd>B</kbd> 擂台</span><kbd>M</kbd>地图与取景
     </div>
+    <button id="boardCar" hidden>
+      <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.9"><path d="m3 11 2.7-6h12.6l2.7 6M2 11h20v7H2zM5 18v3m14-3v3M5 14h3m8 0h3"/></svg>
+      <span id="boardName">坐副驾</span><kbd>V</kbd>
+    </button>
+    <div id="rideKeys">
+      <span><kbd>Q / E</kbd> 环视</span>
+      <button id="rideCamera"><kbd>C</kbd> <span id="rideView">车内视角</span></button>
+      <button id="rideLeave"><kbd>V</kbd> 下车</button>
+    </div>
     <div id="gauge">
       <div id="vitals" hidden>体力<div id="heroHP" class="hp"></div></div>
       <div id="mode"></div>
+      <div id="gtSeat" hidden></div>
       <span id="speed">00</span><small>KM/H</small>
       <div id="meter"><div id="fuel"></div></div>
     </div>
@@ -903,6 +913,7 @@
     </div>
     <div id="roomInfo" hidden>
       <strong id="roomOwner" role="status"></strong>
+      <p id="rideGuide" hidden>跑车停稳后，去会合或靠近车门，按 V 或点「坐副驾」。C 切换车内视角，V 下车。每辆车限一位乘客。</p>
       <p id="streetGuide">同房间步行时可直接交手。按住 F 连击，K 旋风腿，空格挡正面，S + K 扫堂腿破防，W + C 前滚。点「约战」可打正式擂台赛。</p>
       <div id="nightCard">
         <strong>东校异闻录　·　凌晨两点的东校</strong>

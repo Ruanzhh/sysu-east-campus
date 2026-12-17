@@ -94,7 +94,9 @@ import { createTheatre } from './seventh.js'
 import { multiplayer } from './multiplayer.js'
 import { poi, route, quests } from './destinations.js'
 import { createNavigator } from './navigation.js'
-import { garage } from './gt.js'
+import { garage, bankAt } from './gt.js'
+import { passengerView } from './gtModel.js'
+import { boardingSpeed } from './room-protocol.js'
 import { createArena } from './arena.js'
 
 // The navigation grid must see every collider before the first frame.
@@ -342,6 +344,7 @@ const street = createEncounters(npcs, {
   collision,
   sound: actionSound,
   opponents: () => team?.opponents(),
+  traffic: () => team?.car.traffic,
   punch: (target) => {
     attackFx(
       [x, z, yaw],
@@ -362,8 +365,8 @@ function playerHere() {
     riding,
     level: indoorY,
     speed: v,
-    car: gt.active,
-    slip: gt.drive.slip,
+    car: gt.active || !!team?.car.driver,
+    slip: team?.car.driver?.pose[7] ?? gt.drive.slip,
   }
 }
 function toast(s) {
@@ -507,15 +510,16 @@ function collision(a, b, camH = 0, extra = 0, foot = indoorY) {
 }
 // A camera probe can look across a railing to a different level. Exclude
 // those samples from the longitudinal grade used by the rider and the lens.
-function slopeBetween(a, b, dx, dz) {
-  const rise = roadHeight(a + dx, b + dz) - roadHeight(a - dx, b - dz)
+function slopeBetween(a, b, dx, dz, upper) {
+  const rise = roadHeight(a + dx, b + dz, upper) - roadHeight(a - dx, b - dz, upper)
   const run = 2 * hypot(dx, dz)
   return abs(rise) > run * 0.45 ? 0 : rise / run
 }
-function pitch(a, b, h) {
-  return -Math.atan(slopeBetween(a, b, 0.67 * sin(h), 0.67 * cos(h)))
+function pitch(a, b, h, upper) {
+  return -Math.atan(slopeBetween(a, b, 0.67 * sin(h), 0.67 * cos(h), upper))
 }
-function mount(on, keepPeople = false, parked = null) {
+let leaveBike = true
+function mount(on, keepPeople = false, parked = null, showBike = true) {
   if (on && isEntry(x, z, 1.01)) {
     toast(
       schoolHeight(x, z, indoorY, 1.01)
@@ -527,6 +531,7 @@ function mount(on, keepPeople = false, parked = null) {
     return
   }
   gt.leave(parked)
+  leaveBike = showBike
   if (!on) {
     const side = collision(x + cos(yaw) * 1.38, z - sin(yaw) * 1.38) ? -1 : 1
     bike.position.set(
@@ -551,6 +556,7 @@ function mount(on, keepPeople = false, parked = null) {
   $('mode').textContent = on ? '小电驴' : '步行'
 }
 function summonGT() {
+  if (team?.car.busy) return toast('请先从副驾下车')
   if (race >= 0 || team?.match.active || team?.match.signed) return toast('比赛结束或取消报名后可以换车')
   if (street.hero.action?.kind === 'down') return
   if (gt.active) {
@@ -706,11 +712,12 @@ function simulate(dt) {
   }
   if (race > 0) elapsed += dt
   if (t > toastTime) $('toast').style.opacity = 0
+  const driver = team?.car.driver
   const blocking = !riding && !team?.match.active && keys.Space
   const locked =
     (team?.match.night && street.hero.hp <= 0) || (!riding && (street.locked || keys.KeyF || blocking))
-  if (locked) v = 0
-  const steer = locked || gt.active ? 0 : drive(dt)
+  if (locked || (team?.car.busy && !driver)) v = 0
+  const steer = locked || gt.active || team?.car.busy ? 0 : drive(dt)
   const me = playerHere()
   const hero = street.step(dt, me, keys.KeyF, steering(), blocking)
   yaw = me.yaw
@@ -719,7 +726,12 @@ function simulate(dt) {
   const prevX = x,
     prevZ = z
   function pass(a, b) {
-    if ((!riding && (street.blocked(me, a, b) || (!indoorY && gt.occupied(a, b)))) || collision(a, b))
+    if (
+      (!riding &&
+        (street.blocked(me, a, b) ||
+          (!indoorY && (gt.occupied(a, b) || team?.car.blocked(x, z, a, b))))) ||
+      collision(a, b)
+    )
       return false
     if (riding && isEntry(a, b, 0.83)) {
       if (t > stairHint) {
@@ -752,15 +764,17 @@ function simulate(dt) {
     indoorY = nextHeight
     return true
   }
-  if (gt.active) {
+  if (driver) {
+    ;({ x, z, yaw, v } = team.car.follow(x, z, yaw, dt))
+  } else if (gt.active) {
     const rough = terrain(mu(x), mw(z)) < 152 || westHeight(x, z) > 0.02
     ;({ x, z, yaw, v } = gt.move(x, z, yaw, v, dt, keys, steering(), rough, t))
   } else {
     if (pass(x + dx, z)) x += dx
     if (pass(x, z + dz)) z += dz
   }
-  onDeck = upperLane(x, z, onDeck)
-  if (dt > 1e-8 && abs(v) > 1 && hypot(x - prevX, z - prevZ) < abs(v) * dt * 0.22) v *= 0.42
+  onDeck = upperLane(x, z, onDeck || !!driver?.pose[10])
+  if (!driver && dt > 1e-8 && abs(v) > 1 && hypot(x - prevX, z - prevZ) < abs(v) * dt * 0.22) v *= 0.42
   updateSouthDoors(x, z, dt)
   updateDiningDoors(x, z, dt, indoorY)
   walkPhase += clamp(v * 3, -14.7, 14.7) * dt
@@ -772,7 +786,7 @@ function simulate(dt) {
   me.level = indoorY
   street.resolve(dt, me, drag === null && t >= hold && Math.abs(orbit) < 0.12)
   if (!riding) animatePerson(walker, walkPhase, v, hero.action, t, hero.ready)
-  if (riding && !gt.active) {
+  if (riding && !gt.active && !driver) {
     bike.position.set(x, 0.06 + roadHeight(x, z), z)
     bike.rotation.set(
       pitch(x, z, yaw),
@@ -783,16 +797,17 @@ function simulate(dt) {
     seatRider(bike, rider.p)
   }
   if (drag === null && hold < t) orbit *= Math.exp(-5 * dt)
-  followHeading(yaw - (gt.active ? gt.drive.slip * 0.78 : 0), dt)
-  if (!team?.match.active) check()
+  followHeading(yaw - (gt.active ? gt.drive.slip : (driver?.pose[7] ?? 0)) * 0.78, dt)
+  if (!team?.match.active && !team?.car.busy) check()
 }
 let stairCamera
 function draw(now = performance.now(), dt = 1 / 60) {
   const close = street.hero.close
+  const inCar = gt.active || !!team?.car.driver
   const dx = sin(view + 1.06 * close),
     dz = cos(view + 1.06 * close),
     mobile = cam.aspect < 0.85,
-    follow = gt.active
+    follow = inCar
       ? 6.52 + (mobile ? (innerWidth <= 370 ? 2.8 : 2.2) : 0) + abs(v) * 0.025
       : (riding ? 5.8 : 4.65) + (mobile ? 1.9 : 0) + abs(v) * 0.068 - close * (mobile ? 2.87 : 1.65)
   const standY = standHeight(x, z)
@@ -834,7 +849,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
         ? max(dz, 0) * 0.21
         : max(-dz, 0) * southPitch(x, z)
   const angle = clamp(0.18 - tilt - slope - climbing, -0.86, 0.86)
-  const lensY = groundY + (gt.active ? 1.18 : 1.59)
+  const lensY = groundY + (inCar ? 1.18 : 1.59)
   // Trace the actual view slope. A fixed upward ray lets the following camera
   // fall behind the construction fence when the player looks up at a facade.
   const lift = 0.14 + Math.tan(angle)
@@ -888,20 +903,41 @@ function draw(now = performance.now(), dt = 1 / 60) {
   // In narrow corners ease into the view through the doorway rather
   // than filling the frame with the back of the avatar's head.
   walker.p.visible = !riding && r > 2.08
-  rider.p.visible = riding && !gt.active && r > 2.45
-  bike.visible = !gt.parked && (!riding || rider.p.visible)
+  rider.p.visible = riding && !inCar && r > 2.45
+  bike.visible = !gt.parked && (riding ? rider.p.visible : leaveBike)
   if (gt.parked) gt.model.root.visible = true
-  gt.draw(v, dt, r, state.sound && document.hasFocus() && !team?.showing && !theatre.active ? ac : null)
+  if (gt.active) gt.model.crew(closet.id, team?.car.guest?.pose[6])
+  gt.draw(
+    v,
+    dt,
+    r,
+    state.sound && document.hasFocus() && !team?.showing && !theatre.active ? ac : null,
+    team?.car.driver?.pose,
+  )
   cam.position.set(bx, eyeY, bz)
   const nearTarget = 0.59 * close
   const ahead = 4 * (1 - close)
   // Leave room for the rear bumper and both exhausts above the touch controls.
-  const chaseDrop = gt.active ? (r + ahead) * (mobile ? (innerHeight < 660 ? 0.175 : 0.115) : 0.085) : 0
+  const chaseDrop = inCar ? (r + ahead) * (mobile ? (innerHeight < 660 ? 0.175 : 0.115) : 0.085) : 0
   cam.lookAt(
     x + dx * ahead + sin(yaw) * nearTarget,
     lerp(lensY + 0.14 * r - 4 * Math.tan(angle), groundY + 1.06, close) - chaseDrop,
     z + dz * ahead + cos(yaw) * nearTarget,
   )
+  if (team?.car.inside) {
+    const glance = lookOffset ? lookOffset * 0.55 : orbit
+    passengerView(
+      cam,
+      x,
+      roadHeight(x, z),
+      z,
+      yaw,
+      pitch(x, z, yaw),
+      bankAt(roadHeight, x, z, yaw),
+      glance,
+      tilt,
+    )
+  }
   sky.position.copy(cam.position)
   clouds.position.copy(cam.position)
   let X = Math.round(x / 5) * 5,
@@ -928,8 +964,15 @@ function draw(now = performance.now(), dt = 1 / 60) {
   // Keep the north-side route off the entrance while the locker pickup is closer.
   const nearSouth = aim === poi[0] && abs(x) < 11 && z >= southRear && z < 110
   const underRoof = indoorY > 0 && (nearXiaoyuan(x, z) || inDiningRoom(x, z))
+  const sideWindow = team?.car.inside && abs(lookOffset || orbit) > 0.72
   $('tag').hidden =
-    team?.match.active || !aim || nearSouth || underRoof || !!interaction.target || close > 0.1
+    team?.match.active ||
+    !aim ||
+    nearSouth ||
+    underRoof ||
+    !!interaction.target ||
+    close > 0.1 ||
+    sideWindow
   if (!team?.match.active && aim === poi[0] && state.step === 0 && nav < 0) {
     $('detail').textContent = nearSouth ? '走到南门一楼预约书柜' : quests[0][1]
   }
@@ -945,7 +988,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
     let s = V(turn.x, roadHeight(turn.x, turn.z) + 4.25, turn.z).project(cam),
       a = wrap(atan2(turn.x - x, turn.z - z) - view)
     let hit = abs(a) < pi / 2 && s.x >= -0.8 && s.x <= 0.8 && s.z < 1
-    const compact = gt.active && mobile
+    const compact = inCar && mobile
     const margin = compact ? 21 : hit ? 18 : 12
     const limit = compact ? max(25, (184 / innerHeight) * 100) : 25
     $('tag').style.left =
@@ -1138,7 +1181,7 @@ function showMap(on) {
   $('shade').hidden = !on
   if (!on) return
   for (const id of ['scenery', 'visit', 'reset', 'south', 'race', 'resume'])
-    $(id).disabled = !!team?.match.active
+    $(id).disabled = !!team?.match.active || !!team?.car.busy
   chart(true)
   $('list').replaceChildren()
   for (let p of poi) {
@@ -1337,7 +1380,7 @@ const visits = [
   ...meetups,
 ]
 function visit() {
-  if (team?.match.active) return
+  if (team?.match.active || team?.car.busy) return
   if (race >= 0) {
     toast('结束计时赛后可切换取景点')
     showMap(false)
@@ -1435,6 +1478,7 @@ scenery.onchange = () => {
 // Park the ordinary ride in place so closing the ticket restores the trip.
 const theatre = createTheatre({
   canStart() {
+    if (team?.car.busy) return false
     if (team?.match.active || team?.match.signed) return false
     if (race >= 0) {
       toast('计时赛结束后可看戏票')
@@ -1463,6 +1507,7 @@ const theatre = createTheatre({
 })
 const arena = createArena({
   canStart: () =>
+    !team?.car.busy &&
     !theatre.active &&
     !tableGame?.active &&
     !closet.open &&
@@ -1503,6 +1548,13 @@ function press(k) {
     return
   }
   if (map) return
+  if (k === 'KeyV' && team?.car.press()) return
+  if (team?.car.busy) {
+    if (k === 'KeyC') team.car.camera()
+    if (k === 'Escape' || k === 'KeyP') paused(true)
+    if (k === 'KeyQ' || k === 'KeyE') keys[k] = true
+    return
+  }
   if (k === 'KeyB' && !team?.match.active) return arena.home()
   if (k === 'SummonGT') return summonGT()
   if (gt.active) {
@@ -1616,7 +1668,12 @@ for (let b of document.querySelectorAll('[data-key]')) {
   b.onpointerdown = (e) => {
     e.preventDefault()
     b.setPointerCapture(e.pointerId)
-    if (b.dataset.key === 'KeyV' && e.pointerType === 'touch' && !team?.match.active) {
+    if (
+      b.dataset.key === 'KeyV' &&
+      e.pointerType === 'touch' &&
+      !team?.match.active &&
+      !team?.car.busy
+    ) {
       cancelSwitch()
       switchTimer = setTimeout(() => {
         cancelSwitch()
@@ -1664,7 +1721,8 @@ gl.domElement.onpointermove = (e) => {
   if (drag !== null) {
     if (mouseTap && hypot(e.clientX - mouseTap.x, e.clientY - mouseTap.y) < 5) return
     mouseTap = null
-    orbit = wrap(orbit + (e.clientX - drag) * 0.009)
+    const dx = (e.clientX - drag) * 0.009
+    orbit = team?.car.inside ? clamp(orbit - dx, -1.48, 1.77) : wrap(orbit + dx)
     tilt = clamp(tilt + (e.clientY - dragY) * 0.004, -0.46, 1.02)
     dragY = e.clientY
     drag = e.clientX
@@ -1704,7 +1762,16 @@ linkedView()
 // Find a clear spot a few metres ahead and to the side of the other
 // player. Honor the local collision mesh and never interrupt a timed run.
 function meet(friend, roster, manual = false) {
-  if (arena.active || race >= 0 || theatre.active || team?.match.active || friend.playing) return false
+  if (
+    arena.active ||
+    race >= 0 ||
+    theatre.active ||
+    team?.match.active ||
+    team?.car.busy ||
+    friend.playing
+  )
+    return false
+  if (friend.driver) friend = roster.find((u) => u.id === friend.driver) ?? friend
   if (theatre.nearFriend(friend.pose)) {
     // Don't copy a friend's pose behind a closed panel into street mode.
     angleIndex = visits.findIndex(([name]) => name === '三楼活动中心')
@@ -1712,11 +1779,21 @@ function meet(friend, roster, manual = false) {
     return true
   }
   const [a, b, h, , bikeMode, level = 0] = friend.pose
+  const beforeDeck = onDeck
+  if (bikeMode === 2) onDeck = !!friend.pose[10]
   // A deliberate on-foot rendezvous puts the visitor facing the friend.
   // Joining a link still leaves room to look around before coming closer.
   const faceFriend = manual && !bikeMode
-  for (const distance of faceFriend ? [1.78, 2.2, 3.6, 5.5] : [3.6, 2.2, 5.5, 1.55]) {
-    for (const offset of [0.6, -0.6, 1.5, -1.5, 0, 2.4, -2.4, pi]) {
+  const byDoor = !!friend.trip && !friend.passenger && abs(friend.pose[3]) <= boardingSpeed
+  const distances = byDoor
+    ? [2.15, 2.75, 3.6, 5.5]
+    : faceFriend
+      ? [1.78, 2.2, 3.6, 5.5]
+      : [3.6, 2.2, 5.5, 1.55]
+  for (const distance of distances) {
+    for (const offset of byDoor
+      ? [-pi / 2, pi / 2, -1.15, 1.15]
+      : [0.6, -0.6, 1.5, -1.5, 0, 2.4, -2.4, pi]) {
       const X = a + distance * sin(h + offset)
       const Z = b + distance * cos(h + offset)
       if (X < U(0) || X > U(mwid) || Z < W(0) || Z > W(mhei)) continue
@@ -1732,16 +1809,17 @@ function meet(friend, roster, manual = false) {
       z = Z
       indoorY = indoorHeight(x, z, level)
       lookOffset = 0
-      yaw = view = faceFriend ? wrap(h + offset + pi) : h
+      yaw = view = faceFriend || byDoor ? wrap(h + offset + pi) : h
       orbit = v = 0
       tilt = 0.12
       keys = {}
-      mount(!!bikeMode)
+      mount(!!bikeMode && !byDoor, false, null, !byDoor)
       showMap(false)
       paused(false)
       return true
     }
   }
+  onDeck = beforeDeck
   return false
 }
 function samplePlayer() {
@@ -1751,11 +1829,14 @@ function samplePlayer() {
     round(x),
     round(z),
     round(wrap(yaw)),
-    pause || map ? 0 : round(v),
-    gt.active ? 2 : riding ? 1 : 0,
+    pause || map || team?.car.driver ? 0 : round(v),
+    gt.active ? 2 : riding && !team?.car.driver ? 1 : 0,
   ]
-  if (gt.active)
+  if (gt.active) {
     pose.push(0, closet.id, round(gt.drive.slip), pause || map ? 0 : gt.effect(), round(gt.drive.steer))
+    // The surface crossing and the tunnel can share exactly the same X/Z.
+    if (onDeck) pose.push(1)
+  }
   if (indoorY && !riding) pose.push(round(indoorY))
   return pose
 }
@@ -1781,6 +1862,7 @@ if (__ROOMS__) {
     },
   )
   $('toTiles').onclick = () => {
+    if (team.car.busy) return toast('请先从副驾下车')
     if (race >= 0 || team.match.active || team.match.signed) return toast('请先结束比赛或取消报名')
     $('party').close()
     paused(false)
@@ -1789,8 +1871,46 @@ if (__ROOMS__) {
     playTiles()
   }
   team = multiplayer({
+    transport: {
+      gt,
+      wrap,
+      roadHeight,
+      deck: () => onDeck,
+      sound,
+      allowed: () =>
+        !indoorY &&
+        race < 0 &&
+        !arena.active &&
+        !theatre.active &&
+        !tableGame.active &&
+        !team?.match.active &&
+        !team?.match.signed &&
+        (gt.active || (!map && !pause && !street.locked)),
+      enter(a, b, h) {
+        x = a
+        z = b
+        yaw = view = h
+        indoorY = lookOffset = orbit = v = hold = 0
+        tilt = 0.115
+        keys = {}
+        drag = mouseTap = null
+        mount(true, true)
+      },
+      exit(spot, h) {
+        gt.silence()
+        x = spot.x
+        z = spot.z
+        onDeck = upperLane(x, z, spot.deck)
+        yaw = view = h
+        indoorY = lookOffset = orbit = v = hold = 0
+        keys = {}
+        drag = mouseTap = null
+        mount(false, true, null, false)
+        if (map) showMap(true)
+      },
+    },
     duels: arena.link,
-    canEnter: () => !arena.active && !tableGame.active && !theatre.active && race < 0,
+    canEnter: () => !team?.car.busy && !arena.active && !tableGame.active && !theatre.active && race < 0,
     nightScene: {
       closeOverlays() {
         if (map) showMap(false)

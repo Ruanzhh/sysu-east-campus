@@ -44,7 +44,10 @@ function contact(action) {
   return true
 }
 
-export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, punch, opponents }) {
+export function createEncounters(
+  npcs,
+  { floorAt, roadHeight, collision, sound, punch, opponents, traffic },
+) {
   const locals = npcs
   const hero = {}
   let queued, focus, linger, combo, chain, lastHit, rest, clock, impact, clearUntil
@@ -434,7 +437,10 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
         const remain = hypot(n.homeX - n.x, n.homeZ - n.z)
         n.speed = 1.52
         const clearance = me.car ? 2.96 : clock < clearUntil ? 3.3 : 0.65
-        if (d < clearance && remain > 0.06 && cos(turn(n.yaw, bearing(n, me))) > 0) {
+        const blocked = traffic?.()?.some(
+          (c) => abs(n.y - c.y) < 0.54 && distance(n, c) < 2.96 && cos(turn(n.yaw, bearing(n, c))) > 0,
+        )
+        if (remain > 0.06 && (blocked || (d < clearance && cos(turn(n.yaw, bearing(n, me))) > 0))) {
           act(n, 'wait', 0.62)
           return
         }
@@ -470,7 +476,15 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
       const range = me.car ? 3 + abs(me.speed) * 0.48 : 6
       if (!n.action && abs(me.x - n.x) < range && abs(me.z - n.z) < range) {
         n.y = ground(n)
-        if (dt > 0) giveWay(n, me)
+        if (dt > 0) {
+          // A waiting friend sees the same clear space by the doors as the driver.
+          if (!me.car)
+            for (const car of traffic?.() || []) {
+              giveWay(n, car)
+              if (n.action) break
+            }
+          if (!n.action) giveWay(n, me)
+        }
       }
       n.phase += n.speed * dt * 3.85
     }
