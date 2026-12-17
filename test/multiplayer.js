@@ -91,15 +91,30 @@ try {
     await a.locator('#joinNight').click()
     await a.locator('#startNight').click()
     await a.locator('#matchHud').filter({ hasText: '调查麻将桌' }).waitFor()
+    await a.locator('#caseNote').waitFor()
+    await a.keyboard.press('Tab')
+    await a.locator('#fieldBook[open]').waitFor()
+    await a.locator('#caseTeam').filter({ hasText: '阿榕' }).waitFor()
+    await a.keyboard.press('Tab')
     await a.keyboard.press('e')
     await a.locator('#matchHud').filter({ hasText: '0/3' }).waitFor()
+    await a.locator('#caseNote').waitFor({ state: 'hidden' })
+    await a.locator('#caseList').filter({ hasText: '✓ 调查麻将桌' }).waitFor()
+    assert.equal((await a.locator('#caseList').textContent()).split('m').length, 4)
+    await a.keyboard.press('m')
+    await a.locator('#caseMap').filter({ hasText: '出口尚未开放' }).waitFor()
+    await a.keyboard.press('m')
     await a.keyboard.press('f')
     await a.locator('#matchHud').filter({ hasText: '灯灭' }).waitFor()
     // Advance only the displayed room clock to exercise a personal apparition.
+    let exitOpen = false
     const skip = async (route) => {
       const response = await route.fetch()
       const json = await response.json()
-      if (json.match?.night) json.match.elapsed += 46000
+      if (json.match?.night) {
+        json.match.elapsed += 46000
+        if (exitOpen) json.match.night.done = 15
+      }
       await route.fulfill({ response, json })
     }
     await a.route('**/api/room', skip)
@@ -107,8 +122,18 @@ try {
       .locator('#nightHint')
       .filter({ hasText: /回头客|晚归者|查寝人|模仿者|跟上来了/ })
       .waitFor()
+    assert.match(await a.locator('#nightHint').textContent(), /首次遭遇/)
+    await a.locator('#fieldOpen').click()
+    await a
+      .locator('#caseGhosts')
+      .filter({ hasText: /回头客|晚归者|查寝人|模仿者/ })
+      .waitFor()
+    await a.keyboard.press('Escape')
     await a.keyboard.press('q')
     await a.locator('#nightHint').filter({ hasText: '底片' }).waitFor()
+    // Simulate the final shared clue to check the evacuation announcement.
+    exitOpen = true
+    await a.locator('#exitNotice').filter({ hasText: '撤离通道已开放' }).waitFor()
     await a.unroute('**/api/room', skip)
     await a.keyboard.press('p')
     await a.locator('#roomPause').waitFor()
@@ -118,7 +143,8 @@ try {
     await a.locator('#joinMatch').click()
     await a.locator('#backToGame').click()
     await a.locator('#matchHud').waitFor({ state: 'hidden' })
-    log('逃亡开局、调查、手电、暂停与返回校园通过')
+    await a.locator('#fieldGuide').waitFor({ state: 'hidden' })
+    log('逃亡纸条、手册、任务清单、首次遭遇、手电、暂停与返回校园通过')
     // A scripted guest stands one metre away, facing the browser player.
     const room = new URL(invite).hash.slice(6),
       session = freshToken()

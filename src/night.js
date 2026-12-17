@@ -1,3 +1,5 @@
+import { nightGuide } from './nightGuide.js'
+import { stairLights } from './nightPath.js'
 import { apparition, bloodTrail } from './nightEffects.js'
 import { $, T, scene, cam, sky, sun } from './engine.js'
 import { makePerson, animatePerson } from './people.js'
@@ -16,7 +18,21 @@ const whispers = [
   '你身后多了一双脚步。',
   '广播　四点以后，校门不再开放。',
 ]
-export function nightGame({ npcs, blocks, playing, clouds, audio, ground, sample, hero, wake, toast }) {
+export function nightGame({
+  release,
+  npcs,
+  blocks,
+  playing,
+  clouds,
+  audio,
+  ground,
+  sample,
+  hero,
+  wake,
+  toast,
+}) {
+  const guide = nightGuide(rules, release, key)
+  const stairs = stairLights()
   const hud = $('matchHud'),
     hint = $('nightHint')
   const hemi = scene.children.find((o) => o.isHemisphereLight)
@@ -104,6 +120,8 @@ export function nightGame({ npcs, blocks, playing, clouds, audio, ground, sample
     sky.visible = clouds.visible = false
     sun.intensity = 0.09
     hemi.intensity = 0.24
+    stairs.begin()
+    guide.begin()
     hint.hidden = false
     route = routeFor(round)
     seed = round + user.seat * 941
@@ -130,6 +148,8 @@ export function nightGame({ npcs, blocks, playing, clouds, audio, ground, sample
     label.remove()
     rescue = undefined
     for (const n of npcs) scene.add(n.p)
+    guide.reset()
+    stairs.reset()
     trail.reset()
     scene.remove(beam, beam.target, signal)
     scene.fog = saved.fog
@@ -147,10 +167,12 @@ export function nightGame({ npcs, blocks, playing, clouds, audio, ground, sample
     hint.textContent = ''
   }
   function update(m, user, players) {
+    guide.team(players)
+    if (m.paused && guide.open) guide.toggle()
     if (!me?.down && user.down) say('对讲机已发出求救 · 等待队友', 4)
     if (me?.down && !user.down && !user.ghost) say('你被扶了起来。', 3)
     me = user
-    alive = players
+    alive = players.filter((p) => !p.ghost)
     kit = m.kits
     if (user.down) {
       vanish()
@@ -236,6 +258,7 @@ export function nightGame({ npcs, blocks, playing, clouds, audio, ground, sample
       x: x + Math.sin(a) * 16,
       z: z + Math.cos(a) * 16,
       start: clock,
+      grace: guide.discover(kind) ? 8 : 3,
       seen: 0,
       windup: 0,
     }
@@ -283,7 +306,7 @@ export function nightGame({ npcs, blocks, playing, clouds, audio, ground, sample
       ),
     ][m.kind]
     if (age > 26 || d > 65) return vanish()
-    const velocity = safe || age < 3 || d < 2.8 ? 0 : [4, 10, 7, 4.8][m.kind]
+    const velocity = safe || age < m.grace || d < 2.8 ? 0 : [4, 10, 7, 4.8][m.kind]
     const step = Math.min(Math.max(0, d - 2.8), velocity * dt) / Math.max(0.01, d)
     m.x += (x - m.x) * step
     m.z += (z - m.z) * step
@@ -297,6 +320,7 @@ export function nightGame({ npcs, blocks, playing, clouds, audio, ground, sample
     const screen = chest.clone().project(cam)
     const visible =
       playing() &&
+      !guide.open &&
       Math.abs(screen.x) < 0.88 &&
       Math.abs(screen.y) < 0.86 &&
       Math.abs(screen.z) < 1 &&
@@ -332,7 +356,7 @@ export function nightGame({ npcs, blocks, playing, clouds, audio, ground, sample
         m,
         visible,
         !safe &&
-          age > 3 &&
+          age > m.grace &&
           close &&
           clearLine({ x, y: ground.floorAt(x, z, h) + 1.4, z }, chest, blocks),
         dt,
@@ -356,14 +380,27 @@ export function nightGame({ npcs, blocks, playing, clouds, audio, ground, sample
     const left = Math.max(0, Math.ceil(deadline / 1000 - clock))
     const time = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0')
     let p = targets.slice().sort((a, b) => distance(a, x, z) - distance(b, x, z))[0]
-    // Point to the descending flight on the upper floors of the starting building.
-    const stairs = done && z > 820 && h > 1 && Math.abs(x + 85) < 75
-    if (stairs) p = { x: -70.1, z: 865.7, level: h, name: '三饭东侧 · 折返下楼' }
-    else if (done && z > 820 && h > 0 && Math.abs(x + 85) < 75)
-      p = { x: -63.2, z: 891, level: 0, name: '三饭 · 一楼出口' }
+    const step = stairs.target(x, z, done && !me.ghost ? h : 0)
+    if (step) p = step
+    guide.refresh(
+      route,
+      done,
+      [x, z, yaw, v, ride, h],
+      me,
+      clock,
+      time,
+      '电量 ' +
+        Math.ceil(battery) +
+        '% · 急救包 ' +
+        kit +
+        ' · 护符 ' +
+        (shield ? '有' : '无') +
+        ' · 相机' +
+        (clock >= cool ? '就绪' : '冷却 ' + Math.ceil(cool - clock) + 's'),
+    )
     signal.position.set(p.x, ground.floorAt(p.x, p.z, p.level) + 1.5 + 0.18 * Math.sin(clock * 3), p.z)
     signal.rotation.y = clock * 2
-    signal.material.color.setHex(done === 15 ? 0x8dffdd : 0xffc276)
+    signal.material.color.setHex(step || done === 15 ? 0x8dffdd : 0xffc276)
     if (!me.ghost && !me.down) {
       if (light) {
         battery = Math.max(0, battery - dt * 0.27)
@@ -376,11 +413,15 @@ export function nightGame({ npcs, blocks, playing, clouds, audio, ground, sample
       ]
       $('target').textContent = p.name
       $('detail').textContent =
-        stairs && distance(p, x, z) < 5
-          ? '沿向下的梯段折返到一楼'
+        p.i != null && distance(p, x, z) < 6 && ride
+          ? '按 V 下车后按 E'
           : p.i != null && inReach(p, sample())
-            ? 'E 调查 · 共享进度'
-            : arrow + ' ' + Math.ceil(distance(p, x, z)) + ' m · M 查看目标'
+            ? 'E ' + (p.i === 4 ? '撤离' : p.name.split(' · ')[1])
+            : arrow +
+              ' ' +
+              Math.ceil(distance(p, x, z)) +
+              ' m · ' +
+              (step ? '跟随绿色箭头' : 'M 查看目标')
       hud.style.background = monster ? '#721d32ed' : '#121624ed'
       hud.textContent =
         time +
@@ -408,9 +449,17 @@ export function nightGame({ npcs, blocks, playing, clouds, audio, ground, sample
         : kit && nearby(sample())
           ? '下车按 E 救援'
           : monster
-            ? monster.kind === 3 && clock - monster.start < 2
-              ? '有人跟上来了。'
-              : monster.warning + rules[monster.kind]
+            ? monster.grace === 8 && clock - monster.start < 8
+              ? '首次遭遇 · ' +
+                rules[monster.kind] +
+                '\n' +
+                (cool <= clock ? 'Q 拍照驱散' : '相机冷却中') +
+                '　保护 ' +
+                Math.ceil(8 - clock + monster.start) +
+                ' 秒'
+              : monster.kind === 3 && clock - monster.start < 2
+                ? '有人跟上来了。'
+                : monster.warning + rules[monster.kind]
             : clock < until
               ? notice
               : patient
@@ -428,7 +477,7 @@ export function nightGame({ npcs, blocks, playing, clouds, audio, ground, sample
       const k = full ? 1 : Math.min(1, 104 / Math.max(1, distance(p, x, z)))
       const a = x + k * (p.x - x),
         b = z + k * (p.z - z)
-      c.fillStyle = '#ffd085'
+      c.fillStyle = p.i === 4 ? '#85ffba' : '#ffd085'
       c.strokeStyle = '#211221'
       c.lineWidth = 3 / s
       c.font = 'bold ' + 24 / s + 'px sans-serif'
@@ -439,6 +488,7 @@ export function nightGame({ npcs, blocks, playing, clouds, audio, ground, sample
     c.restore()
   }
   return {
+    guide,
     begin,
     reset,
     update,

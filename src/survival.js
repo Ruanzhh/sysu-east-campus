@@ -227,7 +227,11 @@ export function survival({
         if (!night) loot.update(m)
       }
       if (night) {
-        horror.update(m, me, alive)
+        horror.update(
+          m,
+          me,
+          players.filter((p) => p.playing),
+        )
         hud.hidden = false
         hud.disabled = !ghost
         if (ghost)

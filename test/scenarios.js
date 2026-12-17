@@ -1,3 +1,4 @@
+import { escapePath } from './nightPath.js'
 import { supplies } from './supplies.js'
 import { wingDoor } from './thirdRooms.js'
 import { companions } from './companions.js'
@@ -1167,6 +1168,11 @@ function runScenarios() {
         mount(true)
         if (riding) throw Error('三饭楼内可骑车')
         if (t === stairs3[0] && to === 2) {
+          // Replay the actual evacuation markers in both directions.
+          const path = escapePath()
+          for (const p of path.slice(0, 3).reverse()) walk3(p.q, p.d, p.level)
+          for (const p of path.slice(1)) walk3(p.q, p.d, p.level)
+          for (const p of path.slice(2, -1).reverse()) walk3(p.q, p.d, p.level)
           walk3(42, 8.9, 9.45)
           walk3(42, 24.5, 9.45)
           if (!collision(...atThird(42, 27))) throw Error('三楼舞台无碰撞')
@@ -1234,7 +1240,7 @@ function runScenarios() {
     followFrame(porches[2].side, 41, 7)
     followFrame(porches[2].side, 41, -4.5, 0)
     mount(true)
-    if (!riding || stairTreads !== 336) throw Error('三饭取车或楼梯总级数异常 ' + stairTreads)
+    if (!riding || stairTreads !== 448) throw Error('三饭取车或楼梯总级数异常 ' + stairTreads)
     for (const label of ['三饭东侧楼梯', '三饭西侧楼梯', '三饭北侧楼梯']) {
       angleIndex = visits.findIndex(([name]) => name === label)
       visit()

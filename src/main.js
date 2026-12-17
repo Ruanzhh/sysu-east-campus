@@ -1345,6 +1345,15 @@ function press(k) {
 }
 addEventListener('keydown', (e) => {
   if (tableGame?.active || e.metaKey || e.altKey || e.ctrlKey || team?.showing) return
+  if (team?.match.night) {
+    const guide = team.match.horror.guide
+    if (e.code === 'Tab' && !map && !team.match.paused) {
+      e.preventDefault()
+      if (!e.repeat) guide.toggle()
+      return
+    }
+    if (guide.open) return
+  }
   if (theatre.active) return theatre.key(e)
   if (e.code === 'KeyJ' && !e.repeat && team) {
     team.open()
@@ -1502,6 +1511,12 @@ if (__ROOMS__) {
   team = multiplayer({
     canEnter: () => !tableGame.active && !theatre.active && race < 0,
     nightScene: {
+      release() {
+        street.release()
+        keys = {}
+        v = 0
+        drag = mouseTap = null
+      },
       clouds,
       npcs,
       blocks,
