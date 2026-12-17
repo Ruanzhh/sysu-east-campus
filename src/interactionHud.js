@@ -59,7 +59,7 @@ export function showInteraction({ hero, target, impact, combo, clock, greeting }
           : warn
             ? matchMedia('(pointer:coarse), (max-width:680px)').matches
               ? '快闪避！'
-              : '按 Q 闪避'
+              : '按 C 闪避'
             : combo > 1
               ? combo + ' 连击'
               : combo === 1

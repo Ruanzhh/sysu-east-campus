@@ -207,7 +207,7 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
   }
 
   function begin(me, key, steer) {
-    if (key === 'KeyQ') {
+    if (key === 'KeyC') {
       if (hero.dodge > 0) return
       const a = act(hero, 'dodge', 0.38, steer || 1)
       a.dir = me.yaw + (steer ? (steer * pi) / 2 : pi)
@@ -216,7 +216,7 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
       sound('swish')
       return
     }
-    const greet = key === 'KeyE'
+    const greet = key === 'KeyR'
     const n = pick(me, greet ? 3.8 : 1.92)
     if (n) {
       me.yaw = bearing(me, n)
@@ -513,7 +513,7 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
     input(key) {
       const a = hero.action
       if (a && (a.kind === 'down' || a.kind === 'hurt' || a.kind === 'dodge')) return
-      if (key === 'KeyQ' && hero.dodge > 0) return
+      if (key === 'KeyC' && hero.dodge > 0) return
       if (!a || a.kind === 'wave' || a.kind === 'punch') queued = key
     },
     release() {

@@ -234,7 +234,7 @@ export function nightGame({
   }
   function key(k) {
     const pose = sample()
-    if (k === 'KeyE' || k === 'KeyB') {
+    if (k === 'KeyR' || k === 'KeyB') {
       const friend = nearby(pose)
       if (friend && kit && !pose[4]) {
         rescue = friend.seat
@@ -249,12 +249,12 @@ export function nightGame({
       wake()
       return
     }
-    if (!done) return toast('先按 E 调查麻将桌')
+    if (!done) return toast('先按 R 调查麻将桌')
     if (k === 'KeyF') {
       light = !light && battery > 0
       return
     }
-    if (k === 'KeyQ') {
+    if (k === 'KeyC') {
       if (clock < cool) return toast('相机正在充电')
       cool = clock + 55
       flash = clock + 0.25
@@ -432,9 +432,9 @@ export function nightGame({
       $('target').textContent = p.name
       $('detail').textContent =
         p.i != null && distance(p, x, z) < 6 && ride
-          ? '按 V 下车后按 E'
+          ? '按 V 下车后按 R'
           : p.i != null && inReach(p, sample())
-            ? 'E ' + (p.i === 4 ? '撤离' : p.game ? '开始挑战' : p.name.split(' · ')[1])
+            ? 'R ' + (p.i === 4 ? '撤离' : p.game ? '开始挑战' : p.name.split(' · ')[1])
             : arrow +
               ' ' +
               Math.ceil(distance(p, x, z)) +
@@ -444,7 +444,7 @@ export function nightGame({
       hud.textContent =
         time +
         '　' +
-        (done === 15 ? '撤离' : done ? 3 - targets.length + '/3 线索' : 'E 调查麻将桌') +
+        (done === 15 ? '撤离' : done ? 3 - targets.length + '/3 线索' : 'R 调查麻将桌') +
         ' · 体力 ' +
         hero.hp +
         (shield ? ' ◇' : '') +
@@ -452,26 +452,26 @@ export function nightGame({
           ? ' · F ' +
             (light ? '灯亮' : '灯灭') +
             Math.ceil(battery) +
-            '% · Q ' +
+            '% · C ' +
             (clock >= cool ? '拍照' : Math.ceil(cool - clock) + 's')
           : '')
     }
     const patient = alive.find((p) => p.down)
     if (patient && !me.down && !me.ghost && kit && nearby(sample()))
-      $('detail').textContent = 'E 使用急救包'
+      $('detail').textContent = 'R 使用急救包'
     hint.classList.toggle('danger', !!monster?.windup)
     hint.textContent = me.ghost
       ? ''
       : me.down
         ? '请等待救援'
         : kit && nearby(sample())
-          ? '下车按 E 救援'
+          ? '下车按 R 救援'
           : monster
             ? monster.grace === 8 && clock - monster.start < 8
               ? '首次遭遇 · ' +
                 rules[monster.kind] +
                 '\n' +
-                (cool <= clock ? 'Q 拍照驱散' : '相机冷却中') +
+                (cool <= clock ? 'C 拍照驱散' : '相机冷却中') +
                 '　保护 ' +
                 Math.ceil(8 - clock + monster.start) +
                 ' 秒'

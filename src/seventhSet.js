@@ -839,7 +839,8 @@ export function createSet() {
     room.flare.material.opacity = done & LIGHT ? 0.99 : 0.11
     room.folded.visible = !(done & END)
     const [x, z] = world(q, d)
-    const a = third.a + angle - (player.live ? (cam.aspect < 0.92 ? 0.166 : 0.096) : 0)
+    const a =
+      third.a + angle + (player.sideView || 0) - (player.live ? (cam.aspect < 0.92 ? 0.166 : 0.096) : 0)
     const y =
       ground +
       (player.sitting ? 1.17 : 1.63) +

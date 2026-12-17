@@ -62,7 +62,7 @@ export function drops({ bike, ground, sample, wake, toast }) {
     pickup.hidden = heal.hidden = true
   }
   function take() {
-    if (!near) return toast('步行靠近物资后按 E 拾取')
+    if (!near) return toast('步行靠近物资后按 R 拾取')
     request.pick = near.id
     wake()
   }
@@ -131,7 +131,7 @@ export function drops({ bike, ground, sample, wake, toast }) {
         }
       }
       pickup.hidden = !near
-      if (near) pickup.textContent = 'E 拾取' + names[near.kind]
+      if (near) pickup.textContent = 'R 拾取' + names[near.kind]
     },
     mark(c, s, full) {
       for (const p of items)

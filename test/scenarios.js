@@ -97,6 +97,18 @@ function runScenarios() {
       if (!ok) throw Error('人物互动 · ' + why)
     }
     choose()
+    const heading = yaw
+    for (const [code, side] of [
+      ['KeyQ', 1],
+      ['KeyE', -1],
+    ]) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code }))
+      followHeading(yaw, 1)
+      expect(abs(wrap(view - heading - (side * pi) / 2)) < 0.01 && yaw === heading, '按下只转镜头')
+      window.dispatchEvent(new KeyboardEvent('keyup', { code }))
+      followHeading(yaw, 1)
+      expect(abs(wrap(view - heading)) < 0.01 && !hero.action, '松开复位且不触发互动')
+    }
     const me = playerHere()
     const attack = [me.x, me.z - 1, 0, 0, 0]
     expect(!street.receive(me, [me.x, me.z - 1, 3.14, 0, 0]), '背向不能命中')
@@ -182,7 +194,7 @@ function runScenarios() {
     advanceFrame(0.28)
     expect(riding && !hero.action && npcs.every((n) => n.hp === 3), '上车取消未命中的动作')
     choose()
-    tap('KeyE')
+    tap('KeyR')
     advanceFrame(0.55)
     expect(hero.action?.kind === 'wave' && target.action?.kind === 'wave' && target.hp === 3, '挥手回应')
     tap('KeyF')
@@ -209,20 +221,20 @@ function runScenarios() {
     tap('KeyF')
     advanceFrame(0.9)
     const before = z
-    tap('KeyQ')
+    tap('KeyC')
     advanceFrame(0.8)
     expect(hero.hp === 3 && before - z > 1.35, '后撤避开反击')
     choose()
     const side = x
     keys.KeyA = true
-    tap('KeyQ')
+    tap('KeyC')
     advanceFrame(0.19)
     const footY = characterBounds(walker.p).min.y - walker.p.position.y
     expect(footY > -0.01 && footY < 0.03, '侧移时脚底贴地 ' + footY)
     advanceFrame(0.19)
     keys.KeyA = false
     expect(x - side > 1.34, '向左闪避')
-    tap('KeyQ')
+    tap('KeyC')
     advanceFrame(0.05)
     expect(!hero.action, '闪避有冷却时间')
     // Take counters from two nearby walkers. Switching opponents must not
@@ -280,7 +292,7 @@ function runScenarios() {
         target.hp === 3 && !target.action && abs(target.z - target.homeZ) < 0.06,
         '起身回原地 ' + fps,
       )
-      tap('KeyE')
+      tap('KeyR')
       advanceFrame(0.51)
       expect(
         hypot(target.x - x, target.z - z) > 1.12 && target.action?.kind === 'wave',
@@ -1198,7 +1210,7 @@ function runScenarios() {
           if (!collision(...atThird(42, 27))) throw Error('三楼舞台无碰撞')
           walk3(28.64, 24.14, 9.45)
           const parked = [x, z]
-          press('KeyE')
+          press('KeyR')
           if (!theatre.active || !document.querySelector('#seventh .act-ticket'))
             throw Error('右幕检票灯无法调查')
           document.querySelector('#seventh [data-act="flip"]').click()

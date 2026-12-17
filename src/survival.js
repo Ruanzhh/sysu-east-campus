@@ -238,7 +238,7 @@ export function survival({
       $('nightInfo').textContent = m.round
         ? '已逃出 ' +
           (m.night?.escaped || 0) +
-          ' 人 · E 调查或救援，F 手电，Q 拍照，V 室外骑车，M 看地图。护符可挡一次袭击。'
+          ' 人 · R 调查或救援，F 手电，C 拍照，V 室外骑车，M 看地图。护符可挡一次袭击。'
         : (night ? waiting : '') +
           (m.night ? horror.ending(m.night) + ' · ' : '') +
           count +

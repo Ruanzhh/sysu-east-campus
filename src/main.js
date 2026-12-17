@@ -1,3 +1,4 @@
+import { sideView } from './sideView.js'
 import { mahjong } from './mahjong.js'
 import { attackFx, drawAttacks, equipGloves } from './attackFx.js'
 import {
@@ -617,6 +618,10 @@ function drive(dt) {
   yaw += steer * turnRate * dt
   return steer
 }
+function followHeading(heading, dt) {
+  const target = heading + orbit + sideView(keys)
+  view += wrap(target - view) * (1 - Math.exp(-9 * dt))
+}
 function simulate(dt) {
   onDeck = upperLane(x, z, onDeck)
   t += dt
@@ -628,7 +633,7 @@ function simulate(dt) {
       x = a - sin(h) * 1.6
       z = b - cos(h) * 1.6
       yaw = h
-      view += wrap(h + orbit - view) * (1 - Math.exp(-9 * dt))
+      followHeading(h, dt)
       v = 0
       walker.p.position.set(x, floorAt(a, b, level) + 0.6 + sin(t * 3) * 0.1, z)
       walker.p.rotation.y = h
@@ -706,7 +711,7 @@ function simulate(dt) {
     seatRider(bike, rider.p)
   }
   if (drag === null && hold < t) orbit *= Math.exp(-5 * dt)
-  view += wrap(yaw + orbit - view) * (1 - Math.exp(-9 * dt))
+  followHeading(yaw, dt)
   if (!team?.match.active) check()
 }
 let stairCamera
@@ -1380,20 +1385,24 @@ function press(k) {
   }
   if (map) return
   if (k === 'Escape' || k === 'KeyP') paused(true)
+  if (k === 'KeyQ' || k === 'KeyE') {
+    keys[k] = true
+    return
+  }
   if (team?.match.active) {
     if (team.match.ghost || street.hero.hp <= 0) return
     if (team.match.night) {
-      if (['KeyE', 'KeyF', 'KeyQ', 'KeyB'].includes(k)) return team.match.horror.key(k)
+      if (['KeyR', 'KeyF', 'KeyC', 'KeyB'].includes(k)) return team.match.horror.key(k)
       if (k === 'KeyV' && !riding && (!team.match.horror.ready || indoorY))
         return toast('先调查麻将桌，再到室外骑车')
-    } else if (k === 'KeyE') return team.match.loot.take()
+    } else if (k === 'KeyR') return team.match.loot.take()
     if (k === 'KeyB') return team.match.loot.use()
     if (k === 'KeyV' && !team.match.night && !team.match.loot.scooter)
       return toast('先拾取蓝色标记的小电驴')
   }
-  if (k === 'KeyE' && nearTiles()) return playTiles()
-  if (k === 'KeyH' || (k === 'KeyE' && !riding && theatre.atPanel(x, z, indoorY))) return theatre.open()
-  if (k === 'KeyF' || k === 'KeyQ' || k === 'KeyE') {
+  if (k === 'KeyR' && nearTiles()) return playTiles()
+  if (k === 'KeyH' || (k === 'KeyR' && !riding && theatre.atPanel(x, z, indoorY))) return theatre.open()
+  if (k === 'KeyF' || k === 'KeyC' || k === 'KeyR') {
     if (riding) {
       toast(team?.match.active ? '按 V 下车后攻击' : '按 V 下车后可以和路人互动')
       return
@@ -1410,11 +1419,11 @@ function press(k) {
         team?.match.night
           ? riding
             ? '车声会惊动晚归者'
-            : '步行中 · E 调查'
+            : '步行中 · R 调查'
           : riding
             ? '骑上小电驴'
             : team?.match.active
-              ? '步行中 · E 拾取物资'
+              ? '步行中 · R 拾取物资'
               : '步行中 · 靠近路人互动',
       )
   }
@@ -1624,16 +1633,16 @@ if (__ROOMS__) {
         z = W(w)
         indoorY = storey(2)
         yaw = view = (-85.35 * pi) / 180
-        $('eLabel').textContent = document.querySelector('[data-key="KeyE"]').textContent = '调查'
+        $('eLabel').textContent = document.querySelector('[data-key="KeyR"]').textContent = '调查'
         $('attackLabel').textContent = document.querySelector('[data-key="KeyF"]').textContent = '手电'
-        $('dodge').textContent = '拍照'
+        $('dodgeLabel').textContent = $('dodge').textContent = '拍照'
         return
       }
-      $('eLabel').textContent = document.querySelector('[data-key="KeyE"]').textContent = '拾取'
+      $('eLabel').textContent = document.querySelector('[data-key="KeyR"]').textContent = '拾取'
       $('attackLabel').textContent = document.querySelector('[data-key="KeyF"]').textContent = '攻击'
       $('chapter').textContent = '校园大逃杀'
       $('target').textContent = '前往中央草坪'
-      $('detail').textContent = 'E 拾取 · B 治疗 · V 换乘 · F 攻击'
+      $('detail').textContent = 'R 拾取 · B 治疗 · V 换乘 · F 攻击'
       toast('大逃杀开始 · 向中央草坪移动')
     },
     spectral(on) {
@@ -1649,9 +1658,9 @@ if (__ROOMS__) {
     },
     leave() {
       if (!saved) return
-      $('dodge').textContent = '闪避'
+      $('dodgeLabel').textContent = $('dodge').textContent = '闪避'
       street.setSurvival(false)
-      $('eLabel').textContent = document.querySelector('[data-key="KeyE"]').textContent = '招呼'
+      $('eLabel').textContent = document.querySelector('[data-key="KeyR"]').textContent = '招呼'
       $('attackLabel').textContent = document.querySelector('[data-key="KeyF"]').textContent = '出拳'
       ;({ x, z, yaw, indoorY, onDeck, tilt, fuel } = saved)
       view = yaw

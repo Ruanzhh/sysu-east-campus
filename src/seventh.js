@@ -1,3 +1,4 @@
+import { sideView } from './sideView.js'
 import dawn from './theatre/dawn.webp'
 import backdrop from './theatre/rain.webp'
 import css from './seventh.css' with { type: 'text' }
@@ -476,7 +477,7 @@ export function createTheatre(host) {
       caption +
       '</div>' +
       controls(buttons) +
-      `<div class="act-help">${innerWidth < 700 ? '拖动环顾　·　轻点物件或下方按钮靠近' : '拖动看四周　·　点选靠近　·　W S 步行　A D 转向　E 调查　H 夹页'}</div>`
+      `<div class="act-help">${innerWidth < 700 ? '拖动环顾　·　轻点物件或下方按钮靠近' : '拖动看四周　·　点选靠近　·　W S 步行　A D 转向　R 调查　H 夹页'}</div>`
     hud.innerHTML = targets.map((k) => button('use-' + k, objects[k][3], 'act-marker')).join('')
     markers = targets.map((key, i) => {
       const [q, h, d] = objects[key],
@@ -733,6 +734,8 @@ export function createTheatre(host) {
   function frame(dt) {
     if (!playing) return
     elapsed += dt
+    const targetView = screen || route.length ? 0 : sideView(keys)
+    player.sideView = (player.sideView || 0) * Math.exp(-9 * dt) + targetView * (1 - Math.exp(-9 * dt))
     if (!screen) {
       for (let left = dt; left > 0; left -= 0.025) advance(Math.min(0.025, left))
     } else moving = 0
@@ -775,7 +778,7 @@ export function createTheatre(host) {
     if (k === 'Escape') return route.length ? action('skip') : back()
     if (k === 'KeyH') return auxiliary('book')
     if (screen || route.length) return
-    if (k === 'KeyE') {
+    if (k === 'KeyR') {
       const item = markers
         .filter((m) => !m.el.hidden)
         .sort((a, b) => a.p.distanceToSquared(cam.position) - b.p.distanceToSquared(cam.position))[0]

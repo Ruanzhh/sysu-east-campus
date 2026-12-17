@@ -11,26 +11,26 @@ export function nightGuide(rules, release, investigate) {
   root.innerHTML = `<button id="fieldOpen" aria-label="查看生存手册"><b>生存手册　Tab</b><span id="caseList"></span></button>
  <button id="caseNote"><small>三饭 · 麻将桌上的纸条</small><strong>东校夜间生存守则</strong>
  四点前离校。沿绿灯下楼，按 M 找到三处异象。<br>听见脚步就回头。查寝时，下车、熄灯、站住。<br>如果遇见两个相同的人，举起相机。<br><s>这里没有其他人。</s>
- <b>E　调查麻将桌，拿起手电</b></button>
+ <b>R　调查麻将桌，拿起手电</b></button>
  <div id="exitNotice" hidden role="status"></div>
  <dialog id="fieldBook" aria-label="东校夜间生存手册">
  <header><strong>东校夜间生存手册</strong><button>收起　Tab</button></header>
  <small>房间仍在计时 · 房主可按 P 暂停</small>
  <h3>调查记录</h3><div id="caseFull"></div>
- <p>按 M 看地图，沿绿灯下楼。出楼后按 V 骑车。到菱形标记附近，下车按 E，按提示完成现场小游戏。三处调查可分头完成，出口开放后每个人都要亲自撤离。</p>
+ <p>按 M 看地图，沿绿灯下楼。出楼后按 V 骑车。到菱形标记附近，下车按 R，按提示完成现场小游戏。三处调查可分头完成，出口开放后每个人都要亲自撤离。</p>
  <h3>队伍</h3><div id="caseTeam"></div>
  <h3>异象图鉴</h3><div id="caseGhosts"></div>
  <p>红边表示即将遭到扑击。拉开距离或躲到墙后可以打断。不要相信每一条广播。</p>
  <h3>随身物品</h3><div id="caseGear"></div>
- <p>F 开关手电，关灯回充。Q 拍照驱散当前异象，冷却 55 秒。调查可补满电量并获得一枚护符，抵挡一次袭击，不能叠加。</p>
- <p>队友倒地后，下车靠近同层队友，20 秒内按 E 或 B 使用急救包。撤离过场后自行选择去向。观战时点击观战栏切换视角。</p>
+ <p>F 开关手电，关灯回充。C 拍照驱散当前异象，冷却 55 秒。调查可补满电量并获得一枚护符，抵挡一次袭击，不能叠加。</p>
+ <p>队友倒地后，下车靠近同层队友，20 秒内按 R 或 B 使用急救包。撤离过场后自行选择去向。观战时点击观战栏切换视角。</p>
  <p>WASD 移动 · Shift 加速 · 拖动环视 · J 房间</p>
  </dialog>`
   document.body.append(root)
   const board = document.createElement('section')
   board.id = 'nightMap'
   board.innerHTML =
-    '<h3>本局调查清单</h3><div id="caseMap"></div><p>沿绿色箭头下楼。金色菱形是调查地点，绿色菱形是出口。按 V 下车，按 E 开始挑战或撤离。距离为直线距离。</p>'
+    '<h3>本局调查清单</h3><div id="caseMap"></div><p>沿绿色箭头下楼。金色菱形是调查地点，绿色菱形是出口。按 V 下车，按 R 开始挑战或撤离。距离为直线距离。</p>'
   $('aside').querySelector('.row').after(board)
   const book = $('fieldBook'),
     note = $('caseNote'),
@@ -48,7 +48,7 @@ export function nightGuide(rules, release, investigate) {
     book.scrollTop = 0
   }
   $('fieldOpen').onclick = book.querySelector('button').onclick = toggle
-  note.onclick = () => investigate('KeyE')
+  note.onclick = () => investigate('KeyR')
   function write(id, value) {
     if ($(id).textContent !== value) $(id).textContent = value
   }
@@ -66,7 +66,7 @@ export function nightGuide(rules, release, investigate) {
     if (!exit.hidden)
       write(
         'exitNotice',
-        '撤离通道已开放\n' + route[4].name + '　·　剩余 ' + time + '\n每人到达出口后下车按 E',
+        '撤离通道已开放\n' + route[4].name + '　·　剩余 ' + time + '\n每人到达出口后下车按 R',
       )
     if (last === Math.floor(clock * 4)) return
     last = Math.floor(clock * 4)
@@ -84,7 +84,7 @@ export function nightGuide(rules, release, investigate) {
     write('caseList', rows.join('\n'))
     write('caseFull', rows.join('\n'))
     write('caseMap', rows.join('\n'))
-    write('caseGear', done ? gear : '先在麻将桌旁按 E 获取装备')
+    write('caseGear', done ? gear : '先在麻将桌旁按 R 获取装备')
   }
   return {
     toggle,

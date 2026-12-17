@@ -129,7 +129,7 @@ try {
     await a.locator('#fieldBook[open]').waitFor()
     await a.locator('#caseTeam').filter({ hasText: '阿榕' }).waitFor()
     await a.keyboard.press('Tab')
-    await a.keyboard.press('e')
+    await a.keyboard.press('r')
     await a.locator('#matchHud').filter({ hasText: '0/3' }).waitFor()
     await a.locator('#caseNote').waitFor({ state: 'hidden' })
     await a.locator('#caseList').filter({ hasText: '✓ 调查麻将桌' }).waitFor()
@@ -162,7 +162,7 @@ try {
       .filter({ hasText: /回头客|晚归者|查寝人|模仿者/ })
       .waitFor()
     await a.keyboard.press('Escape')
-    await a.keyboard.press('q')
+    await a.keyboard.press('c')
     await a.locator('#nightHint').filter({ hasText: '底片' }).waitFor()
     // Simulate the final shared clue to check the evacuation announcement.
     exitOpen = true
@@ -210,7 +210,7 @@ try {
       await a.locator('#joinNight').click()
       await a.locator('#startNight').click()
       await a.locator('#caseNote').waitFor()
-      await a.keyboard.press('e')
+      await a.keyboard.press('r')
       await a.locator('#matchHud').filter({ hasText: '0/3' }).waitFor()
       await a.locator('#caseNote').waitFor({ state: 'hidden' })
       const round = frames.get(a).at(-1).match.round
@@ -319,7 +319,7 @@ try {
     const picked = a.waitForResponse(
       async (r) => r.url().endsWith('/api/room') && (await r.json()).match?.taken.length > 0,
     )
-    await a.keyboard.press('e')
+    await a.keyboard.press('r')
     await picked
     await a.keyboard.press('m')
     assert.ok(await a.locator('#reset').isDisabled())
