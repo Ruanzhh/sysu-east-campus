@@ -221,6 +221,12 @@ try {
     await a.locator('#startMatch').click()
     const hud = a.locator('#matchHud')
     await hud.filter({ hasText: '存活 3' }).waitFor()
+    // Keep both spectator targets connected while the browser walks through
+    // pause, pickup and map controls. Software rendering can take over 24 s.
+    const matchHeartbeat = setInterval(() => {
+      for (const key of [session, third]) guest('sync', false, key).catch(() => {})
+    }, 2000)
+    matchHeartbeat.unref()
     assert.match(await hud.textContent(), /第1圈.*秒后缩圈/)
     assert.match(await hud.textContent(), /100\/100/)
     await a.evaluate(() => window.dispatchEvent(new Event('blur')))
@@ -246,6 +252,7 @@ try {
     const before = await hud.textContent()
     await hud.click()
     await a.waitForFunction((t) => document.querySelector('#matchHud').textContent !== t, before)
+    clearInterval(matchHeartbeat)
     await guest('leave', false, third)
     await hud.waitFor({ state: 'hidden' })
     log('房主报名开局、禁用传送、关闭对战转幽灵、切换视角和结算通过')
