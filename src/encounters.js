@@ -1,3 +1,4 @@
+import { closesGap, carContact } from './bodyContact.js'
 // NPCs remain local. Remote punches use the same defensive checks.
 import { abs, atan2, clamp, cos, hypot, lerp, min, max, pi, sin } from './engine.js'
 import { tunnelWorld } from './tunnel.js'
@@ -46,7 +47,7 @@ function contact(action) {
 
 export function createEncounters(
   npcs,
-  { floorAt, roadHeight, collision, sound, punch, opponents, traffic },
+  { floorAt, roadHeight, collision, sound, punch, opponents, traffic, bodies },
 ) {
   const locals = npcs
   const hero = {}
@@ -147,11 +148,32 @@ export function createEncounters(
     }
     return closest
   }
+  let localBody,
+    peers = []
+  function blockedByPerson(from, x, z, self = null) {
+    for (const p of peers) if (closesGap(from, x, z, p.riding ? 0.94 : 0.72)) return true
+    for (const n of npcs) if (n !== self && n.hp && closesGap(from, x, z, n, 0.69)) return true
+    return (
+      !!self && localBody && !localBody.riding && hero.hp > 0 && closesGap(from, x, z, localBody, 0.69)
+    )
+  }
+  function runOver(from, to) {
+    for (const n of npcs) {
+      if (!n.hp || !carContact(from, to, n) || !clear(to, n)) continue
+      n.hp = 0
+      n.recover = 0
+      n.yaw = bearing(n, to)
+      act(n, 'down', 3.9)
+      flash(to, n, false, false, true)
+      alertBystanders(n)
+    }
+  }
   function move(n, h, meters) {
     const x = n.x + sin(h) * meters,
       z = n.z + cos(h) * meters
     const y = ground(n, x, z)
-    if (abs(y - n.y) > 0.18 || collision(x, z, 0, -0.19, n.level || 0)) return false
+    if (blockedByPerson(n, x, z, n) || abs(y - n.y) > 0.18 || collision(x, z, 0, -0.19, n.level || 0))
+      return false
     n.x = x
     n.z = z
     n.y = y
@@ -355,7 +377,7 @@ export function createEncounters(
     const ahead = dx * sin(h) + dz * cos(h)
     const across = dx * cos(h) - dz * sin(h)
     const approaching = me.car
-      ? ahead > -2.64 && ahead < 2.64 + abs(me.speed) * 0.48 && abs(across) < 1.48 + abs(me.slip)
+      ? ahead > -2.64 && ahead < 2.64 + abs(me.speed) * 0.12 && abs(across) < 1.48 + abs(me.slip)
       : abs(me.speed) > 0.2 && ahead >= 0 && ahead < 1.06 + abs(me.speed) * 0.22 && abs(across) < 0.83
     const walkingIntoPlayer =
       n.v && dx * dx + dz * dz < 1.35 && dx * sin(n.yaw) + dz * cos(n.yaw) < -0.38
@@ -456,6 +478,8 @@ export function createEncounters(
     if (a.progress === 1 || a.kind === 'approach') leave(n)
   }
   function step(dt, me, held, steer, blocking = false) {
+    localBody = me
+    peers = bodies?.() ?? []
     clock += dt
     linger -= dt
     rest -= dt
@@ -470,8 +494,18 @@ export function createEncounters(
     for (const n of npcs) {
       if (n.recover > 0 && (n.recover -= dt) <= 0) n.hp = maxHP
       if (!n.action && n.v) {
+        const prevT = n.t,
+          prevX = n.x,
+          prevZ = n.z
         n.t = (n.t + dt * n.v) % (n.length * 2)
         patrol(n)
+        n.y = ground(n)
+        if (blockedByPerson({ x: prevX, z: prevZ, y: n.y }, n.x, n.z, n)) {
+          n.t = prevT
+          patrol(n)
+          n.speed = 0
+          n.y = ground(n)
+        }
       }
       const range = me.car ? 3 + abs(me.speed) * 0.48 : 6
       if (!n.action && abs(me.x - n.x) < range && abs(me.z - n.z) < range) {
@@ -601,32 +635,9 @@ export function createEncounters(
     resolve,
     reset,
     draw,
+    runOver,
     blocked(me, x, z) {
-      // Keep opponents at arm's length, except when rolling past them.
-      // Never pull a player back to compensate for a delayed position.
-      if (hero.action?.move !== 'roll' && !hero.survival) {
-        for (const p of opponents?.() || []) {
-          const r2 = (x - p.x) ** 2 + (z - p.z) ** 2
-          if (
-            p.hp &&
-            r2 < 0.72 ** 2 &&
-            abs(me.y - p.y) < 0.54 &&
-            r2 < (me.x - p.x) ** 2 + (me.z - p.z) ** 2 - 1e-7
-          )
-            return true
-        }
-      }
-      for (const n of npcs) {
-        const r2 = (x - n.x) ** 2 + (z - n.z) ** 2
-        if (
-          r2 < 0.61 ** 2 &&
-          n.action?.kind !== 'down' &&
-          abs(me.y - n.y) < 0.54 &&
-          r2 < (me.x - n.x) ** 2 + (me.z - n.z) ** 2 - 1e-7
-        )
-          return true
-      }
-      return false
+      return blockedByPerson(me, x, z)
     },
     get locked() {
       return !!(queued || hero.action)

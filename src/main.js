@@ -344,6 +344,7 @@ const street = createEncounters(npcs, {
   collision,
   sound: actionSound,
   opponents: () => team?.opponents(),
+  bodies: () => team?.bodies(),
   traffic: () => team?.car.traffic,
   punch: (target) => {
     attackFx(
@@ -780,6 +781,7 @@ function simulate(dt) {
   walkPhase += clamp(v * 3, -14.7, 14.7) * dt
   walker.p.position.set(x, floorAt(x, z), z)
   walker.p.rotation.y = yaw
+  if (gt.active) street.runOver(me, { x, z, y: roadHeight(x, z), yaw })
   me.x = x
   me.z = z
   me.y = walker.p.position.y
@@ -958,7 +960,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
   if (team?.match.active) {
     marker.visible = false
     if (team.match.night) team.match.horror.frame(dt)
-    if ((team.match.night ? !riding : !team.match.loot.scooter) || team.match.ghost) bike.visible = false
+    if (team.match.night || !team.match.loot.scooter || team.match.ghost) bike.visible = false
   }
   gl.render(scene, cam)
   // Keep the north-side route off the entrance while the locker pickup is closer.
@@ -1549,6 +1551,7 @@ function press(k) {
   }
   if (k === 'KeyT' && !team?.match.active) return arena.courts(nearCourt(mu(x), mw(z)))
   if (map) return
+  if (team?.match.night && (k === 'KeyV' || k === 'SummonGT')) return toast('恐怖逃亡仅限步行')
   if (k === 'KeyV' && team?.car.press()) return
   if (team?.car.busy) {
     if (k === 'KeyC') team.car.camera()
@@ -1572,8 +1575,6 @@ function press(k) {
     if (team.match.ghost || street.hero.hp <= 0) return
     if (team.match.night) {
       if (['KeyR', 'KeyF', 'KeyC', 'KeyB'].includes(k)) return team.match.horror.key(k)
-      if (k === 'KeyV' && !riding && (!team.match.horror.ready || indoorY))
-        return toast('先调查麻将桌，再到室外骑车')
     } else if (k === 'KeyR') return team.match.loot.take()
     if (k === 'KeyB') return team.match.loot.use()
     if (k === 'KeyV' && !team.match.night && !team.match.loot.scooter)
@@ -1595,17 +1596,13 @@ function press(k) {
     mount(!riding, true)
     if (riding !== wasRiding)
       toast(
-        team?.match.night
-          ? riding
-            ? '车声会惊动晚归者'
-            : '步行中 · R 调查'
-          : riding
-            ? '骑上小电驴'
-            : team?.match.active
-              ? '步行中 · R 拾取物资'
-              : team?.connected
-                ? '靠近好友即可交手 · 出拳 / 踢腿 / 格挡'
-                : '步行中 · 靠近路人互动',
+        riding
+          ? '骑上小电驴'
+          : team?.match.active
+            ? '步行中 · R 拾取物资'
+            : team?.connected
+              ? '靠近好友即可交手 · 出拳 / 踢腿 / 格挡'
+              : '步行中 · 靠近路人互动',
       )
   }
   keys[k] = true
@@ -1931,9 +1928,10 @@ if (__ROOMS__) {
       playing: () => !map && !document.hidden && !team.showing,
       audio: () => (state.sound ? ac : null),
     },
-    enter(slot, night) {
+    enter(slot, night, seat = 0) {
       saved = { x, z, yaw, riding, indoorY, onDeck, tilt, fuel, driving: gt.active }
       document.body.classList.add('inMatch')
+      document.body.classList.toggle('nightWalk', night)
       $('party').close()
       paused(false)
       showMap(false)
@@ -1947,7 +1945,8 @@ if (__ROOMS__) {
       mount(false)
       street.setSurvival(true)
       if (night) {
-        const [u, w] = thirdPoint(67.5, 19.96)
+        const offset = seat % 2 ? -(seat + 1) / 2 : seat / 2
+        const [u, w] = thirdPoint(67.5 + offset * 0.86, 19.96)
         x = U(u)
         z = W(w)
         indoorY = storey(2)
@@ -1977,7 +1976,7 @@ if (__ROOMS__) {
     },
     leave() {
       if (!saved) return
-      document.body.classList.remove('inMatch')
+      document.body.classList.remove('inMatch', 'nightWalk')
       $('dodgeLabel').textContent = $('dodge').textContent = '闪避'
       street.setSurvival(false)
       $('eLabel').textContent = document.querySelector('[data-key="KeyR"]').textContent = '招呼'

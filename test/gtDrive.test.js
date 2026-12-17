@@ -130,3 +130,23 @@ test('轻点、顶墙和过期窗口都不能白拿小喷，撞墙会中止推�
   assert.equal(car.charge, saved)
   assert.equal(car.drift + car.slip + car.boost + car.nitro, 0)
 })
+
+import { closesGap, carContact } from '../src/bodyContact.js'
+
+test('人物同层阻挡，重叠时可以走开', () => {
+  const origin = { x: 0, y: 0, z: 0 }
+  assert.ok(closesGap(origin, 0.4, 0, { ...origin, x: 1 }, 0.72))
+  assert.ok(!closesGap(origin, 0.4, 0, { ...origin, x: 1, y: 4 }, 0.72))
+  assert.ok(!closesGap(origin, 0.4, 0, origin, 0.72))
+})
+
+test('跑车扫过路人，包括倒车，排除静止、擦边未碰和不同楼层', () => {
+  const a = { x: 0, y: 0, z: 0, yaw: 0 },
+    b = { ...a, z: 12 },
+    n = { ...a, z: 6 }
+  assert.ok(carContact(a, b, n))
+  assert.ok(carContact(b, a, n))
+  assert.ok(!carContact(a, a, a))
+  assert.ok(!carContact(a, b, { ...n, x: 1.4 }))
+  assert.ok(!carContact(a, b, { ...n, y: 4 }))
+})

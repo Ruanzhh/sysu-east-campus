@@ -23,7 +23,7 @@ export function escapePath() {
   }
   point(41.54, 8.87, storey(0), '进入一楼走廊')
   point(56, 8.87, storey(0), '前往三饭正门')
-  point(56, -3.53, 0, '走出三饭 · V 骑车')
+  point(56, -3.53, 0, '走出三饭 · 步行前往目标')
   return path
 }
 export function stairLights() {

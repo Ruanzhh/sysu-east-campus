@@ -775,6 +775,8 @@ test('逃亡需房主启动，进度共享，禁止远程调查或提前逃离�
   } = await sync(a, { ready: true, start: true })
   assert.ok(round)
   const r = routeFor(round)
+  const duringNight = await sync(a, { round })
+  assert.ok(duringNight.players.filter((p) => p.playing).every((p) => p.pose[4] === 0))
   assert.equal((await sync(a, { round, clue: 1 }, r[1])).match.night.done, 0)
   assert.equal((await sync(a, { round, clue: 0 })).match.night.done, 0)
   assert.equal((await sync(a, { round, clue: 0 }, r[0])).match.night.done, 1)

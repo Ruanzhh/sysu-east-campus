@@ -318,7 +318,14 @@ export async function roomAPI(request, db, now = Date.now()) {
       )
     batch.push(
       sql(
-        `UPDATE players SET pose=?,nickname=?,updated=?,sequence=?,fight=?,trip=${riding ? claimSeat : '?'},
+        `UPDATE players SET pose=${
+          pose[4]
+            ? `CASE WHEN EXISTS (
+          SELECT 1 FROM rooms WHERE id=players.room AND started=players.entered AND started>0
+          AND finished=0 AND json_extract(loot,'$.night')=1
+        ) THEN pose ELSE ? END`
+            : '?'
+        },nickname=?,updated=?,sequence=?,fight=?,trip=${riding ? claimSeat : '?'},
         strike_pose=CASE WHEN ? IS NULL THEN NULL WHEN ?>strike_at+350 THEN ? ELSE strike_pose END,
         strike_at=CASE WHEN ?>strike_at+350 THEN ? ELSE strike_at END
       WHERE room=? AND member=? AND sequence<? AND updated>?

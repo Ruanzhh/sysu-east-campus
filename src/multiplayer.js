@@ -471,6 +471,7 @@ export function multiplayer({
     mahjong(cmd) {
       return client.mahjong(cmd)
     },
+    bodies: peers.bodies,
     opponents() {
       return armed && updated + streetWindow > performance.now() && available() && !match.active
         ? nearby

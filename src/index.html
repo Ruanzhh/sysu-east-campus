@@ -651,6 +651,7 @@
     #mobile [data-key="KeyF"] {right:calc(18px + var(--step));background:#db6037;color:#fff9ec}
     #mobile #dodge {right:calc(18px + 2 * var(--step));background:#155858dc}
     #mobile #dodge.cooling {opacity:.52}
+    .nightWalk [data-key="KeyV"], .nightWalk .vehicleSwitch {display:none!important}
     .inMatch .roamMove, .inMatch #streetGuide {display:none}
     .walking:not(.inMatch) #mobile {
       --size: clamp(44px, calc((100vw - 64px) / 6), 56px);
@@ -827,7 +828,7 @@
     </button>
     <div id="place"></div>
     <div id="keys">
-      <kbd>W A S D</kbd>移动<kbd>V</kbd><span id="switch">下车</span><span class="pace"><kbd>Shift</kbd> 加速</span>
+      <kbd>W A S D</kbd>移动<span class="vehicleSwitch"><kbd>V</kbd><span id="switch">下车</span></span><span class="pace"><kbd>Shift</kbd> 加速</span>
       <span class="on-bike extra"><kbd>空格</kbd> 刹车</span>
       <span class="on-foot"><kbd>R</kbd> <span id="eLabel">招呼</span> <kbd>F</kbd> <span id="attackLabel">出拳</span> <span class="roamMove"><kbd>K</kbd> 踢腿 <kbd>空格</kbd> 格挡</span> <kbd>C</kbd> <span id="dodgeLabel">闪避</span></span>
       <span class="extra"><span class="lookHint">按住 Q / E 看正脸　</span><kbd>B</kbd> 擂台 <kbd>T</kbd> 球赛</span><kbd>M</kbd>地图与取景

@@ -225,5 +225,30 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
       ctx.restore()
     }
   }
-  return { update, draw, mark }
+  function bodies() {
+    const people = []
+    const now = performance.now()
+    for (const p of peers.values()) {
+      const u = p.user
+      if (
+        !u ||
+        u.ghost ||
+        u.down ||
+        u.fight?.action === 'down' ||
+        u.fight?.hp === 0 ||
+        now - p.updated > 2000
+      )
+        continue
+      const [, , , , ride, level = 0] = u.pose
+      if (ride >= 2) continue
+      people.push({
+        x: p.x,
+        z: p.z,
+        y: ride ? roadHeight(p.x, p.z) : floorAt(p.x, p.z, level),
+        riding: !!ride,
+      })
+    }
+    return people
+  }
+  return { update, draw, mark, bodies }
 }

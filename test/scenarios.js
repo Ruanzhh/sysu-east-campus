@@ -562,8 +562,16 @@ function runScenarios() {
     }
     const atDoor = npcs.find((n) => n.name === '阿林')
     if (abs(atDoor.x - x) < 1.38 && abs(atDoor.z - z) < 2.54) throw Error('路人未避让车身')
+    Object.assign(atDoor, {
+      x: x + 3 * sin(yaw),
+      z: z + 3 * cos(yaw),
+      y: roadHeight(x, z),
+      action: { kind: 'wait', seconds: 2, progress: 0 },
+    })
+    if (!atDoor.hp) throw Error('停车时路人受伤')
     keys = { ArrowUp: true }
     advanceFrame(1.0)
+    if (atDoor.hp !== 0 || atDoor.action?.kind !== 'down') throw Error('跑车撞击未击倒路人')
     keys.ShiftRight = keys.ArrowLeft = true
     advanceFrame(0.55)
     const slide = gt.drive.slip

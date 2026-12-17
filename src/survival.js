@@ -211,7 +211,7 @@ export function survival({
         declined = out = !signed || night !== !!m.night || !canEnter()
         signed = false
         if (!out) {
-          enter(m.spawn, night)
+          enter(m.spawn, night, me.seat)
           if (night) horror.begin(round, me)
         } else {
           wake()
@@ -229,7 +229,7 @@ export function survival({
       $('nightInfo').textContent = m.round
         ? '已逃出 ' +
           (m.night?.escaped || 0) +
-          ' 人 · R 调查或救援，F 手电，C 拍照，V 室外骑车，M 看地图。护符可挡一次袭击。'
+          ' 人 · R 调查或救援，F 手电，C 拍照，Shift 奔跑，M 看地图。护符可挡一次袭击。'
         : (night ? waiting : '') +
           (m.night ? horror.ending(m.night) + ' · ' : '') +
           count +

@@ -10,8 +10,8 @@ import { clearLine, attackReady, deadline, routeFor, inReach, objectives } from 
 
 const rules = [
   '回头客 · 转身盯住它',
-  '晚归者 · 下车，别奔跑',
-  '查寝人 · 下车、熄灯并静止',
+  '晚归者 · 别奔跑',
+  '查寝人 · 熄灯并静止',
   '模仿者 · 靠近队友或拍照驱散',
 ]
 const whispers = [
@@ -241,9 +241,9 @@ export function nightGame({
         wake()
         return
       }
-      if (k === 'KeyB') return toast(kit ? '下车靠近倒地队友后救援' : '急救包已用完')
+      if (k === 'KeyB') return toast(kit ? '靠近倒地队友后救援' : '急救包已用完')
       const p = targets.find((t) => inReach(t, pose))
-      if (!p) return toast(pose[4] ? '下车后调查' : '靠近地图上的菱形标记')
+      if (!p) return toast('靠近地图上的菱形标记')
       if (p.game) return desk.open(currentRound, p)
       clue = p.i
       wake()
@@ -293,7 +293,7 @@ export function nightGame({
       if (done) spawn(x, z, yaw, true)
     } else if (countdown < 8 && done) {
       if (monster) vanish()
-      say('广播　八秒内下车、熄灯，原地静止。', 1)
+      say('广播　八秒内熄灯，原地静止。', 1)
     } else if (!monster && clock >= next && done) spawn(x, z, yaw)
     if (clock >= beat) {
       beat = clock + (monster ? 0.74 : 7 + random() * 7)
@@ -431,15 +431,9 @@ export function nightGame({
       ]
       $('target').textContent = p.name
       $('detail').textContent =
-        p.i != null && distance(p, x, z) < 6 && ride
-          ? '按 V 下车后按 R'
-          : p.i != null && inReach(p, sample())
-            ? 'R ' + (p.i === 4 ? '撤离' : p.game ? '开始挑战' : p.name.split(' · ')[1])
-            : arrow +
-              ' ' +
-              Math.ceil(distance(p, x, z)) +
-              ' m · ' +
-              (step ? '跟随绿色箭头' : 'M 查看目标')
+        p.i != null && inReach(p, sample())
+          ? 'R ' + (p.i === 4 ? '撤离' : p.game ? '开始挑战' : p.name.split(' · ')[1])
+          : arrow + ' ' + Math.ceil(distance(p, x, z)) + ' m · ' + (step ? '跟随绿色箭头' : 'M 查看目标')
       hud.style.background = monster ? '#721d32ed' : '#121624ed'
       hud.textContent =
         time +
@@ -465,7 +459,7 @@ export function nightGame({
       : me.down
         ? '请等待救援'
         : kit && nearby(sample())
-          ? '下车按 R 救援'
+          ? '按 R 救援'
           : monster
             ? monster.grace === 8 && clock - monster.start < 8
               ? '首次遭遇 · ' +
