@@ -39,7 +39,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
     batch.push(
       sql(
         `UPDATE players SET entered=?,pose=${night ? "json_set(pose,'$[4]',0,'$[3]',0)" : 'pose'},spawn=json_extract(?, '$['||seat||']'),
-     eliminated=0,exposure=0,ready=0,health=100,wounds=0,kits=?,scooter=0,gear='hand',ammo=0,fight=NULL,strike_pose=NULL,trip=NULL
+     eliminated=0,exposure=0,ready=0,health=100,wounds=0,kits=?,scooter=0,gear='hand',ammo=0,spare='hand',spare_ammo=0,weapon_slot=1,fight=NULL,strike_pose=NULL,trip=NULL
      WHERE room=? AND ready=? AND updated>? AND EXISTS
      (SELECT 1 FROM rooms WHERE id=? AND owner=? AND started=?)`,
         now,
@@ -117,17 +117,32 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
           ...binding,
         ),
       )
+      if (match.slot === 1 || match.slot === 2) {
+        batch.push(
+          sql(
+            `UPDATE players SET gear=spare,ammo=spare_ammo,spare=gear,spare_ammo=ammo,weapon_slot=?
+          WHERE ${filter} AND health>0 AND spare<>'hand' AND weapon_slot<>?`,
+            match.slot,
+            ...binding,
+            match.slot,
+          ),
+        )
+      }
       const item = Number.isInteger(match.pick) ? supplies[match.pick] : null
       if (item && !pose[4] && !pose[5] && Math.hypot(item.x - pose[0], item.z - pose[1]) <= 3) {
         const kind = kindAt(item.id, match.round)
         const path = '$.s' + item.id
-        const effect = {
-          bike: 'scooter=1',
-          kit: 'kits=kits+1',
-          glove: "gear='glove',ammo=0",
-          spark: `gear='spark',ammo=${capacity.spark}`,
-          sniper: `gear='sniper',ammo=${capacity.sniper}`,
-        }[kind]
+        // Fill the empty slot first. With two occupied slots only replace the equipped one.
+        const fill = "gear<>'hand' AND spare='hand'"
+        const effect =
+          kind === 'bike'
+            ? 'scooter=1'
+            : kind === 'kit'
+              ? 'kits=kits+1'
+              : `spare=CASE WHEN ${fill} THEN gear ELSE spare END,
+           spare_ammo=CASE WHEN ${fill} THEN ammo ELSE spare_ammo END,
+           weapon_slot=CASE WHEN ${fill} THEN 3-weapon_slot ELSE weapon_slot END,
+           gear='${kind}',ammo=${capacity[kind] ?? 0}`
         // Both statements run in the room transaction, so only one player can claim a drop.
         batch.push(
           sql(

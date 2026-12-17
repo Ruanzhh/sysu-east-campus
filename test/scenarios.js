@@ -197,7 +197,19 @@ function runScenarios() {
     hero.hp = 100
     expect(!street.receive(me, [me.x, me.z - 121, 0, 0, 0], 'sniper'), '狙击枪射程上限')
     expect(!street.receive(me, [me.x, me.z - 4, 1, 0, 0], 'sniper'), '狙击枪偏离目标')
-    expect(street.receive(me, [me.x, me.z - 4, 0, 0, 0], 'sniper') && hero.hp === 35, '狙击枪命中')
+    const origin = { x: me.x, y: me.y, z: me.z - 4 }
+    const lens = new T.PerspectiveCamera(65, 1, 0.08, 490)
+    lens.position.set(me.x + 1, me.y + 3, me.z - 8)
+    lens.lookAt(me.x + 1, me.y + 1, me.z)
+    lens.updateMatrixWorld()
+    const mouse = V(me.x, me.y + 1, me.z).project(lens)
+    const aimShot = shotAngles(lens, mouse, origin, [me], 'sniper')
+    const shooter = [me.x, me.z - 4, 1, 0, 0]
+    expect(!street.receive(me, shooter, 'sniper', 0, [0, 0.9]), '高过头顶的子弹不能命中')
+    expect(
+      street.receive(me, shooter, 'sniper', 0, aimShot) && hero.hp === 35,
+      '准星偏离人物朝向仍按鼠标指向命中',
+    )
     equipRifle(walker, true)
     expect(walker.rifle.visible, '狙击枪模型')
     equipRifle(walker, false)

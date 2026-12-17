@@ -48,7 +48,7 @@ function slot() {
   const bits = Array.from({ length: 12 }, () => add(shard))
   return { root, wave, sweep, core, bits }
 }
-export function attackFx([x, z, yaw], y, gear = 'hand', side = 1, move) {
+export function attackFx([x, z, yaw], y, gear = 'hand', side = 1, move, angles) {
   let fx = pool.find((p) => !p.root.visible)
   if (!fx) {
     if (pool.length >= 16) return
@@ -59,7 +59,9 @@ export function attackFx([x, z, yaw], y, gear = 'hand', side = 1, move) {
   root.visible = true
   const spin = move === 'spin' || move === 'sweep'
   root.position.set(x, y + (move === 'sweep' ? 0.48 : move === 'kick' ? 0.98 : 1.21), z)
-  root.rotation.y = yaw
+  if (angles && (gear === 'sniper' || gear === 'spark'))
+    root.rotation.set(-angles[1], angles[0], 0, 'YXZ')
+  else root.rotation.set(0, yaw, 0, 'YXZ')
   const sniper = gear === 'sniper',
     spark = sniper || gear === 'spark',
     glove = gear === 'glove'

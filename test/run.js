@@ -20,7 +20,8 @@ try {
             JSON.stringify({ best: 125, found: [2, 7], sound: false, step: 1 }),
           )
       })
-    await page.goto(pathToFileURL(file).href)
+    // The scenario page runs the entire WebGL regression suite before load.
+    await page.goto(pathToFileURL(file).href, { timeout: test ? 180000 : 90000 })
     assert.deepEqual(errors, [])
     if (test) {
       const result = await page.evaluate(() => window.testResults)

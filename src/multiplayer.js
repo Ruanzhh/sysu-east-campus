@@ -233,6 +233,7 @@ export function multiplayer({
           form: hit?.form ?? hero.form,
           atPose: hit?.pose,
           target: hit?.target,
+          aim: hit?.angles,
           receipt: !match.active && receipt?.until > now ? receipt.value : undefined,
         }
       },
@@ -276,9 +277,9 @@ export function multiplayer({
             if (!hit || previous.find((p) => p.id === u.id)?.strike?.at === hit.at) continue
             const [x, z, , , , level = 0] = hit.pose
             const move = streetStrike(hit.form)
-            attackFx(hit.pose, ground.floorAt(x, z, level), hit.gear, move?.side, move?.move)
+            attackFx(hit.pose, ground.floorAt(x, z, level), hit.gear, move?.side, move?.move, hit.aim)
             if (hit.target && hit.target !== myId) continue
-            const result = receive(hit.pose, hit.gear, hit.form)
+            const result = receive(hit.pose, hit.gear, hit.form, hit.aim)
             if (!result) continue
             if (match.active) toast(u.name + ' 击中你 · 体力 ' + hero.hp + '/100')
             else {
@@ -498,10 +499,11 @@ export function multiplayer({
         ? nearby
         : []
     },
-    punch(target) {
+    punch(target, angles) {
       if (myId && !retrying && available()) {
         pending = {
           time: performance.now(),
+          angles,
           match: match.active,
           pose: match.active ? undefined : sample(),
           form: hero.form,

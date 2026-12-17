@@ -1,3 +1,4 @@
+import { isRanged, verticalHit } from './rangedAim.js'
 import { closesGap, carContact } from './bodyContact.js'
 // NPCs remain local. Remote punches use the same defensive checks.
 import { abs, atan2, clamp, cos, hypot, lerp, min, max, pi, sin } from './engine.js'
@@ -616,9 +617,14 @@ export function createEncounters(
         for (const n of locals) n.p.visible = false
       }
     },
-    receive(me, [x, z, yaw, , ride, level = 0], gear, form) {
-      if (!ride && (!me.riding || hero.survival))
-        return retaliate(me, { x, z, yaw, level, y: floorAt(x, z, level) }, true, gear, form)
+    receive(me, [x, z, yaw, , ride, level = 0], gear, form, angles) {
+      if (ride || (me.riding && !hero.survival)) return
+      const source = { x, z, yaw, level, y: floorAt(x, z, level) }
+      if (hero.survival && isRanged(gear) && angles) {
+        source.yaw = angles[0]
+        if (!verticalHit(source, me, angles[1], gear)) return
+      }
+      return retaliate(me, source, true, gear, form)
     },
     confirmed(me, id, result) {
       if (hero.survival || me.riding) return

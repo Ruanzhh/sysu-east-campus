@@ -1,3 +1,4 @@
+import { supplies, kindAt } from '../src/supplies.js'
 import { build } from 'esbuild'
 import { routeFor } from '../src/nightRules.js'
 import { puzzleFor } from '../src/nightPuzzles.js'
@@ -323,6 +324,57 @@ try {
     )
     await a.keyboard.press('r')
     await picked
+    // Walk the server pose to unclaimed drops, then test real slot selection.
+    for (const kind of ['glove', 'spark', 'sniper']) {
+      const { round, taken } = frames.get(a).at(-1).match
+      const item = supplies.find((p) => kindAt(p.id, round) === kind && !taken.includes(p.id))
+      await a.route(
+        '**/api/room',
+        (route) => {
+          const body = route.request().postDataJSON()
+          body.match.pick = item.id
+          body.pose = [item.x, item.z, 0, 0, 0]
+          return route.continue({ postData: JSON.stringify(body) })
+        },
+        { times: 1 },
+      )
+      await a.waitForResponse(
+        async (r) => r.url().endsWith('/api/room') && (await r.json()).match?.taken.includes(item.id),
+      )
+      if (kind === 'glove') continue
+      await hud.filter({ hasText: kind === 'spark' ? '流光球' : '狙击枪' }).waitFor()
+      if (kind === 'spark') {
+        const current =
+          (await a.locator('#weapons button:first-child').getAttribute('aria-pressed')) === 'true'
+            ? 1
+            : 2
+        await a.keyboard.press(String(3 - current))
+        await a.locator('#weapons button:nth-child(' + (3 - current) + ')[aria-pressed=true]').waitFor()
+        await a
+          .locator('#weapons button')
+          .nth(current - 1)
+          .click()
+        await a.locator('#weapons button:nth-child(' + current + ')[aria-pressed=true]').waitFor()
+      }
+      if (kind === 'sniper') {
+        await a.keyboard.down('z')
+        await a.locator('#scope').waitFor()
+      }
+      await a.locator('#reticle').waitFor()
+      const x = kind === 'spark' ? 430 : 640
+      await a.mouse.move(x, 310)
+      await a.waitForFunction((x) => document.querySelector('#reticle').style.left === x + 'px', x)
+      const rect = await a.locator('#reticle').boundingBox()
+      assert.equal(rect.y + rect.height / 2, 310)
+      const fired = a.waitForRequest(
+        (r) => r.url().endsWith('/api/room') && r.postDataJSON()?.fight?.aim,
+      )
+      await a.mouse.click(x, 310)
+      const aim = (await fired).postDataJSON().fight.aim
+      assert.ok(aim.every(Number.isFinite))
+      await a.keyboard.up('z')
+    }
+    log('双武器切换、流光球准星和狙击枪开镜瞄准通过')
     await a.keyboard.press('m')
     assert.ok(await a.locator('#reset').isDisabled())
     assert.ok(!(await a.locator('#party').isVisible()))

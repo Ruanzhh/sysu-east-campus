@@ -1,6 +1,6 @@
 import { rifleModel } from './attackFx.js'
 import { $, T, scene } from './engine.js'
-import { capacity, supplies, kindAt, names } from './supplies.js'
+import { supplies, kindAt, names } from './supplies.js'
 
 const colors = { sniper: 0xff5353, glove: 0xffad34, spark: 0x9d77ff, kit: 0x33ddae, bike: 0x37caff }
 function model(kind, bike) {
@@ -67,7 +67,7 @@ export function drops({ bike, ground, sample, wake, toast }) {
     items = []
     state = near = null
     request = {}
-    $('scope').hidden = $('zoom').hidden = true
+    $('weapons').hidden = $('reticle').hidden = $('scope').hidden = $('zoom').hidden = true
     pickup.hidden = heal.hidden = true
   }
   function take() {
@@ -81,10 +81,18 @@ export function drops({ bike, ground, sample, wake, toast }) {
     request.heal = true
     wake()
   }
+  function select(slot) {
+    if (!state || slot === state.slot || state.spare === 'hand') return
+    request.slot = slot
+    wake()
+  }
+  const buttons = [...$('weapons').children]
+  buttons.forEach((b, i) => (b.onclick = () => select(i + 1)))
   pickup.onclick = take
   heal.onclick = use
   return {
     reset,
+    select,
     take,
     use,
     get scooter() {
@@ -111,6 +119,16 @@ export function drops({ bike, ground, sample, wake, toast }) {
       else if (m.gear !== state.gear) toast('已装备' + names[m.gear] + ' · F 使用')
       else if (m.kits > state.kits) toast('获得医疗包 · B 恢复生命')
       else if (m.kits < state.kits) toast('已使用医疗包')
+      $('weapons').hidden = m.gear === 'hand'
+      buttons.forEach((b, i) => {
+        const active = m.slot === i + 1
+        const gear = active ? m.gear : m.spare,
+          ammo = active ? m.ammo : m.spareAmmo
+        b.disabled = gear === 'hand'
+        b.setAttribute('aria-pressed', String(active))
+        const text = i + 1 + '  ' + (b.disabled ? '空位' : names[gear]) + (ammo ? ' ×' + ammo : '')
+        if (b.textContent !== text) b.textContent = text
+      })
       state = m
       const taken = new Set(m.taken)
       for (const p of items) p.taken = taken.has(p.id)
@@ -136,19 +154,19 @@ export function drops({ bike, ground, sample, wake, toast }) {
         p.mesh.visible = !p.taken && d < 80
         if (!p.mesh.visible) continue
         if (p.kind !== 'bike') p.mesh.rotation.y = now / 1200
-        if (
-          !ride &&
-          !level &&
-          d < best &&
-          (p.kind !== state.gear || (state.ammo && state.ammo < capacity[state.gear])) &&
-          !(p.kind === 'bike' && state.scooter)
-        ) {
+        if (!ride && !level && d < best && !(p.kind === 'bike' && state.scooter)) {
           best = d
           near = p
         }
       }
       pickup.hidden = !near
-      if (near) pickup.textContent = 'R 拾取' + names[near.kind]
+      if (near)
+        pickup.textContent =
+          'R 拾取' +
+          names[near.kind] +
+          (state.spare !== 'hand' && near.kind !== 'bike' && near.kind !== 'kit'
+            ? ' · 替换 ' + state.slot + ' 号位'
+            : '')
     },
     mark(c, s, full) {
       for (const p of items)

@@ -1,3 +1,4 @@
+import { isRanged, shotAngles } from './rangedAim.js'
 import { poker } from './poker.js'
 import { tableAt } from './venues.js'
 import { sideView } from './sideView.js'
@@ -349,15 +350,24 @@ const street = createEncounters(npcs, {
   bodies: () => team?.bodies(),
   traffic: () => team?.car.traffic,
   punch: (target) => {
-    if (team?.match.loot.gear === 'sniper' && !team.match.loot.fire()) return
+    const gear = team?.match.loot.gear
+    const click = clickAim
+    clickAim = null
+    if (gear === 'sniper' && !team.match.loot.fire()) return
+    const angles = isRanged(gear)
+      ? click?.gear === gear && performance.now() - click.time < 650
+        ? click.angles
+        : shotAngles(cam, cursor, playerHere(), team.bodies(), gear)
+      : undefined
     attackFx(
       [x, z, yaw],
       floorAt(x, z),
       team?.match.loot.gear,
       street.hero.hand,
       street.hero.action.move,
+      angles,
     )
-    team?.punch(target)
+    team?.punch(target, angles)
   },
 })
 function playerHere() {
@@ -945,7 +955,16 @@ function draw(now = performance.now(), dt = 1 / 60) {
     cam.fov = scoped ? 24 : 65
     cam.updateProjectionMatrix()
   }
-  $('scope').hidden = !scoped
+  const aiming =
+    isRanged(team?.match.loot.gear) &&
+    !map &&
+    !pause &&
+    !team.match.paused &&
+    !team.showing &&
+    !team.match.ghost &&
+    !riding
+  $('reticle').hidden = !aiming
+  $('scope').hidden = !scoped || !aiming
   $('zoom').hidden = team?.match.loot.gear !== 'sniper' || riding || team.match.ghost
   sky.position.copy(cam.position)
   clouds.position.copy(cam.position)
@@ -1191,6 +1210,7 @@ function showMap(on) {
   if (!on && closet.open) closet.close()
   if (on) gt.silence()
   map = on
+  if (on) $('reticle').hidden = $('scope').hidden = true
   keys = {}
   drag = null
   $('shade').hidden = !on
@@ -1610,7 +1630,8 @@ function press(k) {
     if (team.match.ghost || street.hero.hp <= 0) return
     if (team.match.night) {
       if (['KeyR', 'KeyF', 'KeyC', 'KeyB'].includes(k)) return team.match.horror.key(k)
-    } else if (k === 'KeyR') return team.match.loot.take()
+    } else if (k === 'Digit1' || k === 'Digit2') return team.match.loot.select(Number(k.at(-1)))
+    else if (k === 'KeyR') return team.match.loot.take()
     if (k === 'KeyB') return team.match.loot.use()
     if (k === 'KeyV' && !team.match.night && !team.match.loot.scooter)
       return toast('先拾取蓝色标记的小电驴')
@@ -1736,7 +1757,29 @@ for (let b of document.querySelectorAll('[data-key]')) {
         if (b.dataset.key === 'TouchBoost') keys.TouchDrift = false
       }
 }
-let mouseTap = null
+let mouseTap = null,
+  clickAim = null
+const cursor = new T.Vector2()
+function moveCursor(e) {
+  if (
+    e.pointerType !== 'mouse' ||
+    !isRanged(team?.match.loot.gear) ||
+    map ||
+    pause ||
+    team.showing ||
+    team.match.paused
+  )
+    return
+  cursor.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2)
+  const x = e.clientX + 'px',
+    y = e.clientY + 'px'
+  $('reticle').style.left = x
+  $('reticle').style.top = y
+  $('scope').style.setProperty('--x', x)
+  $('scope').style.setProperty('--y', y)
+}
+window.addEventListener('pointermove', moveCursor)
+
 gl.domElement.onpointerdown = (e) => {
   if (team?.match.paused) return
   if (theatre.active) return theatre.pointer(e)
@@ -1766,6 +1809,14 @@ gl.domElement.onpointerup = (e) => {
   if (team?.match.paused) return
   if (theatre.active) return theatre.pointer(e)
   if (mouseTap?.id === e.pointerId && drag !== null && !map && !pause && !team?.showing && !riding) {
+    if (isRanged(team?.match.loot.gear)) {
+      moveCursor(e)
+      clickAim = {
+        gear: team.match.loot.gear,
+        time: performance.now(),
+        angles: shotAngles(cam, cursor, playerHere(), team.bodies(), team.match.loot.gear),
+      }
+    }
     press('KeyF')
     keys.KeyF = false
   }
@@ -1963,6 +2014,11 @@ if (__ROOMS__) {
       audio: () => (state.sound ? ac : null),
     },
     enter(slot, night, seat = 0) {
+      clickAim = null
+      cursor.set(0, 0)
+      $('reticle').style.left = $('reticle').style.top = '50%'
+      $('scope').style.setProperty('--x', '50%')
+      $('scope').style.setProperty('--y', '50%')
       saved = { x, z, yaw, riding, indoorY, onDeck, tilt, fuel, driving: gt.active }
       document.body.classList.add('inMatch')
       document.body.classList.toggle('nightWalk', night)
@@ -2040,7 +2096,7 @@ if (__ROOMS__) {
       !theatre.active &&
       race < 0 &&
       (team?.match.active || (!pause && !map && !document.hidden)),
-    receive: (pose, gear, form) => street.receive(playerHere(), pose, gear, form),
+    receive: (pose, gear, form, angles) => street.receive(playerHere(), pose, gear, form, angles),
     confirmed: (id, result) => street.confirmed(playerHere(), id, result),
     theatre,
     arrive: meet,

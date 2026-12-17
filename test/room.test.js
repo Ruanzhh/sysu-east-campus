@@ -968,3 +968,61 @@ test('每局七辆电动车，远程空射扣弹，冷却内不重复扣弹，�
     }
   }
 })
+
+test('双武器独立弹药，切换、满槽替换、最后一发和瞄准方向同步', async (t) => {
+  const send = await service(t)
+  const a = participant(),
+    { room } = await send(a),
+    b = participant(room)
+  await send(b)
+  let sequence = 1,
+    now = 1500
+  const sync = (u, match, pose = [0, -90, 0, 0, 0], aim) =>
+    send(
+      {
+        ...u,
+        room,
+        op: 'sync',
+        sequence: ++sequence,
+        match,
+        pose,
+        fight: { hp: 100, punch: !!aim, aim },
+      },
+      200,
+      now,
+    )
+  await sync(b, { ready: true })
+  const {
+    match: { round },
+  } = await sync(a, { ready: true, start: true })
+  const take = async (kind) => {
+    const p = supplies.find((p) => kindAt(p.id, round) === kind)
+    return (await sync(a, { round, pick: p.id }, [p.x, p.z, 0, 0, 0])).match
+  }
+  const slot = async (slot) => (await sync(a, { round, slot })).match
+  const shot = async () => {
+    now += 1300
+    return sync(a, { round }, undefined, [1.1, -0.15])
+  }
+  assert.equal((await take('sniper')).slot, 1)
+  assert.equal((await slot(2)).slot, 1)
+  await shot()
+  const enemy = (await sync(b, { round })).players[0]
+  assert.deepEqual(enemy.strike.aim, [1.1, -0.15])
+  assert.equal(enemy.pose[2], 0)
+  const second = await take('spark')
+  assert.deepEqual([second.slot, second.gear, second.spare, second.spareAmmo], [2, 'spark', 'sniper', 4])
+  await shot()
+  assert.equal((await slot(1)).ammo, 4)
+  assert.equal((await slot(2)).ammo, 11)
+  const third = await take('glove')
+  assert.deepEqual([third.slot, third.gear, third.spare, third.spareAmmo], [2, 'glove', 'sniper', 4])
+  assert.equal((await slot(1)).gear, 'sniper')
+  for (let i = 0; i < 3; i++) await shot()
+  const last = await shot()
+  assert.equal(last.players[0].strike.gear, 'sniper')
+  assert.deepEqual(
+    [last.match.slot, last.match.gear, last.match.spare, last.match.ammo],
+    [2, 'glove', 'hand', 0],
+  )
+})
