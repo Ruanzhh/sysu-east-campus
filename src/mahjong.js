@@ -1,3 +1,4 @@
+import { face } from './mahjongFaces.js'
 import css from './mahjong.css' with { type: 'text' }
 const suits = '万筒条'
 const label = (t) => (t % 9) + 1 + suits[Math.floor(t / 9)]
@@ -55,29 +56,7 @@ export function mahjong(getTeam, release) {
     el.setAttribute('aria-label', label(t))
     el.title = label(t)
     if (t < 9) el.innerHTML = '一二三四五六七八九'[t] + '<i>萬</i>'
-    else {
-      const n = (t % 9) + 1
-      const pattern = [
-        '',
-        '5',
-        '28',
-        '159',
-        '1379',
-        '13579',
-        '134679',
-        '1234679',
-        '12345678',
-        '123456789',
-      ][n]
-      const face = document.createElement('span')
-      face.className = 'pattern n' + n
-      for (const pos of pattern) {
-        const mark = document.createElement('i')
-        mark.style.gridArea = Math.ceil(pos / 3) + ' / ' + (((pos - 1) % 3) + 1)
-        face.append(mark)
-      }
-      el.append(face)
-    }
+    else el.innerHTML = face(t)
     return el
   }
   function accept(g) {

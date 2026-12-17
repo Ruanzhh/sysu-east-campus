@@ -229,36 +229,10 @@
   font-style: normal;
   color: #be3023;
 }
-#mj .pattern {
-  display: grid;
+#mj .tile svg {
   width: 1.36em;
-  height: 1.86em;
-  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
-  place-items: center;
-}
-#mj .pattern i {
-  width: 0.39em;
-  height: 0.39em;
-  border-radius: 50%;
-  background: radial-gradient(currentColor 22%, #fff 24% 34%, currentColor 36%);
-  color: #214d98;
-}
-#mj .s2 i {
-  height: 0.56em;
-  width: 0.24em;
-  border-radius: 0.06em;
-  background: linear-gradient(currentColor 42%, white 43% 53%, currentColor 54%);
-  color: #007653;
-}
-#mj .pattern i:nth-child(3n + 1) {
-  color: #bf2f23;
-}
-#mj .n1 i {
-  transform: scale(2.7);
-}
-#mj .n2 i,
-#mj .n3 i {
-  transform: scale(1.35);
+  height: 1.9em;
+  pointer-events: none;
 }
 #mj .rack,
 #mj footer,
