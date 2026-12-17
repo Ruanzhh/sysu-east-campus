@@ -207,6 +207,8 @@ export function multiplayer({
     room = key || ''
     settings(false, true)
     notice('正在连接同游房间…')
+    let attackWindow = 450
+    $('roomTiming').textContent = '正在测量同步延迟…'
     status('连接中')
     client = connectRoom({
       room,
@@ -222,7 +224,7 @@ export function multiplayer({
         const now = performance.now()
         const age = pending && now - pending.time
         const hit =
-          pending && pending.match === match.active && age < (match.active ? 300 : streetWindow)
+          pending && pending.match === match.active && age < (match.active ? attackWindow : streetWindow)
             ? pending
             : null
         pending = null
@@ -238,7 +240,12 @@ export function multiplayer({
         }
       },
       theatre,
-      ready(reply, secret, initial, sentRide) {
+      ready(reply, secret, initial, sentRide, timing) {
+        if (timing) {
+          attackWindow = timing.attackWindow
+          $('roomTiming').textContent =
+            `本机同步往返 ${timing.rtt} ms · 近期平均 ${timing.mean} ms · 最高 ${timing.peak} ms · 本次服务端处理 ${reply.serverMs ?? '—'} ms`
+        }
         const changed = reply.players.length !== roster.length
         const previous = roster
         roster = reply.players
@@ -253,7 +260,7 @@ export function multiplayer({
           release()
         }
         const self = roster.find((u) => u.id === myId)
-        car.sync(roster, self, sentRide)
+        car.sync(roster, self, sentRide, timing?.oneWay)
         const present = available()
         const active = present && !!self?.fight
         updated = performance.now()
@@ -328,6 +335,7 @@ export function multiplayer({
           performance.now(),
           roster,
           myId,
+          match.paused ? 0 : timing?.oneWay,
         )
         if (dialog.open) updateList()
         duels.sync(reply, client)
@@ -336,6 +344,7 @@ export function multiplayer({
       status(attempt) {
         suspendCombat()
         retrying = true
+        $('roomTiming').textContent = '同步中断，正在重连…'
         status('重连中', 'retry')
         notice('网络不稳定，正在重连 · ' + attempt)
         if (attempt >= 3) peers.update([], 0)

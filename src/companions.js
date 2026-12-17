@@ -1,3 +1,4 @@
+import { leadDistance, snapshotLag } from './roomTiming.js'
 import { equipGloves, equipRifle } from './attackFx.js'
 import { T, $, cam, scene, V, pi, sin, cos, abs, min, hypot } from './engine.js'
 import { lookFor } from './looks.js'
@@ -57,7 +58,8 @@ function avatar({ bike, brake }, user) {
 export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
   const peers = new Map()
   const projected = V()
-  function update(users, now, roster = users, self) {
+  function update(users, now, roster = users, self, oneWay = 0) {
+    const tick = roster.find((u) => u.id === self)?.tick
     for (const [id, p] of peers)
       if (!users.some((u) => u.id === id)) {
         p.remove()
@@ -99,6 +101,8 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         p.user = u
         p.tick = u.tick
         p.updated = now
+        // Both ticks were stamped by the room server. Ignore old or reversed samples.
+        p.lag = snapshotLag(tick, u.tick, oneWay)
         const action = u.fight?.action
         const state = action === 'block' ? '格挡' : action === 'down' ? '倒地' : '体力'
         p.label.textContent =
@@ -118,7 +122,7 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
       // Predict only a small part of the next network tick. Stop when stale
       // and snap large scene jumps instead of riding through buildings.
       const k = hypot(p.x - x, p.z - z) > 12 ? 1 : 1 - Math.exp(-dt * 13)
-      const lead = min(0.2, age) * v
+      const lead = leadDistance(v, age, p.lag ?? 0)
       p.x += (x + sin(yaw - slip) * lead - p.x) * k
       p.z += (z + cos(yaw - slip) * lead - p.z) * k
       p.yaw += wrap(yaw - p.yaw) * k

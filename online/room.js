@@ -165,6 +165,7 @@ async function readMessage(request) {
 }
 
 export async function roomAPI(request, db, now = Date.now()) {
+  const began = Date.now()
   if (request.method !== 'POST') return response({ error: 'method' }, 405)
   const origin = request.headers.get('Origin')
   if (
@@ -446,7 +447,7 @@ export async function roomAPI(request, db, now = Date.now()) {
       self.fight &&
       p.fight &&
       p.strike_pose &&
-      now - p.strike_at < (participating(p) ? 600 : streetWindow)
+      now - p.strike_at < (participating(p) ? 950 : streetWindow)
         ? strikeFor(p, participating(p))
         : null,
     tick: p.updated,
@@ -454,6 +455,7 @@ export async function roomAPI(request, db, now = Date.now()) {
   }))
   linkSeats(players, rows, cutoff)
   return response({
+    serverMs: Math.max(0, Date.now() - began),
     room: op === 'create' ? room : undefined,
     match: {
       round,

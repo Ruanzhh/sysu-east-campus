@@ -1,3 +1,4 @@
+import { roomTiming, activePeriod, nextDelay } from './roomTiming.js'
 import { tableAt } from './venues.js'
 import { freshToken } from './room-protocol.js'
 
@@ -48,6 +49,7 @@ export function connectRoom({
     sessionStorage.removeItem(slot)
     if (room && saved?.room === room && /^[0-9a-f]{32}$/.test(saved.session)) session = saved.session
   } catch {}
+  const measure = roomTiming()
   let confirmedTable
   async function table(op, cmd) {
     if (!enrolled || ended) throw Error('expired')
@@ -147,13 +149,14 @@ export function connectRoom({
       failuresInRow = 0
       shared = reply.theatre || 0
       theatre?.sync(shared, initial)
-      ready(reply, room, initial, trip?.ride)
+      const timing = op === 'sync' && !document.hidden ? measure(now - sentAt, reply.serverMs) : null
+      ready(reply, room, initial, trip?.ride, timing)
       initial = false
-      const period = document.hidden ? 3600 : group === 1 ? 1300 : now < activeUntil ? 155 : 580
+      const delay = nextDelay(document.hidden, group, now < activeUntil, performance.now() - sentAt)
       // A hit or a receipt can be queued during this exchange. Flush it
       // before the next expensive WebGL frame, keeping one request in flight.
       if (urgent) queueMicrotask(exchange)
-      else schedule(Math.max(12, period - (now - sentAt)))
+      else schedule(delay)
       urgent = false
     } catch (e) {
       if (ended) return
@@ -213,7 +216,7 @@ export function connectRoom({
         !enrolled ||
         group < 2 ||
         document.hidden ||
-        now - sentAt < 155 ||
+        now - sentAt < activePeriod ||
         now < activeUntil
       )
         return

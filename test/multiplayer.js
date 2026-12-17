@@ -115,6 +115,10 @@ try {
   await a.locator('#nickname').fill('阿榕')
   await a.locator('#createRoom').click()
   await active(a, 1)
+  await a
+    .locator('#roomTiming')
+    .filter({ hasText: /往返 \d+ ms.*服务端处理 \d+ ms/ })
+    .waitFor()
   const invite = await a.locator('#invite').inputValue()
   assert.ok(invite.startsWith(origin + '/#room=') && /^#room=[0-9a-f]{32}$/.test(new URL(invite).hash))
   await photo(a, 'room')

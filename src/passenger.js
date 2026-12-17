@@ -1,3 +1,4 @@
+import { leadDistance, snapshotLag } from './roomTiming.js'
 import { $ } from './engine.js'
 import { boardingRadius, rideTimeout } from './room-protocol.js'
 
@@ -22,6 +23,7 @@ export function passengerSeat(
     inside = false,
     updated = 0,
     driverAt = 0,
+    driverLag = 0,
     lastSafe,
     requestTime = 0
   function message() {
@@ -86,7 +88,7 @@ export function passengerSeat(
     $('rideView').textContent = inside ? '车外视角' : '车内视角'
   }
   $('rideCamera').onclick = camera
-  function sync(players, self, sent) {
+  function sync(players, self, sent, oneWay) {
     updated = performance.now()
     cars = players.filter((p) => p !== self && p.trip && !p.passenger)
     traffic = players
@@ -118,7 +120,11 @@ export function passengerSeat(
       }
       // Polls can return the same driver snapshot more than once. Do not
       // rewind our motion prediction until that driver actually moves on.
-      if (driver?.tick !== car.tick) driverAt = updated
+      if (driver?.tick !== car.tick) {
+        driverAt = updated
+        driverLag = snapshotLag(self.tick, car.tick, oneWay)
+      }
+      prompt.hidden = true
       driver = car
     }
     updateHud()
@@ -146,7 +152,7 @@ export function passengerSeat(
   function follow(x, z, yaw, dt) {
     const [a, b, h, v, , , , slip] = driver.pose
     const age = Math.max(0, (performance.now() - driverAt) / 1000)
-    const lead = Math.min(0.2, age) * v
+    const lead = leadDistance(v, age, driverLag)
     const k = Math.hypot(x - a, z - b) > 12 ? 1 : 1 - Math.exp(-13 * dt)
     return {
       x: x + (a + Math.sin(h - slip) * lead - x) * k,
