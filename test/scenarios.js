@@ -571,6 +571,25 @@ function runScenarios() {
       visit()
       simulate(0)
       if (collision(x, z)) throw Error('取景点不可达 ' + visits[i][0])
+      if (visits[i][0] === '筱园连廊') {
+        // A lost texture can render as a black rectangle even when the
+        // location HUD and WebGL draw counters are both correct.
+        draw()
+        const ctx = gl.getContext()
+        const n = Math.floor(ctx.drawingBufferHeight / 10)
+        const cx = Math.floor(ctx.drawingBufferWidth / 2)
+        const pixels = new Uint8Array(4 * n * 2 * n)
+        ctx.readPixels(cx - n, 5 * n, 2 * n, n, ctx.RGBA, ctx.UNSIGNED_BYTE, pixels)
+        let blue = 0,
+          letters = 0
+        for (let k = 0; k < pixels.length; k += 4) {
+          const [r, g, b] = [pixels[k], pixels[k + 1], pixels[k + 2]]
+          if (r < 75 && b > r + 44 && b > g + 10) blue++
+          if (r > 195 && g > 185 && b > 160) letters++
+        }
+        if (blue < n * n * 0.5 || letters < n * n * 0.02)
+          throw Error('筱园连廊的蓝底白字吊牌不可见 ' + [blue, letters])
+      }
       if (visits[i][0] === '三饭和四饭') {
         draw()
         if (!rider.p.visible || hypot(cam.position.x - x, cam.position.z - z) < 4.6)

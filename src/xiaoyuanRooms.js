@@ -68,10 +68,10 @@ function shelves(x, z) {
 // Original illustrations for the three departments. Reuse the existing
 // sign texture so each noticeboard costs one plane and no external image.
 function notice(x, z, id, ink) {
-  const p = sign(' ', x, 1.78, z, 2.96, 1.46, 0, ink)
-  const canvas = p.material.map.image,
-    g = canvas.getContext('2d')
-  g.scale(canvas.width / 360, canvas.height / 178)
+  sign((g) => paintNotice(g, id, ink), x, 1.78, z, 2.96, 1.46, 0, ink)
+}
+function paintNotice(g, id, ink) {
+  g.scale(g.canvas.width / 360, g.canvas.height / 178)
   g.fillStyle = '#ffefd1'
   g.font = 'bold 15px "PingFang SC",sans-serif'
   g.fillText(
@@ -124,7 +124,6 @@ function notice(x, z, id, ink) {
     }
     g.stroke()
   }
-  p.material.map.needsUpdate = true
 }
 function chalkboard(x, label) {
   const topics = {
@@ -144,10 +143,10 @@ function chalkboard(x, label) {
     }
     return
   }
-  const panel = sign(' ', x, 1.85, -2, 4.98, 1.62, -pi / 2, '#254e44')
-  const canvas = panel.material.map.image,
-    g = canvas.getContext('2d')
-  g.scale(canvas.width / 490, canvas.height / 160)
+  sign((g) => paintLesson(g, label, topic), x, 1.85, -2, 4.98, 1.62, -pi / 2, '#254e44')
+}
+function paintLesson(g, label, topic) {
+  g.scale(g.canvas.width / 490, g.canvas.height / 160)
   g.textAlign = 'left'
   g.fillStyle = '#ffdd84'
   g.font = 'bold 22px "PingFang SC",sans-serif'
@@ -181,7 +180,6 @@ function chalkboard(x, label) {
       g.strokeRect(298 + i * 39, 29 + 32 * i, 65, 26)
     }
   }
-  panel.material.map.needsUpdate = true
 }
 
 function seminar(a, b, id, i, kind, label) {

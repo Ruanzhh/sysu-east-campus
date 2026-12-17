@@ -14,6 +14,7 @@ import {
   block,
   rod,
   sign,
+  paintedTexture,
   cream,
   steel,
   stone,
@@ -67,10 +68,7 @@ function beam(x0, y0, x1, y1, z, h, d, c) {
 }
 // A single repeating tile for the red masonry. Collect the actual visible
 // faces as one indexed surface per wing instead of drawing individual bricks.
-function masonry() {
-  const tile = document.createElement('canvas')
-  tile.width = tile.height = 512
-  const c = tile.getContext('2d')
+function paintBricks(c) {
   c.fillStyle = '#b77c60'
   c.fillRect(0, 0, 512, 512)
   for (let row = 0; row < 16; row++)
@@ -84,10 +82,10 @@ function masonry() {
       c.fillStyle = 'rgba(69,32,24,.18)'
       c.fillRect(x + 1, y + 1, 62, 2)
     }
-  const map = new T.CanvasTexture(tile)
-  map.colorSpace = T.SRGBColorSpace
+}
+function masonry() {
+  const map = paintedTexture(512, 512, paintBricks)
   map.wrapS = map.wrapT = T.RepeatWrapping
-  map.anisotropy = 4
   return new T.MeshLambertMaterial({
     map,
     polygonOffset: true,

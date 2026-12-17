@@ -225,6 +225,21 @@ function rod(c, a, b, r, p, g = tube) {
     p,
   )
 }
+// Static artwork only. Resizing clears the drawing state between panels.
+// Keep each finished image in CPU pixels so a WebGL restore does not depend
+// on hundreds of live canvas contexts retaining their backing stores.
+const paintSurface = document.createElement('canvas')
+function paintedTexture(width, height, paint) {
+  paintSurface.width = width
+  paintSurface.height = height
+  const ctx = paintSurface.getContext('2d', { willReadFrequently: true })
+  paint(ctx)
+  const tex = new T.Texture(ctx.getImageData(0, 0, width, height))
+  tex.colorSpace = T.SRGBColorSpace
+  tex.anisotropy = 4
+  tex.needsUpdate = true
+  return tex
+}
 function sign(
   s,
   x,
@@ -238,23 +253,18 @@ function sign(
   p = null,
   font = '"PingFang SC",sans-serif',
 ) {
-  const canvas = document.createElement('canvas')
   const px = clamp(Math.ceil(w * 1.5) * 64, 320, 1024)
-  canvas.width = px
-  canvas.height = Math.round((px * h) / w)
-  // These canvases are sources for texture uploads. Keep backing pixels on
-  // the CPU so the scene can re-upload signs after a WebGL context reset.
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  ctx.fillStyle = bg
-  ctx.fillRect(0, 0, px, canvas.height)
-  ctx.font = 'bold ' + min((px * 0.835) / s.length, canvas.height * 0.67) + 'px ' + font
-  ctx.fillStyle = fg
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillText(s, px / 2, canvas.height * 0.53)
-  const tex = new T.CanvasTexture(canvas)
-  tex.colorSpace = T.SRGBColorSpace
-  tex.anisotropy = 4
+  const height = Math.round((px * h) / w)
+  const tex = paintedTexture(px, height, (ctx) => {
+    ctx.fillStyle = bg
+    ctx.fillRect(0, 0, px, height)
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    if (typeof s === 'function') return s(ctx)
+    ctx.font = 'bold ' + min((px * 0.835) / s.length, height * 0.67) + 'px ' + font
+    ctx.fillStyle = fg
+    ctx.fillText(s, px / 2, height * 0.53)
+  })
   const panel = mesh(
     new T.PlaneGeometry(w, h),
     new T.MeshBasicMaterial({ map: tex }),
@@ -403,6 +413,7 @@ export {
   oval,
   rod,
   sign,
+  paintedTexture,
   cream,
   brick,
   white,
