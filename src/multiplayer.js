@@ -192,7 +192,7 @@ export function multiplayer({
         myId = reply.self
         const others = roster.filter((u) => u.id !== myId)
         const paused = match.paused
-        match.update(reply)
+        match.update(reply, initial)
         if (paused !== match.paused) {
           pending = 0
           armed = false
@@ -222,7 +222,6 @@ export function multiplayer({
           $('shareInvite').hidden = !navigator.share
           const me = roster.find((u) => u.id === myId)
           name.placeholder = me.name
-          $('endRoom').hidden = !me.host
           settings(true)
           notice()
           if (key) {
@@ -234,6 +233,16 @@ export function multiplayer({
         } else if (changed && !dialog.open) {
           toast('房间内有 ' + roster.length + ' 人 · 按 J 查看')
         }
+        const owner = roster.find((p) => p.host)
+        const mine = owner?.id === myId
+        $('endRoom').hidden = !mine
+        $('roomOwner').textContent = mine
+          ? '你是房主，可报名并开局'
+          : owner
+            ? '房主 · ' + owner.name
+            : '正在交接房主'
+        if (!initial && mine && !previous.some((p) => p.id === myId && p.host))
+          toast('你已接任房主 · 按 J 开局')
         if (retrying) notice()
         retrying = false
         status('同游 ' + roster.length + ' 人', 'online')
@@ -370,7 +379,7 @@ export function multiplayer({
   addEventListener('pagehide', () => {
     if (client) {
       const saved = room
-      client.stop()
+      client.suspend()
       if (saved) address(saved)
     }
   })

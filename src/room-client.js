@@ -26,7 +26,16 @@ async function request(data) {
 // Cap the send rate and keep at most one exchange in flight. If the connection
 // stalls we always send the latest pose, never a queue of out-of-date frames.
 export function connectRoom({ room, name, sample, fighting, match, theatre, ready, status, stopped }) {
-  const session = freshToken()
+  // Only a departing document hands its private session to its replacement.
+  // Ordinary invite links and newly opened tabs never carry the credential.
+  const slot = 'east_room_resume'
+  let session = freshToken(),
+    suspended = false
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(slot))
+    sessionStorage.removeItem(slot)
+    if (room && saved?.room === room && /^[0-9a-f]{32}$/.test(saved.session)) session = saved.session
+  } catch {}
   let urgent = false
   let sequence = 0,
     ended = false,
@@ -83,9 +92,11 @@ export function connectRoom({ room, name, sample, fighting, match, theatre, read
       })
       if (reply.room) room = reply.room
       if (ended) {
-        if (op !== 'sync') forget()
+        if (!suspended && op !== 'sync') forget()
         return
       }
+      // The replacement page must advance the existing seat's sequence.
+      if (Number.isSafeInteger(reply.sequence)) sequence = Math.max(sequence, reply.sequence)
       const now = performance.now()
       const players = reply.players
       group = players.length
@@ -118,6 +129,15 @@ export function connectRoom({ room, name, sample, fighting, match, theatre, read
   exchange()
   return {
     stop,
+    suspend() {
+      if (room && enrolled) {
+        try {
+          sessionStorage.setItem(slot, JSON.stringify({ room, session }))
+          suspended = true
+        } catch {}
+      }
+      stop('', !suspended)
+    },
     mahjong(cmd) {
       if (!enrolled || ended) throw Error('expired')
       return request({ ...cmd, ...message('mahjong') })

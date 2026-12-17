@@ -452,3 +452,43 @@ test('隔墙无法扑击，其他楼层的墙不阻挡视线', () => {
   assert.equal(clearLine(a, b, [{ ...wall, base: 4, h: 7 }]), true)
   assert.equal(clearLine(a, b, [{ ...wall, z: 5 }]), true)
 })
+test('刷新保持座位和序号，退出即交接，原房主不能再解散', async (t) => {
+  const send = await service(t)
+  const a = participant()
+  const first = await send(a)
+  a.room = first.room
+  const b = participant(a.room)
+  const second = await send(b)
+  await send({ ...a, op: 'sync', sequence: 54 })
+  const refreshed = await send({ ...a, op: 'join' })
+  assert.equal(refreshed.self, first.self)
+  assert.equal(refreshed.sequence, 54)
+  assert.equal(refreshed.players.length, 2)
+  assert.equal(refreshed.players.find((p) => p.host).id, first.self)
+  await send({ ...a, op: 'leave' })
+  await send({ ...a, op: 'close' }, 403)
+  const joined = await send({ ...a, op: 'join' })
+  assert.equal(joined.players.find((p) => p.host).id, second.self)
+  const start = await send({
+    ...b,
+    op: 'sync',
+    sequence: 2,
+    match: { night: true, ready: true, start: true },
+  })
+  assert.ok(start.match.round)
+  await send({ ...b, op: 'close' })
+})
+test('超时由在线成员接任，空房间重进后仍可开局', async (t) => {
+  const send = await service(t)
+  const a = participant()
+  a.room = (await send(a)).room
+  const b = participant(a.room)
+  await send(b, 200, 5000)
+  const reply = await send({ ...b, op: 'sync', sequence: 2 }, 200, silence + 1001)
+  assert.equal(reply.players.length, 1)
+  assert.ok(reply.players[0].host)
+  await send({ ...a, op: 'close' }, 403, silence + 1002)
+  await send({ ...b, op: 'leave' }, 200, silence + 1003)
+  const reopened = await send(participant(a.room), 200, silence + 1004)
+  assert.ok(reopened.players[0].host)
+})

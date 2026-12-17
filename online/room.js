@@ -81,8 +81,22 @@ export async function roomAPI(request, db, now = Date.now()) {
   const sql = (s, ...values) => db.prepare(s).bind(...values)
   if (op === 'mahjong')
     return response(await tableRequest(sql, id, member, msg, now, now - silence, seats))
+  // Choose exactly one live successor in the same transaction as departure
+  // or expiry. Prefer current participants so the pause controls remain usable.
+  const elect = () =>
+    sql(
+      `UPDATE rooms SET owner=coalesce((
+    SELECT member FROM players WHERE room=rooms.id AND updated>?
+    ORDER BY (entered>0 AND entered=(SELECT started FROM rooms WHERE id=players.room)) DESC,seat LIMIT 1),'')
+    WHERE id=? AND expires>? AND NOT EXISTS(
+      SELECT 1 FROM players WHERE room=rooms.id AND member=rooms.owner AND updated>?)`,
+      now - silence,
+      id,
+      now,
+      now - silence,
+    )
   if (op === 'leave') {
-    await sql('DELETE FROM players WHERE room=? AND member=?', id, member).run()
+    await db.batch([sql('DELETE FROM players WHERE room=? AND member=?', id, member), elect()])
     return response({ ok: true })
   }
   if (op === 'close') {
@@ -116,6 +130,10 @@ export async function roomAPI(request, db, now = Date.now()) {
   // join can be retried with the same session without taking a second seat.
   if (op !== 'sync') {
     batch.push(sql('DELETE FROM players WHERE room=? AND updated<=?', id, now - silence))
+    if (op === 'join') {
+      batch.push(elect())
+      batch.push(sql('UPDATE players SET updated=? WHERE room=? AND member=?', now, id, member))
+    }
     batch.push(
       sql(
         `
@@ -197,8 +215,9 @@ export async function roomAPI(request, db, now = Date.now()) {
     )
   }
   batch.push(
+    elect(),
     sql(
-      `SELECT r.paused_at,r.paused_ms,r.loot,p.health,p.wounds,p.kits,p.gear,p.scooter,r.started,r.finished,r.winner,p.ready,p.entered,p.spawn,p.eliminated,p.exposure,p.fight,p.strike_at,p.strike_pose,p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
+      `SELECT p.sequence,r.paused_at,r.paused_ms,r.loot,p.health,p.wounds,p.kits,p.gear,p.scooter,r.started,r.finished,r.winner,p.ready,p.entered,p.spawn,p.eliminated,p.exposure,p.fight,p.strike_at,p.strike_pose,p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
      substr(p.member,1,16) AS uid, r.owner=p.member AS host, r.theatre
      FROM rooms r LEFT JOIN players p ON p.room=r.id AND p.updated>?
      WHERE r.id=? AND r.expires>? ORDER BY p.seat`,
@@ -270,6 +289,7 @@ export async function roomAPI(request, db, now = Date.now()) {
           : [],
     },
     self: self.uid,
+    sequence: self.sequence,
     players,
     theatre: self.theatre,
   })

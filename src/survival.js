@@ -183,8 +183,12 @@ export function survival({
         out,
       }
     },
-    update({ players, self, match: m }) {
+    update({ players, self, match: m }, initial = false) {
       const me = players.find((p) => p.id === self)
+      if (initial && !m.round && me.nightReady) {
+        night = signed = true
+      }
+      const waiting = !me.host && signed ? '已报名，等待房主开局。' : ''
       const n = players.filter((p) => p.ready).length
       const winnerName = players.find((p) => p.id === m.winner)?.name
       // Keep the current view until this player picks a destination. A final
@@ -235,7 +239,8 @@ export function survival({
         ? '已逃出 ' +
           (m.night?.escaped || 0) +
           ' 人 · E 调查或救援，F 手电，Q 拍照，V 室外骑车，M 看地图。护符可挡一次袭击。'
-        : (m.night ? horror.ending(m.night) + ' · ' : '') +
+        : (night ? waiting : '') +
+          (m.night ? horror.ending(m.night) + ' · ' : '') +
           count +
           '/6 人报名 · 可单人。20 分钟内调查三处异象，找到出口。含血迹、追逐与突发音效。'
       $('pvp').hidden = !!m.night && !!m.round
@@ -245,7 +250,8 @@ export function survival({
       join.textContent = round ? '退出本局并观战' : signed && !night ? '取消报名' : '报名大逃杀'
       info.textContent = m.round
         ? (m.night ? '逃亡中 · 存活 ' : '大逃杀进行中 · 存活 ') + alive.length
-        : (winnerName ? '上局胜者 · ' + winnerName + '　' : '') +
+        : (!night ? waiting : '') +
+          (winnerName ? '上局胜者 · ' + winnerName + '　' : '') +
           '已报名 ' +
           n +
           ' / 6 · 至少两人，含房主。报名将开启对战。'

@@ -554,6 +554,7 @@
     }
     #roomPause button {border-radius:14px;padding:12px 24px;background:var(--gold);color:#103938}
     #roomPause small {font-size:14px;color:#cbf4e8}
+    #roomOwner {display:block;color:var(--gold);margin-top:12px;font-size:14px}
     #nightCard {background:linear-gradient(120deg,#101728,#46212b);color:#fff1d9;padding:14px;border-radius:14px;margin:12px 0}
     #party #nightCard p {color:#dacacf;margin:8px 0;font-size:13px}
     #nightCard strong {font:700 16px serif;letter-spacing:1px}
@@ -858,6 +859,7 @@
       <button id="createRoom" class="primary wide">创建房间</button>
     </div>
     <div id="roomInfo" hidden>
+      <strong id="roomOwner" role="status"></strong>
       <div id="nightCard">
         <strong>东校异闻录　·　凌晨两点的东校</strong>
         <p id="nightInfo"></p>
