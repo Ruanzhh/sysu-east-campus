@@ -1,7 +1,7 @@
 import { $ } from './engine.js'
-import { key } from './duel.js'
+import { key as ringKey } from './duel.js'
 
-const leftKeys = {
+const ringLeft = {
   KeyA: 'left',
   KeyD: 'right',
   KeyW: 'up',
@@ -13,7 +13,7 @@ const leftKeys = {
   KeyH: 'roll',
   KeyY: 'super',
 }
-const rightKeys = {
+const ringRight = {
   ArrowLeft: 'left',
   ArrowRight: 'right',
   ArrowUp: 'up',
@@ -25,8 +25,10 @@ const rightKeys = {
   KeyL: 'roll',
   KeyO: 'super',
 }
-export function ringControls({ active, local, enabled, menu, send, unlock }) {
-  const pad = $('ringPad'),
+// Duels and court games share pointer capture, edge buffering and local P2.
+export function ringControls({ active, local, enabled, menu, send, unlock, scheme }) {
+  const { leftKeys = ringLeft, rightKeys = ringRight, key = ringKey, prefix = 'ring' } = scheme || {}
+  const pad = $(prefix + 'Pad'),
     stick = pad.querySelector('b')
   const keys = new Map(),
     pointers = new Map()
@@ -34,7 +36,7 @@ export function ringControls({ active, local, enabled, menu, send, unlock }) {
     pressed = [0, 0]
   let drag = null,
     direction = 0
-  const buttons = [
+  const buttons = scheme?.buttons || [
     ['heavy', '重拳'],
     ['high', '重脚'],
     ['super', '绝招'],
@@ -47,6 +49,7 @@ export function ringControls({ active, local, enabled, menu, send, unlock }) {
       let bits = i === 0 ? direction : 0
       if (i === 0) for (const value of pointers.values()) bits |= value
       for (const [code, value] of keys) if (i === Number(local() && code in rightKeys)) bits |= value
+      if (scheme) bits = scheme.orient(bits)
       if (held[i] === bits) continue
       const edge = bits & ~held[i]
       pressed[i] |= edge
@@ -61,7 +64,7 @@ export function ringControls({ active, local, enabled, menu, send, unlock }) {
     drag = null
     direction = 0
     stick.style.left = stick.style.top = '50%'
-    for (const el of $('ringButtons').children) el.classList.remove('pressed')
+    for (const el of $(prefix + 'Buttons').children) el.classList.remove('pressed')
     change()
   }
   function dragPad(e) {
@@ -120,7 +123,7 @@ export function ringControls({ active, local, enabled, menu, send, unlock }) {
           pointers.delete(e.pointerId)
           change()
         }
-    $('ringButtons').append(b)
+    $(prefix + 'Buttons').append(b)
   }
   function input(e) {
     if (!active() || e.metaKey || e.ctrlKey || e.altKey) return
@@ -133,7 +136,12 @@ export function ringControls({ active, local, enabled, menu, send, unlock }) {
       return
     }
     if (!enabled()) return
-    const action = leftKeys[code] || rightKeys[code] || (!local() && code === 'KeyC' ? 'roll' : '')
+    if (scheme && code === 'KeyC') {
+      if (down && !e.repeat) scheme.camera()
+      return
+    }
+    const action =
+      leftKeys[code] || rightKeys[code] || (!scheme && !local() && code === 'KeyC' ? 'roll' : '')
     if (!action) return
     e.preventDefault()
     if (e.repeat) return

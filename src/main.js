@@ -46,7 +46,7 @@ import { roads } from './roads.js'
 import { terrain, miniCan, sharpen, mwid, mhei } from './terrain.js'
 import { buildLibrary, isEntry as libraryEntry, floorAt as libraryFloor, foot } from './library.js'
 import { atLockers, southPitch, southCeiling, southRear, southWall } from './southEntrance.js'
-import { standHeight } from './sports.js'
+import { standHeight, nearCourt } from './sports.js'
 import { westHeight } from './westBank.js'
 import { hillHeight, livingPlace } from './living.js'
 import { bridgePoint, bridgeHeight, onBridge } from './bridge.js'
@@ -1517,7 +1517,7 @@ const arena = createArena({
   style: () => closet.id,
   unlock: sound,
   audio: () => (state.sound && document.hasFocus() ? ac : null),
-  openFriends: () => team?.open(),
+  openFriends: (sport = '') => team?.open(sport),
   toast,
   release() {
     if (map) showMap(false)
@@ -1547,6 +1547,7 @@ function press(k) {
     showMap(!map)
     return
   }
+  if (k === 'KeyT' && !team?.match.active) return arena.courts(nearCourt(mu(x), mw(z)))
   if (map) return
   if (k === 'KeyV' && team?.car.press()) return
   if (team?.car.busy) {
@@ -1750,6 +1751,8 @@ function linkedView() {
   const label = new URLSearchParams(location.hash.slice(1)).get('view')
   if (arena.active) return
   if (label === '擂台') return arena.home()
+  if (label === '篮球' || label === '足球')
+    return arena.courts(label === '篮球' ? 'basketball' : 'football')
   if (label === '第七排') return theatre.open()
   if (tableGame?.active || theatre.active) return
   const i = visits.findIndex(([name]) => name === label)
@@ -2048,6 +2051,21 @@ function start() {
       requestAnimationFrame(frame)
       return
     }
+    arena.gate(
+      !map &&
+        !pause &&
+        !indoorY &&
+        !gt.active &&
+        !team?.car.busy &&
+        !team?.showing &&
+        !theatre.active &&
+        !tableGame?.active &&
+        race < 0 &&
+        !team?.match.active &&
+        !team?.match.signed
+        ? nearCourt(mu(x), mw(z))
+        : undefined,
+    )
     if (team?.match.ending) {
       requestAnimationFrame(frame)
       return

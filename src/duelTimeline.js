@@ -1,4 +1,5 @@
 import { fightStep } from './duel.js'
+import { ballStep } from './ballGame.js'
 
 // A timestamp is a 60 Hz match tick, never a client-provided wall clock.
 // Bound the outstanding commands even when the other player disappears.
@@ -18,6 +19,7 @@ export function queueInput(s, i, tick, held, press = 0) {
 }
 export function playUntil(s, tick, expiry) {
   const { game, held, edges, queue } = s
+  const step = game.sport ? ballStep : fightStep
   while (game.tick < tick && game.stage !== 'end') {
     for (let i = 0; i < 2; i++) {
       const list = queue[i]
@@ -28,7 +30,7 @@ export function playUntil(s, tick, expiry) {
       }
       if (expiry && game.tick >= expiry[i]) held[i] = 0
     }
-    fightStep(game, held, edges)
+    step(game, held, edges)
     edges[0] = edges[1] = 0
   }
 }

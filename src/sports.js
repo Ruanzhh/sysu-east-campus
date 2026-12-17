@@ -44,6 +44,21 @@ for (const [u, w, cols, rows, dx, dz, type] of courtRows)
   for (let i = 0; i < cols; i++)
     for (let j = 0; j < rows; j++) outdoor.push([u + (i + 0.5) * dx, w + (j + 0.5) * dz, dx, dz, type])
 
+export function nearCourt(u, w) {
+  if (fields.some(([x, z]) => Math.abs(u - x) < 46 && Math.abs(w - z) < 69)) return 'football'
+  if (
+    u >= 592 &&
+    u <= 690 &&
+    w >= 692 &&
+    w < 866 &&
+    outdoor.some(
+      ([x, z, dx, dz, type]) =>
+        type === 'basketball' && Math.abs(u - x) <= dx / 2 + 3 && Math.abs(w - z) <= dz / 2 + 3,
+    )
+  )
+    return 'basketball'
+}
+
 function oval(c, x, z, r, straight, color) {
   c.beginPath()
   c.roundRect(x - r, z - straight - r, 2 * r, (straight + r) * 2, r)

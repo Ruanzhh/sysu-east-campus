@@ -2,7 +2,7 @@
 
 一款以中山大学广州校区东校园为场景的非官方 3D 探索游戏。骑小电驴从中央草坪出发，在图书馆取书，到公教楼送书，再穿过中环路去一饭。还可以自由探索 12 个地标，挑战环校计时赛，下车和校园里的路人互动，或者收下旧戏票，去三饭楼上的剧场调查《不存在的第七排》。
 
-[打开东校漫游](https://east-campus-ride.cloudybead131072.chatgpt.site)　·　[直接进擂台](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E6%93%82%E5%8F%B0)
+[打开东校漫游](https://east-campus-ride.cloudybead131072.chatgpt.site)　·　[踢足球](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E8%B6%B3%E7%90%83)　·　[打篮球](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E7%AF%AE%E7%90%83)　·　[直接进擂台](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E6%93%82%E5%8F%B0)
 
 ![图书馆北立面实机画面](docs/campus.jpg)
 
@@ -30,6 +30,7 @@ npm run dev
 | H | 打开旧戏票，进入礼堂后翻阅证物 |
 | J | 联机版打开好友邀请面板，可在成员列表发起约战 |
 | B | 打开东校擂台，练习、挑战陪练或双人对战 |
+| T | 打开东校球赛，在球场附近自动选择足球或篮球 |
 | F / 鼠标左键单击 | 步行时出拳，按住 F 连出两拳和一脚 |
 | K / S + K | 旋风腿 / 扫堂腿 |
 | C | 后撤闪避，配合 A 或 D 可侧闪，W + C 向前翻滚 |
@@ -78,7 +79,7 @@ npm run dev
 
 ### 随地交手
 
-同游房间里，靠近步行中的好友，面向对方按 **F** 或 **K** 就能打。无需开关、报名或对方应战。骑车时按 **V** 下车。找不到人可以打开地图，或按 **J** 点「去会合」。点「约战」才会发起正式擂台赛。
+同游房间里，靠近步行中的好友，面向对方按 **F** 或 **K** 就能打。无需开关、报名或对方应战。骑车时按 **V** 下车。找不到人可以打开地图，或按 **J** 点「去会合」。想正式对战时选择「擂台 1V1」再点「约战」。
 
 - 按住 **F** 连击，**K** 旋风腿。按住**空格**挡住正面拳脚，**S + K** 用扫堂腿突破格挡。**C** 后撤，**A / D + C** 侧闪，**W + C** 前滚。
 - 手机上按住「出拳」或「格挡」，点「踢腿」或「闪避」。按住「减速」再点「踢腿」低扫，按住「前进」再点「闪避」前滚。
@@ -164,6 +165,23 @@ npm run dev
 单文件和 `npm run dev` 支持单人。联机版先按 **J** 创建房间，朋友打开随机邀请链接后，大家各自按 **H** 入场。已解机关与主线道具共享，线索阅读进度、试摆、提示和可选支线各自保留。每个房间最多 6 人，自创建起 6 小时有效。退出房间会恢复个人进度。想重开组队调查，请另建房间。
 
 [开发说明与取材记录](docs/seventh.md) 包含剧透，适合通关后阅读。
+
+### 东校球赛 · 草地足球与全场篮球
+
+漫游时按 **T**，或在 **M** 地图里选足球、篮球。靠近真草体育场、西运动场或室外篮球场时，点场边提示也能开赛。比赛在独立的 3D 球场进行，退出后回到原来的校园位置。
+
+- **3V3 足球**每队两名场上球员和一名自动门将，先入 3 球获胜。球场四周有反弹板。试试按 **Shift + G** 直塞，接球后沿边路内切。按住 **F** 蓄力，绿区松开射门。蓄力时用上下方向选球门两角，竖屏用左右方向。松开方向键让球员自动选角。
+- **2V2 篮球**先得 11 分获胜，每次进攻限时 16 秒。按住 **F**，绿区松开投篮。出手点决定两分或三分，距离越远、体力越低、贴防越紧，绿区越窄。篮下点按 **F** 上篮，空位冲刺到筐前按 **F** 扣篮。投失后向黄色落点移动，按 **F** 起跳抢板。
+- **比赛时间**为两分钟，时间到时比分高的一方获胜。压哨出手等球落定再判分，平分进入加时，先得分获胜。单人可以切换轻松、标准、进阶三档难度。自由练习不限时，记命中数和出手数。
+
+| 控制 | 移动 | 冲刺 | 射门或投篮 | 传球 | 变向 |
+| --- | --- | --- | --- | --- | --- |
+| 单人、联机双方、同屏 1P | WASD | Shift | F | G | R |
+| 同屏 2P | 方向键 | I | J | K | L |
+
+传球会切换到接应的队友。防守时 **G** 切人，足球用 **F** 抢断，松开方向并按住 **R** 自动跟防。篮球用 **F** 封盖、**R** 抢断。手机用左侧摇杆和右侧四个动作键，按钮会跟着球权变化。**C** 切换跟随和全景镜头，同屏双人共用键盘和全景镜头。**Esc** 或 **P** 打开菜单。
+
+**好友约战**需要联机版。按 **J** 创建同游房间，好友通过随机邀请链接加入。选好「足球 3V3」或「篮球 2V2」，点好友旁的「约战」。对方点「应战」后，双方各控制一队，队友由电脑操作。也可从球赛页点「好友约战」直接选择对手。球赛和擂台共享房间约战名额，同一时间只能打一场。联机时打开菜单比赛继续，主动离场判负，结算后可在原房间再约一场。
 
 ### 东校擂台 · 1 对 1
 
@@ -251,6 +269,7 @@ npm run dev
 | 剧场密室、道具、线索和谜题 | [seventh.js](src/seventh.js)、[seventhSet.js](src/seventhSet.js)、[seventhRules.js](src/seventhRules.js)、[剧场文档](docs/seventh.md) |
 | 擂台动作、场地、输入与界面 | [duelPose.js](src/duelPose.js)、[duelStage.js](src/duelStage.js)、[duelControls.js](src/duelControls.js)、[arena.js](src/arena.js) |
 | 擂台判定、约战和服务端裁判 | [duel.js](src/duel.js)、[duelLink.js](src/duelLink.js)、[duelTimeline.js](src/duelTimeline.js)、[online/duel.js](online/duel.js) |
+| 足球篮球规则与球员决策、球场、动作镜头和菜单 | [ballGame.js](src/ballGame.js)、[ballCourt.js](src/ballCourt.js)、[ballStage.js](src/ballStage.js)、[ballClub.js](src/ballClub.js) |
 | 好友同步和房间服务 | [multiplayer.js](src/multiplayer.js)、[room-client.js](src/room-client.js)、[room.js](online/room.js) |
 | 2026 年施工区域、围挡和封路 | [construction.js](src/construction.js) |
 | 树木、路灯、绿化 | [landscape.js](src/landscape.js) |
@@ -289,6 +308,7 @@ npm run test:online
 npm run test:ride
 npm run test:street
 npm run test:arena
+npm run test:sports
 npm run test:theatre
 npm run build:online
 npm run online
@@ -302,7 +322,11 @@ npm run online
 
 `npm run test:arena` 在本机启动临时房间，用键盘和手机触控模拟验证婉拒、应战、断网恢复、认输、再约战与完整两局 KO。使用 `DUEL_LATENCY=1 npm run test:arena` 可为双方的擂台按键请求分别增加 600 和 260 毫秒往返延迟。
 
+`npm test` 还会验证球赛物理、攻防、计时和加时。`npm run test:sports` 检查校园入口、同屏双人、单人和练习，再用一个桌面端、一个触屏端测试两种球赛的约战、传球、换人、结算及返回同游房间。
+
 ## 参考和局限
+
+- 足球的直塞、跟防和抢断参考 [eFootball 操作说明](https://www.konami.com/efootball/en/page/new_controls)，篮球的投篮节奏参考 [NBA 2K25 玩法介绍](https://newsroom.2k.com/news/nbar-2k25-reveals-new-gen-gameplay-enhancements-powered-by-proplay)。场地、动作、球路和小场规则为本项目自行实现。
 
 - [中大 2024 年 3 月平面图](https://www.sysu.edu.cn/images/map-east-2024.jpg)用于手工绘制游戏路网。校内通行条件可能已变化，请勿用于现实导航。
 - [图书馆正面](https://ischool.sysu.edu.cn/sites/default/files/inline-images/17_3.jpg)和[台阶上回望草坪](https://ischool.sysu.edu.cn/sites/default/files/inline-images/18_2.jpg)用于北门建模。北门 32 级台阶、4.96 米台阶总高和 5.2 米侧路高差是游戏参数，尚未实测。

@@ -1,0 +1,944 @@
+/* Entry points in the campus HUD, map and friends panel */
+#sportMap {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0 8px;
+}
+#sportMap button,
+#courtGate,
+#courtGate span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+#sportMap button {
+  flex: 1;
+  background: #225652;
+  padding: 11px 4px;
+  border-radius: 10px;
+  font-size: 14px;
+  color: #baf5d6;
+}
+#sportMap button + button {
+  background: #5f473b;
+  color: #ffce9e;
+}
+#sportMap svg,
+#courtGate svg,
+#club svg {
+  width: 21px;
+  height: 21px;
+  flex: none;
+}
+#courtGate {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(82px, 13vh, 135px);
+  transform: translateX(-50%);
+  padding: 10px 16px;
+  white-space: nowrap;
+  background: #062a32ee;
+  color: var(--gold);
+  border: 1px solid #e8fffd66;
+  border-radius: 30px;
+  font-weight: 800;
+  box-shadow: 0 5px 22px #0a1f2880;
+}
+#courtGate kbd {
+  color: white;
+}
+#courtGate[hidden],
+#club[hidden],
+#club [hidden],
+body.inClub > :not(#game, #club, script, style) {
+  display: none !important;
+}
+#roomPlayers .row.field {
+  display: flex;
+}
+#duelChoice {
+  background: #123e3d;
+  border: 1px solid #b6efd955;
+  color: #ffdf82;
+  border-radius: 9px;
+  min-height: 36px;
+  padding: 0 9px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+#club,
+#clubHome,
+#clubMatch,
+#courtInk,
+#sportModal {
+  position: fixed;
+  inset: 0;
+}
+#club {
+  --acid: #ffdf47;
+  --deep: #081e29;
+  --glass: #081c27cf;
+  --side: clamp(26px, 6vw, 128px);
+  --top: clamp(20px, 5vh, 70px);
+  color: white;
+}
+#club button {
+  display: inline-flex;
+  gap: 9px;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background 0.16s,
+    transform 0.12s;
+  outline-offset: 4px;
+  border-radius: 12px;
+  white-space: nowrap;
+}
+#club button:focus-visible {
+  outline: 2px solid white;
+}
+#club button:active,
+#courtButtons .pressed {
+  transform: scale(0.94);
+}
+#clubHome {
+  background:
+    linear-gradient(90deg, #061b27f7 0%, #081c2bd1 25%, #08172600 65%),
+    linear-gradient(0deg, #0a192370, transparent 45%, transparent 80%, #091d2955);
+}
+#clubHome header {
+  position: absolute;
+  top: var(--top);
+  left: var(--side);
+  right: var(--side);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.clubLogo {
+  display: flex;
+  gap: 13px;
+  align-items: center;
+  font-size: 22px;
+  letter-spacing: 0.09em;
+  font-weight: 900;
+  line-height: 1.1;
+}
+.clubLogo small {
+  display: block;
+  font: 800 9px/1 Arial;
+  letter-spacing: 0.2em;
+  margin-top: 5px;
+  color: #bde0db;
+}
+.clubLogo i {
+  display: grid;
+  place-items: center;
+  transform: skew(-11deg);
+  background: var(--acid);
+  width: 47px;
+  height: 41px;
+  border-radius: 6px 6px 16px;
+  color: var(--deep);
+  font: 1000 26px/1 Arial;
+  letter-spacing: -0.07em;
+}
+#sportExit,
+#sportTools button {
+  border: 1px solid #f4fbff47;
+  background: var(--glass);
+  padding: 0 17px;
+  height: 42px;
+  font-size: 14px;
+}
+#clubSheet {
+  position: absolute;
+  top: 53%;
+  left: var(--side);
+  width: clamp(366px, 36vw, 516px);
+  transform: translateY(-50%);
+}
+#sportTabs {
+  display: inline-flex;
+  gap: 3px;
+  border: 1px solid #c7f9ff32;
+  background: #071f29aa;
+  border-radius: 40px;
+  padding: 4px;
+}
+#sportTabs button {
+  border-radius: 40px;
+  min-height: 37px;
+  padding: 0 18px;
+  color: #d4e2e5;
+  font-size: 16px;
+}
+#sportTabs [aria-pressed='true'] {
+  background: white;
+  color: var(--deep);
+}
+#sportTitle {
+  display: flex;
+  align-items: baseline;
+  gap: 0.25em;
+  font-size: clamp(56px, 5.1vw, 80px);
+  margin-top: 0.42em;
+}
+#sportTitle h1 {
+  font-size: inherit;
+  line-height: 1.1;
+  font-weight: 1000;
+  transform: skew(-7deg);
+  margin: 0;
+  letter-spacing: -0.045em;
+}
+#sportTitle em {
+  color: var(--acid);
+  letter-spacing: -0.07em;
+  font: italic 1000 0.71em/1 Arial;
+}
+#sportVenue {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 15px 0 clamp(28px, 5.3vh, 58px);
+  color: #dfedea;
+  font-size: clamp(14px, 1.15vw, 18px);
+  white-space: nowrap;
+}
+#sportVenue svg {
+  width: 18px;
+  color: #a5f4d2;
+}
+.clubStart,
+#clubModes,
+#clubSheet footer {
+  display: flex;
+  gap: 10px;
+}
+#clubModes {
+  margin-top: 12px;
+}
+#sportCPU,
+#sportActions button:first-child {
+  background: var(--acid);
+  color: var(--deep);
+  border-color: transparent;
+  font-weight: 900;
+}
+#sportCPU {
+  flex: 1;
+  font-size: 22px;
+  letter-spacing: 0.06em;
+  box-shadow: 0 8px 34px #fcda371f;
+}
+#sportCPU svg {
+  width: 18px;
+}
+#sportLevel,
+#clubModes button,
+#sportActions button {
+  background: #1d3947ed;
+  border: 1px solid #d8feff33;
+}
+#sportLevel {
+  width: 30%;
+  height: 61px;
+  font-size: 16px;
+}
+#sportLevel i {
+  display: block;
+  width: 17px;
+  height: 16px;
+  background: linear-gradient(
+    90deg,
+    var(--acid) 0 28%,
+    transparent 28% 36%,
+    var(--acid) 36% 64%,
+    transparent 64% 72%,
+    #aac0c6 72%
+  );
+  clip-path: polygon(0 100%, 0 70%, 36% 70%, 36% 37%, 72% 37%, 72% 0, 100% 0, 100% 100%);
+}
+#sportLevel[data-level='2'] i {
+  background: var(--acid);
+}
+#sportLevel[data-level='0'] i {
+  background: linear-gradient(90deg, var(--acid) 0 28%, #aac0c6 28%);
+}
+#clubModes button {
+  flex: 1;
+  min-height: 53px;
+  font-size: clamp(14px, 1.1vw, 17px);
+  gap: 6px;
+}
+#clubModes svg {
+  color: #bfe7dd;
+}
+#clubSheet footer {
+  margin-top: 24px;
+  gap: 16px;
+  align-items: center;
+  font-size: 14px;
+  color: #dae8e7;
+}
+#sportHelp {
+  font-weight: bold;
+  color: white;
+  gap: 6px;
+}
+#sportHelp b {
+  border: 1.5px solid;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font: 900 13px/1 Arial;
+}
+#sportTip {
+  border-left: 1px solid #bacbc977;
+  padding-left: 16px;
+}
+#clubMatch {
+  pointer-events: none;
+}
+#courtInk {
+  width: 100%;
+  height: 100%;
+}
+#sportTools,
+#sportScore,
+#sportMode,
+#sportBanner,
+#sportEvent,
+#clubKeys {
+  position: absolute;
+  background: var(--glass);
+  box-shadow: 0 3px 18px #00172429;
+}
+#sportScore,
+#sportBanner,
+#sportEvent,
+#clubKeys {
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+#sportScore,
+#sportTools,
+#sportMode {
+  top: var(--pad);
+}
+#sportScore,
+#sportTools,
+#sportScore > div,
+#clubKeys {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#sportScore {
+  border: 1px solid #fff5;
+  border-radius: 13px;
+  overflow: hidden;
+  line-height: 1;
+  height: 58px;
+}
+#squad0,
+#squad1 {
+  width: clamp(100px, 12vw, 167px);
+  height: 100%;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 800;
+  position: relative;
+  padding: 0 12px;
+}
+#squad0 {
+  background: #00786e;
+}
+#squad1 {
+  background: #c44b20;
+}
+#sportScore .hasBall:after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: var(--acid);
+  height: 4px;
+}
+#sportScore span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+#sportScore b {
+  font: italic 900 31px/1 Arial;
+}
+#shotTime {
+  width: 85px;
+  flex-direction: column;
+  gap: 4px;
+  letter-spacing: 0.03em;
+}
+#shotTime small {
+  font: 800 11px/1 sans-serif;
+  color: var(--acid);
+}
+#shotTime.urgent small {
+  color: #ff7750;
+}
+#shotTime b {
+  font: 900 22px/1 sans-serif;
+  letter-spacing: 0.02em;
+}
+#sportTools {
+  right: var(--pad);
+  gap: 8px;
+  background: transparent;
+  box-shadow: none;
+}
+#sportTools button {
+  width: 45px;
+  padding: 0;
+}
+#sportTools button[aria-pressed='true'] {
+  color: var(--acid);
+  border-color: var(--acid);
+}
+#sportMode {
+  left: var(--pad);
+  display: grid;
+  gap: 4px;
+  line-height: 1.2;
+  font-size: 13px;
+  border-radius: 10px;
+  padding: 10px 16px;
+}
+#sportMode span {
+  color: #dcf5eb;
+}
+#sportEvent {
+  top: calc(var(--pad) + 68px);
+  font-size: 16px;
+  font-weight: 800;
+  padding: 8px 16px;
+  border-radius: 30px;
+  color: #adffdf;
+}
+#sportEvent.orange {
+  color: #ffcc9b;
+}
+#sportBanner {
+  top: 33%;
+  transform: translate(-50%, -50%) skew(-6deg);
+  display: grid;
+  gap: 7px;
+  padding: 16px 36px;
+  text-align: center;
+  border-radius: 13px;
+  border-left: 6px solid var(--acid);
+  background: #061f2def;
+}
+#sportBanner strong {
+  font-size: clamp(24px, 3vw, 43px);
+  line-height: 1.24;
+  color: var(--acid);
+}
+#sportBanner span {
+  font-size: 16px;
+}
+#sportBanner span:empty {
+  display: none;
+}
+#clubMatch.celebrate #sportBanner {
+  top: 68%;
+}
+#clubMatch.celebrate #courtTouch,
+#clubMatch.celebrate #clubKeys {
+  opacity: 0.24;
+}
+@media (max-aspect-ratio: 91/100) {
+  #clubMatch.celebrate #sportBanner {
+    top: 61%;
+  }
+  #clubMatch.celebrate.nearGoal #sportBanner {
+    top: 26%;
+  }
+}
+#clubKeys {
+  bottom: var(--pad);
+  font-size: 14px;
+  gap: 16px;
+  padding: 12px 20px;
+  border-radius: 12px;
+}
+#clubKeys b {
+  color: var(--acid);
+}
+#courtTouch {
+  display: none;
+}
+#sportModal {
+  display: grid;
+  place-items: center;
+  background: #05131d99;
+  backdrop-filter: blur(6px);
+  padding: 16px;
+}
+#sportModal section {
+  background: #0b2633;
+  border: 1px solid #d8feff3d;
+  border-radius: 22px;
+  width: min(470px, 100%);
+  padding: 26px;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  box-shadow: 0 18px 64px #0010164d;
+}
+#sportModal section,
+#sportModal section * {
+  touch-action: pan-y;
+}
+#sportModal small {
+  color: #89e3c6;
+  font-size: 14px;
+}
+#sportHeadline {
+  margin: 9px 0 14px;
+  line-height: 1.3;
+  font-size: 30px;
+}
+#sportDesc {
+  color: #d4e8e8;
+  font-size: 15px;
+  line-height: 1.65;
+}
+#sportDesc p {
+  margin: 14px 0;
+}
+.clubRule {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 15px;
+}
+.clubRule b {
+  color: var(--acid);
+}
+#sportActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 20px;
+}
+#sportActions button {
+  flex: 1;
+  min-height: 47px;
+  padding: 0 15px;
+}
+#sportActions button:first-child {
+  flex: 0 0 100%;
+  font-size: 18px;
+}
+#sportStats > div {
+  display: grid;
+  grid-template-columns: 1fr 2fr 1fr;
+  text-align: center;
+  align-items: center;
+  border-bottom: 1px solid #ffffff24;
+  font-size: 14px;
+}
+#sportStats b {
+  color: #77e2c7;
+  font: 900 22px/1.7 Arial;
+}
+#sportStats b:last-child {
+  color: #ffa27d;
+}
+
+@media (pointer: coarse), (max-width: 680px) {
+  #courtGate {
+    bottom: max(186px, 29vh);
+  }
+  #courtGate kbd,
+  #clubKeys {
+    display: none;
+  }
+  #courtTouch {
+    display: block;
+  }
+  #courtButtons,
+  #courtPad {
+    position: absolute;
+    bottom: max(18px, env(safe-area-inset-bottom));
+    pointer-events: auto;
+  }
+  #courtPad {
+    left: max(18px, env(safe-area-inset-left));
+    width: 125px;
+    height: 125px;
+    border: 2px solid #ffffff91;
+    border-radius: 50%;
+    background: #071f305c;
+  }
+  #courtPad b,
+  #courtPad i {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    height: 44%;
+    width: 44%;
+    background: white;
+    border-radius: 50%;
+    box-shadow: 0 2px 14px #05131d6b;
+  }
+  #courtPad i {
+    width: 90%;
+    height: 90%;
+    opacity: 0.8;
+    clip-path: polygon(
+      44% 8%,
+      50% 0,
+      56% 8%,
+      92% 44%,
+      100% 50%,
+      92% 56%,
+      56% 92%,
+      50% 100%,
+      44% 92%,
+      8% 56%,
+      0 50%,
+      8% 44%
+    );
+  }
+  #courtPad i:before {
+    content: '';
+    position: absolute;
+    inset: 6%;
+    background: #28454c;
+    transform: rotate(45deg);
+  }
+  #courtButtons {
+    right: max(18px, env(safe-area-inset-right));
+    width: 168px;
+    height: 152px;
+    pointer-events: none;
+  }
+  #courtButtons button {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    border: 1px solid #ffffffb5;
+    background: #061927ce;
+    box-shadow: 0 3px 13px #0a19233b;
+    font-size: 15px;
+    font-weight: 900;
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+  }
+  #courtButtons button[data-action='shoot'] {
+    width: 79px;
+    height: 79px;
+    background: var(--acid);
+    color: var(--deep);
+    font-size: 19px;
+  }
+  #courtButtons button[data-action='pass'] {
+    right: 89px;
+    background: #93fbd7;
+    color: var(--deep);
+    width: 65px;
+    height: 65px;
+  }
+  #courtButtons button[data-action='skill'] {
+    right: 83px;
+    bottom: 76px;
+  }
+  #courtButtons button[data-action='sprint'] {
+    right: 14px;
+    bottom: 90px;
+  }
+  #courtButtons button.pressed {
+    filter: brightness(1.2);
+    border: 3px solid white;
+    transform: scale(0.89);
+  }
+  .clubPair #courtTouch {
+    display: none;
+  }
+}
+@media (max-width: 850px) {
+  #club {
+    --side: 4vw;
+  }
+  #sportMode {
+    font-size: 12px;
+    padding: 8px;
+    width: max-content;
+    max-width: 23vw;
+  }
+  #sportScore {
+    height: 50px;
+  }
+  #sportScore > div {
+    font-size: 13px;
+    padding: 0 6px;
+    gap: 6px;
+  }
+  #sportScore b {
+    font-size: 24px;
+  }
+  #shotTime b {
+    font-size: 18px;
+  }
+  #shotTime {
+    width: 70px;
+  }
+  #sportTools button {
+    width: 39px;
+    height: 39px;
+  }
+  #sportEvent {
+    top: calc(var(--pad) + 57px);
+    font-size: 14px;
+  }
+  #clubKeys {
+    font-size: 12px;
+  }
+}
+@media (max-aspect-ratio: 91/100) {
+  #clubHome {
+    background: linear-gradient(
+      0deg,
+      #051723 0%,
+      #071e2aee 26%,
+      #0d243399 47%,
+      transparent 63%,
+      transparent 81%,
+      #081c2780
+    );
+  }
+  #clubSheet {
+    width: min(90vw, 472px);
+    top: auto;
+    left: 50%;
+    bottom: max(4.7vh, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+  }
+  #club {
+    --side: 5vw;
+    --top: 3vh;
+  }
+  #sportTitle {
+    font-size: clamp(44px, 13vw, 65px);
+    margin-top: 16px;
+  }
+  #sportVenue {
+    margin: 10px 0 22px;
+    font-size: clamp(12px, 3.55vw, 16px);
+  }
+  #sportLevel {
+    height: 54px;
+  }
+  #sportTabs button {
+    min-height: 34px;
+    padding: 0 13px;
+    font-size: 15px;
+  }
+  #clubModes button {
+    min-height: 48px;
+    font-size: 14px;
+    gap: 4px;
+  }
+  #clubModes svg {
+    width: 17px;
+  }
+  #clubSheet footer {
+    font-size: 13px;
+    margin-top: 18px;
+  }
+  .clubLogo {
+    font-size: 18px;
+  }
+  .clubLogo i {
+    height: 36px;
+    width: 40px;
+    font-size: 22px;
+  }
+  #sportExit {
+    padding: 0 12px;
+    height: 37px;
+    font-size: 13px;
+  }
+  #sportBanner {
+    top: 29%;
+  }
+}
+@media (max-width: 620px) {
+  #sportScore {
+    top: 12px;
+    height: 46px;
+  }
+  #squad0,
+  #squad1 {
+    width: clamp(84px, 28vw, 136px);
+  }
+  #sportTools,
+  #sportMode {
+    top: 69px;
+  }
+  #sportMode {
+    max-width: 33vw;
+    font-size: 11px;
+    padding: 6px 9px;
+  }
+  #sportEvent {
+    top: 117px;
+  }
+  #sportActions button {
+    font-size: 14px;
+    padding: 0 11px;
+  }
+  #sportModal section {
+    padding: 18px;
+  }
+  #sportDesc {
+    font-size: 14px;
+  }
+}
+@media (max-height: 690px) {
+  #sportVenue {
+    margin: 8px 0 15px;
+  }
+  #clubSheet footer {
+    margin-top: 14px;
+  }
+  #sportTitle {
+    font-size: clamp(40px, 6.6vh, 50px);
+    margin-top: 12px;
+  }
+  #sportLevel {
+    height: 46px;
+  }
+  #sportCPU {
+    font-size: 18px;
+  }
+  #clubModes {
+    margin-top: 8px;
+  }
+  #clubModes button {
+    min-height: 42px;
+  }
+  #sportTabs button {
+    min-height: 30px;
+    font-size: 14px;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #club {
+    --top: 14px;
+  }
+  #clubSheet {
+    top: 56%;
+    width: clamp(280px, 46vw, 370px);
+  }
+  .clubLogo {
+    font-size: 16px;
+    gap: 8px;
+  }
+  .clubLogo i {
+    width: 34px;
+    height: 30px;
+    font-size: 19px;
+  }
+  .clubLogo small {
+    font-size: 8px;
+    margin-top: 2px;
+  }
+  #sportExit {
+    height: 35px;
+  }
+  #sportTitle {
+    font-size: 34px;
+    margin-top: 10px;
+  }
+  #clubModes button {
+    font-size: 13px;
+    gap: 4px;
+  }
+  #sportVenue {
+    font-size: 12px;
+    margin: 5px 0 12px;
+  }
+  #clubSheet footer {
+    font-size: 12px;
+    margin-top: 10px;
+  }
+  #clubSheet svg {
+    width: 17px;
+  }
+  #sportLevel {
+    font-size: 13px;
+    gap: 5px;
+  }
+  #courtGate {
+    bottom: 28vh;
+  }
+  #sportBanner {
+    top: 42%;
+    padding: 10px 24px;
+  }
+  #sportEvent {
+    top: calc(var(--pad) + 55px);
+    font-size: 13px;
+  }
+  #courtPad,
+  #courtButtons {
+    transform: scale(0.88);
+    transform-origin: bottom right;
+  }
+  #courtPad {
+    transform-origin: bottom left;
+  }
+}
+@media (max-width: 370px), (max-height: 340px) {
+  #sportLevel i,
+  #clubModes svg,
+  .clubLogo small {
+    display: none;
+  }
+  #clubModes button {
+    font-size: 13px;
+  }
+  #sportLevel {
+    gap: 4px;
+  }
+  #clubSheet footer {
+    gap: 8px;
+    font-size: 12px;
+  }
+  #courtPad {
+    width: 102px;
+    height: 102px;
+  }
+  #courtButtons {
+    transform: scale(0.85);
+    transform-origin: bottom right;
+  }
+}
+@media (max-height: 340px) and (orientation: landscape) {
+  .clubLogo {
+    visibility: hidden;
+  }
+  #clubSheet {
+    top: 50%;
+  }
+}

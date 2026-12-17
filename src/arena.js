@@ -4,6 +4,7 @@ import { stage } from './duelStage.js'
 import { effects } from './duelEffects.js'
 import { ringControls } from './duelControls.js'
 import { duelLink } from './duelLink.js'
+import { ballClub } from './ballClub.js'
 import skin from './duel.css' with { type: 'text' }
 
 const text = (el, value) => {
@@ -183,14 +184,25 @@ export function createArena({ canStart, release, style, unlock, audio, toast, op
   const stances = ['不防御', '站立防御', '下蹲防御']
   let practiceGuard = 0
   const online = () => mode === 'online'
-  const canPlay = () => !mode && canStart()
+  const canPlay = () => !mode && !club.active && canStart()
   const veil = $('ringVeil')
+  const club = ballClub({
+    canPlay,
+    release,
+    style,
+    unlock,
+    audio,
+    toast,
+    openFriends,
+    getLink: () => link,
+  })
   const link = __ROOMS__
     ? duelLink({
         canPlay,
         toast,
-        exit,
-        begin: (people, seat) => start('online', people, seat),
+        exit: () => (club.active ? club.exit() : exit()),
+        begin: (people, seat, sport) =>
+          sport ? club.online(sport, people, seat) : start('online', people, seat),
       })
     : null
   if (link) text($('dojoOpen').querySelector('small'), '练习 · 双人 · 约战　B')
@@ -401,6 +413,7 @@ export function createArena({ canStart, release, style, unlock, audio, toast, op
     if (document.hidden) blur()
   })
   function draw(now, dt) {
+    if (club.active) return club.draw(now, dt)
     if (!mode || (overlay && !online() && !first)) return
     const lobby = mode === 'home'
     let session
@@ -428,10 +441,12 @@ export function createArena({ canStart, release, style, unlock, audio, toast, op
   }
   return {
     home,
+    courts: club.home,
+    gate: club.gate,
     draw,
     link,
     get active() {
-      return !!mode
+      return !!mode || club.active
     },
   }
 }

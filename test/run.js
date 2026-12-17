@@ -188,7 +188,7 @@ try {
         })
         assert.deepEqual(overlaps, [], '窄屏按键或速度表重叠 ' + JSON.stringify(overlaps))
       }
-      for (const width of [681, 881, 1011, 1081, 1321]) {
+      for (const width of [681, 881, 1011, 1081, 1321, 1460, 1461]) {
         await page.setViewportSize({ width, height: 620 })
         assert.ok(
           await page.evaluate(() => {
@@ -223,6 +223,22 @@ try {
       await page.locator('#ringChoices button').filter({ hasText: '返回校园' }).click()
       await page.locator('#gtPanel').waitFor()
       assert.equal(await page.locator('#mode').textContent(), '木棉 GT', '退出擂台应保留载具')
+      await page.keyboard.press('t')
+      await page.locator('#clubHome').waitFor()
+      assert.equal(await page.locator('#sportFriends').isVisible(), false)
+      for (const sport of ['football', 'basketball']) {
+        await page.locator('#sportTabs [data-sport=' + sport + ']').click()
+        await page.locator('#sportPractice').click()
+        await page.locator('#sportBanner').waitFor({ state: 'hidden' })
+        await page.keyboard.press('f')
+        await page.locator('#squad1 b').filter({ hasText: '1' }).waitFor()
+        await page.keyboard.press('Escape')
+        await page.locator('#sportHome').click()
+      }
+      await page.locator('#sportExit').click()
+      await page.locator('#gtPanel').waitFor()
+      assert.equal(await page.locator('#mode').textContent(), '木棉 GT', '退出球赛应保留载具')
+      console.log('离线足球、篮球、返回校园保留跑车通过')
       // First desktop width after the touch layout. The speedometer is
       // wider than the map, so the keyboard hints need an asymmetric gap.
       await page.setViewportSize({ width: 681, height: 560 })

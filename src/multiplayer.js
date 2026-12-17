@@ -34,7 +34,7 @@ export function multiplayer({
   const peers = companions(models, ground)
   if (matchMedia('(pointer:coarse), (max-width:680px)').matches)
     $('streetGuide').textContent =
-      '同房间下车就能交手。按住「出拳」连击，按住「格挡」防正面。减速 + 踢腿可低扫，前进 + 闪避可前滚。想打擂台再点「约战」。'
+      '同房间下车就能交手。按住「出拳」连击，按住「格挡」防正面。减速 + 踢腿可低扫，前进 + 闪避可前滚。也可在成员列表选择项目约战。'
   button.hidden = false
   let client,
     room = '',
@@ -148,7 +148,7 @@ export function multiplayer({
           fight.className = 'duelChallenge'
           fight.textContent = '约战'
           fight.setAttribute('aria-label', '约战 ' + u.name)
-          fight.onclick = () => duels.challenge(u.id)
+          fight.onclick = () => duels.challenge(u.id, $('duelChoice').value || undefined)
           row.append(b, fight)
         }
         list.append(row)
@@ -458,7 +458,8 @@ export function multiplayer({
   })
   followInvite()
   return {
-    open() {
+    open(sport) {
+      if (sport !== undefined) $('duelChoice').value = sport
       open()
       if (myId) updateList()
     },

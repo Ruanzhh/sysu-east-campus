@@ -2,6 +2,7 @@ import { zoneAt, zoneArrival } from '../online/survival.js'
 import { supplies, kindAt } from '../src/supplies.js'
 import { test } from 'node:test'
 import { matchState, fightStep } from '../src/duel.js'
+import { playKey } from '../src/ballGame.js'
 import assert from 'node:assert/strict'
 import { memoryDB } from '../online/preview.js'
 import { roomAPI, lifetime, silence } from '../online/room.js'
@@ -32,6 +33,103 @@ async function service(t) {
     if (body.room) assert.ok(!JSON.stringify(reply).includes(body.room))
     return reply
   }
+}
+for (const sport of ['football', 'basketball']) {
+  test(sport + ' · 两台设备按不同间隔发送移动与蓄力，进球和重新开球同步', async (t) => {
+    const send = await service(t)
+    const a = participant(),
+      { room } = await send(a)
+    const b = participant(room)
+    const peer = (await send(b)).self
+    const duel = (p, cmd, fields, tick = 0) =>
+      send(
+        { op: 'duel', room, session: p.session, cmd, ...fields },
+        200,
+        1000 + Math.ceil((tick * 1000) / 60),
+      )
+    const { id } = await duel(a, 'offer', { peer, sport })
+    await duel(b, 'accept', { id, sport })
+    const drive = playKey.sprint | playKey.right
+    const hoop = sport === 'basketball'
+    // Use the open lane, straighten out, then release in the green interval.
+    const inputs = hoop
+      ? [
+          [101, drive | playKey.down],
+          [135, drive],
+          [211, playKey.shoot],
+          [245, 0],
+        ]
+      : [
+          [201, drive | playKey.down],
+          [238, drive],
+          [304, playKey.shoot],
+          [336, 0],
+        ]
+    const keys = (player, step, through) => {
+      const changes = player === a ? inputs.filter(([t]) => t > through - step && t <= through) : []
+      const held = player === a ? inputs.findLast(([t]) => t <= through)?.[1] || 0 : 0
+      return duel(
+        player,
+        'keys',
+        { id, seq: 1 + through / step, through, changes, held, press: 0 },
+        through,
+      )
+    }
+    for (let tick = 0; tick <= 504; tick += 6) {
+      if (tick % 12 === 0) await keys(a, 12, tick)
+      if (tick % 18 === 0) await keys(b, 18, tick)
+      if (tick !== 360 && tick !== 504) continue
+      const first = (await duel(a, 'state', { id }, tick)).game
+      const second = (await duel(b, 'state', { id }, tick)).game
+      assert.deepEqual(first, second)
+      assert.deepEqual(first.score, [hoop ? 2 : 1, 0])
+      assert.equal(first.stats[0].shots, 1)
+      assert.equal(first.stats[0].made, 1)
+      if (tick === 360) assert.equal(first.stage, 'point')
+      else {
+        assert.equal(first.stage, 'play')
+        assert.equal(first.offense, 1)
+        assert.equal(first.ball.owner, 1)
+      }
+    }
+  })
+  test(sport + ' · 约球项目不可替换，裁判统一推进两端，旁观者不能控制、虚报进球或认输', async (t) => {
+    const send = await service(t)
+    const a = participant(),
+      { room } = await send(a)
+    const b = participant(room),
+      c = participant(room)
+    const peer = (await send(b)).self
+    await send(c)
+    const duel = (p, cmd, fields = {}, now = 1000) =>
+      send({ op: 'duel', room, session: p.session, cmd, ...fields }, 200, now)
+    assert.equal((await duel(a, 'offer', { peer, sport: 'not-a-mode' })).error, 'invalid')
+    const { id } = await duel(a, 'offer', { peer, sport })
+    const snapshot = await send({ ...b, op: 'sync', sequence: 2 })
+    assert.equal(snapshot.duel.sport, sport)
+    assert.equal((await duel(b, 'accept', { id })).error, 'invalid')
+    assert.equal((await duel(c, 'accept', { id, sport })).error, 'denied')
+    const start = await duel(b, 'accept', { id, sport })
+    assert.equal(start.game.sport, sport)
+    assert.equal(start.game.players.length, sport === 'football' ? 6 : 4)
+    const keys = (p, seq, held, ms) =>
+      duel(p, 'keys', { id, seq, held, press: held, score: [999, 999] }, ms)
+    assert.equal((await keys(c, 1, 2, 1000)).error, 'denied')
+    assert.equal((await keys(b, 1, 512, 1000)).error, 'invalid')
+    await keys(a, 1, 0, 1000)
+    await keys(b, 1, 0, 1000)
+    await keys(a, 2, 2, 2650)
+    const running = await keys(a, 3, 0, 3050)
+    assert.ok(running.game.players[0].x > start.game.players[0].x)
+    const peerView = await duel(b, 'state', { id }, 3050)
+    assert.deepEqual(running.game, peerView.game)
+    assert.deepEqual(peerView.game.score, [0, 0])
+    assert.equal((await duel(c, 'quit', { id }, 3100)).error, 'denied')
+    const result = await duel(b, 'quit', { id }, 3120)
+    assert.equal(result.game.winner, 0)
+    assert.equal(result.game.stage, 'end')
+    assert.equal((await duel(a, 'state', { id }, 3200)).game.reason, '认输')
+  })
 }
 test('擂台只允许同房指定玩家应战和输入，邀请可撤回、过期，不能与报名混用', async (t) => {
   const send = await service(t)

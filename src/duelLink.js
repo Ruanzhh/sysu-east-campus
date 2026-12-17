@@ -29,9 +29,11 @@ export function duelLink({ canPlay, begin, exit, toast }) {
     if (party.open) {
       if (notice.parentNode !== party) party.querySelector('.row').after(notice)
     } else if (notice.parentNode !== document.body) document.body.append(notice)
+    const title =
+      offer.sport === 'football' ? '足球 3V3' : offer.sport === 'basketball' ? '篮球 2V2' : ''
     notice.firstChild.textContent = home
-      ? '等待 ' + (target?.name || '对方') + ' 应战'
-      : (target?.name || '好友') + ' 邀你上擂台'
+      ? (title ? title + ' · ' : '') + '等待 ' + (target?.name || '对方') + ' 应战'
+      : (target?.name || '好友') + (title ? ' 邀你参加 ' + title : ' 邀你上擂台')
     $('duelYes').hidden = home
     $('duelNo').textContent = home ? '撤回' : '婉拒'
     notice.hidden = false
@@ -39,7 +41,7 @@ export function duelLink({ canPlay, begin, exit, toast }) {
   $('party').addEventListener('close', showOffer)
   const reasons = {
     settling: '上一场正在结算，请稍后再约战',
-    busy: '擂台有人约战或对手已报名其他比赛',
+    busy: '房间已有约战或对手已报名其他比赛',
     invalid: '无法发起这场约战',
     expired: '房间已断开',
     stale: '这场约战已结束',
@@ -131,7 +133,7 @@ export function duelLink({ canPlay, begin, exit, toast }) {
       ping: 0,
     })
     receive(s, packet)
-    begin(packet.people, s.slot)
+    begin(packet.people, s.slot, packet.sport)
     if (!s.done) schedule(s, 0)
   }
   async function command(cmd) {
@@ -161,7 +163,7 @@ export function duelLink({ canPlay, begin, exit, toast }) {
     }
   }
   $('duelYes').onclick = () => {
-    if (offer && canPlay()) command({ cmd: 'accept', id: offer.id })
+    if (offer && canPlay()) command({ cmd: 'accept', id: offer.id, sport: offer.sport })
   }
   $('duelNo').onclick = () => {
     if (offer) command({ cmd: 'cancel', id: offer.id })
@@ -171,10 +173,10 @@ export function duelLink({ canPlay, begin, exit, toast }) {
     get waiting() {
       return !!offer && offer.ids[0] === me
     },
-    challenge(id) {
+    challenge(id, sport) {
       if (!canPlay()) return message('请先结束当前玩法或取消报名')
       if (offer) return message('请先处理当前的约战')
-      command({ cmd: 'offer', peer: id })
+      command({ cmd: 'offer', peer: id, sport })
     },
     sync(packet, client) {
       room = client
