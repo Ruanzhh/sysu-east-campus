@@ -25,8 +25,8 @@ export function portrait(parent, index, skin, ride) {
     )
   }
   function surface(c, n, m, f, direction = 1) {
-    n = Math.max(5, Math.round(n * 0.46))
-    m = Math.max(4, Math.round(m * 0.4))
+    n = Math.max(5, Math.round(n * (index === 9 ? 0.85 : 0.46)))
+    m = Math.max(4, Math.round(m * (index === 9 ? 0.8 : 0.4)))
     const g = new T.PlaneGeometry(1, 1, n, m),
       a = g.attributes.position
     for (let j = 0; j <= m; j++)
@@ -66,9 +66,9 @@ export function portrait(parent, index, skin, ride) {
         ]
       : [
           [-1.28, 0.01, 0.62, 0.58],
-          [-1.244, 0.268, 0.846, 0.33],
-          [-1.134, 0.487, 0.911, -0.167],
-          [-0.97, 0.675, 0.937, -0.53],
+          [-1.244, 0.33, 0.846, 0.33],
+          [-1.134, 0.54, 0.911, -0.167],
+          [-0.97, 0.727, 0.937, -0.53],
           [-0.69, 0.852, 0.962, -0.867],
           [-0.32, 0.959, 0.996, -1.019],
           [0.04, 0.977, 0.988, -1.123],
@@ -173,7 +173,7 @@ export function portrait(parent, index, skin, ride) {
       const x = s * ((hai ? 0.196 : qian ? 0.233 : 0.222) + 0.421 * u),
         y =
           (hai ? 0.099 - 0.035 * u : qian ? 0.079 + 0.024 * u : 0.063 + 0.048 * u) +
-          sin(P * u) ** 0.79 * ((hai ? -0.05 : -0.059) + (hai ? 0.116 : qian ? 0.119 : 0.149) * v)
+          sin(P * u) ** 0.79 * ((hai ? -0.05 : -0.059) + (hai ? 0.116 : qian ? 0.119 : 0.165) * v)
       return [x, y, depth(x, y) + 0.006 + sin(P * u) * (0.031 + 0.012 * sin(P * v))]
     }
     surface(0xffead1, 36, 10, eye, s)
@@ -234,10 +234,10 @@ export function portrait(parent, index, skin, ride) {
       return [x, y, depth(x, y) + 0.024]
     }
     const t = 2 * u - 1,
-      x = (qian ? 0.382 : 0.393) * t,
+      x = (qian ? 0.382 : 0.361) * t,
       y =
         (qian ? -0.703 : -0.765) +
-        (qian ? -0.038 : -0.012) * t * t -
+        (qian ? -0.038 : -0.015) * t * t -
         0.006 * t +
         0.008 * cos(2 * P * t) * sin(P * u)
     return [x, y, depth(x, y) + 0.024]

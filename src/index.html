@@ -790,8 +790,11 @@
     }
   #wardrobe{color:#fff5df;background:#103e3c;border:1px solid #e0c082;border-radius:22px;padding:16px;width:min(376px,94vw);max-height:94dvh;touch-action:pan-y;text-align:center}
 #wardrobe::backdrop{background:#051a22b8}
-#wardrobe canvas{display:block;width:min(100%,50dvh);margin:auto;cursor:grab;touch-action:none}
+#wardrobe canvas{display:block;width:min(100%,38dvh);margin:auto;cursor:grab;touch-action:none}
 #wardrobe .portrait{margin:10px 0;border-radius:14px;background:radial-gradient(ellipse at 44% 35%,#f8ebcb,#82bfb1)}
+#wardrobe .tints button{width:26px;height:26px;padding:0;margin:4px;border:2px solid #fff8}
+#wardrobe :is(.hats,.pets) button{margin:3px;padding:7px 12px}
+#wardrobe .pets{margin-bottom:10px}
 #wardrobe .looks{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:12px 0}
 #wardrobe button,#looksBtn{background:#235955;color:white;padding:9px 14px;border-radius:14px}
 #wardrobe [aria-pressed=true]{outline:2px solid #ffcf77}

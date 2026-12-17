@@ -1,6 +1,6 @@
 import { droppedItems, speedLimit } from '../src/supplies.js'
 import { duelRequest, duelSummary } from './duel.js'
-import { looks } from '../src/looks.js'
+import { looks, validOutfit } from '../src/looks.js'
 import { tableRequest } from './mahjong.js'
 import { survival, zoneAt } from './survival.js'
 import { scope } from '../src/seventhRules.js'
@@ -58,7 +58,9 @@ function validPose(p) {
   // Only the six-storey south college wings rise above the dining floors.
   return (
     ((p.length === 6 && vehicle === 0) ||
-      (p.length === 7 && validLook && (vehicle === 0 || level === 0))) &&
+      ((p.length === 7 || (vehicle === 0 && p.length === 8 && validOutfit(p[7]))) &&
+        validLook &&
+        (vehicle === 0 || level === 0))) &&
     level >= 0 &&
     (level <= 10 || (x >= -316 && x <= -89 && z >= 14 && z <= 142 && level <= 24))
   )

@@ -1,7 +1,8 @@
+import { decorate, follower } from './accessories.js'
 import { leadDistance, snapshotLag } from './roomTiming.js'
 import { equipGloves, equipRifle } from './attackFx.js'
 import { T, $, cam, scene, V, pi, sin, cos, abs, min, hypot } from './engine.js'
-import { lookFor } from './looks.js'
+import { lookFor, outfitParts } from './looks.js'
 import { colors } from './room-protocol.js'
 import { seatRider } from './actors.js'
 import { makePerson, animatePerson } from './people.js'
@@ -31,6 +32,7 @@ function avatar({ bike, brake }, user) {
   scene.add(scooter)
   const [x, z, yaw] = user.pose
   return {
+    pet: follower(scene),
     scooter,
     seated,
     walking,
@@ -45,6 +47,7 @@ function avatar({ bike, brake }, user) {
     tick: -1,
     remove() {
       scene.remove(scooter, seated, walking)
+      this.pet.remove()
       this.gt?.remove()
       rideRig.skeleton.dispose()
       walkRig.skeleton.dispose()
@@ -98,6 +101,7 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
           p.walkRig.setStyle(style)
           p.rideRig.setStyle(style)
         }
+        decorate(p.walkRig, u.pose[4] ? 0 : (u.pose[7] ?? 0))
         p.user = u
         p.tick = u.tick
         p.updated = now
@@ -117,7 +121,8 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
   }
   function draw(now, dt, me, car) {
     for (const p of peers.values()) {
-      const [x, z, yaw, v, ride, level = 0, , slip = 0, effect = 0, steer = 0] = p.user.pose
+      const [x, z, yaw, v, ride, level = 0, , extra = 0, effect = 0, steer = 0] = p.user.pose
+      const slip = ride === 2 ? extra : 0
       const age = (now - p.updated) / 1000
       // Predict only a small part of the next network tick. Stop when stale
       // and snap large scene jumps instead of riding through buildings.
@@ -134,6 +139,14 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
       if (visible && ride === 2) p.gt ??= makeGT()
       if (p.gt) p.gt.root.visible = visible && ride === 2
       p.walking.visible = visible && !ride
+      p.pet.step(
+        p.walking.visible && !p.user.playing ? outfitParts(extra).pet : 0,
+        p.x,
+        p.z,
+        p.yaw,
+        (a, b) => floorAt(a, b, level),
+        dt,
+      )
       if (!visible) {
         p.label.hidden = true
         continue

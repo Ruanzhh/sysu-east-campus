@@ -1,3 +1,4 @@
+import { follower } from './accessories.js'
 import { speedLimit } from './supplies.js'
 import { isRanged, shotAngles } from './rangedAim.js'
 import { poker } from './poker.js'
@@ -140,6 +141,7 @@ bake()
 
 const { bike, brake, rider, walker, npcs } = createActors()
 const closet = wardrobe(walker, rider)
+const petFollower = follower(scene)
 const gt = garage({ roadHeight, pitch, collision, isEntry, toast })
 const findPath = createNavigator()
 let onDeck = false
@@ -998,6 +1000,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
   updateTiles(x, z)
   equipGloves(walker, team?.match.loot.gear === 'glove')
   equipRifle(walker, team?.match.loot.gear === 'sniper')
+  petFollower.step(!riding && !team?.match.active ? closet.pet : 0, x, z, yaw, floorAt, dt)
   team?.draw(now, dt)
   drawAttacks(now)
   if (team?.match.active) {
@@ -2121,6 +2124,7 @@ if (__ROOMS__) {
     ground: { roadHeight, floorAt, pitch, wrap },
     sample: () => {
       const pose = samplePlayer()
+      if (!pose[4] && closet.outfit) return [...pose.slice(0, 5), pose[5] ?? 0, closet.id, closet.outfit]
       return closet.id && pose[4] !== 2 ? [...pose.slice(0, 5), pose[5] ?? 0, closet.id] : pose
     },
     hero: street.hero,

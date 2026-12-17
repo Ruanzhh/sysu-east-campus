@@ -1134,3 +1134,41 @@ test('狙击枪腰射有散布，开镜和流光球保持准星精度', (t) => {
   assert.ok(Math.abs(aim('sniper', true)[0]) < 1e-6)
   assert.deepEqual(aim('spark', false), aim('spark', true))
 })
+
+test('步行形象同步宠物和头饰，拒绝非法组合并兼容旧版姿态', async (t) => {
+  const send = await service(t)
+  const owner = participant()
+  const pose = [0, -90, 0, 0, 0, 0, 4, 75]
+  const { room } = await send({ ...owner, pose })
+  const guest = participant(room)
+  const state = await send(guest)
+  assert.deepEqual(state.players[0].pose, pose)
+  for (const code of [76, -1, 1.5])
+    await send({ ...owner, room, op: 'sync', sequence: 2, pose: [...pose.slice(0, 7), code] }, 400)
+  const reset = await send({ ...owner, room, op: 'sync', sequence: 2, pose: pose.slice(0, 7) })
+  assert.deepEqual(reset.players[0].pose, pose.slice(0, 7))
+})
+
+import { outfitParts, outfitCode, validOutfit } from '../src/looks.js'
+import { petModel, follower } from '../src/accessories.js'
+import { Scene } from 'three'
+test('三种宠物可切换、落地跟随和收起，头饰搭配可还原', () => {
+  for (let id = 0; id <= 75; id++) {
+    const { pet, hat, color } = outfitParts(id)
+    assert.ok(validOutfit(id))
+    assert.equal(outfitCode(pet, hat, color), id)
+  }
+  const scene = new Scene(),
+    buddy = follower(scene)
+  for (const id of [1, 2, 3]) {
+    assert.equal(petModel(id).children.filter((c) => c.name).length, 4)
+    buddy.step(id, 0, 0, 0, () => 0, 0.016)
+    assert.equal(scene.children.length, 1)
+    const body = scene.children[0],
+      start = body.position.z
+    buddy.step(id, 0, 1, 0, () => 0, 0.016)
+    assert.ok(body.visible && body.position.z > start)
+  }
+  buddy.step(0)
+  assert.equal(scene.children.length, 0)
+})
