@@ -138,6 +138,10 @@ export function connectRoom({ room, name, sample, fighting, match, theatre, read
       }
       stop('', !suspended)
     },
+    async duel(cmd) {
+      if (!enrolled || ended) throw Error('expired')
+      return request({ ...cmd, ...message('duel') })
+    },
     mahjong(cmd) {
       if (!enrolled || ended) throw Error('expired')
       return request({ ...cmd, ...message('mahjong') })

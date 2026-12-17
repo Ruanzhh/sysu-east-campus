@@ -282,7 +282,12 @@ function runScenarios() {
     for (const fps of [20, 60, 120]) {
       choose()
       press('KeyF')
-      for (let i = 0; i < Math.ceil(fps * 1.26); i++) advanceFrame(1 / fps)
+      const sequence = new Set()
+      for (let i = 0; i < Math.ceil(fps * 1.26); i++) {
+        advanceFrame(1 / fps)
+        if (hero.action?.kind === 'punch') sequence.add(hero.action.kick ? 'kick' : hero.action.side)
+      }
+      expect([...sequence].join(',') === '-1,1,kick', '左右拳接抬腿踢 ' + fps)
       keys.KeyF = false
       expect(
         target.hp === 0 && target.action?.kind === 'down' && street.draw(playerHere()).combo === 3,

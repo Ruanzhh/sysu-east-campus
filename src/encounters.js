@@ -96,6 +96,8 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
       ready: 0,
       close: 0,
       hand: 1,
+      form: 0,
+      lastSwing: -1,
     })
     for (const n of npcs) {
       if (!keepPeople) restore(n)
@@ -231,8 +233,12 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
         sound('hi')
       }
     } else {
-      hero.hand *= -1
+      // The third quick attack is a kick. Weapons keep their original swing.
+      hero.form = hero.survival ? 0 : clock - hero.lastSwing < 0.76 ? (hero.form % 3) + 1 : 1
+      hero.lastSwing = clock
+      hero.hand = hero.form ? (hero.form === 2 ? 1 : -1) : -hero.hand
       const a = act(hero, 'punch', 0.435, hero.hand)
+      a.kick = hero.form === 3
       a.target = n
       a.dir = me.yaw
       a.lunge = n ? clamp(distance(me, n) - 1.01, -0.32, 0.8) : 0
@@ -477,6 +483,7 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
     hero,
     setSurvival(on) {
       hero.survival = on
+      hero.form = 0
       hero.wounds = 0
       npcs = on ? [] : locals
       if (on) {

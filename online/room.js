@@ -1,3 +1,4 @@
+import { duelRequest, duelSummary } from './duel.js'
 import { looks } from '../src/looks.js'
 import { tableRequest } from './mahjong.js'
 import { survival, zoneAt } from './survival.js'
@@ -91,10 +92,11 @@ export async function roomAPI(request, db, now = Date.now()) {
   const { op, sequence, pose, nickname = '', theatre = 0 } = msg
   if (theatre !== scope(theatre)) return invalid()
   const room = op === 'create' ? freshToken() : msg.room
-  if (!validKey(room) || !['create', 'join', 'sync', 'leave', 'close', 'mahjong'].includes(op))
+  if (!validKey(room) || !['create', 'join', 'sync', 'leave', 'close', 'mahjong', 'duel'].includes(op))
     return invalid()
   const [id, member] = await Promise.all([digest(room), digest(room + '|' + msg.session)])
   const sql = (s, ...values) => db.prepare(s).bind(...values)
+  if (op === 'duel') return response(await duelRequest(sql, id, member, msg, now, now - silence))
   if (op === 'mahjong')
     return response(await tableRequest(sql, id, member, msg, now, now - silence, seats))
   // Choose exactly one live successor in the same transaction as departure
@@ -137,6 +139,7 @@ export async function roomAPI(request, db, now = Date.now()) {
     f.hp <= (msg.match?.round ? 100 : 3)
       ? JSON.stringify({
           hp: f.hp,
+          form: !msg.match?.round && [1, 2, 3].includes(f.form) ? f.form : undefined,
           action: ['hurt', 'down', 'dodge'].includes(f.action) ? f.action : null,
         })
       : null
@@ -240,9 +243,10 @@ export async function roomAPI(request, db, now = Date.now()) {
     elect(),
     sql(
       `SELECT p.sequence,r.paused_at,r.paused_ms,r.loot,p.health,p.wounds,p.kits,p.gear,p.scooter,r.started,r.finished,r.winner,p.ready,p.entered,p.spawn,p.eliminated,p.exposure,p.fight,p.strike_at,p.strike_pose,p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
-     substr(p.member,1,16) AS uid, r.owner=p.member AS host, r.theatre
+     substr(p.member,1,16) AS uid, r.owner=p.member AS host, r.theatre, CASE WHEN p.member=? THEN r.duel END AS duel
      FROM rooms r LEFT JOIN players p ON p.room=r.id AND p.updated>?
      WHERE r.id=? AND r.expires>? ORDER BY p.seat`,
+      member,
       member,
       now - silence,
       id,
@@ -310,6 +314,7 @@ export async function roomAPI(request, db, now = Date.now()) {
           ? Object.keys(JSON.parse(self.loot)).map((k) => Number(k.slice(1)))
           : [],
     },
+    duel: duelSummary(self.duel, now),
     self: self.uid,
     sequence: self.sequence,
     players,

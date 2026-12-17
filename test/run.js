@@ -189,6 +189,18 @@ try {
       await page.keyboard.press('Shift+g')
       await page.locator('#gtPanel').waitFor()
       assert.equal(await page.locator('#mode').textContent(), '木棉 GT')
+      await page.keyboard.press('b')
+      await page.locator('#dojo').waitFor()
+      assert.equal(await page.locator('#ringFriends').isVisible(), false)
+      await page.locator('#ringStudy').click()
+      await page.locator('#power0.full').waitFor()
+      await page.keyboard.press('Escape')
+      await page.locator('#ringChoices button').filter({ hasText: '下蹲防御' }).click()
+      await page.locator('#corner1 b').filter({ hasText: '下蹲防御' }).waitFor()
+      await page.keyboard.press('Escape')
+      await page.locator('#ringChoices button').filter({ hasText: '返回校园' }).click()
+      await page.locator('#gtPanel').waitFor()
+      assert.equal(await page.locator('#mode').textContent(), '木棉 GT', '退出擂台应保留载具')
       // First desktop width after the touch layout. The speedometer is
       // wider than the map, so the keyboard hints need an asymmetric gap.
       await page.setViewportSize({ width: 681, height: 560 })

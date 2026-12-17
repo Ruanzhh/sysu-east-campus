@@ -73,7 +73,10 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         peers.set(u.id, p)
       }
       if (p.tick !== u.tick) {
-        if (u.strike && u.strike.at !== p.user?.strike?.at) p.punched = now
+        if (u.strike && u.strike.at !== p.user?.strike?.at) {
+          p.punched = now
+          p.form = u.fight?.form
+        }
         equipGloves(p.walkRig, u.fight?.gear === 'glove')
         if (p.user?.pose[6] !== u.pose[6]) {
           const { style } = lookFor(u.pose[6])
@@ -140,7 +143,12 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         const action = kind
           ? { kind, side: 1, progress: 0.5 }
           : p.user.fight && progress < 1
-            ? { kind: 'punch', side: 1, progress }
+            ? {
+                kind: 'punch',
+                side: p.form === 1 || p.form === 3 ? -1 : 1,
+                kick: p.form === 3,
+                progress,
+              }
             : null
         animatePerson(p.walkRig, p.phase, speed, action, now / 1000)
       }

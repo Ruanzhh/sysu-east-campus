@@ -6,6 +6,7 @@ import { connectRoom } from './room-client.js'
 import { companions } from './companions.js'
 
 export function multiplayer({
+  duels,
   nightScene,
   spectral,
   enter,
@@ -86,6 +87,7 @@ export function multiplayer({
   function open() {
     release()
     if (!dialog.open) dialog.showModal()
+    duels.showOffer()
     $('partyClose').focus()
   }
   function status(text, mode = 'idle') {
@@ -137,7 +139,12 @@ export function multiplayer({
               toast('已到 ' + p.name + ' 身边')
             } else notice('附近没有安全落脚点，或你正在计时赛中。')
           }
-          row.append(b)
+          const fight = document.createElement('button')
+          fight.className = 'duelChallenge'
+          fight.textContent = '约战'
+          fight.setAttribute('aria-label', '约战 ' + u.name)
+          fight.onclick = () => duels.challenge(u.id)
+          row.append(b, fight)
         }
         list.append(row)
       }
@@ -188,7 +195,7 @@ export function multiplayer({
           armed = false
           return null
         }
-        return { hp: hero.hp, action: hero.action?.kind, punch }
+        return { hp: hero.hp, action: hero.action?.kind, punch, form: hero.form }
       },
       theatre,
       ready(reply, secret, initial) {
@@ -257,6 +264,7 @@ export function multiplayer({
           performance.now(),
         )
         if (dialog.open) updateList()
+        duels.sync(reply, client)
         refreshMap()
       },
       status(attempt) {
@@ -270,6 +278,7 @@ export function multiplayer({
         }
       },
       stopped(reason) {
+        duels.disconnect()
         theatre?.disconnect()
         match.reset()
         client = null

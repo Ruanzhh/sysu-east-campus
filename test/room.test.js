@@ -32,6 +32,112 @@ async function service(t) {
     return reply
   }
 }
+test('擂台只允许同房指定玩家应战和输入，邀请可撤回、过期，不能与报名混用', async (t) => {
+  const send = await service(t)
+  const a = participant(),
+    first = await send(a)
+  const { room } = first
+  const b = participant(room),
+    second = await send(b)
+  const c = participant(room)
+  await send(c)
+  const game = (p, cmd, args = {}, ts = 1000) =>
+    send({ room, session: p.session, op: 'duel', cmd, ...args }, 200, ts)
+  const offer = await game(a, 'offer', { peer: second.self })
+  const id = offer.id
+  assert.equal(offer.phase, 'offer')
+  assert.equal((await game(a, 'accept', { id })).error, 'denied')
+  assert.equal((await game(c, 'accept', { id })).error, 'denied')
+  assert.equal((await game(c, 'keys', { id, seq: 1, held: 16, press: 16 })).error, 'denied')
+  assert.equal((await game(c, 'offer', { peer: first.self })).error, 'busy')
+  assert.equal((await game(participant(room), 'state', { id })).error, 'expired')
+  const waiting = await send({ ...b, op: 'sync', sequence: 2 })
+  assert.deepEqual(waiting.duel.ids, [first.self, second.self])
+  assert.ok(!waiting.duel.game)
+  assert.equal((await game(b, 'cancel', { id })).closed, true)
+  assert.equal((await game(b, 'accept', { id })).error, 'stale')
+  await send({ ...b, op: 'sync', sequence: 3, match: { ready: true } })
+  assert.equal((await game(a, 'offer', { peer: second.self })).error, 'busy')
+  await send({ ...b, op: 'sync', sequence: 4 })
+  const pending = await game(a, 'offer', { peer: second.self })
+  for (const p of [a, b]) await send({ ...p, room, op: 'sync', sequence: 5 }, 200, 21000)
+  assert.equal((await game(b, 'accept', { id: pending.id }, 32000)).error, 'stale')
+})
+test('两个玩家并发更新仍共享一个判定，重放、伪造血量、认输和失联均按服务端状态处理', async (t) => {
+  const send = await service(t)
+  const a = participant(),
+    first = await send(a)
+  const { room } = first
+  const b = participant(room),
+    second = await send(b)
+  const call = (p, cmd, args = {}, now = 1000) =>
+    send({ room, session: p.session, op: 'duel', cmd, ...args }, 200, now)
+  const { id } = await call(a, 'offer', { peer: second.self })
+  await call(b, 'accept', { id })
+  const press = (p, seq, held, now, extra = {}) =>
+    call(p, 'keys', { id, seq, held, press: 0, ...extra }, now)
+  await Promise.all([press(a, 1, 0, 1001), press(b, 1, 0, 1001)])
+  assert.equal((await press(a, 2, 1024, 1200)).error, 'invalid')
+  let s = await press(a, 2, 2, 3110, { hp: 0, wins: [2, 0] })
+  assert.deepEqual(s.game.wins, [0, 0])
+  assert.equal(s.game.stage, 'fight')
+  await press(a, 3, 2, 3480)
+  await Promise.all([press(a, 4, 16, 3830), press(b, 2, 0, 3830)])
+  const stale = await press(a, 2, 0, 3840)
+  assert.equal(stale.held[0], 16)
+  const both = await Promise.all([press(a, 5, 0, 4050), press(b, 3, 0, 4050)])
+  assert.deepEqual(both[0].game, both[1].game)
+  assert.ok(both[1].game.players[1].hp < 100)
+  const ended = await call(b, 'quit', { id }, 4200)
+  assert.equal(ended.game.winner, 0)
+  assert.equal(ended.phase, 'result')
+  assert.deepEqual((await press(a, 6, 16, 4250)).game, ended.game)
+  const next = await call(b, 'offer', { peer: first.self }, 5000)
+  await call(a, 'accept', { id: next.id }, 5000)
+  await call(b, 'keys', { id: next.id, seq: 1, held: 0, press: 0 }, 15000)
+  s = await call(b, 'keys', { id: next.id, seq: 2, held: 0, press: 0 }, 20300)
+  assert.equal(s.game.reason, '对手离线')
+  assert.equal(s.game.winner, 0)
+})
+
+test('连续两局仅发送按键，双方收到同一个 KO 和胜负，结算前无法被下一次约战覆盖', async (t) => {
+  const send = await service(t)
+  const a = participant(),
+    { room, self } = await send(a)
+  const b = participant(room),
+    peer = await send(b)
+  let now = 1000
+  const call = (p, cmd, args = {}) =>
+    send({ room, session: p.session, op: 'duel', cmd, ...args }, 200, now)
+  const { id } = await call(a, 'offer', { peer: peer.self })
+  let reply = await call(b, 'accept', { id })
+  const rounds = new Set()
+  let seq = 0
+  for (; now < 56000; now += 100) {
+    if ((now - 1000) % 5000 === 0) {
+      for (const p of [a, b]) await send({ ...p, room, op: 'sync', sequence: ++p.sequence }, 200, now)
+    }
+    const [left, right] = reply.game.players
+    const held = Math.abs(right.x - left.x) > 1.06 ? (left.face > 0 ? 2 : 1) : 16
+    const keys = { id, seq: ++seq, press: 0 }
+    reply = await call(a, 'keys', { ...keys, held })
+    if (reply.phase === 'result') break
+    if (reply.game.stage === 'break') {
+      assert.equal(reply.game.reason, 'KO')
+      rounds.add(reply.game.round)
+    }
+    const remote = await call(b, 'keys', { ...keys, held: 0 })
+    assert.deepEqual(remote.game, reply.game)
+  }
+  assert.deepEqual([...rounds], [1, 2])
+  assert.equal(reply.phase, 'result')
+  assert.deepEqual(reply.game.wins, [2, 0])
+  assert.equal(reply.game.winner, 0)
+  assert.equal((await call(a, 'offer', { peer: peer.self })).error, 'settling')
+  assert.deepEqual((await call(b, 'state', { id })).game, reply.game)
+  assert.equal((await call(b, 'offer', { peer: self })).phase, 'offer')
+})
+
 test('跑车的速度、漂移、喷气和方向独立同步，不能套用到室内或生存赛', async (t) => {
   const send = await service(t)
   const host = participant()
@@ -182,13 +288,16 @@ test('对战默认关闭、双向同意、出拳冷却、退出及骑行保护',
   await sync(a, 2, punch, 1100)
   assert.equal((await sync(b, 2, null, 1200)).strike, null)
   await sync(b, 3, on, 1800)
-  await sync(a, 3, punch, 1900)
-  await sync(a, 4, punch, 1950)
-  assert.equal((await sync(b, 4, on, 2000)).strike.at, 1900)
+  await sync(a, 3, { ...punch, form: 3 }, 1900)
+  assert.equal((await sync(b, 4, on, 1920)).fight.form, 3)
+  await sync(a, 4, { ...punch, form: 9 }, 1950)
+  const other = await sync(b, 5, on, 2000)
+  assert.equal(other.strike.at, 1900)
+  assert.equal(other.fight.form, undefined)
   await sync(a, 5, null, 2010)
-  assert.equal((await sync(b, 5, on, 2020)).strike, null)
+  assert.equal((await sync(b, 6, on, 2020)).strike, null)
   await sync(a, 6, punch, 2500, 1)
-  assert.equal((await sync(b, 6, on, 2600)).fight, null)
+  assert.equal((await sync(b, 7, on, 2600)).fight, null)
 })
 
 test('大逃杀仅房主能开局，随机分配、缩圈、淘汰、观战和结算', async (t) => {

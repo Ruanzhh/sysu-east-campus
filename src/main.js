@@ -95,6 +95,7 @@ import { multiplayer } from './multiplayer.js'
 import { poi, route, quests } from './destinations.js'
 import { createNavigator } from './navigation.js'
 import { garage } from './gt.js'
+import { createArena } from './arena.js'
 
 // The navigation grid must see every collider before the first frame.
 placement.onGround = true
@@ -1450,7 +1451,34 @@ const theatre = createTheatre({
     simulate(0)
   },
 })
+const arena = createArena({
+  canStart: () =>
+    !theatre.active &&
+    !tableGame?.active &&
+    !closet.open &&
+    race < 0 &&
+    !team?.match.active &&
+    !team?.match.signed,
+  style: () => closet.id,
+  unlock: sound,
+  audio: () => (state.sound && document.hasFocus() ? ac : null),
+  openFriends: () => team?.open(),
+  toast,
+  release() {
+    if (map) showMap(false)
+    if (pause) paused(false)
+    if ($('party').open) $('party').close()
+    street.release()
+    gt.silence()
+    cancelSwitch()
+    keys = {}
+    drag = mouseTap = null
+    lookOffset = 0
+    v = 0
+  },
+})
 function press(k) {
+  if (arena.active) return
   if (team?.match.active) {
     if (k === 'KeyP') return team.match.togglePause()
     if (team.match.paused || (k === 'Escape' && !map)) return
@@ -1465,6 +1493,7 @@ function press(k) {
     return
   }
   if (map) return
+  if (k === 'KeyB' && !team?.match.active) return arena.home()
   if (k === 'SummonGT') return summonGT()
   if (gt.active) {
     if (k === 'KeyV') return parkGT()
@@ -1649,6 +1678,8 @@ home()
 // A name is stable when collaborators add or reorder camera positions.
 function linkedView() {
   const label = new URLSearchParams(location.hash.slice(1)).get('view')
+  if (arena.active) return
+  if (label === '擂台') return arena.home()
   if (label === '第七排') return theatre.open()
   if (tableGame?.active || theatre.active) return
   const i = visits.findIndex(([name]) => name === label)
@@ -1661,7 +1692,7 @@ linkedView()
 // Find a clear spot a few metres ahead and to the side of the other
 // player. Honor the local collision mesh and never interrupt a timed run.
 function meet(friend, roster) {
-  if (race >= 0 || theatre.active || team?.match.active || friend.playing) return false
+  if (arena.active || race >= 0 || theatre.active || team?.match.active || friend.playing) return false
   if (theatre.nearFriend(friend.pose)) {
     // Don't copy a friend's pose behind a closed panel into street mode.
     angleIndex = visits.findIndex(([name]) => name === '三楼活动中心')
@@ -1743,7 +1774,8 @@ if (__ROOMS__) {
     playTiles()
   }
   team = multiplayer({
-    canEnter: () => !tableGame.active && !theatre.active && race < 0,
+    duels: arena.link,
+    canEnter: () => !arena.active && !tableGame.active && !theatre.active && race < 0,
     nightScene: {
       closeOverlays() {
         if (map) showMap(false)
@@ -1829,6 +1861,7 @@ if (__ROOMS__) {
     },
     hero: street.hero,
     canFight: () =>
+      !arena.active &&
       !tableGame.active &&
       (!riding || team?.match.active) &&
       !theatre.active &&
@@ -1872,6 +1905,11 @@ function start() {
     const frameTime = clamp((now - last) / 1000, 0, 0.25)
     last = now
     team?.step(now)
+    if (arena.active) {
+      if (!gl.getContext().isContextLost()) arena.draw(now, frameTime)
+      requestAnimationFrame(frame)
+      return
+    }
     if (team?.match.ending) {
       requestAnimationFrame(frame)
       return

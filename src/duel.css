@@ -1,0 +1,769 @@
+#dojoOpen {
+  padding: 9px 12px;
+  min-height: 38px;
+  background: #ffcb62;
+  color: #193439;
+  border-radius: 10px;
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  font-size: 14px;
+}
+#dojoOpen small {
+  font-size: 12px;
+  font-weight: 700;
+}
+#party .member small {
+  display: block;
+  margin: 1px 0 0;
+  font-size: 11px;
+  white-space: normal;
+}
+#party .member .playerName {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+#party .member .duelChallenge,
+#duelYes,
+#party #duelYes {
+  background: #ffd472;
+  color: #422719;
+  font-weight: 800;
+}
+#duelOffer:not([hidden]) {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  background: #193746;
+  color: #fff4d5;
+  line-height: 1.4;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid #fbd77773;
+  font-size: 14px;
+  box-shadow: 0 7px 26px #13122b4f;
+}
+#duelOffer span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+body > #duelOffer {
+  position: fixed;
+  top: 27%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 94vw;
+  z-index: 80;
+}
+#party #duelOffer {
+  margin-top: 12px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+#duelOffer button,
+#party #duelOffer button {
+  border-radius: 9px;
+  min-height: 39px;
+  padding: 0 12px;
+}
+#duelNo {
+  background: #ffffff21;
+}
+body.inRing > :not(#game, #ring, style, script, dialog) {
+  display: none !important;
+}
+#ring [hidden],
+#ring[hidden] {
+  display: none !important;
+}
+#ring {
+  --lime: #59f7e0;
+  --fire: #ff775e;
+  --amber: #ffda75;
+  --night: #121928;
+  position: fixed;
+  inset: 0;
+  z-index: 74;
+  isolation: isolate;
+  pointer-events: auto;
+  overflow: hidden;
+  color: #fff9ed;
+  font-family: 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  background: linear-gradient(180deg, #0b0b23a6, transparent 25%, transparent 71%, #0a1126d1);
+  text-shadow: 0 2px 3px #0712256b;
+}
+#ring button {
+  font-weight: 800;
+  transition:
+    background 0.14s,
+    transform 0.14s;
+}
+#ring button:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 4px;
+}
+#ring button:active {
+  transform: translateY(2px);
+}
+#ringEffects,
+#dojo,
+#ringGame,
+#ringVeil {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#ringEffects {
+  pointer-events: none;
+}
+#dojo {
+  background: linear-gradient(
+    180deg,
+    #16112e73,
+    transparent 32%,
+    transparent 54%,
+    #10122b6e 67%,
+    #0a1228eb 91%
+  );
+}
+.dojoTitle {
+  position: absolute;
+  top: 5.1%;
+  left: 0;
+  right: 0;
+  text-align: center;
+  text-shadow:
+    0 0.06em 0 #122235,
+    0 5px 29px #231539;
+}
+.dojoTitle small,
+#ringOverline,
+#ringPlace {
+  font-weight: 850;
+  letter-spacing: 0.13em;
+  font-size: clamp(10px, 1.72vh, 15px);
+}
+.dojoTitle h1 {
+  margin: 0.045em 0;
+  font-size: clamp(43px, min(10vh, 9vw), 94px);
+  font-style: italic;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+  font-weight: 1000;
+  transform: skew(-6deg);
+  text-shadow:
+    3px 4px 0 #14243c,
+    0 9px 16px #25193b73;
+}
+.dojoTitle h1 span {
+  color: var(--amber);
+}
+.dojoTitle p {
+  text-align: center;
+  margin: 12px 0 0;
+  font-size: clamp(11px, 1.85vh, 16px);
+  letter-spacing: 0.21em;
+}
+.dojoMenu {
+  position: absolute;
+  bottom: 5%;
+  width: min(750px, 88vw);
+  left: 50%;
+  transform: translateX(-50%);
+}
+.dojoMain,
+.dojoExtra,
+#ringChoices {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+.dojoMain button {
+  flex: 1;
+  background: linear-gradient(110deg, #263552f7, #17253ff2);
+  border: 1px solid #c7eae975;
+  border-radius: 9px;
+  padding: clamp(10px, 2.1vh, 21px) 5px;
+  box-shadow: 0 5px 0 #0d1225;
+}
+.dojoMain b,
+.dojoMain small {
+  display: block;
+}
+.dojoMain b {
+  font-style: italic;
+  font-weight: 950;
+  font-size: clamp(19px, 3.25vh, 30px);
+}
+.dojoMain small {
+  opacity: 0.83;
+  margin-top: 4px;
+  font-size: clamp(10px, 1.58vh, 13px);
+}
+#ring .ringGold {
+  color: #17223b;
+  background: linear-gradient(110deg, #ffe38d, #ffb94f);
+  border-color: #ffeebb;
+}
+.dojoExtra {
+  margin-top: clamp(12px, 2.5vh, 23px);
+  gap: clamp(9px, 2.4vw, 32px);
+}
+.dojoExtra button {
+  font-size: clamp(12px, 1.9vh, 16px);
+  min-height: 36px;
+  color: #f4f4ed;
+}
+#ringScore {
+  position: absolute;
+  left: 4%;
+  width: 92%;
+  top: 4.8%;
+  display: grid;
+  grid-template-columns: 1fr clamp(75px, 9%, 127px) 1fr;
+  gap: 6px;
+}
+.ringSide {
+  --paint: var(--lime);
+  min-width: 0;
+  position: relative;
+}
+#corner1,
+#power1 {
+  --paint: var(--fire);
+  text-align: right;
+}
+.ringIdentity {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: clamp(16px, 2.1vw, 29px);
+  height: 1.39em;
+  line-height: 1.18;
+  font-weight: 900;
+  font-style: italic;
+  text-shadow: 1px 2px 0 var(--night);
+}
+.ringIdentity b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#corner1 .ringIdentity {
+  flex-direction: row-reverse;
+}
+.ringIdentity small {
+  font-size: 0.66em;
+  color: var(--paint);
+  font-weight: 1000;
+}
+.ringIdentity em {
+  font-style: normal;
+  margin-inline-start: auto;
+  font-size: 0.65em;
+  font-weight: 900;
+  display: flex;
+  gap: 0.35em;
+  align-items: center;
+}
+#corner1 em {
+  margin-left: 0;
+  margin-right: auto;
+}
+.ringIdentity i {
+  width: 0.86em;
+  height: 0.86em;
+  display: block;
+  background: #20314d;
+  transform: skew(-14deg);
+  border: 1.5px solid #fff7cd8a;
+}
+.ringIdentity i.win {
+  background: var(--amber);
+  border-color: #fffad8;
+  box-shadow: 0 0 9px #ffe2888a;
+}
+.lifeOuter,
+.guardOuter,
+.energyOuter {
+  position: relative;
+  background: #121927ed;
+  overflow: hidden;
+}
+.lifeOuter {
+  height: clamp(18px, 3.35vh, 33px);
+  border: 3px solid #101b2d;
+  transform: skew(-13deg);
+  box-shadow:
+    0 2px 0 #ffffff63,
+    0 3px 12px #07102355;
+}
+#corner1 .lifeOuter {
+  transform: skew(13deg);
+}
+.lifeOuter i,
+.lifeOuter u,
+.guardOuter i,
+.energyOuter i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  background: var(--paint);
+}
+.lifeOuter i {
+  box-shadow:
+    inset 0 3px #fff7,
+    inset 0 -6px #090a3321;
+}
+.lifeOuter u {
+  background: #ffdc83;
+  transition: width 0.42s ease-out;
+}
+.lifeOuter strong {
+  position: absolute;
+  top: 50%;
+  left: 9px;
+  transform: translateY(-50%);
+  font:
+    italic 1000 clamp(12px, 2.15vh, 18px) Arial,
+    sans-serif;
+  color: white;
+  text-shadow:
+    0 1px 5px #111827,
+    0 1px 2px #111827;
+}
+#corner1 :is(.lifeOuter, .guardOuter) > *,
+#power1 .energyOuter > * {
+  right: 0;
+  left: auto;
+}
+#corner1 .lifeOuter strong {
+  right: 9px;
+}
+.guardOuter {
+  width: 60%;
+  height: clamp(4px, 0.86vh, 8px);
+  margin-top: 5px;
+  transform: skew(-13deg);
+  border-radius: 1px;
+}
+#corner1 .guardOuter {
+  margin-left: auto;
+  transform: skew(13deg);
+}
+.guardOuter i {
+  background: #f9edcc;
+}
+#ringClock {
+  text-align: center;
+  padding-bottom: 8px;
+  clip-path: polygon(0 0, 100% 0, 89% 90%, 50% 100%, 11% 90%);
+  background: linear-gradient(180deg, #0d1627f9, #182641f5);
+}
+#ringClock b,
+#ringClock small {
+  display: block;
+}
+#ringClock small {
+  padding: 5px 0 0;
+  font-size: clamp(10px, 1.68vh, 15px);
+  color: var(--amber);
+}
+#ringClock b {
+  font: italic 1000 clamp(31px, 6vh, 57px)/1.12 Arial;
+  margin-right: 4px;
+  letter-spacing: -0.06em;
+}
+#ringPlace {
+  position: absolute;
+  bottom: 12.6%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: clamp(10px, 1.5vh, 14px);
+  white-space: nowrap;
+  background: #152638ad;
+  padding: 4px 10px;
+  border-radius: 4px;
+}
+#ringPing:not(:empty) {
+  margin-left: 12px;
+  color: var(--amber);
+}
+
+#ringFeet {
+  position: absolute;
+  bottom: 4%;
+  left: 4%;
+  right: 4%;
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+}
+.ringMeter {
+  --paint: var(--lime);
+  width: 20%;
+  font:
+    italic 900 clamp(13px, 2.3vh, 19px) Arial,
+    sans-serif;
+}
+.ringMeter b {
+  margin-inline: 6px;
+  font: italic 850 0.82em system-ui;
+  color: var(--amber);
+}
+.energyOuter {
+  margin-top: 5px;
+  height: clamp(10px, 2.1vh, 21px);
+  border: 2px solid #152035;
+  transform: skew(-17deg);
+}
+.energyOuter i {
+  background: repeating-linear-gradient(90deg, var(--paint) 0 16px, #172538 16px 18px);
+}
+.full .energyOuter i {
+  background: #ffd15c;
+  box-shadow: inset 0 0 5px #fff;
+}
+#ringActions {
+  position: absolute;
+  bottom: 3.5%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+}
+#ringActions button,
+#ringChoices button {
+  background: #1d2b46eb;
+  min-height: 32px;
+  border-radius: 7px;
+  padding: 4px 10px;
+  font-size: 13px;
+  border: 1px solid #adcefa57;
+}
+#ringHints {
+  font-size: clamp(11px, 1vw, 15px);
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 37px;
+  white-space: nowrap;
+}
+#ringBanner {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, -50%) skew(-9deg);
+  text-align: center;
+  white-space: nowrap;
+  color: #fffaf3;
+  pointer-events: none;
+}
+#ringBanner b {
+  font-size: min(10vw, 13vh);
+  font-style: italic;
+  text-shadow:
+    4px 5px 0 #111932,
+    0 0 32px #0b1f42b3;
+  font-weight: 1000;
+}
+#ringBanner small {
+  display: block;
+  color: var(--amber);
+  font-size: clamp(15px, 3.5vh, 30px);
+  text-shadow: 2px 2px #121225;
+}
+#ringVeil {
+  background: #0913299e;
+  display: grid;
+  place-items: center;
+  backdrop-filter: blur(5px);
+}
+#ringCard {
+  width: min(91vw, 538px);
+  padding: clamp(16px, 3vh, 30px);
+  background: linear-gradient(140deg, #23334bfa, #111929fa);
+  border: 1px solid #e6ede84d;
+  box-shadow: 0 12px 50px #04122580;
+  border-radius: 15px;
+  text-align: center;
+  max-height: 92dvh;
+  overflow: auto;
+}
+#ringCard,
+#ringCard * {
+  touch-action: pan-y;
+}
+#ringOverline {
+  color: var(--amber);
+}
+#ringHeadline {
+  font-weight: 950;
+  font-size: clamp(23px, 4vh, 35px);
+  font-style: italic;
+  margin: 7px 0 15px;
+  overflow-wrap: anywhere;
+}
+#ringInfo {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #d7e3ef;
+}
+#ringInfo p {
+  margin: 0.5em 0;
+}
+#ringInfo dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  text-align: left;
+  gap: 5px 13px;
+  font-size: 13px;
+}
+#ringInfo dt {
+  color: #68eedc;
+}
+#ringInfo dd {
+  margin: 0;
+}
+#ringChoices {
+  margin-top: 20px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#ringChoices button {
+  font-size: 14px;
+  padding: 9px 12px;
+  min-height: 40px;
+}
+#ringTouch {
+  display: none;
+}
+@media (pointer: coarse), (max-width: 680px) {
+  #ringTouch {
+    display: block;
+    --unit: clamp(43px, min(13.3vw, 14vh), 68px);
+    --base: max(14px, env(safe-area-inset-bottom));
+    --gap: clamp(4px, 1vw, 10px);
+  }
+  #ringPad,
+  #ringButtons {
+    position: absolute;
+    bottom: var(--base);
+    user-select: none;
+  }
+  #ringPad {
+    width: calc(var(--unit) * 2.53);
+    aspect-ratio: 1;
+    background: #101e32a6;
+    border: 2px solid #ffffff6e;
+    border-radius: 50%;
+    left: 4%;
+    box-shadow: inset 0 0 10px #12223abb;
+  }
+  #ringPad b,
+  #ringPad i {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+  #ringPad i {
+    color: #fffdee;
+    font-size: clamp(12px, 4vw, 19px);
+    font-style: normal;
+  }
+  #ringPad i:nth-child(1) {
+    top: 12%;
+    left: 50%;
+  }
+  #ringPad i:nth-child(2) {
+    top: 50%;
+    left: 87%;
+  }
+  #ringPad i:nth-child(3) {
+    top: 88%;
+    left: 50%;
+  }
+  #ringPad i:nth-child(4) {
+    top: 50%;
+    left: 13%;
+  }
+  #ringPad b {
+    border-radius: 50%;
+    width: 38%;
+    height: 38%;
+    background: linear-gradient(150deg, #9bc8d8, #335572);
+    left: 50%;
+    top: 50%;
+    box-shadow: 0 5px 8px #0005;
+  }
+  #ringButtons {
+    display: grid;
+    grid-template-columns: repeat(3, var(--unit));
+    gap: var(--gap);
+    right: 3%;
+  }
+  #ringButtons button {
+    border-radius: 50%;
+    background: #f9ecd6e0;
+    color: #152239;
+    aspect-ratio: 1;
+    font-size: clamp(12px, 3.3vw, 16px);
+    border: 1px solid #ffffff80;
+    box-shadow: 0 3px 0 #14263b;
+  }
+  #ringButtons button:nth-child(-n + 2) {
+    background: #ff8c62;
+  }
+  #ringButtons [data-action='roll'] {
+    background: #62e3cb;
+  }
+  #ringButtons [data-action='super'] {
+    background: #273550db;
+    color: #bbc8d6;
+  }
+  #ringButtons [data-action='super'].ready {
+    background: var(--amber);
+    color: #17233b;
+    box-shadow: 0 0 17px #ffcd69;
+  }
+  #ringButtons button.pressed {
+    filter: brightness(1.36);
+    transform: scale(0.91);
+  }
+  #ringHints,
+  #ringPlace {
+    display: none;
+  }
+  #ringScore {
+    grid-template-columns: 1fr 64px 1fr;
+    top: 2.4%;
+    gap: 5px;
+  }
+  .ringIdentity {
+    font-size: 14px;
+    gap: 4px;
+  }
+  .lifeOuter {
+    height: 16px;
+    border-width: 2px;
+  }
+  .guardOuter {
+    margin-top: 4px;
+  }
+  #ringClock b {
+    font-size: 29px;
+  }
+  #ringFeet {
+    top: calc(2.4% + 48px);
+    bottom: auto;
+  }
+  .ringMeter {
+    width: 30%;
+    font-size: 11px;
+  }
+  .energyOuter {
+    margin-top: 1px;
+    height: 10px;
+  }
+  #ringActions {
+    bottom: auto;
+    top: calc(2.4% + 64px);
+  }
+  #ringActions button {
+    min-height: 32px;
+    font-size: 11px;
+    padding: 3px 8px;
+  }
+  .dojoMenu {
+    width: 94vw;
+  }
+  .dojoMain {
+    gap: 6px;
+  }
+  .dojoMain b {
+    font-size: 17px;
+  }
+  .dojoMain small {
+    font-size: 10px;
+  }
+  .dojoExtra {
+    gap: 15px;
+  }
+}
+@media (max-height: 520px) {
+  .dojoTitle {
+    top: 3.2%;
+  }
+  .dojoTitle h1 {
+    font-size: 35px;
+  }
+  .dojoTitle p,
+  .dojoMain small,
+  #ringHints,
+  #ringPlace {
+    display: none;
+  }
+  .dojoMenu {
+    bottom: 1.5%;
+    width: 76%;
+  }
+  .dojoMain button {
+    padding: 7px 4px;
+  }
+  .dojoExtra {
+    margin-top: 7px;
+  }
+  #ringScore {
+    top: 1.9%;
+  }
+  #ringActions {
+    bottom: 1.8%;
+    top: auto;
+  }
+  #ringClock small {
+    font-size: 9px;
+  }
+  #ringClock b {
+    font-size: 24px;
+  }
+  .ringIdentity {
+    font-size: 13px;
+  }
+}
+@media (max-width: 410px) {
+  .dojoTitle h1 {
+    font-size: 42px;
+  }
+  .dojoExtra {
+    gap: 11px;
+  }
+  .dojoMain small {
+    display: none;
+  }
+  .dojoMain button {
+    min-height: 59px;
+  }
+  .dojoMain b {
+    font-size: 15px;
+  }
+  .ringIdentity {
+    font-size: 12px;
+  }
+  #ringButtons {
+    right: 2%;
+  }
+  #ringInfo dl {
+    font-size: 12px;
+  }
+  #ringCard {
+    padding: 14px;
+  }
+}
