@@ -275,6 +275,7 @@ let x = 0,
   z = -55,
   yaw = 0,
   view = 0,
+  lookOffset = 0,
   v = 0,
   fuel = 1,
   riding = true,
@@ -554,6 +555,7 @@ function summonGT() {
   if (indoorY || !gt.fits(spot.x, spot.z, spot.h)) return toast('车位不足 · 请到室外开阔路面召唤')
   x = spot.x
   z = spot.z
+  lookOffset = 0
   yaw = view = spot.h
   v = orbit = hold = 0
   tilt = 0.012
@@ -601,6 +603,7 @@ function home() {
   indoorY = 0
   x = 0
   z = -90
+  lookOffset = 0
   yaw = view = 0
   tilt = 0.115
   angleIndex = 1
@@ -669,8 +672,10 @@ function drive(dt) {
   return steer
 }
 function followHeading(heading, dt) {
-  const target = heading + orbit + sideView(keys)
-  view += wrap(target - view) * (1 - Math.exp(-9 * dt))
+  const base = view - lookOffset
+  lookOffset = sideView(keys, lookOffset, dt)
+  const target = heading + (lookOffset ? 0 : orbit)
+  view = base + wrap(target - base) * (1 - Math.exp(-9 * dt)) + lookOffset
 }
 function simulate(dt) {
   onDeck = upperLane(x, z, onDeck)
@@ -1339,6 +1344,7 @@ function visit() {
   onDeck = upperLane(x, z)
   const school = locateSchool(x, z)
   indoorY = school ? school.y + (floor - 1) * pitchY : diningHeight(x, z, 0, storey(floor - 1))
+  lookOffset = 0
   yaw = view = h
   tilt = Tilt
   orbit = v = 0
@@ -1679,6 +1685,7 @@ function meet(friend, roster) {
       x = X
       z = Z
       indoorY = indoorHeight(x, z, level)
+      lookOffset = 0
       yaw = view = h
       orbit = v = 0
       tilt = 0.12
@@ -1762,6 +1769,7 @@ if (__ROOMS__) {
       ;({ x, z } = poi[slot])
       onDeck = false
       indoorY = orbit = v = 0
+      lookOffset = 0
       yaw = view = atan2(-x, -90 - z)
       tilt = 0.115
       fuel = 1
@@ -1803,6 +1811,7 @@ if (__ROOMS__) {
       $('eLabel').textContent = document.querySelector('[data-key="KeyR"]').textContent = '招呼'
       $('attackLabel').textContent = document.querySelector('[data-key="KeyF"]').textContent = '出拳'
       ;({ x, z, yaw, indoorY, onDeck, tilt, fuel } = saved)
+      lookOffset = 0
       view = yaw
       v = orbit = 0
       keys = {}

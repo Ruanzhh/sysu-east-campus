@@ -103,9 +103,13 @@ function runScenarios() {
       ['KeyE', -1],
     ]) {
       window.dispatchEvent(new KeyboardEvent('keydown', { code }))
+      followHeading(yaw, 0.32)
+      expect(abs(wrap(view - heading - (side * pi) / 2)) < 0.01, '左右绕行方向')
       followHeading(yaw, 1)
-      expect(abs(wrap(view - heading - (side * pi) / 2)) < 0.01 && yaw === heading, '按下只转镜头')
+      expect(abs(wrap(view - heading - pi)) < 0.01 && yaw === heading, '按住停在正脸')
       window.dispatchEvent(new KeyboardEvent('keyup', { code }))
+      followHeading(yaw, 0.2)
+      expect(abs(wrap(view - heading - (side * pi) / 2)) < 0.01, '镜头原路返回')
       followHeading(yaw, 1)
       expect(abs(wrap(view - heading)) < 0.01 && !hero.action, '松开复位且不触发互动')
     }
@@ -431,11 +435,10 @@ function runScenarios() {
     ]) {
       press(code)
       advanceFrame(0.68)
-      if (abs(wrap(view - nose - (side * pi) / 2)) > 0.01 || yaw !== nose)
-        throw Error('跑车侧看时车头偏转')
+      if (abs(wrap(view - nose - side * pi)) > 0.01 || yaw !== nose) throw Error('跑车环视时车头偏转')
       keys[code] = false
       advanceFrame(0.68)
-      if (abs(wrap(view - nose)) > 0.01) throw Error('跑车侧看未回正')
+      if (abs(wrap(view - nose)) > 0.01) throw Error('跑车环视未回正')
     }
     const atDoor = npcs.find((n) => n.name === '阿林')
     if (abs(atDoor.x - x) < 1.38 && abs(atDoor.z - z) < 2.54) throw Error('路人未避让车身')

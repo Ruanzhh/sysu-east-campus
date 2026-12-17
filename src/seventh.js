@@ -734,8 +734,7 @@ export function createTheatre(host) {
   function frame(dt) {
     if (!playing) return
     elapsed += dt
-    const targetView = screen || route.length ? 0 : sideView(keys)
-    player.sideView = (player.sideView || 0) * Math.exp(-9 * dt) + targetView * (1 - Math.exp(-9 * dt))
+    player.sideView = sideView(screen || route.length ? {} : keys, player.sideView || 0, dt)
     if (!screen) {
       for (let left = dt; left > 0; left -= 0.025) advance(Math.min(0.025, left))
     } else moving = 0
