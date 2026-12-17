@@ -930,14 +930,10 @@ function draw(now = performance.now(), dt = 1 / 60) {
       a = wrap(atan2(turn.x - x, turn.z - z) - view)
     let hit = abs(a) < pi / 2 && s.x >= -0.8 && s.x <= 0.8 && s.z < 1
     const compact = gt.active && mobile
-    const margin = compact ? 21 : 12
-    const limit = compact ? max(25, (154 / innerHeight) * 100) : 25
+    const margin = compact ? 21 : hit ? 18 : 12
+    const limit = compact ? max(25, (184 / innerHeight) * 100) : 25
     $('tag').style.left =
-      (hit
-        ? clamp(50 + s.x * 50, max(18, margin), 100 - max(18, margin))
-        : a > 0
-          ? margin
-          : 100 - margin) + '%'
+      (hit ? clamp(50 + s.x * 50, margin, 100 - margin) : a > 0 ? margin : 100 - margin) + '%'
     $('tag').style.top = (hit ? clamp(50 - s.y * 50, limit, 67) : 49) + '%'
     $('arrow').style.transform = 'rotate(' + -a + 'rad)'
     $('dist').textContent = (turn === aim ? aim.name : '沿路') + ' ' + Math.round(total) + ' m'

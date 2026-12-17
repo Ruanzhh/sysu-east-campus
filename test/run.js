@@ -189,6 +189,18 @@ try {
       await page.keyboard.press('Shift+g')
       await page.locator('#gtPanel').waitFor()
       assert.equal(await page.locator('#mode').textContent(), '木棉 GT')
+      // First desktop width after the touch layout. The speedometer is
+      // wider than the map, so the keyboard hints need an asymmetric gap.
+      await page.setViewportSize({ width: 681, height: 560 })
+      assert.ok(
+        await page.evaluate(() => {
+          const rect = (id) => document.getElementById(id).getBoundingClientRect()
+          const keys = rect('gtKeys')
+          return keys.left >= rect('mapBtn').right + 4 && keys.right + 4 <= rect('gauge').left
+        }),
+        '跑车快捷键遮住地图或仪表',
+      )
+      await page.setViewportSize({ width: 960, height: 640 })
       await page.keyboard.press('Control')
       await page.locator('body.gt.boosting').waitFor({ state: 'attached' })
       await page.keyboard.down('Space')

@@ -179,6 +179,13 @@ body.gt #mobile #gtTouch {
   }
 }
 @media (max-width: 850px) {
+  /* The gauge is wider than the minimap. Centre the hints in the gap. */
+  #gtKeys {
+    left: calc(50% - 20px);
+  }
+  #gtKeys kbd {
+    padding-inline: 4px;
+  }
   #gtKeys .extra {
     display: none;
   }
@@ -232,8 +239,14 @@ body.gt #mobile #gtTouch {
   }
 }
 @media (max-width: 680px) and (orientation: portrait) {
+  body.gt #mission {
+    padding: 6px 10px;
+  }
+  body.gt #target {
+    margin: 0;
+  }
   body.gt #detail {
-    display: none;
+    font-size: 9px;
   }
   body.gt #tag {
     max-width: 41vw;

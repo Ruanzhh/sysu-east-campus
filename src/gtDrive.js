@@ -6,6 +6,7 @@ const approach = (value, target, step) => value + max(-step, min(step, target - 
 export const nitroTime = 2.25
 export const boostTime = 0.58
 export const sprayWindow = 1.15
+const minSlide = 1.45
 export function gearbox(charge = 1) {
   return {
     charge,
@@ -13,6 +14,7 @@ export function gearbox(charge = 1) {
     boost: 0,
     window: 0,
     sprays: 0,
+    queuedSpray: 0,
     drift: 0,
     locked: false,
     skid: 0,
@@ -32,6 +34,12 @@ export function useNitro(car, speed) {
 }
 
 export function spray(car) {
+  // On touchscreens a release and the tap that follows can arrive before
+  // the same physics step. Hold only one tap, and only after a real slide.
+  if (car.drift && car.skid >= minSlide && !car.brake) {
+    car.queuedSpray = 0.1
+    return true
+  }
   if (!car.sprays || car.window <= 0 || car.brake) return false
   car.sprays--
   car.boost += boostTime
@@ -55,13 +63,15 @@ export function driveGT(car, dt, speed, keys, steer, grass, incline) {
   const counter = car.drift && steer === -car.drift
   if (!shift) car.locked = false
   if (car.drift && (!shift || counter || speed < 5 || car.brake)) {
-    if (car.skid >= 1.45 && !car.brake && speed >= 5) {
+    if (car.skid >= minSlide && !car.brake && speed >= 5) {
       car.window = sprayWindow
       car.sprays = car.skid >= 7.2 ? 2 : 1
     }
     car.drift = 0
     car.locked = !!shift
+    if (car.queuedSpray && car.sprays) spray(car)
   }
+  car.queuedSpray = car.drift ? max(0, car.queuedSpray - dt) : 0
   if (!car.drift && !car.locked && shift && steer && speed >= 7 && !car.brake) {
     car.drift = steer
     car.skid = car.sprays = car.window = 0

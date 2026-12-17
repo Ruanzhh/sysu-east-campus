@@ -62,6 +62,28 @@ test('20、60、120 帧下真实侧滑轨迹可重复，反打收漂，不甩进
   for (const p of positions) assert.ok(Math.hypot(p.x - positions[0].x, p.z - positions[0].z) < 0.22)
 })
 
+test('同一帧收漂和小喷不会漏按，提前太久或制动不会补喷', () => {
+  for (const fps of [20, 60, 120]) {
+    const { car, run } = session(fps)
+    run(1, forward)
+    const touch = { TouchDrift: true }
+    run(0.55, touch, -1)
+    assert.ok(spray(car))
+    assert.equal(car.boost, 0)
+    run(1 / fps, {})
+    assert.ok(car.boost > 0 && car.sprays === 0 && car.queuedSpray === 0)
+    run(0.9, touch, 1)
+    spray(car)
+    run(0.2, touch, 1)
+    run(0.1, {})
+    assert.equal(car.boost, 0)
+    run(0.8, touch, -1)
+    spray(car)
+    run(0.1, { Space: true })
+    assert.equal(car.boost + car.queuedSpray + car.sprays, 0)
+  }
+})
+
 test('长漂双喷可以衔接氮气，不能空放、重复消耗或超过两瓶', () => {
   const { car, run } = session()
   run(1, forward)
