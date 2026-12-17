@@ -404,3 +404,24 @@ test('倒地后只允许同层近距离救援一次，保留已结算伤害', as
     true,
   )
 })
+
+import { clearLine, attackReady } from '../src/nightRules.js'
+test('鬼怪需要先现身，扑击中断和掉帧都不能跳过预警', () => {
+  const m = { seen: 0, windup: 0 }
+  for (let i = 0; i < 200; i++) assert.equal(attackReady(m, false, true, 0.1), false)
+  assert.equal(attackReady(m, true, true, 10), false)
+  for (let i = 0; i < 23; i++) assert.equal(attackReady(m, true, true, 0.1), false)
+  assert.equal(attackReady(m, false, true, 0.1), false)
+  assert.equal(m.windup, 0)
+  for (let i = 0; i < 11; i++) assert.equal(attackReady(m, true, true, 0.1), false)
+  assert.equal(attackReady(m, true, true, 0.1), true)
+  assert.equal(attackReady(m, true, false, 0.1), false)
+})
+test('隔墙无法扑击，其他楼层的墙不阻挡视线', () => {
+  const a = { x: -3, y: 1, z: 0 },
+    b = { x: 3, y: 1, z: 0 }
+  const wall = { x: 0.13, z: 0, w: 0.01, d: 2, c: Math.SQRT1_2, s: Math.SQRT1_2, base: 0, h: 3 }
+  assert.equal(clearLine(a, b, [wall]), false)
+  assert.equal(clearLine(a, b, [{ ...wall, base: 4, h: 7 }]), true)
+  assert.equal(clearLine(a, b, [{ ...wall, z: 5 }]), true)
+})

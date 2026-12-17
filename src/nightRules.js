@@ -35,3 +35,43 @@ export function objectives(route, done) {
 export function inReach(p, [x, z, , , ride, h = 0]) {
   return !ride && Math.abs(p.level - h) < 1 && Math.hypot(x - p.x, z - p.z) < (p.i ? 6 : 3.5)
 }
+
+// Require time in view before an attack, then a continuous, visible wind-up.
+// A slow frame or returning from the background must never skip the warning.
+export function attackReady(m, visible, danger, dt) {
+  const step = Math.min(0.1, dt)
+  if (visible) m.seen += step
+  m.windup = visible && danger && m.seen >= 1.5 ? m.windup + step : 0
+  return m.windup >= 1.2
+}
+
+// Clip the sight segment against the campus's rotated collision boxes.
+// Sampling at fixed distances can miss a thin door or partition.
+export function clearLine(a, b, blocks) {
+  const dx = b.x - a.x,
+    dy = b.y - a.y,
+    dz = b.z - a.z
+  for (const o of blocks) {
+    if (o.h <= Math.min(a.y, b.y) || o.base >= Math.max(a.y, b.y)) continue
+    const x = a.x - o.x,
+      z = a.z - o.z
+    if (Math.abs(x) > Math.abs(dx) + o.w + o.d || Math.abs(z) > Math.abs(dz) + o.w + o.d) continue
+    let near = 0,
+      far = 1
+    function clip(origin, dir, min, max) {
+      if (Math.abs(dir) < 1e-8) return origin >= min && origin <= max
+      const u = (min - origin) / dir,
+        v = (max - origin) / dir
+      near = Math.max(near, Math.min(u, v))
+      far = Math.min(far, Math.max(u, v))
+      return near <= far
+    }
+    if (
+      clip(x * o.c - z * o.s, dx * o.c - dz * o.s, -o.w, o.w) &&
+      clip(x * o.s + z * o.c, dx * o.s + dz * o.c, -o.d, o.d) &&
+      clip(a.y, dy, o.base, o.h)
+    )
+      return false
+  }
+  return true
+}

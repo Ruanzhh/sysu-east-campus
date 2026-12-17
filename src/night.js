@@ -1,7 +1,8 @@
+import { apparition, bloodTrail } from './nightEffects.js'
 import { $, T, scene, cam, sky, sun } from './engine.js'
 import { makePerson, animatePerson } from './people.js'
 import { colors } from './room-protocol.js'
-import { deadline, routeFor, inReach, objectives } from './nightRules.js'
+import { clearLine, attackReady, deadline, routeFor, inReach, objectives } from './nightRules.js'
 
 const rules = [
   '回头客 · 转身盯住它',
@@ -15,7 +16,7 @@ const whispers = [
   '你身后多了一双脚步。',
   '广播　四点以后，校门不再开放。',
 ]
-export function nightGame({ clouds, audio, ground, sample, hero, wake, toast }) {
+export function nightGame({ npcs, blocks, playing, clouds, audio, ground, sample, hero, wake, toast }) {
   const hud = $('matchHud'),
     hint = $('nightHint')
   const hemi = scene.children.find((o) => o.isHemisphereLight)
@@ -26,13 +27,16 @@ export function nightGame({ clouds, audio, ground, sample, hero, wake, toast }) 
   label.className = 'nametag'
   label.hidden = true
 
-  let rescue,
+  let distort,
+    trail,
+    rescue,
     kit,
     rig,
     original,
     normal,
     saved,
     route,
+    targetsDone,
     targets,
     me,
     alive,
@@ -77,6 +81,8 @@ export function nightGame({ clouds, audio, ground, sample, hero, wake, toast }) 
     $('names').append(label)
     if (!rig) {
       rig = makePerson()
+      distort = apparition(rig)
+      trail = bloodTrail()
       original = rig.p.children.find((o) => o.isSkinnedMesh)
       normal = original.material
     }
@@ -89,6 +95,9 @@ export function nightGame({ clouds, audio, ground, sample, hero, wake, toast }) 
       sky: sky.visible,
       clouds: clouds.visible,
     }
+    for (const n of npcs) scene.remove(n.p)
+    trail.begin()
+    trail.add(-85.3, 9.45, 889.6, 1.4)
     scene.add(beam, beam.target, signal)
     scene.fog = new T.FogExp2(0x101627, 0.033)
     scene.background = new T.Color(0x101627)
@@ -120,6 +129,8 @@ export function nightGame({ clouds, audio, ground, sample, hero, wake, toast }) 
     vanish()
     label.remove()
     rescue = undefined
+    for (const n of npcs) scene.add(n.p)
+    trail.reset()
     scene.remove(beam, beam.target, signal)
     scene.fog = saved.fog
     scene.background = saved.bg
@@ -128,8 +139,10 @@ export function nightGame({ clouds, audio, ground, sample, hero, wake, toast }) 
     sun.intensity = saved.sun
     hemi.intensity = saved.hemi
     me = null
+    targets = null
     saved = null
     clue = undefined
+    hint.classList.remove('danger')
     hint.hidden = true
     hint.textContent = ''
   }
@@ -167,7 +180,11 @@ export function nightGame({ clouds, audio, ground, sample, hero, wake, toast }) 
         next = Math.min(next, clock + 4)
       }
     }
-    targets = objectives(route, done)
+    if (!targets || targetsDone !== done) {
+      targetsDone = done
+      targets = objectives(route, done)
+      for (const p of targets) if (p.i) trail.add(p.x, ground.floorAt(p.x, p.z, p.level), p.z, p.i)
+    }
     if (me.ghost) vanish()
   }
   const distance = (p, x, z) => Math.hypot(p.x - x, p.z - z)
@@ -214,7 +231,14 @@ export function nightGame({ clouds, audio, ground, sample, hero, wake, toast }) 
     last = kind
     const a = yaw + (kind === 0 ? Math.PI : random() - 0.5)
     const copy = alive.find((p) => p.id !== me.id) || me
-    monster = { kind, x: x + Math.sin(a) * 16, z: z + Math.cos(a) * 16, start: clock }
+    monster = {
+      kind,
+      x: x + Math.sin(a) * 16,
+      z: z + Math.cos(a) * 16,
+      start: clock,
+      seen: 0,
+      windup: 0,
+    }
     original.material = kind === 3 ? normal : shade
     rig.p.scale.y = kind === 3 ? 1 : 1.22
     label.textContent = copy.name
@@ -258,9 +282,9 @@ export function nightGame({ clouds, audio, ground, sample, hero, wake, toast }) 
           Math.abs((p.pose[5] || 0) - h) < 2,
       ),
     ][m.kind]
-    if (age > 19 || d > 65) return vanish()
-    const velocity = safe || age < 2 ? 0 : [6, 17, 12, 7][m.kind]
-    const step = Math.min(1, (velocity * dt) / Math.max(0.01, d))
+    if (age > 26 || d > 65) return vanish()
+    const velocity = safe || age < 3 || d < 2.8 ? 0 : [4, 10, 7, 4.8][m.kind]
+    const step = Math.min(Math.max(0, d - 2.8), velocity * dt) / Math.max(0.01, d)
     m.x += (x - m.x) * step
     m.z += (z - m.z) * step
     const y = ground.floorAt(m.x, m.z, h)
@@ -268,8 +292,34 @@ export function nightGame({ clouds, audio, ground, sample, hero, wake, toast }) 
     rig.p.position.set(m.x, y, m.z)
     rig.p.rotation.y = Math.atan2(x - m.x, z - m.z)
     animatePerson(rig, clock * 13, Math.min(velocity, 5), null, clock)
-    const screen = new T.Vector3(m.x, y + 2, m.z).project(cam)
-    label.hidden = m.kind !== 3 || Math.abs(screen.z) > 1
+    distort(m.kind, clock)
+    const chest = new T.Vector3(m.x, y + 1.4, m.z)
+    const screen = chest.clone().project(cam)
+    const visible =
+      playing() &&
+      Math.abs(screen.x) < 0.88 &&
+      Math.abs(screen.y) < 0.86 &&
+      Math.abs(screen.z) < 1 &&
+      d < 22 &&
+      clearLine(cam.position, chest, blocks)
+    const close = d < 3.4 && Math.abs(y - ground.floorAt(x, z, h)) < 1.25
+    const bearing = Math.atan2(m.x - x, m.z - z) - yaw
+    m.warning =
+      (m.windup > 0
+        ? '即将扑击！'
+        : visible
+          ? ''
+          : Math.cos(bearing) < -0.5
+            ? '身后 · '
+            : Math.sin(bearing) > 0
+              ? '左侧 · '
+              : '右侧 · ') +
+      Math.ceil(d) +
+      'm　'
+    screen.copy(chest)
+    screen.y += 1
+    screen.project(cam)
+    label.hidden = !visible || m.kind !== 3 || Math.abs(screen.z) > 1
     if (!label.hidden)
       label.style.transform =
         'translate(' +
@@ -277,7 +327,18 @@ export function nightGame({ clouds, audio, ground, sample, hero, wake, toast }) 
         'px,' +
         ((1 - screen.y) * innerHeight) / 2 +
         'px) translate(-50%,-100%)'
-    if (!safe && age > 2 && d < 1.8) {
+    if (
+      attackReady(
+        m,
+        visible,
+        !safe &&
+          age > 3 &&
+          close &&
+          clearLine({ x, y: ground.floorAt(x, z, h) + 1.4, z }, chest, blocks),
+        dt,
+      )
+    ) {
+      trail.add(x, ground.floorAt(x, z, h), z, yaw)
       if (!shield) {
         hero.wounds += 35
         hero.hp = Math.max(0, hero.hp - 35)
@@ -339,6 +400,7 @@ export function nightGame({ clouds, audio, ground, sample, hero, wake, toast }) 
     const patient = alive.find((p) => p.down)
     if (patient && !me.down && !me.ghost && kit && nearby(sample()))
       $('detail').textContent = 'E 使用急救包'
+    hint.classList.toggle('danger', !!monster?.windup)
     hint.textContent = me.ghost
       ? ''
       : me.down
@@ -348,7 +410,7 @@ export function nightGame({ clouds, audio, ground, sample, hero, wake, toast }) 
           : monster
             ? monster.kind === 3 && clock - monster.start < 2
               ? '有人跟上来了。'
-              : rules[monster.kind]
+              : monster.warning + rules[monster.kind]
             : clock < until
               ? notice
               : patient

@@ -197,7 +197,7 @@ export function survival({
           ' 人 · E 调查或救援，F 手电，Q 拍照，V 室外骑车，M 看地图。护符可挡一次袭击。'
         : (m.night ? horror.ending(m.night) + ' · ' : '') +
           count +
-          '/6 人报名 · 可单人。20 分钟内调查三处异象，找到出口。含追逐与突发音效。'
+          '/6 人报名 · 可单人。20 分钟内调查三处异象，找到出口。含血迹、追逐与突发音效。'
       $('pvp').hidden = !!m.night && !!m.round
       start.hidden = !me.host || !!m.round
       start.disabled = night || !me.ready || n < 2

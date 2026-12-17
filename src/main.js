@@ -670,6 +670,7 @@ function simulate(dt) {
   view += wrap(yaw + orbit - view) * (1 - Math.exp(-9 * dt))
   if (!team?.match.active) check()
 }
+let stairCamera
 function draw(now = performance.now(), dt = 1 / 60) {
   const close = street.hero.close
   const dx = sin(view + 1.06 * close),
@@ -678,18 +679,36 @@ function draw(now = performance.now(), dt = 1 / 60) {
     follow = (riding ? 5.8 : 4.65) + (mobile ? 1.9 : 0) + abs(v) * 0.068 - close * (mobile ? 2.87 : 1.65)
   const standY = standHeight(x, z)
   const entry = isEntry(x, z)
-  const groundY = standY
+  let groundY = standY
     ? (standHeight(x - 0.13, z) + 2 * standY + standHeight(x + 0.13, z)) / 4
     : entry
       ? (floorAt(x, z - 0.14) + 2 * floorAt(x, z) + floorAt(x, z + 0.14)) / 4
       : floorAt(x, z)
-  const slope = diningY
+  let slope = diningY
     ? clamp(
         (floorAt(x + dx * 0.66, z + dz * 0.66) - floorAt(x - dx * 0.66, z - dz * 0.66)) * 0.49,
         -0.31,
         0.31,
       )
     : slopeBetween(x, z, dx * 3, dz * 3)
+  // Smooth the eye, not the collision body. Adjacent stair flights can share
+  // a plan coordinate but have different heights at the turn.
+  const stairs = !riding && (diningY || standY || entry)
+  if (
+    !stairs ||
+    !stairCamera ||
+    hypot(x - stairCamera.x, z - stairCamera.z) > 2 ||
+    abs(stairCamera.y - groundY) > 1.2
+  ) {
+    stairCamera = stairs ? { x, z, y: groundY, slope, r: follow } : null
+  }
+  if (stairCamera) {
+    const prev = stairCamera
+    prev.x = x
+    prev.z = z
+    groundY = prev.y = lerp(prev.y, diningY || groundY, 1 - Math.exp(-12 * dt))
+    slope = prev.slope = lerp(prev.slope, slope, 1 - Math.exp(-6 * dt))
+  }
   const climbing =
     standY && standY < 4.59
       ? max(-dx, 0) * 0.27
@@ -717,16 +736,26 @@ function draw(now = performance.now(), dt = 1 / 60) {
       break
     }
   }
+  // Retract immediately at walls but ease back out when a railing clears.
+  if (stairCamera) r = stairCamera.r = min(r, lerp(stairCamera.r, r, 1 - Math.exp(-5 * dt)))
   const behindY = lensY + r * lift
-  const eyeY = min(
+  const ceiling = min(
     libraryEntry(x, z) && z > 4 ? southCeiling : Infinity,
-    diningY ? diningY + 3.67 : Infinity,
+    diningY ? min(diningY, groundY) + 3.67 : Infinity,
     headroom(x - dx * r, z - dz * r),
     headroom(x, z),
     onDeck ? Infinity : tunnelCeiling(x - dx * r, z - dz * r),
     onDeck ? Infinity : tunnelCeiling(x, z),
-    max(behindY, floorAt(x - dx * r, z - dz * r) + 0.66),
   )
+  const floorEye = floorAt(x - dx * r, z - dz * r) + 0.66
+  const desired = max(behindY, floorEye)
+  const eyeY = min(
+    ceiling,
+    stairCamera
+      ? max(floorEye, lerp(stairCamera.eye ?? desired, desired, 1 - Math.exp(-15 * dt)))
+      : desired,
+  )
+  if (stairCamera) stairCamera.eye = eyeY
   // In narrow corners ease into the view through the doorway rather
   // than filling the frame with the back of the avatar's head.
   walker.p.visible = !riding && r > 2.08
@@ -1472,7 +1501,13 @@ if (__ROOMS__) {
   }
   team = multiplayer({
     canEnter: () => !tableGame.active && !theatre.active && race < 0,
-    nightScene: { clouds, audio: () => (state.sound ? ac : null) },
+    nightScene: {
+      clouds,
+      npcs,
+      blocks,
+      playing: () => !map && !document.hidden && !team.showing,
+      audio: () => (state.sound ? ac : null),
+    },
     enter(slot, night) {
       saved = { x, z, yaw, riding, diningY, onDeck, tilt, fuel }
       $('party').close()
