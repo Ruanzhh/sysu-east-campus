@@ -350,6 +350,19 @@ try {
   const pos = await waitPose(a, (p) => Math.hypot(p[0], p[1] + 90) > 1)
   await a.locator('#names .nametag').first().waitFor()
   await photo(a, 'together')
+  await a.locator('#mapBtn').click()
+  for (const [key, id] of [
+    ['dolts', 1],
+    ['default', 0],
+  ]) {
+    await a.locator('#looksBtn').click()
+    await a.locator('#wardrobe [data-key="' + key + '"]').click()
+    await a.locator('#wardrobe .wear').click()
+    assert.equal(await a.evaluate(() => localStorage.getItem('east_avatar_v1')), key)
+    await waitPose(b, (pose) => (pose[6] ?? 0) === id)
+  }
+  await a.locator('#close').click()
+  log('切换 dolts、恢复默认形象及联机同步通过')
   await play(b)
   await b.locator('#onlineBtn').click()
   assert.equal(await b.locator('#endRoom').isVisible(), false)

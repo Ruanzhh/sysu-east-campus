@@ -85,6 +85,7 @@ import {
 } from './diningPlan.js'
 import { plantCampus } from './landscape.js'
 import { createActors, seatRider, meetups } from './actors.js'
+import { wardrobe } from './wardrobe.js'
 import { animatePerson } from './people.js'
 import { createEncounters } from './encounters.js'
 import { showInteraction } from './interactionHud.js'
@@ -129,6 +130,7 @@ combine(clouds, new T.MeshBasicMaterial({ vertexColors: true, fog: false }))
 bake()
 
 const { bike, brake, rider, walker, npcs } = createActors()
+const closet = wardrobe(walker, rider)
 const findPath = createNavigator()
 let onDeck = false
 // A height hint distinguishes stacked floors and stairs at the same XZ.
@@ -1041,6 +1043,7 @@ function chart(full) {
 
 function showMap(on) {
   street.release()
+  if (!on && closet.open) closet.close()
   map = on
   keys = {}
   drag = null
@@ -1418,7 +1421,7 @@ function press(k) {
   keys[k] = true
 }
 addEventListener('keydown', (e) => {
-  if (tableGame?.active || e.metaKey || e.altKey || e.ctrlKey || team?.showing) return
+  if (closet.open || tableGame?.active || e.metaKey || e.altKey || e.ctrlKey || team?.showing) return
   if (team?.match.night) {
     if (team.match.ending || team.match.horror.desk.active) return
     const guide = team.match.horror.guide
@@ -1661,7 +1664,10 @@ if (__ROOMS__) {
     },
     models: { bike, brake },
     ground: { roadHeight, floorAt, pitch, wrap },
-    sample: samplePlayer,
+    sample: () => {
+      const pose = samplePlayer()
+      return closet.id ? [...pose.slice(0, 5), pose[5] ?? 0, closet.id] : pose
+    },
     hero: street.hero,
     canFight: () =>
       !tableGame.active &&

@@ -1,3 +1,4 @@
+import { looks } from '../src/looks.js'
 import { tableRequest } from './mahjong.js'
 import { survival, zoneAt } from './survival.js'
 import { scope } from '../src/seventhRules.js'
@@ -24,8 +25,8 @@ const validKey = (s) => typeof s === 'string' && inviteFormat.test(s)
 const validPose = (p) =>
   Array.isArray(p) &&
   (p.length === 5 ||
-    (p.length === 6 &&
-      p[4] === 0 &&
+    (((p.length === 6 && p[4] === 0) ||
+      (p.length === 7 && looks.some((item) => item.id === p[6]) && (p[4] === 0 || p[5] === 0))) &&
       p[5] >= 0 &&
       // Only the six-storey south college wings rise above the dining floors.
       (p[5] <= 10 || (p[0] >= -316 && p[0] <= -89 && p[1] >= 14 && p[1] <= 142 && p[5] <= 24)))) &&

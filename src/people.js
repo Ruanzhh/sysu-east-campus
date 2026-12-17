@@ -20,6 +20,7 @@ import {
   lerp,
 } from './engine.js'
 
+import { doltsHead, doltsJacket } from './dolts.js'
 const kit = [
   // jacket, trim, trousers, hair, skin, bag
   [0xffb128, 0xf37a29, 0x243b54, 0x29303d, 0xffb780, 0x117b76],
@@ -29,6 +30,7 @@ const kit = [
   [0x5069ae, 0x90bad7, 0x233448, 0x43302b, 0xe09c69, 0x7b4536],
   [0xd7e5e4, 0x55917a, 0x374a4d, 0x293040, 0xf3b882, 0xc08246],
   [0x9a79b7, 0xd6b9c8, 0x313951, 0x532f29, 0xf8b98d, 0x304861],
+  [0x158ea5, 0x10686c, 0x253647, 0x14141e, 0xe7a374, 0x12656a],
 ]
 const mat = new T.MeshLambertMaterial({ vertexColors: true })
 const bead = new T.SphereGeometry(1, 10, 7)
@@ -76,6 +78,7 @@ function outfit(index, ride, rig) {
     soft(p, cloth, 0, 0.409, 0, 0.225, 0.085, 0.14)
     tube(p, edge, 0, 0.045, 0, 0.192, 0.07, 0.131)
     cyl(skin, 0, 0.517, 0, 0.067, 0.124, p)
+    if (index === 7) return doltsJacket(p, cloth, edge)
     if (hoodie) {
       soft(p, edge, 0, 0.456, -0.081, 0.21, 0.086, 0.142)
       soft(p, cloth, 0, 0.49, -0.091, 0.191, 0.068, 0.122)
@@ -113,20 +116,23 @@ function outfit(index, ride, rig) {
     }
   })
   part(rig.head, (p) => {
-    soft(p, skin, 0, 0.13, 0.02, 0.133, 0.159, 0.13)
-    soft(p, skin, 0, 0.103, 0.144, 0.021, 0.019, 0.021)
-    box(0x8a503c, 0, 0.057, 0.139, 0.054, 0.008, 0.012, 0, p)
-    for (const s of sides) {
-      soft(p, skin, s * 0.127, 0.115, 0.003, 0.031, 0.043, 0.034)
-      soft(p, dark, s * 0.054, 0.133, 0.14, 0.012, 0.018, 0.012)
-      box(hair, s * 0.055, 0.166, 0.13, 0.039, 0.009, 0.016, 0, p)
-      if (glasses) {
-        box(0x233440, s * 0.061, 0.136, 0.148, 0.102, 0.064, 0.019, 0, p)
-        box(0x8bb5bc, s * 0.061, 0.14, 0.159, 0.078, 0.041, 0.006, 0, p)
-        box(dark, s * 0.11, 0.135, 0.091, 0.012, 0.012, 0.11, 0, p)
+    if (index === 7) doltsHead(p, skin, hair, ride)
+    else {
+      soft(p, skin, 0, 0.13, 0.02, 0.133, 0.159, 0.13)
+      soft(p, skin, 0, 0.103, 0.144, 0.021, 0.019, 0.021)
+      box(0x8a503c, 0, 0.057, 0.139, 0.054, 0.008, 0.012, 0, p)
+      for (const s of sides) {
+        soft(p, skin, s * 0.127, 0.115, 0.003, 0.031, 0.043, 0.034)
+        soft(p, dark, s * 0.054, 0.133, 0.14, 0.012, 0.018, 0.012)
+        box(hair, s * 0.055, 0.166, 0.13, 0.039, 0.009, 0.016, 0, p)
+        if (glasses) {
+          box(0x233440, s * 0.061, 0.136, 0.148, 0.102, 0.064, 0.019, 0, p)
+          box(0x8bb5bc, s * 0.061, 0.14, 0.159, 0.078, 0.041, 0.006, 0, p)
+          box(dark, s * 0.11, 0.135, 0.091, 0.012, 0.012, 0.11, 0, p)
+        }
       }
+      if (glasses) box(dark, 0, 0.139, 0.153, 0.05, 0.016, 0.01, 0, p)
     }
-    if (glasses) box(dark, 0, 0.139, 0.153, 0.05, 0.016, 0.01, 0, p)
     if (ride) {
       soft(p, hair, 0, 0.124, -0.077, 0.137, 0.099, 0.073)
       mesh(helmet, cream, 0, 0.187, -0.011, 0.176, 0.199, 0.182, 0, 0, 0, p)
@@ -137,7 +143,7 @@ function outfit(index, ride, rig) {
         soft(p, cream, s * 0.133, 0.095, -0.034, 0.042, 0.078, 0.061)
         rod(dark, [s * 0.127, 0.105, 0.016], [s * 0.055, 0.007, 0.081], 0.012, p)
       }
-    } else {
+    } else if (index !== 7) {
       soft(p, hair, 0, 0.191, -0.029, 0.151, 0.127, 0.138)
       soft(p, hair, 0, 0.119, -0.084, 0.131, 0.1, 0.079)
       for (const s of sides) soft(p, hair, 0.12 * s, 0.166, -0.015, 0.033, 0.074, 0.08)
@@ -214,9 +220,19 @@ export function makePerson(index = 0, ride = false) {
   })
   const rig = { p, body, head, hips, sides: limbs, bones }
   hips.updateMatrixWorld(true)
-  const key = ride ? 'rider' : index
+  const key = ride ? 'rider' + index : index
   if (!cache.has(key)) cache.set(key, outfit(index, ride, rig))
   const model = new T.SkinnedMesh(cache.get(key), mat)
+  rig.setStyle = (style) => {
+    const id = ride ? 'rider' + style : style
+    // Bake new outfits only in the neutral bind pose, never mid-stride.
+    if (!cache.has(id)) {
+      const neutral = makePerson(style, ride)
+      neutral.p.removeFromParent()
+      neutral.skeleton.dispose()
+    }
+    model.geometry = cache.get(id)
+  }
   model.add(hips)
   model.bind(new T.Skeleton(bones))
   rig.skeleton = model.skeleton

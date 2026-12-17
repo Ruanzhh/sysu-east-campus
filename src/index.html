@@ -739,7 +739,17 @@
     @media (min-width:489px) and (max-height:500px) {
       #response {bottom:22px}
     }
-  </style>
+  #wardrobe{color:#fff5df;background:#103e3c;border:1px solid #e0c082;border-radius:22px;padding:16px;width:min(376px,94vw);max-height:94dvh;touch-action:pan-y;text-align:center}
+#wardrobe::backdrop{background:#051a22b8}
+#wardrobe canvas{display:block;width:min(100%,50dvh);margin:auto;cursor:grab;touch-action:none}
+#wardrobe .portrait{margin:10px 0;border-radius:14px;background:radial-gradient(ellipse at 44% 35%,#f8ebcb,#82bfb1)}
+#wardrobe .looks{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:12px 0}
+#wardrobe button,#looksBtn{background:#235955;color:white;padding:9px 14px;border-radius:14px}
+#wardrobe [aria-pressed=true]{outline:2px solid #ffcf77}
+#wardrobe .wear{background:#ffd380;color:#163535;width:100%}
+#wardrobe .wear:disabled{opacity:.65}
+#wardrobe small{color:#c2d9cf}
+</style>
   <div id="game"></div>
   <main>
     <div id="names"></div>
@@ -814,7 +824,7 @@
       <canvas id="chart"></canvas>
       <section id="aside">
         <div class="row">
-          <h2>东校园地图</h2>
+          <h2>东校园地图</h2><button id="looksBtn">形象库</button>
           <button id="close">×</button>
         </div>
         <p>点选地标导航，进入光圈自动打卡。<br />选择取景点可直接前往。</p>

@@ -168,7 +168,11 @@ export function connectRoom({ room, name, sample, fighting, match, theatre, read
       )
         return
       const p = sample()
-      if (theatre?.progress() & ~shared || p.some((v, i) => v !== previous[i])) {
+      if (
+        theatre?.progress() & ~shared ||
+        p.length !== previous.length ||
+        p.some((v, i) => v !== previous[i])
+      ) {
         activeUntil = now + 550
         exchange()
       }

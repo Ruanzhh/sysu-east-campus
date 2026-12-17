@@ -1,5 +1,6 @@
 import { equipGloves } from './attackFx.js'
 import { T, $, cam, scene, V, pi, sin, cos, abs, min, hypot } from './engine.js'
+import { lookFor } from './looks.js'
 import { colors } from './room-protocol.js'
 import { seatRider } from './actors.js'
 import { makePerson, animatePerson } from './people.js'
@@ -29,6 +30,7 @@ function avatar({ bike, brake }, user) {
     scooter,
     seated,
     walking,
+    rideRig,
     walkRig,
     label,
     x,
@@ -70,6 +72,11 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
       if (p.tick !== u.tick) {
         if (u.strike && u.strike.at !== p.user?.strike?.at) p.punched = now
         equipGloves(p.walkRig, u.fight?.gear === 'glove')
+        if (p.user?.pose[6] !== u.pose[6]) {
+          const { style } = lookFor(u.pose[6])
+          p.walkRig.setStyle(style)
+          p.rideRig.setStyle(style)
+        }
         p.user = u
         p.tick = u.tick
         p.updated = now
