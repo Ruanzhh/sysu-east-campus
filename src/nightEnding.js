@@ -1,0 +1,114 @@
+import css from './nightScenes.css' with { type: 'text' }
+
+// View through the rain-streaked rear window of the last campus shuttle.
+export function endingScene(choose) {
+  const style = document.createElement('style')
+  style.textContent = css
+  document.head.append(style)
+  const dialog = document.createElement('dialog')
+  dialog.id = 'nightEnding'
+  dialog.innerHTML = `<canvas width="1120" height="540"></canvas><section>
+ <small>东校异闻录　/　末班车</small><h2></h2><p></p>
+ <footer><button data-place="watch">观战队友</button><button data-place="campus">返回校园</button><button data-place="room">回到联机房间</button></footer></section>`
+  document.body.append(dialog)
+  const c = dialog.querySelector('canvas').getContext('2d')
+  let frame, start, success
+  function paint(now) {
+    const t = Math.min(1, (now - start) / 4900)
+    const sky = c.createLinearGradient(0, 0, 0, 540)
+    sky.addColorStop(0, '#080b13')
+    sky.addColorStop(0.55, success ? '#784442' : '#851c20')
+    sky.addColorStop(1, '#090d13')
+    c.fillStyle = sky
+    c.fillRect(0, 0, 1120, 540)
+    c.save()
+    c.translate(560, 296 + Math.sin(t * 47) * 1.1)
+    const scale = success ? 1 / (0.68 + 2.7 * t) : 0.52 + t * 0.9
+    c.scale(scale, scale)
+    for (let i = -12; i <= 12; i++) {
+      const h = 87 + Math.cos(i * 23) * 54
+      c.fillStyle = '#161421'
+      c.fillRect(i * 95, -h, 94, h)
+      c.fillStyle = '#bb594755'
+      for (let j = 0; j < 5; j++) c.fillRect(i * 95 + j * 16 + 4, -h + 14, 7, 9)
+    }
+    c.fillStyle = '#0c1016'
+    c.fillRect(-360, -99, 720, 44)
+    for (const side of [-1, 1]) {
+      c.fillRect(side * 265 - 26, -80, 52, 119)
+      c.fillRect(side * 332 - 11, -80, 22, 119)
+    }
+    c.textAlign = 'center'
+    c.fillStyle = '#e3b18c'
+    c.font = 'bold 24px serif'
+    c.fillText('东　校　园', 0, -69)
+    c.restore()
+    for (let i = 0; i < 14; i++) {
+      const d = (i + 1 + (success ? t : -t) * 4 + 14) % 14
+      const k = 1 / (0.8 + d)
+      for (const s of [-1, 1]) {
+        const x = 560 + s * 670 * k,
+          y = 296 - 233 * k
+        c.fillStyle = '#080d11'
+        c.fillRect(x, y, 8 * k, 510 * k)
+        const light = c.createRadialGradient(x, y, 0, x, y, 110 * k)
+        light.addColorStop(0, '#ffe7af')
+        light.addColorStop(0.11, '#eb8037ba')
+        light.addColorStop(1, '#e4400900')
+        c.fillStyle = light
+        c.fillRect(x - 110 * k, y - 110 * k, 220 * k, 220 * k)
+        c.fillStyle = '#fb8b462a'
+        c.fillRect(x - 14 * k, 296 + 260 * k, 32 * k, 190 * k)
+      }
+    }
+    c.fillStyle = '#090812'
+    c.beginPath()
+    c.arc(567, 273, 5, 0, 7)
+    c.fill()
+    c.fillRect(561, 278, 12, 25)
+    c.strokeStyle = '#ccdce738'
+    c.lineWidth = 1
+    c.beginPath()
+    for (let i = 0; i < 260; i++) {
+      const x = (i * 173.3) % 1120,
+        y = (i * 51.8 + t * (320 + (i % 7) * 92)) % 540
+      c.moveTo(x, y)
+      c.lineTo(x - 4, y + 14)
+    }
+    c.stroke()
+    if (t < 1) frame = requestAnimationFrame(paint)
+  }
+  function close() {
+    cancelAnimationFrame(frame)
+    dialog.close()
+  }
+  dialog.oncancel = (e) => e.preventDefault()
+  for (const b of dialog.querySelectorAll('button'))
+    b.onclick = () => {
+      close()
+      choose(b.dataset.place)
+    }
+  return {
+    get open() {
+      return dialog.open
+    },
+    close,
+    show(escaped, count, active) {
+      if (!dialog.open) {
+        success = escaped
+        dialog.showModal()
+        start = performance.now()
+        paint(start + (matchMedia('(prefers-reduced-motion: reduce)').matches ? 4900 : 0))
+      }
+      dialog.querySelector('h2').textContent = escaped
+        ? '你上了末班车'
+        : count
+          ? '有人走出了校园'
+          : '麻将桌又坐满了'
+      dialog.querySelector('p').textContent =
+        (active ? '仍有人留在校内' : '本局结束') + '　·　已撤离 ' + count + ' 人'
+      dialog.querySelector('[data-place=watch]').hidden = !active
+      dialog.querySelector('[data-place=room]').hidden = active
+    },
+  }
+}

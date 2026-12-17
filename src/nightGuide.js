@@ -17,20 +17,20 @@ export function nightGuide(rules, release, investigate) {
  <header><strong>东校夜间生存手册</strong><button>收起　Tab</button></header>
  <small>房间仍在计时 · 房主可按 P 暂停</small>
  <h3>调查记录</h3><div id="caseFull"></div>
- <p>按 M 看地图，沿绿灯下楼。出楼后按 V 骑车。到菱形标记附近，下车按 E。三处调查可分头完成，出口开放后每个人都要亲自撤离。</p>
+ <p>按 M 看地图，沿绿灯下楼。出楼后按 V 骑车。到菱形标记附近，下车按 E，按提示完成现场小游戏。三处调查可分头完成，出口开放后每个人都要亲自撤离。</p>
  <h3>队伍</h3><div id="caseTeam"></div>
  <h3>异象图鉴</h3><div id="caseGhosts"></div>
  <p>红边表示即将遭到扑击。拉开距离或躲到墙后可以打断。不要相信每一条广播。</p>
  <h3>随身物品</h3><div id="caseGear"></div>
  <p>F 开关手电，关灯回充。Q 拍照驱散当前异象，冷却 55 秒。调查可补满电量并获得一枚护符，抵挡一次袭击，不能叠加。</p>
- <p>队友倒地后，下车靠近同层队友，20 秒内按 E 或 B 使用急救包。死亡或逃出后，点击观战栏切换视角。</p>
+ <p>队友倒地后，下车靠近同层队友，20 秒内按 E 或 B 使用急救包。撤离过场后自行选择去向。观战时点击观战栏切换视角。</p>
  <p>WASD 移动 · Shift 加速 · 拖动环视 · J 房间</p>
  </dialog>`
   document.body.append(root)
   const board = document.createElement('section')
   board.id = 'nightMap'
   board.innerHTML =
-    '<h3>本局调查清单</h3><div id="caseMap"></div><p>沿绿色箭头下楼。金色菱形是调查地点，绿色菱形是出口。抵达后按 V 下车，再按 E。距离为直线距离。</p>'
+    '<h3>本局调查清单</h3><div id="caseMap"></div><p>沿绿色箭头下楼。金色菱形是调查地点，绿色菱形是出口。按 V 下车，按 E 开始挑战或撤离。距离为直线距离。</p>'
   $('aside').querySelector('.row').after(board)
   const book = $('fieldBook'),
     note = $('caseNote'),

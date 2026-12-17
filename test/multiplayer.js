@@ -1,3 +1,7 @@
+import { build } from 'esbuild'
+import { routeFor } from '../src/nightRules.js'
+import { puzzleFor } from '../src/nightPuzzles.js'
+import { solve } from './nightPuzzleMoves.js'
 import { strict as assert } from 'node:assert'
 import { chromium } from 'playwright-core'
 import { freshToken } from '../src/room-protocol.js'
@@ -40,6 +44,10 @@ async function photo(page, name) {
 async function user(width, height, touch = false) {
   const page = await browser.newPage({ viewport: { width, height }, hasTouch: touch, isMobile: touch })
   page.setDefaultTimeout(30000)
+  page.on('console', (msg) => {
+    if (msg.type() === 'error' && /Shader Error|VALIDATE_STATUS/.test(msg.text()))
+      errors.push(msg.text().slice(0, 500))
+  })
   page.on('pageerror', (e) => errors.push(e.message.slice(0, 140)))
   const history = []
   frames.set(page, history)
@@ -73,6 +81,31 @@ async function waitPose(p, predicate) {
 }
 let a, b
 try {
+  if (!prod) {
+    const page = await user(390, 844, true)
+    const bundle = await build({
+      stdin: {
+        contents: `import {nightDesk} from './src/nightDesk.js'
+      window.desk=nightDesk(()=>{},()=>{},(i,moves)=>window.result=moves)`,
+        resolveDir: process.cwd(),
+      },
+      bundle: true,
+      write: false,
+    })
+    await page.addScriptTag({ content: bundle.outputFiles[0].text })
+    for (const game of ['card', 'panel', 'key', 'echo', 'radio']) {
+      const point = { game, i: 1 }
+      await page.evaluate((p) => window.desk.open(1234, p), point)
+      if (game === 'echo')
+        await page.locator('#nightDesk output').filter({ hasText: '轮到你了' }).waitFor()
+      const inputs = solve(puzzleFor(1234, point))
+      for (const i of inputs) await page.locator('#nightDesk .pads button').nth(i).click()
+      await page.locator('#nightDesk').waitFor({ state: 'hidden' })
+      assert.deepEqual(await page.evaluate(() => window.result), inputs)
+    }
+    await page.close()
+    log('五种调查小游戏交互通过')
+  }
   a = await user(1080, 720)
   await a.goto(origin + '/', { waitUntil: 'domcontentloaded' })
   await a.locator('#game canvas').waitFor()
@@ -165,6 +198,53 @@ try {
         }),
       })
       assert.equal(r.status, 200)
+    }
+    // Exercise a last-player exit with the real local API, simulating travel
+    // between landmarks instead of spending twenty minutes driving in CI.
+    for (const duo of [false, true]) {
+      if (duo) {
+        await guest('join')
+        await guest('sync', false, session, { night: true, ready: true })
+      }
+      await a.keyboard.press('j')
+      await a.locator('#joinNight').click()
+      await a.locator('#startNight').click()
+      await a.locator('#caseNote').waitFor()
+      await a.keyboard.press('e')
+      await a.locator('#matchHud').filter({ hasText: '0/3' }).waitFor()
+      await a.locator('#caseNote').waitFor({ state: 'hidden' })
+      const round = frames.get(a).at(-1).match.round
+      const itinerary = routeFor(round)
+      let index = 1
+      const travel = async (route) => {
+        const packet = route.request().postDataJSON()
+        if (index <= 4 && packet.match?.round === round) {
+          const point = itinerary[index]
+          packet.pose = [point.x, point.z, 0, 0, 0, point.level]
+          packet.match.clue = index++
+          if (point.game) packet.match.inputs = solve(puzzleFor(round, point))
+          const response = await route.fetch({ postData: packet })
+          return route.fulfill({ response })
+        }
+        await route.continue()
+      }
+      await a.route('**/api/room', travel)
+      await a.locator('#nightEnding[open] h2').filter({ hasText: '上了末班车' }).waitFor()
+      await a.unroute('**/api/room', travel)
+      if (duo) {
+        await a.locator('#nightEnding [data-place=watch]').click()
+        await a.locator('#matchHud').filter({ hasText: '已逃出' }).waitFor()
+        await guest('leave')
+        await a.locator('#nightEnding[open] [data-place=room]').waitFor()
+        await a.locator('#nightEnding [data-place=room]').click()
+        await a.locator('#backToGame').click()
+        log('提前撤离、选择观战、队友离开后回到房间通过')
+        continue
+      }
+      await a.waitForTimeout(5100)
+      await a.locator('#nightEnding [data-place=campus]').click()
+      await a.locator('#fieldGuide').waitFor({ state: 'hidden' })
+      log('单人通关、过场结束后等待玩家选择、返回校园通过')
     }
     await a.setViewportSize({ width: 480, height: 320 })
     await guest('join')

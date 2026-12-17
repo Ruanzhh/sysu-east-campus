@@ -1,0 +1,131 @@
+#nightDesk,
+#nightEnding {
+  width: min(480px, 94vw);
+  max-height: 94dvh;
+  background: #171c20;
+  color: #ecdcbc;
+  border: 1px solid #96735d;
+  border-radius: 13px;
+  padding: 22px;
+  box-shadow: 0 30px 80px #000a;
+  font: 15px/1.55 system-ui;
+}
+#nightDesk::backdrop,
+#nightEnding::backdrop {
+  background: #060911eb;
+}
+#nightDesk *,
+#nightDesk,
+#nightEnding *,
+#nightEnding {
+  touch-action: pan-y;
+}
+#nightDesk small,
+#nightEnding small {
+  color: #dfa681;
+  letter-spacing: 0.18em;
+}
+#nightDesk h2,
+#nightEnding h2 {
+  font: bold 26px serif;
+  margin: 6px 0;
+  letter-spacing: 0.12em;
+}
+#nightDesk p,
+#nightEnding p {
+  margin: 8px 0 16px;
+}
+#nightDesk button,
+#nightEnding button {
+  min-height: 44px;
+  border-radius: 7px;
+  background: #3c3531;
+  color: #ffdfaf;
+  padding: 9px;
+}
+#nightDesk footer,
+#nightEnding footer,
+.pads {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+#nightDesk .instrument {
+  background: #0c1617;
+  color: #94e0c3;
+  text-align: center;
+  padding: 13px;
+  border: 1px solid #455e57;
+  margin: 10px 0;
+  font: 16px monospace;
+}
+#nightDesk canvas {
+  display: block;
+  width: 100%;
+  margin-bottom: 8px;
+}
+#nightDesk .pads button {
+  flex: 1;
+  padding: 5px 2px;
+  height: 74px;
+  background: #342e30;
+  border: 1px solid #82604e;
+  font-weight: 700;
+}
+#nightDesk[data-game='key'] .pads button {
+  background: linear-gradient(to top, #907044 var(--fill), #30292a var(--fill));
+}
+#nightDesk .pads button.lit {
+  background: #92ffba;
+  color: #152a26;
+  box-shadow: 0 0 16px #61eaaa88;
+}
+#nightDesk .pads button:disabled {
+  opacity: 0.32;
+}
+#nightDesk output {
+  display: block;
+  margin: 12px 0;
+  min-height: 24px;
+  font-size: 13px;
+  color: #f7b3a3;
+}
+#nightEnding {
+  width: min(860px, 94vw);
+  padding: 0;
+  text-align: center;
+  background: #0e1018;
+}
+#nightEnding canvas {
+  display: block;
+  width: 100%;
+  mask-image: linear-gradient(black 68%, transparent);
+}
+#nightEnding section {
+  padding: 0 18px 22px;
+}
+#nightEnding footer {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+#nightEnding button:last-child,
+#nightEnding button:first-child {
+  background: #efc795;
+  color: #271c1c;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #nightEnding[open] section {
+    animation: arrival 2.4s ease-out both;
+  }
+  @keyframes arrival {
+    0%,
+    40% {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    100% {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}

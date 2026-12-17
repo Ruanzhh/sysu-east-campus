@@ -1,11 +1,11 @@
 // World coordinates, in metres. The first clue is upstairs in the tile room.
 export const deadline = 20 * 60 * 1000
 const clues = [
-  ['图书馆 · 借书证', 0, -22.6],
-  ['公教楼 · 合上电闸', 70.3, -177.8],
-  ['一饭 · 切断广播', -195.4, 761.4],
-  ['隧道 · 遗失的钥匙', -376.1, 590.7],
-  ['体育馆 · 修复电台', 3.6, 160.4],
+  ['图书馆 · 借书证', 0, -22.6, 'card'],
+  ['公教楼 · 合上电闸', 70.3, -177.8, 'panel'],
+  ['一饭 · 切断广播', -195.4, 761.4, 'echo'],
+  ['隧道 · 遗失的钥匙', -376.1, 590.7, 'key'],
+  ['体育馆 · 修复电台', 3.6, 160.4, 'radio'],
 ]
 const gates = [
   ['北门 · 刷卡离校', 0, -436.8],
@@ -25,7 +25,14 @@ export function routeFor(round) {
     pick(pool),
     pick(pool),
     pick(gates.slice()),
-  ].map(([name, x, z, level = 0], i) => ({ name, x, z, level, i }))
+  ].map(([name, x, z, extra], i) => ({
+    name,
+    x,
+    z,
+    level: i === 0 ? extra : 0,
+    game: i > 0 && i < 4 ? extra : undefined,
+    i,
+  }))
 }
 export function objectives(route, done) {
   return route.filter((p) =>

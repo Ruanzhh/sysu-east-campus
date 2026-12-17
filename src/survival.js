@@ -1,9 +1,11 @@
+import { endingScene } from './nightEnding.js'
 import { nightGame } from './night.js'
 import { drops } from './drops.js'
 import { names, zonePeriod, zoneDamage } from './supplies.js'
 import { $, T, scene } from './engine.js'
 
 export function survival({
+  openRoom,
   nightScene,
   bike,
   ground,
@@ -19,6 +21,18 @@ export function survival({
   canEnter,
 }) {
   const horror = nightGame({ ...nightScene, ground, sample, hero, wake, toast })
+  let dismissed = 0,
+    watchingExit = false
+  const ending = endingScene((place) => {
+    if (place === 'watch') {
+      watchingExit = true
+    } else {
+      dismissed = round
+      reset()
+      if (place === 'room') openRoom()
+    }
+    wake()
+  })
   const enroll = $('joinNight'),
     launch = $('startNight')
   let night = false
@@ -100,6 +114,8 @@ export function survival({
     if (ghost) watch++
   }
   function reset() {
+    ending.close()
+    watchingExit = false
     const was = round
     horror.reset()
     night = false
@@ -119,6 +135,9 @@ export function survival({
   return {
     loot,
     horror,
+    get ending() {
+      return ending.open
+    },
     get night() {
       return night && !!round && !declined
     },
@@ -146,6 +165,7 @@ export function survival({
       else join.textContent = '报名大逃杀'
     },
     message() {
+      if (ending.open) return { round, night }
       const pause = command
       command = undefined
       const start = request
@@ -167,11 +187,31 @@ export function survival({
       const me = players.find((p) => p.id === self)
       const n = players.filter((p) => p.ready).length
       const winnerName = players.find((p) => p.id === m.winner)?.name
+      // Keep the current view until this player picks a destination. A final
+      // escape can finish the room in the very same response as the exit.
+      if (
+        night &&
+        round &&
+        !declined &&
+        !out &&
+        m.night &&
+        (round !== m.round || (me.escaped && !watchingExit))
+      ) {
+        if (!ending.open) {
+          nightScene.release()
+          nightScene.closeOverlays()
+          horror.desk.close()
+          if (horror.guide.open) horror.guide.toggle()
+          panel.hidden = true
+        }
+        ending.show(me.escaped, m.night.escaped, round === m.round)
+        return
+      }
       if (round && round !== m.round) {
         reset()
         toast(m.night ? horror.ending(m.night) : winnerName ? '本局胜者 · ' + winnerName : '本局结束')
       }
-      if (me.playing && !round) {
+      if (me.playing && !round && m.round !== dismissed) {
         round = m.round
         declined = out = !signed || night !== !!m.night || (!night && !enabled()) || !canEnter()
         signed = false

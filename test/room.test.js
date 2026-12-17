@@ -327,6 +327,19 @@ test('六段缩圈的等待、匀速收缩、边界安全与最终闭圈一致',
   assert.equal(zoneAt(500000).radius, 0)
 })
 
+import { puzzleFor, replay } from '../src/nightPuzzles.js'
+import { solve } from './nightPuzzleMoves.js'
+test('五种调查谜题可解且拒绝空操作、越界和错误答案', () => {
+  for (const game of ['card', 'panel', 'echo', 'radio', 'key'])
+    for (let i = 1; i < 60; i++) {
+      const p = puzzleFor(1770000000000 + i, { game, i })
+      assert.ok(!replay(p, [])?.solved)
+      assert.equal(replay(p, [9]), null)
+      const moves = solve(p)
+      assert.ok(replay(p, moves)?.solved)
+      assert.ok(!replay(p, moves.slice(0, -1))?.solved)
+    }
+})
 import { routeFor, deadline } from '../src/nightRules.js'
 test('逃亡需房主启动，进度共享，禁止远程调查或提前逃离，逃出者观战', async (t) => {
   const send = await service(t)
@@ -356,7 +369,9 @@ test('逃亡需房主启动，进度共享，禁止远程调查或提前逃离�
   await sync(a, { round, pause: true })
   assert.equal((await sync(b, { round, clue: 1 }, r[1])).match.night.done, 1)
   await sync(a, { round, pause: false })
-  for (let i = 1; i < 4; i++) await sync(i === 2 ? b : a, { round, clue: i }, r[i])
+  assert.equal((await sync(a, { round, clue: 1 }, r[1])).match.night.done, 1)
+  for (let i = 1; i < 4; i++)
+    await sync(i === 2 ? b : a, { round, clue: i, inputs: solve(puzzleFor(round, r[i])) }, r[i])
   const escaped = await sync(b, { round, clue: 4 }, r[4])
   assert.equal(escaped.match.night.escaped, 1)
   assert.ok(escaped.players.find((p) => p.id === escaped.self).ghost)

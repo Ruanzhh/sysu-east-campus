@@ -1,3 +1,5 @@
+import { nightDesk } from './nightDesk.js'
+import { campusDecay } from './nightDecay.js'
 import { nightGuide } from './nightGuide.js'
 import { stairLights } from './nightPath.js'
 import { apparition, bloodTrail } from './nightEffects.js'
@@ -31,6 +33,14 @@ export function nightGame({
   wake,
   toast,
 }) {
+  const decay = campusDecay()
+  let currentRound, inputs
+  const desk = nightDesk(release, tone, (index, moves) => {
+    inputs = moves
+    clue = index
+    wake()
+    tone(675)
+  })
   const guide = nightGuide(rules, release, key)
   const stairs = stairLights()
   const hud = $('matchHud'),
@@ -94,6 +104,8 @@ export function nightGame({
     until = clock + seconds
   }
   function begin(round, user) {
+    currentRound = round
+    decay.begin()
     $('names').append(label)
     if (!rig) {
       rig = makePerson()
@@ -148,6 +160,9 @@ export function nightGame({
     label.remove()
     rescue = undefined
     for (const n of npcs) scene.add(n.p)
+    desk.close()
+    inputs = undefined
+    decay.reset()
     guide.reset()
     stairs.reset()
     trail.reset()
@@ -167,6 +182,7 @@ export function nightGame({
     hint.textContent = ''
   }
   function update(m, user, players) {
+    desk.sync(m, user)
     guide.team(players)
     if (m.paused && guide.open) guide.toggle()
     if (!me?.down && user.down) say('对讲机已发出求救 · 等待队友', 4)
@@ -228,6 +244,7 @@ export function nightGame({
       if (k === 'KeyB') return toast(kit ? '下车靠近倒地队友后救援' : '急救包已用完')
       const p = targets.find((t) => inReach(t, pose))
       if (!p) return toast(pose[4] ? '下车后调查' : '靠近地图上的菱形标记')
+      if (p.game) return desk.open(currentRound, p)
       clue = p.i
       wake()
       return
@@ -321,6 +338,7 @@ export function nightGame({
     const visible =
       playing() &&
       !guide.open &&
+      !desk.active &&
       Math.abs(screen.x) < 0.88 &&
       Math.abs(screen.y) < 0.86 &&
       Math.abs(screen.z) < 1 &&
@@ -406,7 +424,7 @@ export function nightGame({
         battery = Math.max(0, battery - dt * 0.27)
         if (!battery) light = false
       } else battery = Math.min(100, battery + dt * 0.5)
-      haunt(dt, x, z, yaw, v, ride, h)
+      if (!desk.active) haunt(dt, x, z, yaw, v, ride, h)
       const angle = yaw - Math.atan2(p.x - x, p.z - z)
       const arrow = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][
         (Math.round((angle * 4) / Math.PI) + 16) % 8
@@ -416,7 +434,7 @@ export function nightGame({
         p.i != null && distance(p, x, z) < 6 && ride
           ? '按 V 下车后按 E'
           : p.i != null && inReach(p, sample())
-            ? 'E ' + (p.i === 4 ? '撤离' : p.name.split(' · ')[1])
+            ? 'E ' + (p.i === 4 ? '撤离' : p.game ? '开始挑战' : p.name.split(' · ')[1])
             : arrow +
               ' ' +
               Math.ceil(distance(p, x, z)) +
@@ -489,6 +507,7 @@ export function nightGame({
   }
   return {
     guide,
+    desk,
     begin,
     reset,
     update,
@@ -504,8 +523,8 @@ export function nightGame({
     ending: (n) =>
       n.escaped ? '结局 · 末班车带走了 ' + n.escaped + ' 人' : '结局 · 牌桌又坐满了，无人逃出',
     message() {
-      const cmd = { clue, rescue }
-      clue = rescue = undefined
+      const cmd = { clue, rescue, inputs }
+      clue = rescue = inputs = undefined
       return cmd
     },
   }

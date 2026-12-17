@@ -1420,6 +1420,7 @@ function press(k) {
 addEventListener('keydown', (e) => {
   if (tableGame?.active || e.metaKey || e.altKey || e.ctrlKey || team?.showing) return
   if (team?.match.night) {
+    if (team.match.ending || team.match.horror.desk.active) return
     const guide = team.match.horror.guide
     if (e.code === 'Tab' && !map && !team.match.paused) {
       e.preventDefault()
@@ -1585,6 +1586,10 @@ if (__ROOMS__) {
   team = multiplayer({
     canEnter: () => !tableGame.active && !theatre.active && race < 0,
     nightScene: {
+      closeOverlays() {
+        if (map) showMap(false)
+        $('party').close()
+      },
       release() {
         street.release()
         keys = {}
@@ -1701,6 +1706,10 @@ function start() {
     const frameTime = clamp((now - last) / 1000, 0, 0.25)
     last = now
     team?.step(now)
+    if (team?.match.ending) {
+      requestAnimationFrame(frame)
+      return
+    }
     if (map && team?.match.night && !team.match.paused) team.match.horror.frame(frameTime)
     if (tableGame?.active) {
       if (!team.connected) tableGame.close()

@@ -1,3 +1,4 @@
+import { puzzleFor, replay } from '../src/nightPuzzles.js'
 import { deadline, routeFor, inReach } from '../src/nightRules.js'
 
 // The room's round-specific loot document also holds the shared case progress.
@@ -51,6 +52,7 @@ export function nightMove(batch, sql, id, match, pose, now, fresh, binding, woun
   if (!Number.isInteger(match.clue) || match.out) return
   const point = routeFor(match.round)[match.clue]
   if (!point || !inReach(point, pose)) return
+  if (point.game && !replay(puzzleFor(match.round, point), match.inputs)?.solved) return
   if (point.i === 4) {
     batch.push(
       sql(

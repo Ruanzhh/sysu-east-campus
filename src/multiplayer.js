@@ -40,6 +40,7 @@ export function multiplayer({
     pending = 0,
     armed = false
   const match = survival({
+    openRoom: open,
     nightScene,
     bike: models.bike,
     ground,
