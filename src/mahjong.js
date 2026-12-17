@@ -27,7 +27,7 @@ export function mahjong(getTeam, release) {
   const dialog = document.createElement('dialog')
   dialog.id = 'mj'
   dialog.innerHTML = `<header><h2>竹影牌室</h2><span class="status"></span><button class="exit">离桌</button></header>
- <div class="mat"></div><div class="banner"></div><div class="history"></div>
+ <div class="mat"></div><details class="record"><summary>全部弃牌</summary><div></div></details><div class="banner"></div><div class="history"></div>
  <div class="rack"></div><footer></footer><div class="tools"></div><div class="warn" role="status"></div>
  <details class="muted"><summary>玩法与操作</summary>2～4 位好友，首位入座者开局、坐庄。每人 13 张，换三张传给下家，定缺后优先打缺门。摸牌自动完成。点牌选中，再点打出。可拖动或用左右按钮理牌。可碰、明杠、暗杠、补杠，不吃牌。胡优先，可一炮多响。胡牌后亮牌观战，剩一人或牌墙摸完结束。番数由桌友约定。离桌会中止当前牌局。</details>`
   document.body.append(dialog)
@@ -53,8 +53,31 @@ export function mahjong(getTeam, release) {
     const el = document.createElement(active ? 'button' : 'span')
     el.className = 'tile s' + Math.floor(t / 9)
     el.setAttribute('aria-label', label(t))
-    el.innerHTML =
-      (t < 9 ? '一二三四五六七八九'[t] : (t % 9) + 1) + '<i>' + suits[Math.floor(t / 9)] + '</i>'
+    el.title = label(t)
+    if (t < 9) el.innerHTML = '一二三四五六七八九'[t] + '<i>萬</i>'
+    else {
+      const n = (t % 9) + 1
+      const pattern = [
+        '',
+        '5',
+        '28',
+        '159',
+        '1379',
+        '13579',
+        '134679',
+        '1234679',
+        '12345678',
+        '123456789',
+      ][n]
+      const face = document.createElement('span')
+      face.className = 'pattern n' + n
+      for (const pos of pattern) {
+        const mark = document.createElement('i')
+        mark.style.gridArea = Math.ceil(pos / 3) + ' / ' + (((pos - 1) % 3) + 1)
+        face.append(mark)
+      }
+      el.append(face)
+    }
     return el
   }
   function accept(g) {
@@ -76,6 +99,78 @@ export function mahjong(getTeam, release) {
     selected = [j]
     render()
   }
+  function drawTable(g) {
+    const mat = find('.mat')
+    const record = find('.record div')
+    record.replaceChildren()
+    find('.record').hidden = !g.seats.some((s) => s.river.length)
+    mat.innerHTML = '<div class="hub"><b></b><span></span></div>'
+    const lobby = g.phase === 'lobby'
+    find('.hub b').textContent = lobby ? '川麻' : g.remaining
+    find('.hub span').textContent = lobby ? '好友桌' : '余牌'
+    const count = g.seats.length
+    const positions = count === 2 ? [0, 2] : count === 3 ? [0, 1, 3] : [0, 1, 2, 3]
+    for (let side = 0; side < 4; side++) {
+      const offset = positions.indexOf(side)
+      const i = offset < 0 || offset >= count ? -1 : (Math.max(g.me, 0) + offset) % count
+      const s = g.seats[i]
+      const edge = document.createElement('section')
+      edge.className = 'side' + side
+      edge.innerHTML =
+        '<div class="seat"><b></b><small></small></div><div class="wall"></div><div class="line"></div><div class="river"></div>'
+      mat.append(edge)
+      const wall = edge.querySelector('.wall')
+      // Represent the remaining supply in two-tile stacks around the table.
+      for (let k = side; k < (lobby ? 108 : g.remaining) / 2; k += 4) {
+        const stack = document.createElement('i')
+        if (!lobby && k * 2 + 1 === g.remaining) stack.className = 'single'
+        wall.append(stack)
+      }
+      const title = edge.querySelector('b')
+      if (!s) {
+        title.textContent = '空位'
+        edge.classList.add('empty')
+        continue
+      }
+      const current = g.phase === 'play' && i === g.turn
+      edge.classList.toggle('current', current)
+      title.textContent = (i === 0 ? '庄 · ' : '') + (i === g.me ? '我' : s.name)
+      title.title = s.name
+      edge.querySelector('small').textContent =
+        s.win ||
+        (lobby
+          ? '已入座'
+          : ((g.phase === 'choose' || g.phase === 'exchange') && s.ready
+              ? '已选定'
+              : current
+                ? '出牌中'
+                : s.n + ' 张') + (s.missing != null ? ' 缺' + suits[s.missing] : ''))
+      const line = edge.querySelector('.line')
+      if (i !== g.me) {
+        if (s.hand) for (const t of s.hand) line.append(tile(t))
+        else
+          for (let j = 0; j < s.n; j++) {
+            const back = document.createElement('span')
+            back.className = 'back'
+            line.append(back)
+          }
+      }
+      for (const group of s.groups) {
+        const meld = document.createElement('span')
+        meld.className = 'meld'
+        for (const t of group) meld.append(tile(t))
+        line.append(meld)
+      }
+      const river = edge.querySelector('.river')
+      for (const t of s.river.slice(-32)) river.append(tile(t))
+      if (g.last?.from === i) river.lastElementChild?.classList.add('latest')
+      if (s.river.length) {
+        const row = document.createElement('p')
+        row.textContent = s.name + ' · ' + s.river.map(label).join(' ')
+        record.append(row)
+      }
+    }
+  }
   function render() {
     const g = state,
       me = g.seats[g.me],
@@ -85,49 +180,7 @@ export function mahjong(getTeam, release) {
       phases[g.phase] +
       '　' +
       (g.phase === 'lobby' ? g.seats.length + '/4 人' : '余 ' + g.remaining + ' 张')
-    const mat = find('.mat')
-    mat.replaceChildren()
-    for (let i = 0; i < 4; i++) {
-      const s = g.seats[i],
-        box = document.createElement('section')
-      mat.append(box)
-      if (!s) {
-        box.classList.add('muted')
-        box.textContent = '空位 · 等待好友'
-        continue
-      }
-      box.classList.toggle('current', g.phase === 'play' && i === g.turn)
-      const title = document.createElement('b')
-      title.textContent =
-        (i === 0 ? '庄 · ' : '') +
-        s.name +
-        (i === g.me ? '（我）' : '') +
-        (s.missing != null ? ' · 缺' + suits[s.missing] : '')
-      box.append(title)
-      const note = document.createElement('div')
-      note.className = 'muted'
-      note.textContent =
-        s.win ||
-        ((g.phase === 'choose' || g.phase === 'exchange') && s.ready
-          ? '已选定'
-          : s.n + ' 张' + (g.phase === 'play' && i === g.turn ? ' · 出牌中' : ''))
-      box.append(note)
-      const sets = document.createElement('div')
-      sets.className = 'rowTiles'
-      for (const group of s.groups) {
-        const meld = document.createElement('span')
-        meld.className = 'meld'
-        for (const t of group) meld.append(tile(t))
-        sets.append(meld)
-      }
-      if (s.hand && i !== g.me) for (const t of s.hand) sets.append(tile(t))
-      if (sets.children.length) box.append(sets)
-      const river = document.createElement('div')
-      river.className = 'rowTiles'
-      if (s.river.length) river.append('弃 ')
-      for (const t of s.river) river.append(tile(t))
-      box.append(river)
-    }
+    drawTable(g)
     const tip = {
       lobby: me
         ? g.me === 0
@@ -276,7 +329,17 @@ export function mahjong(getTeam, release) {
     state = null
     hand = []
     selected = []
-    for (const s of ['.mat', '.rack', 'footer', '.tools', '.history', '.status', '.banner', '.warn'])
+    for (const s of [
+      '.record div',
+      '.mat',
+      '.rack',
+      'footer',
+      '.tools',
+      '.history',
+      '.status',
+      '.banner',
+      '.warn',
+    ])
       find(s).replaceChildren()
   }
   return {

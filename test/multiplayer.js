@@ -410,6 +410,9 @@ try {
       [a, b].map(async (p) => {
         await status(p, '换三张')
         assert.equal(await p.locator('#mj .rack .tile').count(), 13)
+        assert.equal(await p.locator('#mj .side2 .back').count(), 13)
+        assert.equal(await p.locator('#mj .side2 .tile').count(), 0)
+        assert.match(await p.locator('#mj .side0 .seat b').innerText(), /我/)
         for (let i = 0; i < 3; i++) {
           const suit = p.locator('#mj .rack .s' + i)
           if ((await suit.count()) < 3) continue
