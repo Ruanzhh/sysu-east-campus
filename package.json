@@ -12,6 +12,7 @@
     "test:online": "node --test test/room.test.js test/mahjong.test.js && node test/multiplayer.js",
     "test": "node --test test/seventh.test.js test/gtDrive.test.js test/duel.test.js && node test/run.js",
     "test:arena": "node test/arena.js",
+    "test:street": "node test/street.js",
     "test:theatre": "node test/theatre.js",
     "format": "prettier --write src scripts test"
   },

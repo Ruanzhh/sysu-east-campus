@@ -252,20 +252,13 @@ try {
     heartbeat.unref()
     await active(a, 2)
     await a.keyboard.press('v')
-    const toggle = a.locator('#pvp')
-    async function switchMode(wasOn) {
-      await a.keyboard.press('j')
-      assert.equal(await toggle.getAttribute('aria-pressed'), String(wasOn))
-      await toggle.click()
-      await a.locator('#backToGame').click()
-    }
+    assert.equal(await a.locator('#pvp').count(), 0, '进房步行默认可以交手')
     const packet = (predicate) =>
       a.waitForResponse(async (r) => {
         if (!r.url().endsWith('/api/room')) return false
         const msg = await r.json()
         return predicate(msg.players.find((u) => u.id === msg.self))
       })
-    await switchMode(false)
     await packet((u) => u.fight?.hp === 3)
     const punched = packet((u) => u.strike)
     await a.keyboard.down('f')
@@ -284,14 +277,17 @@ try {
     } finally {
       clearInterval(strikes)
     }
-    await switchMode(true)
-    // Remount to reset health and invulnerability before testing opt-out.
+    // Remount to reset health and invulnerability before opening the map.
     await a.keyboard.press('v')
+    await packet((u) => !u.fight && u.pose[4] === 1)
     await a.keyboard.press('v')
+    await packet((u) => u.fight?.hp === 3)
+    await a.keyboard.press('m')
     await packet((u) => !u.fight && !u.pose[4])
     await guest('sync', true)
     await packet((u) => !u.fight && !u.pose[4])
     assert.equal(await a.locator('#heroHP').getAttribute('aria-label'), '体力 3 / 3')
+    await a.keyboard.press('m')
     await a.setViewportSize({ width: 1080, height: 720 })
     const third = freshToken()
     await guest('join', false, third)
@@ -326,7 +322,7 @@ try {
     assert.ok(!(await a.locator('#party').isVisible()))
     await a.locator('#close').click()
     await a.keyboard.press('j')
-    await a.locator('#pvp').click()
+    await a.locator('#joinMatch').click()
     await a.locator('#backToGame').click()
     await hud.filter({ hasText: '幽灵观战' }).waitFor()
     const before = await hud.textContent()
@@ -335,12 +331,12 @@ try {
     clearInterval(matchHeartbeat)
     await guest('leave', false, third)
     await hud.waitFor({ state: 'hidden' })
-    log('房主报名开局、禁用传送、关闭对战转幽灵、切换视角和结算通过')
+    log('房主报名开局、禁用传送、退出本局转幽灵、切换视角和结算通过')
     await guest('leave')
     await active(a, 1)
     await a.keyboard.press('v')
     await a.setViewportSize({ width: 1080, height: 720 })
-    log('好友对战开关、出拳、受击及关闭保护通过')
+    log('同房步行直接出拳、受击及车辆、地图保护通过')
   }
   b = await user(390, 844, true)
   await b.goto(invite, { waitUntil: 'domcontentloaded' })

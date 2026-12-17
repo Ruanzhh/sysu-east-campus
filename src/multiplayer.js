@@ -4,6 +4,7 @@ import { $ } from './engine.js'
 import { colors, validName, inviteFormat } from './room-protocol.js'
 import { connectRoom } from './room-client.js'
 import { companions } from './companions.js'
+import { streetStrike, streetWindow } from './streetMoves.js'
 
 export function multiplayer({
   duels,
@@ -18,6 +19,7 @@ export function multiplayer({
   hero,
   canFight,
   receive,
+  confirmed,
   theatre,
   arrive,
   release,
@@ -28,6 +30,9 @@ export function multiplayer({
     button = $('onlineBtn'),
     name = $('nickname')
   const peers = companions(models, ground)
+  if (matchMedia('(pointer:coarse), (max-width:680px)').matches)
+    $('streetGuide').textContent =
+      '同房间下车就能交手。按住「出拳」连击，按住「格挡」防正面。减速 + 踢腿可低扫，前进 + 闪避可前滚。想打擂台再点「约战」。'
   button.hidden = false
   let client,
     room = '',
@@ -36,10 +41,12 @@ export function multiplayer({
     retrying = false,
     ending = false,
     revision = ''
-  const toggle = $('pvp')
-  let enabled = false,
-    pending = 0,
-    armed = false
+  let pending,
+    receipt,
+    armed = false,
+    nearby = [],
+    updated = 0
+  const sent = new Set()
   const match = survival({
     openRoom: open,
     nightScene,
@@ -52,28 +59,16 @@ export function multiplayer({
     leave,
     canEnter,
     toast,
-    enabled: () => enabled,
-    enable: () => setFight(true),
     wake: () => client?.wake(),
   })
   const available = () =>
-    !match.night &&
-    !match.paused &&
-    enabled &&
-    !match.ghost &&
-    canFight() &&
-    (!dialog.open || match.active)
-  function setFight(on) {
-    if (!on) match.withdraw()
-    enabled = on
-    pending = 0
+    !match.night && !match.paused && !match.ghost && canFight() && (!dialog.open || match.active)
+  function suspendCombat() {
+    pending = receipt = null
+    sent.clear()
+    nearby = []
     armed = false
-    toggle.setAttribute('aria-pressed', String(on))
-    toggle.classList.toggle('primary', on)
-    toggle.textContent = on ? '玩家对战 · 已开启' : '玩家对战 · 已关闭'
-    client?.wake()
   }
-  toggle.onclick = () => setFight(!enabled)
   dialog.addEventListener('close', () => client?.wake())
   let nickname = ''
   try {
@@ -86,6 +81,7 @@ export function multiplayer({
   }
   function open() {
     release()
+    if (!match.active) suspendCombat()
     if (!dialog.open) dialog.showModal()
     duels.showOffer()
     $('partyClose').focus()
@@ -133,7 +129,7 @@ export function multiplayer({
           b.onclick = () => {
             const p = roster.find((p) => p.id === u.id)
             if (!p || p.playing || match.active) return notice('比赛期间不能会合')
-            if (arrive(p, roster)) {
+            if (arrive(p, roster, true)) {
               dialog.close()
               client?.wake()
               toast('已到 ' + p.name + ' 身边')
@@ -166,13 +162,13 @@ export function multiplayer({
                   : '') +
         (u.host ? '房主 · ' : '') +
         (u.fight
-          ? '对战 · ' + u.fight.hp + (u.playing ? '/100' : '/3')
+          ? '体力 ' + u.fight.hp + (u.playing ? '/100' : '/3')
           : u.pose[4] === 2
             ? '木棉 GT'
             : u.pose[4]
               ? '骑行'
               : '步行') +
-        (u.id === myId || u.playing || match.active || (enabled && u.fight) ? '' : ' · ' + d + ' m')
+        (u.id === myId || u.playing || match.active ? '' : ' · ' + d + ' m')
       const node = list.children[i].querySelector('small')
       if (node.textContent !== detail) node.textContent = detail
     }
@@ -189,13 +185,26 @@ export function multiplayer({
       sample,
       match: () => match.message(),
       fighting() {
-        const punch = performance.now() < pending
-        pending = 0
         if (!available()) {
-          armed = false
+          suspendCombat()
           return null
         }
-        return { hp: hero.hp, action: hero.action?.kind, punch, form: hero.form }
+        const now = performance.now()
+        const age = pending && now - pending.time
+        const hit =
+          pending && pending.match === match.active && age < (match.active ? 300 : streetWindow)
+            ? pending
+            : null
+        pending = null
+        return {
+          hp: hero.hp,
+          action: hero.action?.move === 'roll' ? 'roll' : hero.action?.kind,
+          punch: !!hit,
+          form: hit?.form ?? hero.form,
+          atPose: hit?.pose,
+          target: hit?.target,
+          receipt: !match.active && receipt?.until > now ? receipt.value : undefined,
+        }
       },
       theatre,
       ready(reply, secret, initial) {
@@ -204,28 +213,51 @@ export function multiplayer({
         roster = reply.players
         myId = reply.self
         const others = roster.filter((u) => u.id !== myId)
-        const paused = match.paused
+        const paused = match.paused,
+          playing = match.active
         match.update(reply, initial)
+        if (playing !== match.active) suspendCombat()
         if (paused !== match.paused) {
-          pending = 0
-          armed = false
+          suspendCombat()
           release()
         }
-        for (const u of others) {
-          if (!u.strike || previous.find((p) => p.id === u.id)?.strike?.at === u.strike.at) continue
-          const [x, z, , , , level = 0] = u.strike.pose
-          attackFx(u.strike.pose, ground.floorAt(x, z, level), u.strike.gear)
+        const self = roster.find((u) => u.id === myId)
+        const present = available()
+        const active = present && !!self?.fight
+        updated = performance.now()
+        if (!present) suspendCombat()
+        else if (active && !match.active) {
+          nearby = others
+            .filter((u) => !u.playing && !u.pose[4] && u.fight)
+            .map((u) => {
+              const [x, z, , , , level = 0] = u.pose
+              return { remote: u.id, x, z, level, hp: u.fight.hp, y: ground.floorAt(x, z, level) }
+            })
+          if (self.strike && previous.find((u) => u.id === myId)?.strike?.at !== self.strike.at)
+            sent.add(self.strike.at)
+          if (sent.size > 6) sent.delete(sent.values().next().value)
         }
-        const active = available() && !!roster.find((u) => u.id === myId)?.fight
-        if (active && armed && !initial)
+        if (active && armed && !initial) {
           for (const u of others) {
-            if (
-              u.strike &&
-              previous.find((p) => p.id === u.id)?.strike?.at !== u.strike.at &&
-              receive(u.strike.pose, u.strike.gear)
-            )
-              toast(u.name + ' 击中你 · 体力 ' + hero.hp + (match.active ? '/100' : '/3'))
+            const ack = u.fight?.receipt
+            if (!match.active && ack?.to === myId && sent.delete(ack.at)) confirmed(u.id, ack.result)
+            const hit = u.strike
+            if (!hit || previous.find((p) => p.id === u.id)?.strike?.at === hit.at) continue
+            const [x, z, , , , level = 0] = hit.pose
+            const move = streetStrike(hit.form)
+            attackFx(hit.pose, ground.floorAt(x, z, level), hit.gear, move?.side, move?.move)
+            if (hit.target && hit.target !== myId) continue
+            const result = receive(hit.pose, hit.gear, hit.form)
+            if (!result) continue
+            if (match.active) toast(u.name + ' 击中你 · 体力 ' + hero.hp + '/100')
+            else {
+              // Acknowledgements only drive the attacker's effects. The
+              // defender alone resolves collision, a held guard or a dodge.
+              receipt = { until: updated + streetWindow, value: { to: u.id, at: hit.at, result } }
+              client.wake()
+            }
           }
+        }
         armed = active
         if (initial) {
           room = secret
@@ -268,6 +300,7 @@ export function multiplayer({
         refreshMap()
       },
       status(attempt) {
+        suspendCombat()
         retrying = true
         status('重连中', 'retry')
         notice('网络不稳定，正在重连 · ' + attempt)
@@ -282,7 +315,7 @@ export function multiplayer({
         theatre?.disconnect()
         match.reset()
         client = null
-        setFight(false)
+        suspendCombat()
         room = myId = revision = ''
         roster = []
         peers.update([], 0)
@@ -401,7 +434,10 @@ export function multiplayer({
   addEventListener('pageshow', (e) => {
     if (e.persisted) followInvite()
   })
-  document.addEventListener('visibilitychange', () => client?.wake())
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && !match.active) suspendCombat()
+    client?.wake()
+  })
   followInvite()
   return {
     open() {
@@ -415,17 +451,29 @@ export function multiplayer({
     mahjong(cmd) {
       return client.mahjong(cmd)
     },
-    punch() {
-      if (available()) {
-        pending = performance.now() + 300
-        client?.wake()
+    opponents() {
+      return armed && updated + streetWindow > performance.now() && available() && !match.active
+        ? nearby
+        : []
+    },
+    punch(target) {
+      if (myId && !retrying && available()) {
+        pending = {
+          time: performance.now(),
+          match: match.active,
+          pose: match.active ? undefined : sample(),
+          form: hero.form,
+          target,
+        }
+        client?.wake(true)
       }
     },
     mark(c, s, full) {
       match.mark(c, s, full)
-      if (myId && !match.active) peers.mark(c, s, full, sample(), enabled)
+      if (myId && !match.active) peers.mark(c, s, full, sample())
     },
     step(now) {
+      if ((pending || armed) && !available()) suspendCombat()
       client?.step(now)
     },
     draw(now, dt) {

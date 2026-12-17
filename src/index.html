@@ -651,6 +651,33 @@
     #mobile [data-key="KeyF"] {right:calc(18px + var(--step));background:#db6037;color:#fff9ec}
     #mobile #dodge {right:calc(18px + 2 * var(--step));background:#155858dc}
     #mobile #dodge.cooling {opacity:.52}
+    .inMatch .roamMove, .inMatch #streetGuide {display:none}
+    .walking:not(.inMatch) #mobile {
+      --size: clamp(44px, calc((100vw - 64px) / 6), 56px);
+      --step: calc(var(--size) + clamp(4px, (100vw - 300px) / 5, 6px));
+    }
+    .walking:not(.inMatch) #mobile [data-key="KeyR"] {left:16px;right:auto}
+    #mobile [data-key="Space"] {left:calc(16px + var(--step));background:#1b596be8}
+    .walking:not(.inMatch) #mobile #dodge {right:calc(18px + 3 * var(--step))}
+    #mobile [data-key="KeyK"] {right:calc(18px + 2 * var(--step));background:#963f29ee}
+    @media (min-width:561px) {
+      .walking:not(.inMatch) #mobile [data-key="KeyR"] {left:auto;right:calc(18px + 5 * var(--step))}
+      #mobile [data-key="Space"] {left:auto;right:calc(18px + 4 * var(--step))}
+    }
+    @media (max-width:1320px) {
+      .walking #keys .extra {display:none}
+    }
+    @media (max-width:1080px) {
+      .walking #keys .pace {display:none}
+    }
+    @media (max-width:1010px) {
+      .walking #keys {
+        flex-wrap:wrap; justify-content:center; row-gap:10px;
+        width:max-content; max-width:calc(100% - 400px); padding:10px 8px; font-size:11px;
+      }
+      .walking #keys .on-foot {order:1;flex:0 0 100%;text-align:center}
+      .walking #keys kbd {padding:2px 3px;font-size:11px;margin-left:3px}
+    }
     #gauge.engaged > :not(#vitals) {display:none}
     #npcInfo, #response, #impact {
       position:absolute;
@@ -729,15 +756,18 @@
       #vitals:not([hidden]) {gap:4px;padding:4px 6px}
       #heroHP {width:48px}
     }
-    @media (max-width:488px) {
+    @media (max-width:560px) {
       .walking #mapBtn {bottom:160px;width:clamp(72px,22vw,90px)}
       #gauge.engaged {bottom:155px}
 
       #mobile [data-key="KeyR"] {left:16px;right:auto}
       #response {bottom:165px}
     }
-    @media (min-width:489px) and (max-height:500px) {
+    @media (min-width:561px) and (max-height:500px) {
       #response {bottom:22px}
+    }
+    @media (pointer:fine) and (min-width:681px) and (max-height:500px) {
+      .walking #response {bottom:96px}
     }
   #wardrobe{color:#fff5df;background:#103e3c;border:1px solid #e0c082;border-radius:22px;padding:16px;width:min(376px,94vw);max-height:94dvh;touch-action:pan-y;text-align:center}
 #wardrobe::backdrop{background:#051a22b8}
@@ -794,9 +824,9 @@
     </button>
     <div id="place"></div>
     <div id="keys">
-      <kbd>W A S D</kbd>移动<kbd>V</kbd><span id="switch">下车</span><kbd>Shift</kbd>加速
+      <kbd>W A S D</kbd>移动<kbd>V</kbd><span id="switch">下车</span><span class="pace"><kbd>Shift</kbd> 加速</span>
       <span class="on-bike extra"><kbd>空格</kbd> 刹车</span>
-      <span class="on-foot"><kbd>R</kbd> <span id="eLabel">招呼</span> <kbd>F</kbd> <span id="attackLabel">出拳</span> <kbd>C</kbd> <span id="dodgeLabel">闪避</span></span>
+      <span class="on-foot"><kbd>R</kbd> <span id="eLabel">招呼</span> <kbd>F</kbd> <span id="attackLabel">出拳</span> <span class="roamMove"><kbd>K</kbd> 踢腿 <kbd>空格</kbd> 格挡</span> <kbd>C</kbd> <span id="dodgeLabel">闪避</span></span>
       <span class="extra">按住 Q / E 看正脸　<kbd>B</kbd> 擂台</span><kbd>M</kbd>地图与取景
     </div>
     <div id="gauge">
@@ -817,6 +847,8 @@
       <button class="on-foot" data-key="KeyR">招呼</button>
       <button class="on-foot" data-key="KeyF">出拳</button>
       <button class="on-foot" data-key="KeyC" id="dodge">闪避</button>
+      <button class="on-foot roamMove" data-key="KeyK">踢腿</button>
+      <button class="on-foot roamMove" data-key="Space">格挡</button>
     </div>
   </main>
   <div id="shade" hidden>
@@ -858,7 +890,7 @@
       <button id="partyClose" aria-label="关闭联机面板">×</button>
     </div>
     <div id="partyStart">
-      <p>创建房间，把邀请链接发给朋友。大家可以一起骑车、散步，在地图上找到彼此。</p>
+      <p>创建房间，把邀请链接发给朋友。可以一起骑车、散步，也能下车直接交手。</p>
     </div>
     <label class="field" for="nickname">游戏昵称</label>
     <div class="row">
@@ -871,6 +903,7 @@
     </div>
     <div id="roomInfo" hidden>
       <strong id="roomOwner" role="status"></strong>
+      <p id="streetGuide">同房间步行时可直接交手。按住 F 连击，K 旋风腿，空格挡正面，S + K 扫堂腿破防，W + C 前滚。点「约战」可打正式擂台赛。</p>
       <div id="nightCard">
         <strong>东校异闻录　·　凌晨两点的东校</strong>
         <p id="nightInfo"></p>
@@ -879,8 +912,6 @@
       <button id="toTiles" class="wide">前往三楼麻将房 · 川麻</button>
       <div class="row"><button id="joinMatch">报名大逃杀</button><button class="primary" id="startMatch" hidden>房主开局</button></div>
       <button class="primary wide" id="pauseMatch" hidden>暂停比赛</button><p id="matchInfo"></p>
-      <button id="pvp" class="wide" aria-pressed="false">玩家对战 · 已关闭</button>
-      <p>下车后双方开启可在校园自由切磋。下方成员列表点「约战」可单独开一场三局两胜的擂台赛。</p>
       <label class="field" for="invite">邀请链接 · 请只发给同行的朋友</label>
       <div class="row">
         <input id="invite" readonly aria-label="邀请链接" />

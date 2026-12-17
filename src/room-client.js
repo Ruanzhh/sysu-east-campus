@@ -100,7 +100,21 @@ export function connectRoom({ room, name, sample, fighting, match, theatre, read
       const now = performance.now()
       const players = reply.players
       group = players.length
-      if (players.some((p) => p.fight || Math.abs(p.pose[3]) > 0.08)) activeUntil = now + 550
+      // Walking now always carries health. Idle friends on opposite sides of
+      // campus should still use the slower refresh rate.
+      if (
+        players.some(
+          (p) =>
+            Math.abs(p.pose[3]) > 0.08 ||
+            p.strike ||
+            (p.fight &&
+              (p.playing ||
+                p.fight.action ||
+                (p.id !== reply.self &&
+                  Math.hypot(p.pose[0] - previous[0], p.pose[1] - previous[1]) < 6))),
+        )
+      )
+        activeUntil = now + 550
       enrolled = true
       failuresInRow = 0
       shared = reply.theatre || 0
@@ -108,7 +122,10 @@ export function connectRoom({ room, name, sample, fighting, match, theatre, read
       ready(reply, room, initial)
       initial = false
       const period = document.hidden ? 3600 : group === 1 ? 1300 : now < activeUntil ? 155 : 580
-      schedule(urgent ? 0 : Math.max(12, period - (now - sentAt)))
+      // A hit or a receipt can be queued during this exchange. Flush it
+      // before the next expensive WebGL frame, keeping one request in flight.
+      if (urgent) queueMicrotask(exchange)
+      else schedule(Math.max(12, period - (now - sentAt)))
       urgent = false
     } catch (e) {
       if (ended) return
@@ -150,9 +167,12 @@ export function connectRoom({ room, name, sample, fighting, match, theatre, read
       name = value
       if (!busy) schedule(0)
     },
-    wake() {
-      if (!busy) schedule(0)
-      else urgent = true
+    wake(immediate = false) {
+      if (busy) urgent = true
+      else if (immediate) {
+        clearTimeout(timer)
+        exchange()
+      } else schedule(0)
     },
     async close() {
       if (!enrolled || ended) return

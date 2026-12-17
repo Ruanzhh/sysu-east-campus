@@ -1,6 +1,7 @@
 // Lightweight jointed figures. Each outfit is baked once. One skinned mesh
 // per person keeps a group of pedestrians from costing a draw per limb.
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { poseStreet } from './duelPose.js'
 import {
   T,
   group,
@@ -319,6 +320,10 @@ export const contactTime = 0.38
 // backpack, head and both shoulders. A falling actor keeps its foot anchor.
 export function animatePerson(rig, phase, speed, action = null, time = 0, ready = 0) {
   const { hips, body, head } = rig
+  if (action?.move || action?.kind === 'block') return poseStreet(rig, action, time, contactTime)
+  // A roll or spin rotates the pelvis. Reset it and the rotation orders
+  // before returning to the regular walking animation.
+  hips.rotation.set(0, 0, 0, 'XYZ')
   const move = clamp(abs(speed) / 1.45, 0, 1),
     run = clamp((abs(speed) - 1.9) / 5, 0, 1)
   const kind = action?.kind,
@@ -357,6 +362,7 @@ export function animatePerson(rig, phase, speed, action = null, time = 0, ready 
       0.057 * guard,
     -0.113 * roll + bodyTurn,
     0.043 * roll + 0.051 * wave + side * (0.287 * dodge + 0.103 * hurt) + 0.102 * down,
+    'XYZ',
   )
   body.position.y = 0.004 * sin(time * 2.7) * (1 - move)
   head.rotation.set(
@@ -383,7 +389,7 @@ export function animatePerson(rig, phase, speed, action = null, time = 0, ready 
       hip = lerp(hip, -1.62 - 0.54 * strike, kick)
       kneeAngle = lerp(kneeAngle, 1.98 - 1.83 * strike, kick)
     }
-    leg.rotation.set(hip, 0, spread)
+    leg.rotation.set(hip, 0, spread, 'XYZ')
     knee.rotation.x = kneeAngle
     // Cancel hip and knee rotation on a planted sole. Use the lower ankle
     // as the support point, even during crouches and the recovery motion.

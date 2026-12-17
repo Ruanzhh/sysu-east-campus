@@ -26,6 +26,43 @@ function plant(side, height, foot, spread, fold, fall) {
   shoe.rotation.set(lerp(foot[2] - a - b, 0.25, Math.max(fall, fold)), 0, 0)
 }
 export function poseDuel(r, p, g, index) {
+  r.p.position.set(p.x, p.y, 0)
+  r.p.rotation.set(0, p.face * pi * 0.5, 0)
+  poseBones(r, p, g, index)
+}
+
+// Roaming supplies its own ground height and world heading. Only reuse the
+// bone animation, lining up the contact frame with movement and hit checks.
+export function poseStreet(r, action, time, contact) {
+  const { move, progress } = action
+  const m = moves[move]
+  const age = !m
+    ? 0
+    : move === 'roll'
+      ? progress * m.total
+      : progress < contact
+        ? (m.at * progress) / contact
+        : m.at + ((m.total - m.at) * (progress - contact)) / (1 - contact)
+  r.body.position.y = 0
+  poseBones(
+    r,
+    {
+      move,
+      age,
+      face: 1,
+      y: 0,
+      walk: 0,
+      step: 0,
+      rollDir: 1,
+      blocking: action.kind === 'block',
+      crouch: move === 'sweep',
+    },
+    { tick: time * 60 },
+    0,
+  )
+}
+
+function poseBones(r, p, g, index) {
   const { move, age, face } = p,
     m = moves[move]
   const beat = g.tick * 0.102 + index * 1.7,
@@ -171,8 +208,6 @@ export function poseDuel(r, p, g, index) {
     twist -= 0.85 * victory
   }
   const turn = (s) => face * s
-  r.p.position.set(p.x, p.y, 0)
-  r.p.rotation.set(0, face * pi * 0.5, 0)
   const h = lerp(lerp(waist, 0.594, fold), 0.21, fall)
   r.hips.position.set(0, h, offset)
   r.hips.rotation.set(roll * 2 * pi * face * p.rollDir - fall * pi * 0.49, spin, 0, 'YXZ')

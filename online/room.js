@@ -4,6 +4,7 @@ import { tableRequest } from './mahjong.js'
 import { survival, zoneAt } from './survival.js'
 import { scope } from '../src/seventhRules.js'
 import { freshToken, inviteFormat, seats, validName } from '../src/room-protocol.js'
+import { streetMove, streetWindow } from '../src/streetMoves.js'
 
 export const lifetime = 6 * 60 * 60 * 1000
 export const silence = 24000
@@ -55,6 +56,40 @@ function validPose(p) {
 }
 const invalid = () => response({ error: 'invalid' }, 400)
 const gone = () => response({ error: 'expired' }, 410)
+
+const isMember = (id) => typeof id === 'string' && /^[0-9a-f]{16}$/.test(id)
+// A roaming contact may wait behind a room sync. Preserve the position,
+// direction and move as a unit, even if the next sample is already a block.
+function streetContact(pose, f) {
+  const at = f.atPose
+  const close =
+    validPose(at) &&
+    !at[4] &&
+    Math.hypot(at[0] - pose[0], at[1] - pose[1]) <= 3 &&
+    Math.abs((at[5] || 0) - (pose[5] || 0)) <= 0.54
+  return JSON.stringify({
+    pose: close ? at : pose,
+    form: streetMove(f.form) ? f.form : undefined,
+    target: isMember(f.target) ? f.target : undefined,
+  })
+}
+function strikeFor(p, inMatch) {
+  // Survival and pre-update rooms store a bare pose in the same column.
+  const data = JSON.parse(p.strike_pose)
+  const hit = Array.isArray(data) ? { pose: data } : data
+  return { at: p.strike_at, ...hit, gear: inMatch ? p.gear : 'hand' }
+}
+function streetReceipt(receipt, now) {
+  if (
+    isMember(receipt?.to) &&
+    Number.isSafeInteger(receipt.at) &&
+    receipt.at <= now &&
+    now - receipt.at < 2 * streetWindow &&
+    ['hit', 'block', 'down'].includes(receipt.result)
+  ) {
+    return { to: receipt.to, at: receipt.at, result: receipt.result }
+  }
+}
 
 async function readMessage(request) {
   if (
@@ -139,8 +174,13 @@ export async function roomAPI(request, db, now = Date.now()) {
     f.hp <= (msg.match?.round ? 100 : 3)
       ? JSON.stringify({
           hp: f.hp,
-          form: !msg.match?.round && [1, 2, 3].includes(f.form) ? f.form : undefined,
-          action: ['hurt', 'down', 'dodge'].includes(f.action) ? f.action : null,
+          form: !msg.match?.round && streetMove(f.form) ? f.form : undefined,
+          action:
+            ['hurt', 'down', 'dodge'].includes(f.action) ||
+            (!msg.match?.round && ['block', 'roll'].includes(f.action))
+              ? f.action
+              : null,
+          receipt: !msg.match?.round ? streetReceipt(f.receipt, now) : undefined,
         })
       : null
   const strike = fight && !pose[4] && f.hp && f.punch === true ? now : 0
@@ -227,7 +267,7 @@ export async function roomAPI(request, db, now = Date.now()) {
         fight,
         fight,
         strike,
-        data,
+        strike && !msg.match?.round ? streetContact(pose, f) : data,
         strike,
         strike,
         id,
@@ -277,7 +317,7 @@ export async function roomAPI(request, db, now = Date.now()) {
     name: p.nickname || seats[p.seat],
     pose: JSON.parse(p.pose),
     fight:
-      visible(p) && p.fight && now - p.updated < 2000
+      visible(p) && p.fight && now - p.updated < (participating(p) ? 2000 : streetWindow)
         ? { ...JSON.parse(p.fight), ...(participating(p) ? { hp: p.health, gear: p.gear } : {}) }
         : null,
     strike:
@@ -286,8 +326,8 @@ export async function roomAPI(request, db, now = Date.now()) {
       self.fight &&
       p.fight &&
       p.strike_pose &&
-      now - p.strike_at < 600
-        ? { at: p.strike_at, pose: JSON.parse(p.strike_pose), gear: participating(p) ? p.gear : 'hand' }
+      now - p.strike_at < (participating(p) ? 600 : streetWindow)
+        ? strikeFor(p, participating(p))
         : null,
     tick: p.updated,
     host: !!p.host,

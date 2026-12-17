@@ -337,7 +337,7 @@ test('纸影调查只接受有效成员的新进度，可并行合并，跨房�
   assert.equal((await send(participant(room), 200, 1001 + silence)).theatre, 1023)
 })
 
-test('对战默认关闭、双向同意、出拳冷却、退出及骑行保护', async (t) => {
+test('漫游出拳冷却、非战斗界面隔离及骑行保护', async (t) => {
   const send = await service(t)
   const a = participant(),
     { room } = await send(a),
@@ -361,6 +361,45 @@ test('对战默认关闭、双向同意、出拳冷却、退出及骑行保护',
   assert.equal((await sync(b, 6, on, 2020)).strike, null)
   await sync(a, 6, punch, 2500, 1)
   assert.equal((await sync(b, 7, on, 2600)).fight, null)
+})
+
+test('原地交手固定出招瞬间的位置和招式，格挡回执只携带结果，超时不重播', async (t) => {
+  const send = await service(t)
+  const a = participant(),
+    { room } = await send(a),
+    b = participant(room)
+  const { self: target } = await send(b)
+  const pose = [0, -90, 0, 0, 0]
+  const atPose = [0, -91, 0.15, 0, 0]
+  const sync = (user, sequence, fight, now) =>
+    send({ ...user, op: 'sync', room, sequence, pose, fight: { hp: 3, ...fight } }, 200, now)
+  await sync(b, 2, {}, 1100)
+  const { self: to } = await sync(a, 2, { punch: true, atPose, target, form: 4 }, 1200)
+  await sync(a, 3, { action: 'block', form: 5 }, 1500)
+  const [other] = (await sync(b, 3, {}, 1860)).players
+  assert.equal(other.fight.action, 'block')
+  assert.deepEqual(other.strike, { at: 1200, pose: atPose, form: 4, target, gear: 'hand' })
+  const receipt = { to, at: 1200, result: 'block' }
+  const observed = await sync(b, 4, { receipt: { ...receipt, damage: 1000 } }, 1900)
+  assert.deepEqual(observed.players[1].fight.receipt, receipt)
+  assert.equal((await sync(b, 5, {}, 3200)).players[0].strike.at, 1200)
+  assert.equal((await sync(b, 6, {}, 3700)).players[0].strike, null)
+  const [again] = (
+    await sync(
+      a,
+      4,
+      {
+        punch: true,
+        form: 9,
+        action: 'super',
+        atPose: [0, -10, 0, 0, 0],
+        receipt: { ...receipt, result: 'bad' },
+      },
+      3800,
+    )
+  ).players
+  assert.deepEqual(again.strike, { at: 3800, pose, gear: 'hand' })
+  assert.deepEqual(again.fight, { hp: 3, action: null })
 })
 
 test('大逃杀仅房主能开局，随机分配、缩圈、淘汰、观战和结算', async (t) => {

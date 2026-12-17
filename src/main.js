@@ -320,13 +320,14 @@ function ping(win = false) {
 function actionSound(kind) {
   if (!ac || !state.sound) return
   if (kind === 'hi') return ping()
+  const block = kind === 'block'
   const hit = kind === 'hit'
   const o = ac.createOscillator(),
     g = ac.createGain(),
     start = ac.currentTime
-  o.type = hit ? 'triangle' : 'sine'
-  o.frequency.setValueAtTime(hit ? 189 : 510, start)
-  o.frequency.exponentialRampToValueAtTime(hit ? 49 : 132, start + 0.105)
+  o.type = hit || block ? 'triangle' : 'sine'
+  o.frequency.setValueAtTime(block ? 830 : hit ? 189 : 510, start)
+  o.frequency.exponentialRampToValueAtTime(block ? 420 : hit ? 49 : 132, start + 0.105)
   o.connect(g)
   g.connect(ac.destination)
   g.gain.setValueAtTime(0.0001, start)
@@ -340,9 +341,16 @@ const street = createEncounters(npcs, {
   roadHeight,
   collision,
   sound: actionSound,
-  punch: () => {
-    attackFx([x, z, yaw], floorAt(x, z), team?.match.loot.gear, street.hero.hand)
-    team?.punch()
+  opponents: () => team?.opponents(),
+  punch: (target) => {
+    attackFx(
+      [x, z, yaw],
+      floorAt(x, z),
+      team?.match.loot.gear,
+      street.hero.hand,
+      street.hero.action.move,
+    )
+    team?.punch(target)
   },
 })
 function playerHere() {
@@ -698,11 +706,13 @@ function simulate(dt) {
   }
   if (race > 0) elapsed += dt
   if (t > toastTime) $('toast').style.opacity = 0
-  const locked = (team?.match.night && street.hero.hp <= 0) || (!riding && (street.locked || keys.KeyF))
+  const blocking = !riding && !team?.match.active && keys.Space
+  const locked =
+    (team?.match.night && street.hero.hp <= 0) || (!riding && (street.locked || keys.KeyF || blocking))
   if (locked) v = 0
   const steer = locked || gt.active ? 0 : drive(dt)
   const me = playerHere()
-  const hero = street.step(dt, me, keys.KeyF, steering())
+  const hero = street.step(dt, me, keys.KeyF, steering(), blocking)
   yaw = me.yaw
   const dx = sin(yaw) * v * dt + hero.dx,
     dz = cos(yaw) * v * dt + hero.dz
@@ -1518,13 +1528,13 @@ function press(k) {
   }
   if (k === 'KeyR' && nearTiles()) return playTiles()
   if (k === 'KeyH' || (k === 'KeyR' && !riding && theatre.atPanel(x, z, indoorY))) return theatre.open()
-  if (k === 'KeyF' || k === 'KeyC' || k === 'KeyR') {
+  if (k === 'KeyF' || k === 'KeyC' || k === 'KeyR' || (k === 'KeyK' && !team?.match.active)) {
     if (riding) {
-      toast(team?.match.active ? '按 V 下车后攻击' : '按 V 下车后可以和路人互动')
+      toast(k === 'KeyR' ? '按 V 下车后可以和路人互动' : '按 V 下车后攻击')
       return
     }
     $('toast').style.opacity = 0
-    street.input(k)
+    street.input(k, keys)
   }
   if (k === 'KeyV') {
     const wasRiding = riding
@@ -1540,7 +1550,9 @@ function press(k) {
             ? '骑上小电驴'
             : team?.match.active
               ? '步行中 · R 拾取物资'
-              : '步行中 · 靠近路人互动',
+              : team?.connected
+                ? '靠近好友即可交手 · 出拳 / 踢腿 / 格挡'
+                : '步行中 · 靠近路人互动',
       )
   }
   keys[k] = true
@@ -1691,7 +1703,7 @@ addEventListener('hashchange', linkedView)
 linkedView()
 // Find a clear spot a few metres ahead and to the side of the other
 // player. Honor the local collision mesh and never interrupt a timed run.
-function meet(friend, roster) {
+function meet(friend, roster, manual = false) {
   if (arena.active || race >= 0 || theatre.active || team?.match.active || friend.playing) return false
   if (theatre.nearFriend(friend.pose)) {
     // Don't copy a friend's pose behind a closed panel into street mode.
@@ -1700,7 +1712,10 @@ function meet(friend, roster) {
     return true
   }
   const [a, b, h, , bikeMode, level = 0] = friend.pose
-  for (const distance of [3.6, 2.2, 5.5, 1.55]) {
+  // A deliberate on-foot rendezvous puts the visitor facing the friend.
+  // Joining a link still leaves room to look around before coming closer.
+  const faceFriend = manual && !bikeMode
+  for (const distance of faceFriend ? [1.78, 2.2, 3.6, 5.5] : [3.6, 2.2, 5.5, 1.55]) {
     for (const offset of [0.6, -0.6, 1.5, -1.5, 0, 2.4, -2.4, pi]) {
       const X = a + distance * sin(h + offset)
       const Z = b + distance * cos(h + offset)
@@ -1717,7 +1732,7 @@ function meet(friend, roster) {
       z = Z
       indoorY = indoorHeight(x, z, level)
       lookOffset = 0
-      yaw = view = h
+      yaw = view = faceFriend ? wrap(h + offset + pi) : h
       orbit = v = 0
       tilt = 0.12
       keys = {}
@@ -1795,6 +1810,7 @@ if (__ROOMS__) {
     },
     enter(slot, night) {
       saved = { x, z, yaw, riding, indoorY, onDeck, tilt, fuel, driving: gt.active }
+      document.body.classList.add('inMatch')
       $('party').close()
       paused(false)
       showMap(false)
@@ -1838,6 +1854,7 @@ if (__ROOMS__) {
     },
     leave() {
       if (!saved) return
+      document.body.classList.remove('inMatch')
       $('dodgeLabel').textContent = $('dodge').textContent = '闪避'
       street.setSurvival(false)
       $('eLabel').textContent = document.querySelector('[data-key="KeyR"]').textContent = '招呼'
@@ -1867,7 +1884,8 @@ if (__ROOMS__) {
       !theatre.active &&
       race < 0 &&
       (team?.match.active || (!pause && !map && !document.hidden)),
-    receive: (pose, gear) => street.receive(playerHere(), pose, gear),
+    receive: (pose, gear, form) => street.receive(playerHere(), pose, gear, form),
+    confirmed: (id, result) => street.confirmed(playerHere(), id, result),
     theatre,
     arrive: meet,
     toast,

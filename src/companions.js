@@ -5,6 +5,7 @@ import { colors } from './room-protocol.js'
 import { seatRider } from './actors.js'
 import { makePerson, animatePerson } from './people.js'
 import { makeGT } from './gtModel.js'
+import { streetStrike } from './streetMoves.js'
 import { bankAt, exhaust } from './gt.js'
 
 // Peers share geometry and textures. Each has its own skeletons, scooter
@@ -75,8 +76,10 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
       if (p.tick !== u.tick) {
         if (u.strike && u.strike.at !== p.user?.strike?.at) {
           p.punched = now
-          p.form = u.fight?.form
+          p.strike = streetStrike(u.strike.form ?? u.fight?.form)
         }
+        if (u.fight?.action !== p.user?.fight?.action) p.actionStart = now
+        if (!u.fight) p.punched = undefined
         equipGloves(p.walkRig, u.fight?.gear === 'glove')
         if (p.user?.pose[6] !== u.pose[6]) {
           const { style } = lookFor(u.pose[6])
@@ -86,8 +89,10 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         p.user = u
         p.tick = u.tick
         p.updated = now
+        const action = u.fight?.action
+        const state = action === 'block' ? '格挡' : action === 'down' ? '倒地' : '体力'
         p.label.textContent =
-          u.name + (u.fight ? ' · 对战 ' + u.fight.hp + (u.playing ? '/100' : '/3') : '')
+          u.name + (u.fight ? ' · ' + state + ' ' + u.fight.hp + (u.playing ? '/100' : '/3') : '')
       }
     }
   }
@@ -103,7 +108,7 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
       p.z += (z + cos(yaw - slip) * lead - p.z) * k
       p.yaw += wrap(yaw - p.yaw) * k
       const d = hypot(me[0] - p.x, me[1] - p.z)
-      const visible = d > 0.72 && d < 165 && age < 24
+      const visible = d > (p.user.fight && !ride ? 0.28 : 0.72) && d < 165 && age < 24
       p.scooter.visible = p.seated.visible = visible && ride === 1
       if (visible && ride === 2) p.gt ??= makeGT()
       if (p.gt) p.gt.root.visible = visible && ride === 2
@@ -138,21 +143,20 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         p.phase += speed * dt * 3
         p.walking.position.set(p.x, y, p.z)
         p.walking.rotation.y = p.yaw
-        const progress = (now - p.punched) / 435
+        const progress = (now - p.punched) / (1000 * (p.strike?.seconds || 0.435))
         const kind = p.user.fight?.action
-        const action = kind
-          ? { kind, side: 1, progress: 0.5 }
-          : p.user.fight && progress < 1
-            ? {
-                kind: 'punch',
-                side: p.form === 1 || p.form === 3 ? -1 : 1,
-                kick: p.form === 3,
-                progress,
-              }
-            : null
+        const action =
+          kind === 'roll'
+            ? { kind: 'dodge', move: 'roll', progress: min(1, (now - p.actionStart) / 480) }
+            : kind
+              ? { kind, side: 1, progress: 0.5 }
+              : p.user.fight && progress < 1
+                ? { kind: 'punch', side: 1, ...p.strike, progress }
+                : null
         animatePerson(p.walkRig, p.phase, speed, action, now / 1000)
       }
-      projected.set(p.x, y + 1.98 + d * 0.015, p.z).project(cam)
+      const labelY = p.user.fight?.action === 'down' ? 0.98 : 1.98
+      projected.set(p.x, y + labelY + d * 0.015, p.z).project(cam)
       const on =
         d < 95 &&
         projected.z < 1 &&
@@ -169,9 +173,9 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
           'px) translate(-50%,-100%)'
     }
   }
-  function mark(ctx, s, full, me, fighting = false) {
+  function mark(ctx, s, full, me) {
     for (const p of peers.values()) {
-      if (p.user.playing || (fighting && p.user.fight)) continue
+      if (p.user.playing) continue
       const {
         pose: [x, z],
         seat,

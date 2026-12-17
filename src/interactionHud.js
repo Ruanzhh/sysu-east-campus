@@ -13,11 +13,25 @@ function health(id, hp, limit = 3) {
   el.style.setProperty('--remaining', (hp * 100) / limit + '%')
   el.setAttribute('aria-label', '体力 ' + hp + ' / ' + limit)
 }
+function actionLabel(hero, target, combo) {
+  const { kind, move } = hero.action || {}
+  if (kind === 'down') return '稍等，马上起身'
+  if (kind === 'hurt') return '受击'
+  if (kind === 'dodge') return move === 'roll' ? '前滚' : '闪避'
+  if (hero.feedback) return hero.feedback
+  if (kind === 'block') return '正面格挡'
+  if (move === 'sweep') return '扫堂腿'
+  if (move === 'spin') return '旋风腿'
+  if (target?.action?.kind === 'warn')
+    return matchMedia('(pointer:coarse), (max-width:680px)').matches ? '快闪避！' : '按 C 闪避'
+  if (combo) return combo > 1 ? combo + ' 连击' : '命中'
+  return kind === 'wave' && !target ? '嗨！' : ''
+}
 export function showInteraction({ hero, target, impact, combo, clock, greeting }) {
   const label = $('npcInfo'),
     hit = $('impact'),
     status = $('response')
-  const engaged = !!(hero.survival || target || hero.hp < 3 || hero.action)
+  const engaged = !!(hero.survival || target || hero.hp < 3 || hero.action || hero.feedback)
   $('gauge').classList.toggle('engaged', engaged && !hero.survival)
   $('vitals').hidden = !engaged
   label.hidden = !target
@@ -49,24 +63,7 @@ export function showInteraction({ hero, target, impact, combo, clock, greeting }
   health('heroHP', hero.hp, hero.survival ? 100 : 3)
   $('heroHP').style.mask = hero.survival ? 'none' : ''
   const warn = target?.action?.kind === 'warn'
-  status.textContent =
-    kind === 'down'
-      ? '稍等，马上起身'
-      : kind === 'hurt'
-        ? '受击'
-        : kind === 'dodge'
-          ? '闪避'
-          : warn
-            ? matchMedia('(pointer:coarse), (max-width:680px)').matches
-              ? '快闪避！'
-              : '按 C 闪避'
-            : combo > 1
-              ? combo + ' 连击'
-              : combo === 1
-                ? '命中'
-                : kind === 'wave' && !target
-                  ? '嗨！'
-                  : ''
+  status.textContent = actionLabel(hero, target, combo)
   status.hidden = !status.textContent
   status.classList.toggle('danger', warn || kind === 'hurt')
   $('dodge').classList.toggle('cooling', hero.dodge > 0)
@@ -74,7 +71,7 @@ export function showInteraction({ hero, target, impact, combo, clock, greeting }
   if (impact) {
     place(hit, impact.x, impact.y, impact.z)
     const p = (clock - impact.time) / 0.27
-    hit.style.color = impact.received ? '#ff775e' : '#ffce40'
+    hit.style.color = impact.blocked ? '#72edff' : impact.received ? '#ff775e' : '#ffce40'
     hit.style.opacity = String(clamp((1 - p) * 2, 0, 1))
     hit.style.transform =
       'translate(-50%, -50%) scale(' + (0.46 + sin(p * pi * 0.61) * 0.76) + ') rotate(' + p * 26 + 'deg)'

@@ -14,8 +14,6 @@ export function survival({
   spectral,
   enter,
   leave,
-  enabled,
-  enable,
   wake,
   toast,
   canEnter,
@@ -101,7 +99,6 @@ export function survival({
     if (!signed && !canEnter()) return toast('请先结束计时赛或剧场')
     signed = night || !signed
     night = false
-    if (signed) enable()
     join.textContent = signed ? '取消报名' : '报名大逃杀'
     wake()
   }
@@ -158,19 +155,13 @@ export function survival({
       return ghost && alive[watch % alive.length]
     },
     reset,
-    withdraw() {
-      if (night) return
-      signed = false
-      if (round) out = true
-      else join.textContent = '报名大逃杀'
-    },
     message() {
       if (ending.open) return { round, night }
       const pause = command
       command = undefined
       const start = request
       request = false
-      if (round && !night && (!enabled() || hero.hp <= 0)) out = true
+      if (round && !night && hero.hp <= 0) out = true
       return {
         round,
         night,
@@ -178,7 +169,7 @@ export function survival({
         ...(round && !ghost
           ? { ...(night ? horror.message() : loot.message()), wounds: hero.wounds }
           : {}),
-        ready: signed && (night || enabled()) && canEnter(),
+        ready: signed && canEnter(),
         start,
         out,
       }
@@ -217,7 +208,7 @@ export function survival({
       }
       if (me.playing && !round && m.round !== dismissed) {
         round = m.round
-        declined = out = !signed || night !== !!m.night || (!night && !enabled()) || !canEnter()
+        declined = out = !signed || night !== !!m.night || !canEnter()
         signed = false
         if (!out) {
           enter(m.spawn, night)
@@ -243,7 +234,6 @@ export function survival({
           (m.night ? horror.ending(m.night) + ' · ' : '') +
           count +
           '/6 人报名 · 可单人。20 分钟内调查三处异象，找到出口。含血迹、追逐与突发音效。'
-      $('pvp').hidden = !!m.night && !!m.round
       start.hidden = !me.host || !!m.round
       start.disabled = night || !me.ready || n < 2
       join.hidden = !!m.round && (!round || me.ghost)
@@ -254,7 +244,7 @@ export function survival({
           (winnerName ? '上局胜者 · ' + winnerName + '　' : '') +
           '已报名 ' +
           n +
-          ' / 6 · 至少两人，含房主。报名将开启对战。'
+          ' / 6 · 至少两人，含房主。'
       host = me.host
       control.hidden = !round || !host || declined
       paused = !!(round && !declined && m.paused)

@@ -148,6 +148,9 @@ try {
       assert.equal(await page.locator('#mode').textContent(), '步行')
       for (const [width, height] of [
         [320, 568],
+        [390, 844],
+        [480, 320],
+        [561, 320],
         [667, 375],
       ]) {
         await page.setViewportSize({ width, height })
@@ -160,7 +163,12 @@ try {
             (el) => el.getClientRects().length,
           )
           const failures = []
-          if (items.length !== 11) failures.push('步行按钮显隐异常')
+          if (
+            items.length !== 13 ||
+            !items.some((el) => el.dataset.key === 'KeyK') ||
+            !items.some((el) => el.dataset.key === 'Space')
+          )
+            failures.push('步行按钮显隐异常')
           for (const [i, el] of items.entries()) {
             const a = el.getBoundingClientRect()
             if (a.width < 44 || a.left < 0 || a.right > innerWidth || a.bottom > innerHeight)
@@ -179,6 +187,20 @@ try {
           return failures
         })
         assert.deepEqual(overlaps, [], '窄屏按键或速度表重叠 ' + JSON.stringify(overlaps))
+      }
+      for (const width of [681, 881, 1011, 1081, 1321]) {
+        await page.setViewportSize({ width, height: 620 })
+        assert.ok(
+          await page.evaluate(() => {
+            const rect = (id) => document.getElementById(id).getBoundingClientRect()
+            const keys = rect('keys')
+            return (
+              keys.left >= Math.max(rect('mapBtn').right, rect('place').right) + 4 &&
+              keys.right + 4 <= rect('gauge').left
+            )
+          }),
+          '步行操作提示遮住地图或仪表 ' + width,
+        )
       }
       await page.setViewportSize({ width: 960, height: 640 })
       await page.keyboard.press('m')

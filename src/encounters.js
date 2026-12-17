@@ -2,6 +2,7 @@
 import { abs, atan2, clamp, cos, hypot, lerp, min, max, pi, sin } from './engine.js'
 import { tunnelWorld } from './tunnel.js'
 import { animatePerson, contactTime } from './people.js'
+import { streetStrike } from './streetMoves.js'
 
 const names = [
   '小雨',
@@ -43,10 +44,10 @@ function contact(action) {
   return true
 }
 
-export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, punch }) {
+export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, punch, opponents }) {
   const locals = npcs
   const hero = {}
-  let queued, focus, linger, combo, chain, rest, clock, impact
+  let queued, focus, linger, combo, chain, lastHit, rest, clock, impact, clearUntil
   function ground(n, x = n.x, z = n.z) {
     return n.level ? floorAt(x, z, n.level) : roadHeight(x, z, false)
   }
@@ -84,8 +85,8 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
     n.phase = n.t * 4
   }
   function reset(keepPeople = false) {
-    queued = focus = impact = null
-    clock = rest = combo = chain = linger = 0
+    queued = focus = impact = lastHit = null
+    clock = rest = combo = chain = linger = clearUntil = 0
     Object.assign(hero, {
       hp: maxHP,
       action: null,
@@ -98,6 +99,8 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
       hand: 1,
       form: 0,
       lastSwing: -1,
+      feedback: '',
+      feedbackUntil: 0,
     })
     for (const n of npcs) {
       if (!keepPeople) restore(n)
@@ -124,11 +127,12 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
         return false
     return true
   }
-  function pick(me, range) {
+  function pick(me, range, people = npcs) {
     let closest = null,
       score = Infinity
-    for (const n of npcs) {
-      if (n.action?.kind === 'down' || abs(me.x - n.x) > range || abs(me.z - n.z) > range) continue
+    for (const n of people) {
+      if (!n.hp || n.action?.kind === 'down' || abs(me.x - n.x) > range || abs(me.z - n.z) > range)
+        continue
       const d = distance(me, n)
       if (d > range) continue
       const angle = abs(turn(bearing(me, n), me.yaw))
@@ -154,37 +158,59 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
     focus = n
     linger = seconds
   }
-  function flash(a, b, received) {
-    impact = { x: lerp(a.x, b.x, 0.8), y: b.y + 1.26, z: lerp(a.z, b.z, 0.8), time: clock, received }
-    sound('hit')
+  function flash(a, b, received, blocked = false, low = false) {
+    impact = {
+      x: lerp(a.x, b.x, 0.8),
+      y: b.y + (low ? 0.55 : 1.26),
+      z: lerp(a.z, b.z, 0.8),
+      time: clock,
+      received,
+      blocked,
+    }
+    sound(blocked ? 'block' : 'hit')
   }
-  function hit(me, n) {
+  function countHit(id) {
+    combo = chain > 0 && lastHit === id ? min(combo + 1, 3) : 1
+    chain = 1.12
+    lastHit = id
+  }
+  function feedback(text) {
+    hero.feedback = text
+    hero.feedbackUntil = clock + 0.72
+  }
+  function hit(me, n, a) {
     if (
       !n ||
+      n.remote ||
       n.action?.kind === 'down' ||
-      distance(me, n) > 1.32 ||
+      distance(me, n) > a.reach ||
       abs(turn(bearing(me, n), me.yaw)) > 1.02 ||
       !clear(me, n)
     )
       return
-    combo = chain > 0 && focus === n ? min(combo + 1, 3) : 1
-    chain = 1.02
+    countHit(n)
     n.hp--
     n.recover = 6
     n.yaw = bearing(n, me)
     act(n, n.hp ? 'hurt' : 'down', n.hp ? 0.34 : 3.9, hero.hand)
     attend(n, n.hp ? 3.3 : 4.3)
-    flash(me, n, false)
+    flash(me, n, false, false, a.move === 'sweep')
+    alertBystanders(n)
+  }
+  function alertBystanders(n, players = false) {
+    // Don't walk back between the fighters during a combo or a knockdown.
+    if (players) clearUntil = clock + 3.2
     for (const other of npcs) {
       if (other.action || other === n || distance(n, other) > 5.4 || !clear(n, other)) continue
       other.yaw = bearing(other, n)
       act(other, 'startled', 0.48)
     }
   }
-  function retaliate(me, n, remote = false, gear = 'hand') {
+  function retaliate(me, n, remote = false, gear = 'hand', form) {
     const spark = hero.survival && gear === 'spark'
     const glove = hero.survival && gear === 'glove'
-    const range = spark ? 26 : glove ? 2.5 : 1.42
+    const strike = !hero.survival && streetStrike(form)
+    const range = spark ? 26 : glove ? 2.5 : (strike?.reach ?? 1.42)
     const cone = spark ? Math.atan2(0.85, distance(me, n)) + 0.045 : 1.1
     if (
       hero.guard > 0 ||
@@ -194,35 +220,52 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
       !clear(n, me)
     )
       return
+    const sparring = remote && !hero.survival
+    if (sparring) alertBystanders(me, true)
+    const low = strike?.move === 'sweep'
+    if (
+      !hero.survival &&
+      !low &&
+      hero.action?.kind === 'block' &&
+      abs(turn(bearing(me, n), me.yaw)) < 1.32
+    ) {
+      feedback('格挡成功')
+      flash(n, me, false, true)
+      return 'block'
+    }
     const loss = hero.survival ? (spark ? 14 : glove ? 24 : 12) : 1
     hero.hp = Math.max(0, hero.hp - loss)
     if (hero.survival) hero.wounds += loss
-    hero.guard = 0.75
+    hero.guard = sparring ? 0.35 : 0.75
     rest = 5
     chain = 0
     queued = null
-    const a = act(hero, hero.hp ? 'hurt' : 'down', hero.hp ? 0.38 : 2.65)
+    const a = act(hero, hero.hp ? 'hurt' : 'down', hero.hp ? (sparring ? 0.24 : 0.38) : 2.65)
     a.dir = bearing(n, me)
     if (!remote) attend(n, 3.2)
-    flash(n, me, true)
-    return true
+    flash(n, me, true, false, low)
+    return hero.hp ? 'hit' : 'down'
   }
 
   function begin(me, key, steer) {
-    if (key === 'KeyC') {
+    if (key === 'KeyC' || key === 'roll') {
       if (hero.dodge > 0) return
-      const a = act(hero, 'dodge', 0.38, steer || 1)
-      a.dir = me.yaw + (steer ? (steer * pi) / 2 : pi)
+      const forward = key === 'roll'
+      const a = act(hero, 'dodge', forward ? 0.48 : 0.38, steer || 1)
+      if (forward) a.move = 'roll'
+      a.dir = me.yaw + (forward ? 0 : steer ? (steer * pi) / 2 : pi)
       hero.dodge = 0.79
       hero.guard = 0.4
       sound('swish')
       return
     }
     const greet = key === 'KeyR'
-    const n = pick(me, greet ? 3.8 : 1.92)
+    const range = key === 'KeyK' || key === 'sweep' ? 2.25 : 1.92
+    // Prioritise a nearby player in front, even when a pedestrian passes by.
+    const opponent = !greet && !hero.survival && pick(me, range, opponents?.() || [])
+    const n = opponent || pick(me, greet ? 3.8 : range)
     if (n) {
       me.yaw = bearing(me, n)
-      if (n !== focus) chain = 0
       attend(n, greet ? 2.65 : 2.4)
     }
     if (greet) {
@@ -233,34 +276,49 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
         sound('hi')
       }
     } else {
-      // The third quick attack is a kick. Weapons keep their original swing.
-      hero.form = hero.survival ? 0 : clock - hero.lastSwing < 0.76 ? (hero.form % 3) + 1 : 1
+      const follow = clock - hero.lastSwing < 0.76 && hero.form < 3
+      hero.form = hero.survival
+        ? 0
+        : key === 'sweep'
+          ? 5
+          : key === 'KeyK'
+            ? 4
+            : follow
+              ? hero.form + 1
+              : 1
       hero.lastSwing = clock
-      hero.hand = hero.form ? (hero.form === 2 ? 1 : -1) : -hero.hand
-      const a = act(hero, 'punch', 0.435, hero.hand)
-      a.kick = hero.form === 3
+      const strike = streetStrike(hero.form)
+      hero.hand = strike?.side ?? -hero.hand
+      const a = act(hero, 'punch', strike?.seconds ?? 0.435, hero.hand)
+      if (strike) Object.assign(a, strike)
       a.target = n
       a.dir = me.yaw
-      a.lunge = n ? clamp(distance(me, n) - 1.01, -0.32, 0.8) : 0
+      a.lunge = n ? clamp(distance(me, n) - (a.kick ? 1.16 : 1.01), -0.32, 0.82) : 0
       sound('swish')
     }
   }
-  function player(me, dt, held, steer) {
+  function player(me, dt, held, steer, blocking) {
     let a = hero.action
-    if (a?.kind === 'wave' && queued) a = hero.action = null
+    if (a?.kind === 'block' && (!blocking || queued || held)) a = hero.action = null
+    if (a?.kind === 'wave' && (queued || blocking)) a = hero.action = null
     if (!a && (queued || held)) {
       begin(me, queued || 'KeyF', steer)
       queued = null
       a = hero.action
     }
     hero.dx = hero.dz = 0
+    if (!a && blocking) a = act(hero, 'block', 1)
+    if (a?.kind === 'block') {
+      me.yaw += steer * dt * 3.65
+      return
+    }
     if (!a) return
     const t = a.progress
     tick(a, dt)
     let meters = 0
     if (a.kind === 'punch') {
       meters = a.lunge * (min(a.progress / contactTime, 1) - min(t / contactTime, 1))
-    } else if (a.kind === 'dodge') meters = 0.71 * (cos(pi * t) - cos(pi * a.progress))
+    } else if (a.kind === 'dodge') meters = (a.move ? 1 : 0.71) * (cos(pi * t) - cos(pi * a.progress))
     else if (a.kind === 'hurt' || a.kind === 'down')
       meters = 0.29 * (min(a.progress * 4, 1) - min(t * 4, 1))
     if (meters) {
@@ -375,7 +433,8 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
         n.yaw = atan2(n.homeX - n.x, n.homeZ - n.z)
         const remain = hypot(n.homeX - n.x, n.homeZ - n.z)
         n.speed = 1.52
-        if (d < (me.car ? 2.96 : 0.65) && remain > 0.06 && cos(turn(n.yaw, bearing(n, me))) > 0) {
+        const clearance = me.car ? 2.96 : clock < clearUntil ? 3.3 : 0.65
+        if (d < clearance && remain > 0.06 && cos(turn(n.yaw, bearing(n, me))) > 0) {
           act(n, 'wait', 0.62)
           return
         }
@@ -390,13 +449,15 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
     }
     if (a.progress === 1 || a.kind === 'approach') leave(n)
   }
-  function step(dt, me, held, steer) {
+  function step(dt, me, held, steer, blocking = false) {
     clock += dt
     linger -= dt
     rest -= dt
     chain -= dt
     hero.guard -= dt
     hero.dodge -= dt
+    if (clock >= hero.feedbackUntil) hero.feedback = ''
+    if (focus?.remote) focus = opponents?.()?.find((p) => p.remote === focus.remote)
     if (!hero.survival && rest <= 0 && hero.action?.kind !== 'down') hero.hp = maxHP
     if (linger <= 0 || (focus && distance(focus, me) > 6)) focus = null
     if (impact && clock - impact.time > 0.27) impact = null
@@ -413,24 +474,35 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
       }
       n.phase += n.speed * dt * 3.85
     }
-    if (!me.riding) player(me, dt, held, steer)
+    if (!me.riding) player(me, dt, held, steer, blocking && !hero.survival)
     return hero
   }
   // Only commit contact after the host has resolved movement against walls.
   function resolve(dt, me, autoCamera) {
     const a = hero.action
     if (a?.kind === 'punch' && contact(a)) {
-      hit(me, a.target)
-      punch?.()
+      hit(me, a.target, a)
+      punch?.(a.target?.remote)
     }
     for (const n of npcs) {
       if (n.action) respond(n, me, dt)
     }
+    // When standing face to face in a narrow field of view, our own
+    // backpack can completely hide the other player. Ease out to the side.
+    const framed =
+      focus ||
+      (!me.riding &&
+        !hero.survival &&
+        abs(me.speed) < 0.2 &&
+        opponents?.()?.find(
+          (n) =>
+            n.hp && distance(me, n) < 2.2 && abs(turn(bearing(me, n), me.yaw)) < 0.43 && clear(me, n),
+        ))
     const framing =
       autoCamera &&
       abs(me.speed) < 1 &&
-      focus &&
-      abs(turn(bearing(me, focus), me.yaw)) < 1.32 &&
+      framed &&
+      abs(turn(bearing(me, framed), me.yaw)) < 1.32 &&
       !me.riding
     // Hold the stance between punches or while a counter is being signalled.
     const poised =
@@ -440,7 +512,7 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
     if (hero.ready < 0.001) hero.ready = 0
     hero.close = lerp(
       hero.close,
-      framing ? clamp((4.6 - distance(me, focus)) / 2.3, 0, 1) : 0,
+      framing ? clamp((4.6 - distance(me, framed)) / 2.3, 0, 1) : 0,
       1 - Math.exp(-6.8 * dt),
     )
   }
@@ -466,7 +538,7 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
     }
     return {
       hero,
-      target,
+      target: target?.remote ? null : target,
       clock,
       impact,
       combo: chain > 0 ? combo : 0,
@@ -491,15 +563,45 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
         for (const n of locals) n.p.visible = false
       }
     },
-    receive(me, [x, z, yaw, , ride, level = 0], gear) {
+    receive(me, [x, z, yaw, , ride, level = 0], gear, form) {
       if (!ride && (!me.riding || hero.survival))
-        return retaliate(me, { x, z, yaw, level, y: floorAt(x, z, level) }, true, gear)
+        return retaliate(me, { x, z, yaw, level, y: floorAt(x, z, level) }, true, gear, form)
+    },
+    confirmed(me, id, result) {
+      if (hero.survival || me.riding) return
+      const n = opponents?.()?.find((p) => p.remote === id)
+      if (result === 'block') {
+        chain = 0
+        feedback('对方格挡')
+      } else {
+        countHit(id)
+        feedback(result === 'down' ? '击倒' : combo === 1 ? '命中' : combo + ' 连击')
+      }
+      if (n && distance(me, n) <= 2.5 && clear(me, n)) {
+        alertBystanders(n, true)
+        attend(n, result === 'down' ? 2.65 : 1.8)
+        flash(me, n, false, result === 'block')
+      }
     },
     step,
     resolve,
     reset,
     draw,
     blocked(me, x, z) {
+      // Keep opponents at arm's length, except when rolling past them.
+      // Never pull a player back to compensate for a delayed position.
+      if (hero.action?.move !== 'roll' && !hero.survival) {
+        for (const p of opponents?.() || []) {
+          const r2 = (x - p.x) ** 2 + (z - p.z) ** 2
+          if (
+            p.hp &&
+            r2 < 0.72 ** 2 &&
+            abs(me.y - p.y) < 0.54 &&
+            r2 < (me.x - p.x) ** 2 + (me.z - p.z) ** 2 - 1e-7
+          )
+            return true
+        }
+      }
       for (const n of npcs) {
         const r2 = (x - n.x) ** 2 + (z - n.z) ** 2
         if (
@@ -519,14 +621,19 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
       const n = pick(me, 2)
       if (n) attend(n, Infinity)
     },
-    input(key) {
+    input(key, keys = {}) {
       const a = hero.action
       if (a && (a.kind === 'down' || a.kind === 'hurt' || a.kind === 'dodge')) return
       if (key === 'KeyC' && hero.dodge > 0) return
-      if (!a || a.kind === 'wave' || a.kind === 'punch') queued = key
+      if (!hero.survival) {
+        if (key === 'KeyK' && (keys.KeyS || keys.ArrowDown)) key = 'sweep'
+        if (key === 'KeyC' && (keys.KeyW || keys.ArrowUp)) key = 'roll'
+      }
+      queued = key
     },
     release() {
       queued = null
+      if (hero.action?.kind === 'block') hero.action = null
     },
   }
 }

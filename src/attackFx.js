@@ -48,7 +48,7 @@ function slot() {
   const bits = Array.from({ length: 12 }, () => add(shard))
   return { root, wave, sweep, core, bits }
 }
-export function attackFx([x, z, yaw], y, gear = 'hand', side = 1) {
+export function attackFx([x, z, yaw], y, gear = 'hand', side = 1, move) {
   let fx = pool.find((p) => !p.root.visible)
   if (!fx) {
     if (pool.length >= 16) return
@@ -57,13 +57,14 @@ export function attackFx([x, z, yaw], y, gear = 'hand', side = 1) {
   }
   const { root, wave, sweep, core, bits } = fx
   root.visible = true
-  root.position.set(x, y + 1.21, z)
+  const spin = move === 'spin' || move === 'sweep'
+  root.position.set(x, y + (move === 'sweep' ? 0.48 : move === 'kick' ? 0.98 : 1.21), z)
   root.rotation.y = yaw
   const spark = gear === 'spark',
     glove = gear === 'glove'
-  const color = spark ? 0xb46aff : glove ? 0xff9422 : 0xc6f6ff
+  const color = spark ? 0xb46aff : glove ? 0xff9422 : spin ? 0xffca57 : 0xc6f6ff
   wave.material.color.setHex(color)
-  sweep.material.color.setHex(glove ? 0xffea6a : 0xf1fffe)
+  sweep.material.color.setHex(glove || spin ? 0xffea6a : 0xf1fffe)
   core.material.color.setHex(0xf4d9ff)
   core.visible = spark
   sweep.visible = !spark
@@ -73,12 +74,13 @@ export function attackFx([x, z, yaw], y, gear = 'hand', side = 1) {
     p.material.color.setHex(i % 3 ? color : 0xfffee6)
   }
   fx.start = performance.now()
-  fx.duration = spark ? 430 : glove ? 340 : 190
+  fx.duration = spark ? 430 : glove ? 340 : spin ? 245 : 190
+  fx.spin = spin
   fx.gear = gear
   fx.side = side
 }
 export function drawAttacks(now) {
-  for (const { root, start, duration, gear, side, wave, sweep, core, bits } of pool) {
+  for (const { root, start, duration, gear, side, spin, wave, sweep, core, bits } of pool) {
     if (!root.visible) continue
     const t = Math.max(0, (now - start) / duration)
     if (t >= 1) {
@@ -96,9 +98,9 @@ export function drawAttacks(now) {
     wave.scale.setScalar(spark ? 0.25 + 0.04 * Math.cos(t * 25) : 0.18 + 0.92 * t)
     wave.rotation.y = spark ? t * 10 : 0
     wave.material.opacity = fade
-    sweep.position.set(side * 0.15, 0, d * 0.66)
-    sweep.scale.setScalar((glove ? 0.75 : 0.4) * (0.65 + t))
-    sweep.rotation.set(1.13, 0, side * (t * 2 - 1) - 1.2)
+    sweep.position.set(side * 0.15, 0, spin ? 0.24 : d * 0.66)
+    sweep.scale.setScalar(spin ? 0.82 + 0.32 * t : (glove ? 0.75 : 0.4) * (0.65 + t))
+    sweep.rotation.set(spin ? 1.54 : 1.13, 0, spin ? 1.34 - t * 2 : side * (t * 2 - 1) - 1.2)
     sweep.material.opacity = fade
     for (const [i, p] of bits.entries()) {
       const a = i * 2.4 + t * 2

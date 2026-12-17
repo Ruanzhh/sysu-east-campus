@@ -96,6 +96,10 @@ function runScenarios() {
     const expect = (ok, why) => {
       if (!ok) throw Error('人物互动 · ' + why)
     }
+    const rigOK = () =>
+      walker.bones.every((b) =>
+        [...b.position.toArray(), ...b.quaternion.toArray()].every(Number.isFinite),
+      )
     choose()
     const heading = yaw
     for (const [code, side] of [
@@ -119,6 +123,61 @@ function runScenarios() {
     expect(!street.receive(me, [me.x, me.z - 4, 0, 0, 0]), '远处不能命中')
     expect(street.receive(me, attack) && hero.hp === 2, '好友近身命中')
     expect(!street.receive(me, attack) && hero.hp === 2, '受击保护')
+    const target = npcs.find((n) => n.name === '小程')
+    expect(
+      target.action?.kind === 'startled' && npcs.every((n) => n.hp === 3),
+      '玩家之间交手时附近路人避让且不受伤',
+    )
+    advanceFrame(3.1)
+    expect(hypot(x - target.x, z - target.z) > 3, '倒地起身前路人留出空间')
+    advanceFrame(2.7)
+    expect(!target.action, '交手结束后路人回到原位')
+    choose()
+    const front = [me.x, me.z + 1.1, pi, 0, 0]
+    press('Space')
+    advanceFrame(0.2)
+    expect(rigOK() && characterBounds(walker.p).max.y - me.y > 1.45, '格挡时上半身完整')
+    expect(
+      hero.action?.kind === 'block' && street.receive(me, front, 'hand', 4) === 'block' && hero.hp === 3,
+      '正面格挡旋风腿',
+    )
+    expect(street.receive(me, front, 'hand', 5) === 'hit' && hero.hp === 2, '扫堂腿突破站防')
+    advanceFrame(0.5)
+    expect(
+      hero.action?.kind === 'block' && street.receive(me, attack, 'hand', 1) === 'hit',
+      '背后出拳不能格挡',
+    )
+    keys.Space = false
+    choose()
+    tap('KeyK')
+    advanceFrame(0.29)
+    expect(rigOK(), '旋风腿骨骼有限')
+    expect(hero.action?.move === 'spin' && street.draw(playerHere()).combo === 1, '原地旋风腿')
+    advanceFrame(0.6)
+    press('Space')
+    advanceFrame(0.8)
+    expect(hero.hp === 3 && hero.feedback === '格挡成功', '防住路人还击')
+    keys.Space = false
+    advanceFrame(0.05)
+    expect(!hero.action && walker.hips.rotation.y === 0, '松开格挡恢复漫游骨架')
+    choose()
+    press('KeyS')
+    tap('KeyK')
+    keys.KeyS = false
+    advanceFrame(0.28)
+    expect(rigOK(), '扫堂腿骨骼有限')
+    expect(hero.action?.move === 'sweep' && street.draw(playerHere()).combo === 1, '下加踢腿')
+    choose()
+    yaw = pi
+    const rollStart = z
+    press('KeyW')
+    tap('KeyC')
+    keys.KeyW = false
+    advanceFrame(0.18)
+    expect(rigOK(), '前滚骨骼有限')
+    expect(hero.action?.move === 'roll' && !street.receive(playerHere(), attack), '前滚无敌帧')
+    advanceFrame(0.4)
+    expect(!hero.action && rollStart - z > 1.9 && walker.hips.rotation.x === 0, '前滚后恢复步行')
     choose()
     street.setSurvival(true)
     street.draw(playerHere())
@@ -176,7 +235,14 @@ function runScenarios() {
     peers.update([{ ...guest, playing: true, tick: 1.1 }], 120)
     for (const full of [true, false]) peers.mark(forbidden, 1, full, [0, -90])
     peers.update([{ ...guest, fight: { hp: 3 }, tick: 1.2 }], 140)
-    peers.mark(forbidden, 1, true, [0, -90], true)
+    let pins = 0
+    const arc = ctx.arc.bind(ctx)
+    ctx.arc = (...args) => {
+      pins++
+      arc(...args)
+    }
+    peers.mark(ctx, 1, true, [0, -90])
+    expect(pins === 1, '自由交手仍能在地图上找到好友')
     peers.update([{ ...guest, tick: 2, pose: [1, -86, 0, 5, 1] }], 200)
     peers.draw(200, 1 / 60, [0, -90])
     peers.mark(ctx, 1, false, [0, -90])
@@ -185,7 +251,6 @@ function runScenarios() {
       scene.children.length === peopleBefore + effects.length && !$('names').children.length,
       '好友离开时回收角色',
     )
-    const target = npcs.find((n) => n.name === '小程')
     const observer = npcs.find((n) => n.name === '小乔')
     home()
     tap('KeyF')
@@ -285,7 +350,10 @@ function runScenarios() {
       const sequence = new Set()
       for (let i = 0; i < Math.ceil(fps * 1.26); i++) {
         advanceFrame(1 / fps)
-        if (hero.action?.kind === 'punch') sequence.add(hero.action.kick ? 'kick' : hero.action.side)
+        if (hero.action?.kind === 'punch') {
+          expect(rigOK(), '出拳骨骼有限 ' + fps)
+          sequence.add(hero.action.kick ? 'kick' : hero.action.side)
+        }
       }
       expect([...sequence].join(',') === '-1,1,kick', '左右拳接抬腿踢 ' + fps)
       keys.KeyF = false
@@ -325,6 +393,9 @@ function runScenarios() {
       tap('KeyF')
       advanceFrame(0.5)
       expect(target.hp === 3 && z < wall.z - 0.53, '不能穿墙命中')
+      tap('KeyK')
+      advanceFrame(0.7)
+      expect(target.hp === 3 && !street.receive(playerHere(), front, 'hand', 5), '踢腿不能隔墙互伤')
     } finally {
       blocks.pop()
     }
@@ -339,6 +410,7 @@ function runScenarios() {
     tap('KeyF')
     advanceFrame(0.51)
     expect(upper.hp === 3, '不能隔层攻击四饭路人')
+    expect(!street.receive(playerHere(), [x, z + 1, pi, 0, 0, storey(1)], 'hand', 4), '不能隔层踢中好友')
     choose()
     keys.KeyW = true
     let gap = Infinity
