@@ -6,7 +6,15 @@ import { apparition, bloodTrail } from './nightEffects.js'
 import { $, T, scene, cam, sky, sun } from './engine.js'
 import { makePerson, animatePerson } from './people.js'
 import { colors } from './room-protocol.js'
-import { clearLine, attackReady, deadline, routeFor, inReach, objectives } from './nightRules.js'
+import {
+  pursuit,
+  clearLine,
+  attackReady,
+  deadline,
+  routeFor,
+  inReach,
+  objectives,
+} from './nightRules.js'
 
 const rules = [
   '回头客 · 转身盯住它',
@@ -53,6 +61,8 @@ export function nightGame({
   label.className = 'nametag'
   label.hidden = true
 
+  const pool = []
+  let wave = []
   let distort,
     trail,
     rescue,
@@ -113,6 +123,7 @@ export function nightGame({
       trail = bloodTrail()
       original = rig.p.children.find((o) => o.isSkinnedMesh)
       normal = original.material
+      pool.push({ rig, distort, original, normal })
     }
     rig.p.visible = false
     saved = {
@@ -150,9 +161,11 @@ export function nightGame({
   }
   function vanish() {
     monster = null
-    rig.p.visible = false
+    wave = []
+    for (const item of pool) item.rig.p.visible = false
     label.hidden = true
-    next = clock + (done === 15 ? 13 : 22) + random() * 16
+    const { delay, jitter } = pursuit(done)
+    next = clock + delay + random() * jitter
   }
   function reset() {
     if (!saved) return
@@ -211,8 +224,15 @@ export function nightGame({
             : '调查完成 · 获得护符，抵挡下一次袭击',
         )
       }
+      if (pursuit(done).second && !pursuit(old).second) {
+        vanish()
+        next = clock + 7
+        cool = clock
+        say('第二阶段 · 群影追逐。按 C 拍照可驱散整群，护符可挡一次袭击。', 7)
+      }
       tone(517)
       if (done === 15) {
+        vanish()
         scene.fog.color.setHex(0x35131e)
         scene.background.copy(scene.fog.color)
         next = Math.min(next, clock + 4)
@@ -256,7 +276,7 @@ export function nightGame({
     }
     if (k === 'KeyC') {
       if (clock < cool) return toast('相机正在充电')
-      cool = clock + 55
+      cool = clock + (pursuit(done).second ? 32 : 55)
       flash = clock + 0.25
       tone(1390, 0.12)
       if (monster) {
@@ -270,17 +290,32 @@ export function nightGame({
     last = kind
     const a = yaw + (kind === 0 ? Math.PI : random() - 0.5)
     const copy = alive.find((p) => p.id !== me.id) || me
-    monster = {
-      kind,
-      x: x + Math.sin(a) * 16,
-      z: z + Math.cos(a) * 16,
-      start: clock,
-      grace: guide.discover(kind) ? 8 : 3,
-      seen: 0,
-      windup: 0,
-    }
-    original.material = kind === 3 ? normal : shade
-    rig.p.scale.y = kind === 3 ? 1 : 1.22
+    const { size } = pursuit(done, check)
+    const grace = guide.discover(kind) ? 8 : size > 1 ? 4 : 3
+    // One countermeasure per wave. Keep the opposite half of the road open.
+    wave = Array.from({ length: size }, (_, i) => {
+      if (!pool[i]) {
+        const body = makePerson()
+        const mesh = body.p.children.find((o) => o.isSkinnedMesh)
+        pool.push({ rig: body, distort: apparition(body), original: mesh, normal: mesh.material })
+      }
+      const actor = pool[i]
+      actor.original.material = kind === 3 ? actor.normal : shade
+      actor.rig.p.scale.y = kind === 3 ? 1 : 1.22
+      const angle = a + (i - (size - 1) / 2) * 0.48
+      const radius = 16 + (i % 2) * 3
+      return {
+        kind,
+        x: x + Math.sin(angle) * radius,
+        z: z + Math.cos(angle) * radius,
+        start: clock,
+        grace,
+        seen: 0,
+        windup: 0,
+        actor,
+      }
+    })
+    monster = wave[0]
     label.textContent = copy.name
     label.style.setProperty('--player', colors[copy.seat])
     tone(119, 1.8)
@@ -290,7 +325,10 @@ export function nightGame({
     const countdown = inspection * 150 - clock
     if (countdown <= 0) {
       inspection = Math.floor(clock / 150) + 1
-      if (done) spawn(x, z, yaw, true)
+      if (done) {
+        vanish()
+        spawn(x, z, yaw, true)
+      }
     } else if (countdown < 8 && done) {
       if (monster) vanish()
       say('广播　八秒内熄灯，原地静止。', 1)
@@ -307,8 +345,20 @@ export function nightGame({
         )
     }
     if (!monster) return
-    const m = monster,
-      d = distance(m, x, z),
+    if (clock - monster.start > 26 || wave.every((m) => distance(m, x, z) > 65)) return vanish()
+    for (const m of wave) {
+      pursue(m, dt, x, z, yaw, speed, ride, h)
+      if (!monster) return
+    }
+    monster = wave.reduce((best, m) =>
+      m.windup > best.windup || (m.windup === best.windup && distance(m, x, z) < distance(best, x, z))
+        ? m
+        : best,
+    )
+  }
+  function pursue(m, dt, x, z, yaw, speed, ride, h) {
+    const { rig, distort } = m.actor
+    const d = distance(m, x, z),
       age = clock - m.start
     const gaze = ((m.x - x) * Math.sin(yaw) + (m.z - z) * Math.cos(yaw)) / Math.max(d, 0.01)
     const safe = [
@@ -322,8 +372,9 @@ export function nightGame({
           Math.abs((p.pose[5] || 0) - h) < 2,
       ),
     ][m.kind]
-    if (age > 26 || d > 65) return vanish()
-    const velocity = safe || age < m.grace || d < 2.8 ? 0 : [4, 10, 7, 4.8][m.kind]
+
+    const velocity =
+      safe || age < m.grace || d < 2.8 ? 0 : [3.5, 8.1, 5.9, 4.1][m.kind] * (wave.length > 1 ? 0.9 : 1)
     const step = Math.min(Math.max(0, d - 2.8), velocity * dt) / Math.max(0.01, d)
     m.x += (x - m.x) * step
     m.z += (z - m.z) * step
@@ -361,14 +412,16 @@ export function nightGame({
     screen.copy(chest)
     screen.y += 1
     screen.project(cam)
-    label.hidden = !visible || m.kind !== 3 || Math.abs(screen.z) > 1
-    if (!label.hidden)
-      label.style.transform =
-        'translate(' +
-        ((1 + screen.x) * innerWidth) / 2 +
-        'px,' +
-        ((1 - screen.y) * innerHeight) / 2 +
-        'px) translate(-50%,-100%)'
+    if (m === monster) {
+      label.hidden = !visible || m.kind !== 3 || Math.abs(screen.z) > 1
+      if (!label.hidden)
+        label.style.transform =
+          'translate(' +
+          ((1 + screen.x) * innerWidth) / 2 +
+          'px,' +
+          ((1 - screen.y) * innerHeight) / 2 +
+          'px) translate(-50%,-100%)'
+    }
     if (
       attackReady(
         m,
@@ -438,6 +491,7 @@ export function nightGame({
       hud.textContent =
         time +
         '　' +
+        (pursuit(done).second ? '二阶段 · ' + (wave.length ? wave.length + '只追逐 · ' : '') : '') +
         (done === 15 ? '撤离' : done ? 3 - targets.length + '/3 线索' : 'R 调查麻将桌') +
         ' · 体力 ' +
         hero.hp +

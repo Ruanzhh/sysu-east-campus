@@ -1,3 +1,4 @@
+import { clubMove, clubView, emptyClub, resetClub } from './clubs.js'
 import { tableAt } from '../src/venues.js'
 import { emptyPoker, pokerMove, pokerView, resetPoker } from './poker.js'
 // A tile is its face (0..26). Duplicate copies are indistinguishable.
@@ -267,7 +268,8 @@ export function view(g, id) {
 // Compare-and-swap protects a discard from double clicks and concurrent claims.
 export async function tableRequest(sql, room, member, msg, now, cutoff, names) {
   const poker = msg.op === 'poker'
-  const column = poker ? 'poker' : 'mahjong'
+  const club = ['estate', 'council'].includes(msg.op)
+  const column = club ? msg.op : poker ? 'poker' : 'mahjong'
   for (let attempt = 0; attempt < 3; attempt++) {
     const rows = (
       await sql(
@@ -282,13 +284,20 @@ export async function tableRequest(sql, room, member, msg, now, cutoff, names) {
     if (!player) return { error: 'expired' }
     const here = (p) => tableAt(JSON.parse(p.pose)) === column
     if (!here(player) && msg.action !== 'leave') return { error: 'venue' }
-    const g = player.game ? JSON.parse(player.game) : poker ? emptyPoker() : emptyTable()
+    const g = player.game
+      ? JSON.parse(player.game)
+      : club
+        ? emptyClub(column)
+        : poker
+          ? emptyPoker()
+          : emptyTable()
     const rev = g.rev
     let error
     const present = g.seats.filter((s) => rows.some((p) => p.member === s.id && here(p)))
     if (present.length !== g.seats.length) {
       g.seats = present
-      if (poker) resetPoker(g)
+      if (club) resetClub(g)
+      else if (poker) resetPoker(g)
       else reset(g)
       g.rev++
       note(g, '有牌友离线，已回到候桌区')
@@ -296,7 +305,9 @@ export async function tableRequest(sql, room, member, msg, now, cutoff, names) {
     if (msg.action) {
       // Other players may respond to the same discard or choose simultaneously.
       const simultaneous =
-        ['exchange', 'choose', 'react'].includes(g.phase) &&
+        (club
+          ? ['vote', 'mission'].includes(g.phase) && msg.action === g.phase
+          : ['exchange', 'choose', 'react'].includes(g.phase)) &&
         !['reset', 'leave'].includes(msg.action) &&
         Number.isInteger(msg.rev) &&
         msg.rev >= g.phaseRev &&
@@ -304,7 +315,7 @@ export async function tableRequest(sql, room, member, msg, now, cutoff, names) {
       if (msg.rev !== g.rev && !simultaneous) error = 'stale'
       else {
         try {
-          ;(poker ? pokerMove : move)(
+          ;(club ? clubMove : poker ? pokerMove : move)(
             g,
             { id: member, name: player.nickname || names[player.seat] },
             msg,
@@ -325,7 +336,7 @@ export async function tableRequest(sql, room, member, msg, now, cutoff, names) {
       ).run()
       if (!result.meta.changes) continue
     }
-    return { table: (poker ? pokerView : view)(g, member), error }
+    return { table: (club ? clubView : poker ? pokerView : view)(g, member), error }
   }
   return { error: 'busy' }
 }

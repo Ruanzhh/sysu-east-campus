@@ -183,13 +183,24 @@ export async function roomAPI(request, db, now = Date.now()) {
   const room = op === 'create' ? freshToken() : msg.room
   if (
     !validKey(room) ||
-    !['create', 'join', 'sync', 'leave', 'close', 'mahjong', 'poker', 'duel'].includes(op)
+    ![
+      'create',
+      'join',
+      'sync',
+      'leave',
+      'close',
+      'mahjong',
+      'poker',
+      'estate',
+      'council',
+      'duel',
+    ].includes(op)
   )
     return invalid()
   const [id, member] = await Promise.all([digest(room), digest(room + '|' + msg.session)])
   const sql = (s, ...values) => db.prepare(s).bind(...values)
   if (op === 'duel') return response(await duelRequest(sql, id, member, msg, now, now - silence))
-  if (op === 'mahjong' || op === 'poker')
+  if (['mahjong', 'poker', 'estate', 'council'].includes(op))
     return response(await tableRequest(sql, id, member, msg, now, now - silence, seats))
   // Choose exactly one live successor in the same transaction as departure
   // or expiry. Prefer current participants so the pause controls remain usable.

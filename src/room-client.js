@@ -190,6 +190,7 @@ export function connectRoom({
       if (!enrolled || ended) throw Error('expired')
       return request({ ...cmd, ...message('duel') })
     },
+    club: (kind, cmd) => table(kind, cmd),
     poker: (cmd) => table('poker', cmd),
     mahjong: (cmd) => table('mahjong', cmd),
     rename(value) {

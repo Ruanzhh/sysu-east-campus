@@ -43,6 +43,10 @@ export function tableAt([x, z, , , ride, h = 0]) {
     dz = z - ((1249.65 - 570) * 200) / 165
   const u = dx * Math.cos(angle) - dz * Math.sin(angle),
     w = dx * Math.sin(angle) + dz * Math.cos(angle)
+  if (Math.abs(w - 6.29) < 3.45) {
+    if (Math.abs(u - 63.39) < 3.2) return 'estate'
+    if (Math.abs(u - 74.21) < 3.2) return 'council'
+  }
   if (Math.abs(w - 22.3) > 3.45) return
   if (Math.abs(u - 67.5) < 3.5) return 'mahjong'
   if (Math.abs(u - 75.5) < 3.5) return 'poker'

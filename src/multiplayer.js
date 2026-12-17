@@ -496,6 +496,9 @@ export function multiplayer({
     syncPosition() {
       client?.wake(true)
     },
+    club(kind, cmd) {
+      return client.club(kind, cmd)
+    },
     poker(cmd) {
       return client.poker(cmd)
     },

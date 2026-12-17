@@ -1172,3 +1172,106 @@ test('三种宠物可切换、落地跟随和收起，头饰搭配可还原', ()
   buddy.step(0)
   assert.equal(scene.children.length, 0)
 })
+
+import { pursuit } from '../src/nightRules.js'
+import { clubMove, clubView, emptyClub } from '../online/clubs.js'
+import { teamSize } from '../src/clubRules.js'
+test('异闻录按已完成的线索数进入群影阶段，查寝独立', () => {
+  for (const mask of [0, 1, 3, 5, 9]) assert.equal(pursuit(mask).size, 1)
+  for (const mask of [7, 11, 13]) {
+    assert.equal(pursuit(mask).size, 3)
+    assert.ok(pursuit(mask).delay < pursuit(1).delay)
+  }
+  assert.equal(pursuit(15).size, 5)
+  assert.equal(pursuit(15, true).size, 1)
+})
+function clubSession(kind, n) {
+  const g = emptyClub(kind)
+  const move = (i, action, amount) =>
+    clubMove(g, { id: String(i), name: '同学' + i }, { action, amount })
+  for (let i = 0; i < n; i++) move(i, 'sit')
+  move(0, 'start')
+  return { g, move }
+}
+test('环校经营按序掷骰、收租、升级并按资产结算', (t) => {
+  t.mock.method(crypto, 'getRandomValues', (a) => a)
+  const { g, move } = clubSession('estate', 2)
+  assert.throws(() => move(1, 'roll'))
+  move(0, 'roll')
+  assert.equal(g.phase, 'buy')
+  move(0, 'buy')
+  assert.equal(g.seats[0].cash, 660)
+  move(1, 'roll')
+  assert.equal(g.seats[0].cash, 723)
+  g.seats[0].pos = 0
+  move(0, 'roll')
+  move(0, 'buy')
+  assert.equal(g.tiles[1].level, 2)
+  for (let i = 0; i < 48 && g.phase !== 'end'; i++) move(g.turn, g.phase === 'roll' ? 'roll' : 'pass')
+  assert.equal(g.phase, 'end')
+  assert.ok(g.result)
+})
+test('星湖议会隐藏身份和任务票，限制破坏权限，胜负后揭晓', () => {
+  for (const n of [4, 5, 6]) {
+    const { g, move } = clubSession('council', n)
+    const spy = g.seats.findIndex((p) => p.spy)
+    const loyal = g.seats.findIndex((p) => !p.spy)
+    assert.equal(g.seats.filter((p) => p.spy).length, n === 4 ? 1 : 2)
+    assert.equal(clubView(g, String(loyal)).seats[spy].spy, undefined)
+    assert.equal(clubView(g, 'visitor').seats[spy].spy, undefined)
+    for (let j = 0; j < 3; j++) {
+      const list = [
+        loyal,
+        spy,
+        ...g.seats.map((_, i) => i).filter((i) => i !== loyal && i !== spy),
+      ].slice(0, teamSize(n, j))
+      assert.throws(() =>
+        move(
+          g.turn,
+          'propose',
+          list.map(() => 0),
+        ),
+      )
+      move(g.turn, 'propose', list)
+      for (let i = 0; i < n; i++) move(i, 'vote', true)
+      assert.throws(() => move(loyal, 'mission', false))
+      move(loyal, 'mission', true)
+      assert.throws(() => move(loyal, 'mission', true))
+      assert.equal('answers' in clubView(g, String(spy)), false)
+      for (const i of list.slice(1)) move(i, 'mission', i !== spy)
+    }
+    assert.equal(g.phase, 'end')
+    assert.equal(g.result, '潜伏者获胜')
+    assert.equal(clubView(g, String(loyal)).seats[spy].spy, true)
+  }
+})
+test('新桌游校验活动中心坐标，接受同轮并发投票，离桌后重置', async (t) => {
+  const send = await service(t)
+  const a = (-85.35 * Math.PI) / 180
+  const at = (u) => [
+    ((671.65 - 730) * 200) / 165 + u * Math.cos(a) + 9 * Math.sin(a),
+    ((1249.65 - 570) * 200) / 165 + 9 * Math.cos(a) - u * Math.sin(a),
+    0,
+    0,
+    0,
+    9.45,
+  ]
+  const users = [participant()]
+  users[0].pose = at(74.21)
+  const { room } = await send(users[0])
+  for (let i = 1; i < 4; i++) {
+    users.push({ ...participant(room), pose: at(74.21) })
+    await send(users[i])
+  }
+  const act = (i, action, rev, amount, op = 'council') =>
+    send({ session: users[i].session, room, action, op, rev, amount })
+  assert.equal((await act(0, 'sit', 0, null, 'estate')).error, 'venue')
+  for (let i = 0; i < 4; i++) assert.equal((await act(i, 'sit', i)).table.me, i)
+  const g = (await act(0, 'start', 4)).table
+  await act(g.turn, 'propose', 5, [0, 1])
+  for (let i = 0; i < 4; i++) assert.equal((await act(i, 'vote', 6, true)).error, undefined)
+  assert.equal((await act(0)).table.phase, 'mission')
+  assert.equal((await act(2, 'leave', 10)).table.phase, 'lobby')
+  await send({ ...users[0], room, op: 'sync', sequence: 2, pose: at(63.39) })
+  assert.equal((await act(0, 'sit', 0, null, 'estate')).table.me, 0)
+})

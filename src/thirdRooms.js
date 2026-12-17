@@ -370,6 +370,13 @@ export function thirdRooms() {
     if (f < 2) diningFloor(f)
     else {
       auditorium()
+      for (const [x, title, color] of [
+        [63.39, '校园大富翁', 0x156352],
+        [74.21, '阿瓦隆 · 星湖议会', 0x353461],
+      ]) {
+        box(color, x, 0.85, 6.29, 1.36, 0.04, 0.82)
+        sign(title, x, 2.22, 6.29, 3.3, 0.78, 0, color === 0x156352 ? '#145746' : '#353461', '#ffe5a7')
+      }
       tileRoom(67.5)
       tileRoom(75.5, true)
     }

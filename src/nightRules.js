@@ -82,3 +82,15 @@ export function clearLine(a, b, blocks) {
   }
   return true
 }
+
+// Bit zero is the opening note. The remaining bits are independent clues.
+export function pursuit(done, inspection = false) {
+  const count = [2, 4, 8].filter((bit) => done & bit).length
+  const second = count >= 2
+  return {
+    second,
+    size: inspection || !second ? 1 : count === 3 ? 5 : 3,
+    delay: count === 3 ? 9 : second ? 13 : 22,
+    jitter: second ? 6 : 16,
+  }
+}

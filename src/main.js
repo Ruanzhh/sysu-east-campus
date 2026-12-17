@@ -1,6 +1,8 @@
 import { follower } from './accessories.js'
 import { speedLimit } from './supplies.js'
 import { isRanged, shotAngles } from './rangedAim.js'
+import { clubTable } from './clubTable.js'
+import { clubs } from './clubRules.js'
 import { poker } from './poker.js'
 import { tableAt } from './venues.js'
 import { sideView } from './sideView.js'
@@ -1065,9 +1067,13 @@ function draw(now = performance.now(), dt = 1 / 60) {
   const table = nearTiles()
   $('mjDoor').hidden = !team || !table
   if (table)
-    $('mjDoor').textContent = table === 'poker' ? '星河牌室 · R 德州扑克' : '竹影牌室 · R 打川麻'
+    $('mjDoor').textContent = clubs[table]
+      ? 'R · ' + clubs[table]
+      : table === 'poker'
+        ? '星河牌室 · R 德州扑克'
+        : '竹影牌室 · R 打川麻'
   $('place').textContent = table
-    ? '三楼活动中心 · ' + (table === 'poker' ? '德州扑克室' : '麻将房')
+    ? '三楼活动中心 · ' + (clubs[table] ?? (table === 'poker' ? '德州扑克室' : '麻将房'))
     : region()
   chart(false)
 }
@@ -1406,6 +1412,8 @@ const surroundings = [
   ['三饭东侧楼梯', ...thirdStairView(0)],
   ['二楼四饭', ...thirdPoint(33.63, 21.34), -57, 0.154, 2],
   ['德州扑克室', ...thirdPoint(75.5, 19.55), -85.35, 0.1, 3],
+  ['校园大富翁', ...thirdPoint(63.39, 9), 94.65, 0.14, 3],
+  ['星湖议会', ...thirdPoint(74.21, 9), 94.65, 0.14, 3],
   ['麻将房', ...thirdPoint(67.5, 19.96), -85.35, -0.055, 3],
   ['三楼活动中心', ...thirdPoint(42, 17.6), -85.35, 0.19, 3],
   ['三饭弧形厅', ...thirdPoint(93.6, 7.81), 4.65, 0.183],
@@ -1982,9 +1990,10 @@ if (__ROOMS__) {
     v = 0
   }
   const tables = { mahjong: mahjong(() => team, releaseTable), poker: poker(() => team, releaseTable) }
+  for (const kind of Object.keys(clubs)) tables[kind] = clubTable(kind, () => team, releaseTable)
   tableGame = {
     get active() {
-      return tables.mahjong.active || tables.poker.active
+      return Object.values(tables).some((t) => t.active)
     },
     open() {
       tables[nearTiles()]?.open()

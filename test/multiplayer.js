@@ -149,12 +149,15 @@ try {
     await a.keyboard.press('f')
     await a.locator('#matchHud').filter({ hasText: '灯灭' }).waitFor()
     // Advance only the displayed room clock to exercise a personal apparition.
-    let exitOpen = false
+    let exitOpen = false,
+      wave = false,
+      advance = 0
     const skip = async (route) => {
       const response = await route.fetch()
       const json = await response.json()
       if (json.match?.night) {
-        json.match.elapsed += 46000
+        json.match.elapsed += 46000 + advance
+        if (wave) json.match.night.done = 7
         if (exitOpen) json.match.night.done = 15
       }
       await route.fulfill({ response, json })
@@ -171,6 +174,12 @@ try {
       .filter({ hasText: /回头客|晚归者|查寝人|模仿者/ })
       .waitFor()
     await a.keyboard.press('Escape')
+    await a.keyboard.press('c')
+    await a.locator('#nightHint').filter({ hasText: '底片' }).waitFor()
+    wave = true
+    await a.locator('#matchHud').filter({ hasText: '二阶段' }).waitFor()
+    advance = 9000
+    await a.locator('#matchHud').filter({ hasText: '3只追逐' }).waitFor()
     await a.keyboard.press('c')
     await a.locator('#nightHint').filter({ hasText: '底片' }).waitFor()
     // Simulate the final shared clue to check the evacuation announcement.
@@ -562,6 +571,20 @@ try {
     await a.locator('#poker strong').filter({ hasText: '1/6' }).waitFor()
     await poker(a, 'leave')
     log('德州入座、底牌隐藏、翻牌、全下和摊牌通过')
+    for (const [kind, name] of [
+      ['estate', '校园大富翁'],
+      ['council', '星湖议会'],
+    ]) {
+      await a.click('#mapBtn')
+      await a.click('[data-venue="' + name + '"]')
+      await a.locator('#mjDoor').filter({ hasText: name }).click()
+      const dialog = a.locator('#' + kind)
+      await dialog.getByText('入座', { exact: true }).click()
+      await dialog.getByText('开始游戏', { exact: true }).waitFor()
+      await dialog.getByText('离桌', { exact: true }).click()
+      await dialog.waitFor({ state: 'hidden' })
+    }
+    log('校园大富翁和星湖议会地图直达、入座和离桌通过')
   }
   await b.context().setOffline(true)
   await b.locator('#onlineBtn[data-status=retry]').waitFor()
