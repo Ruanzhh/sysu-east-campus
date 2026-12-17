@@ -340,7 +340,9 @@ export function survival({
           hero.hp +
           '/100 · ' +
           names[m.gear] +
-          (m.ammo ? ' ×' + m.ammo : '')
+          (m.ammo ? ' ×' + m.ammo : '') +
+          (m.carFuel ? ' · GT 油 ' + Math.ceil(m.carFuel / 1000) + 's' : '') +
+          (m.bikeFuel ? ' · 电量 ' + Math.ceil(m.bikeFuel / 1000) + 's' : '')
     },
     mark(c, s, full) {
       if (!round || declined) return

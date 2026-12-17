@@ -1,3 +1,4 @@
+import { speedLimit } from './supplies.js'
 import { isRanged, shotAngles } from './rangedAim.js'
 import { poker } from './poker.js'
 import { tableAt } from './venues.js'
@@ -357,7 +358,7 @@ const street = createEncounters(npcs, {
     const angles = isRanged(gear)
       ? click?.gear === gear && performance.now() - click.time < 650
         ? click.angles
-        : shotAngles(cam, cursor, playerHere(), team.bodies(), gear)
+        : shotAngles(cam, cursor, playerHere(), team.bodies(), gear, !!keys.KeyZ)
       : undefined
     attackFx(
       [x, z, yaw],
@@ -569,9 +570,10 @@ function mount(on, keepPeople = false, parked = null, showBike = true) {
   $('switch').textContent = on ? '下车' : parked ? '上车' : '骑车'
   $('mode').textContent = on ? '小电驴' : '步行'
 }
-function summonGT() {
+function summonGT(battle = false) {
   if (team?.car.busy) return toast('请先从副驾下车')
-  if (race >= 0 || team?.match.active || team?.match.signed) return toast('比赛结束或取消报名后可以换车')
+  if (!battle && (race >= 0 || team?.match.active || team?.match.signed))
+    return toast('比赛结束或取消报名后可以换车')
   if (street.hero.action?.kind === 'down') return
   if (gt.active) {
     v = 0
@@ -581,7 +583,8 @@ function summonGT() {
     return
   }
   const spot = gt.near(x, z) && !indoorY ? gt.parked : { x, z, h: yaw }
-  if (indoorY || !gt.fits(spot.x, spot.z, spot.h)) return toast('车位不足 · 请到室外开阔路面召唤')
+  if (indoorY || (battle && isEntry(x, z, 1.01)) || !gt.fits(spot.x, spot.z, spot.h))
+    return toast('车位不足 · 请到室外开阔路面召唤')
   x = spot.x
   z = spot.z
   lookOffset = 0
@@ -592,7 +595,7 @@ function summonGT() {
   gt.enter(x, z, yaw)
   rider.p.visible = bike.visible = false
   keys.ShiftLeft = keys.ShiftRight = false
-  toast('木棉 GT　·　转向时按住漂移，出弯小喷')
+  toast(battle ? '木棉 GT · 限速 18 m/s · V 下车' : '木棉 GT　·　转向时按住漂移，出弯小喷')
 }
 function parkGT() {
   if (race >= 0) return toast('按 M 退出计时赛后可下车')
@@ -687,6 +690,7 @@ function drive(dt) {
   else if (goal === 0) rate = 16
   else if (abs(goal) < abs(v)) rate = 23
   v += clamp(goal - v, -rate * dt, rate * dt)
+  if (riding && team?.match.active) v = min(v, speedLimit.bike)
   if (careful) v = clamp(v, -2.1, 2.9)
   const turnRate = riding ? lerp(2.66, 1.61, clamp(abs(v) / 24, 0, 1)) : 3.65
   yaw += steer * turnRate * dt * (keys.KeyZ && team?.match.loot.gear === 'sniper' ? 0.12 : 1)
@@ -774,7 +778,18 @@ function simulate(dt) {
     ;({ x, z, yaw, v } = team.car.follow(x, z, yaw, dt))
   } else if (gt.active) {
     const rough = terrain(mu(x), mw(z)) < 152 || westHeight(x, z) > 0.02
-    ;({ x, z, yaw, v } = gt.move(x, z, yaw, v, dt, keys, steering(), rough, t))
+    ;({ x, z, yaw, v } = gt.move(
+      x,
+      z,
+      yaw,
+      v,
+      dt,
+      keys,
+      steering(),
+      rough,
+      t,
+      team?.match.active ? speedLimit.car : Infinity,
+    ))
   } else {
     if (pass(x + dx, z)) x += dx
     if (pass(x, z + dz)) z += dz
@@ -964,6 +979,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
     !team.match.ghost &&
     !riding
   $('reticle').hidden = !aiming
+  $('reticle').classList.toggle('hipfire', !!aiming && !scoped && team.match.loot.gear === 'sniper')
   $('scope').hidden = !scoped || !aiming
   $('zoom').hidden = team?.match.loot.gear !== 'sniper' || riding || team.match.ghost
   sky.position.copy(cam.position)
@@ -986,8 +1002,19 @@ function draw(now = performance.now(), dt = 1 / 60) {
   drawAttacks(now)
   if (team?.match.active) {
     marker.visible = false
+    if (
+      riding &&
+      !team.match.ghost &&
+      !team.match.night &&
+      !(gt.active ? team.match.loot.car : team.match.loot.scooter)
+    ) {
+      mount(false, true, null, false)
+      tilt = 0.115
+      toast('油量耗尽 · 已下车')
+    }
     if (team.match.night) team.match.horror.frame(dt)
-    if (team.match.night || !team.match.loot.scooter || team.match.ghost) bike.visible = false
+    if (gt.active || team.match.night || !team.match.loot.scooter || team.match.ghost)
+      bike.visible = false
   }
   gl.render(scene, cam)
   // Keep the north-side route off the entrance while the locker pickup is closer.
@@ -1617,9 +1644,14 @@ function press(k) {
   if (k === 'KeyB' && !team?.match.active) return arena.home()
   if (k === 'SummonGT') return summonGT()
   if (gt.active) {
+    if (team?.match.active && k === 'KeyV') {
+      mount(false, true, null, false)
+      tilt = 0.115
+      return
+    }
     if (k === 'KeyV') return parkGT()
     if (k === 'TouchBoost') k = 'TouchDrift'
-    gt.input(k, v)
+    if (!team?.match.active) gt.input(k, v)
   } else if (k === 'KeyV' && !riding && !indoorY && gt.near(x, z)) return summonGT()
   if (k === 'Escape' || k === 'KeyP') paused(true)
   if (k === 'KeyQ' || k === 'KeyE') {
@@ -1633,8 +1665,11 @@ function press(k) {
     } else if (k === 'Digit1' || k === 'Digit2') return team.match.loot.select(Number(k.at(-1)))
     else if (k === 'KeyR') return team.match.loot.take()
     if (k === 'KeyB') return team.match.loot.use()
-    if (k === 'KeyV' && !team.match.night && !team.match.loot.scooter)
-      return toast('先拾取蓝色标记的小电驴')
+    if (k === 'KeyV' && !riding && !team.match.night) {
+      if (team.match.loot.car && !(team.match.loot.scooter && (keys.ShiftLeft || keys.ShiftRight)))
+        return summonGT(true)
+      if (!team.match.loot.scooter) return toast('先拾取金色跑车或蓝色小电驴')
+    }
   }
   if (k === 'KeyR' && nearTiles()) return playTiles()
   if (k === 'KeyH' || (k === 'KeyR' && !riding && theatre.atPanel(x, z, indoorY))) return theatre.open()
@@ -1814,7 +1849,7 @@ gl.domElement.onpointerup = (e) => {
       clickAim = {
         gear: team.match.loot.gear,
         time: performance.now(),
-        angles: shotAngles(cam, cursor, playerHere(), team.bodies(), team.match.loot.gear),
+        angles: shotAngles(cam, cursor, playerHere(), team.bodies(), team.match.loot.gear, !!keys.KeyZ),
       }
     }
     press('KeyF')

@@ -1,5 +1,5 @@
 // Walkable world coordinates around the outdoor landmarks and race route.
-// Each cluster has three essentials. One of every four bonus slots has a scooter.
+// Fixed rare slots replace only the bonus item in their cluster.
 const points = [
   [0, -22.6],
   [-1.4, -19.1],
@@ -117,11 +117,15 @@ const points = [
 export const kinds = ['glove', 'spark', 'kit', 'bike', 'sniper']
 export const capacity = { spark: 12, sniper: 5 }
 export const supplies = points.map(([x, z], id) => ({ id, x, z }))
+const rifles = new Set([11, 35, 67])
+const cars = new Set([3, 23, 31, 79])
 export function kindAt(id, round) {
   const group = Math.floor(id / 4)
-  const slot = (id + group + round) % 4
-  if (slot !== 3) return kinds[slot]
-  return ['bike', 'sniper', 'kit', 'sniper'][(group + Math.floor(round / 4)) % 4]
+  if (rifles.has(id)) return 'sniper'
+  if (cars.has(id)) return 'car'
+  if (id % 4 === 3) return [1, 4, 9, 13, 17, 21, 25].includes(group) ? 'bike' : 'kit'
+  const slot = ((id % 4) + group + round) % 3
+  return kinds[slot]
 }
 export const zonePeriod = 3000,
   zoneDamage = 10,
@@ -133,4 +137,20 @@ export const names = {
   spark: '流光球',
   kit: '医疗包',
   bike: '小电驴',
+  car: '木棉 GT',
+}
+
+export const tank = { car: 45000, bike: 60000 }
+export const speedLimit = { car: 18, bike: 11 }
+export function droppedItems(loot) {
+  const items = []
+  for (const [key, bag] of Object.entries(loot)) {
+    if (!/^d[0-5]$/.test(key)) continue
+    for (const slot of 'abkvs') {
+      const [kind, amount] = bag[slot] ?? []
+      if (!kind || kind === 'hand' || (!amount && kind !== 'glove')) continue
+      items.push({ id: key + slot, x: bag.x, z: bag.z, level: bag.level, kind, amount })
+    }
+  }
+  return items
 }

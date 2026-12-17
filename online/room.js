@@ -1,3 +1,4 @@
+import { droppedItems, speedLimit } from '../src/supplies.js'
 import { duelRequest, duelSummary } from './duel.js'
 import { looks } from '../src/looks.js'
 import { tableRequest } from './mahjong.js'
@@ -213,7 +214,7 @@ export async function roomAPI(request, db, now = Date.now()) {
   if (
     !validName(nickname) ||
     !validPose(pose) ||
-    (pose[4] === 2 && msg.match?.round) ||
+    (msg.match?.round && pose[4] && Math.abs(pose[3]) > speedLimit[pose[4] === 2 ? 'car' : 'bike']) ||
     !Number.isSafeInteger(sequence) ||
     sequence < 1
   )
@@ -341,7 +342,7 @@ export async function roomAPI(request, db, now = Date.now()) {
           pose[4]
             ? `CASE WHEN EXISTS (
           SELECT 1 FROM rooms WHERE id=players.room AND started=players.entered AND started>0
-          AND finished=0 AND json_extract(loot,'$.night')=1
+          AND finished=0 AND (json_extract(loot,'$.night')=1 OR ${pose[4] === 2 ? 'car_fuel' : 'scooter'}<=0)
         ) THEN pose ELSE ? END`
             : '?'
         },nickname=?,updated=?,sequence=?,fight=?,trip=${riding ? claimSeat : '?'},
@@ -403,7 +404,7 @@ export async function roomAPI(request, db, now = Date.now()) {
   batch.push(
     elect(),
     sql(
-      `SELECT p.sequence,r.paused_at,r.paused_ms,r.loot,p.health,p.wounds,p.kits,p.ammo,p.spare,p.spare_ammo,p.weapon_slot,p.gear,p.scooter,r.started,r.finished,r.winner,p.ready,p.entered,p.spawn,p.eliminated,p.exposure,p.fight,p.strike_at,p.strike_pose,p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
+      `SELECT p.sequence,r.paused_at,r.paused_ms,r.loot,p.health,p.wounds,p.kits,p.ammo,p.spare,p.spare_ammo,p.weapon_slot,p.gear,p.car_fuel,p.scooter,r.started,r.finished,r.winner,p.ready,p.entered,p.spawn,p.eliminated,p.exposure,p.fight,p.strike_at,p.strike_pose,p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
      p.trip, substr(p.member,1,16) AS uid, r.owner=p.member AS host, r.theatre, CASE WHEN p.member=? THEN r.duel END AS duel
      FROM rooms r LEFT JOIN players p ON p.room=r.id AND p.updated>?
      WHERE r.id=? AND r.expires>? ORDER BY p.seat`,
@@ -475,10 +476,15 @@ export async function roomAPI(request, db, now = Date.now()) {
       spare: self.spare,
       spareAmmo: self.spare_ammo,
       scooter: !!self.scooter,
+      carFuel: self.car_fuel,
+      bikeFuel: self.scooter,
+      drops: participating(self) ? droppedItems(loot) : [],
       kits: self.kits,
       taken:
         !loot.night && participating(self)
-          ? Object.keys(JSON.parse(self.loot)).map((k) => Number(k.slice(1)))
+          ? Object.keys(loot)
+              .filter((k) => k.startsWith('s'))
+              .map((k) => Number(k.slice(1)))
           : [],
     },
     duel: duelSummary(self.duel, now),

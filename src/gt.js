@@ -165,9 +165,10 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast }) {
     )
   }
 
-  function move(x, z, yaw, v, dt, keys, steer, grass, t) {
+  function move(x, z, yaw, v, dt, keys, steer, grass, t, limit = Infinity) {
     const before = car.slip
     const next = driveGT(car, dt, v, keys, steer, grass, pitch(x, z, yaw))
+    next.speed = min(limit, next.speed)
     let h = yaw + next.yaw
     const heading = h - car.slip
     const dx = sin(heading) * next.speed * dt,

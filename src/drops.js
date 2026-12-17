@@ -1,8 +1,16 @@
+import { makeGT } from './gtModel.js'
 import { rifleModel } from './attackFx.js'
 import { $, T, scene } from './engine.js'
 import { supplies, kindAt, names } from './supplies.js'
 
-const colors = { sniper: 0xff5353, glove: 0xffad34, spark: 0x9d77ff, kit: 0x33ddae, bike: 0x37caff }
+const colors = {
+  car: 0xffd240,
+  sniper: 0xff5353,
+  glove: 0xffad34,
+  spark: 0x9d77ff,
+  kit: 0x33ddae,
+  bike: 0x37caff,
+}
 function model(kind, bike) {
   const root = new T.Group()
   const paint = new T.MeshStandardMaterial({
@@ -20,7 +28,12 @@ function model(kind, bike) {
   add(new T.TorusGeometry(0.84, 0.04, 6, 32), paint, 0, 0.08, 0).rotation.x = Math.PI / 2
   const gem = add(new T.OctahedronGeometry(0.18), paint, 0, kind === 'bike' ? 2 : 1.3, 0)
   gem.scale.y = 1.6
-  if (kind === 'bike') {
+  if (kind === 'car') {
+    const copy = makeGT().root
+    copy.visible = true
+    root.add(copy)
+    gem.position.y = 2.2
+  } else if (kind === 'bike') {
     const copy = bike.clone()
     copy.visible = true
     copy.position.set(0, 0.06, 0)
@@ -95,6 +108,9 @@ export function drops({ bike, ground, sample, wake, toast }) {
     select,
     take,
     use,
+    get car() {
+      return state?.carFuel
+    },
     get scooter() {
       return state?.scooter
     },
@@ -113,9 +129,11 @@ export function drops({ bike, ground, sample, wake, toast }) {
           group.add(mesh)
           return { ...p, mesh, kind }
         })
-      } else if (m.scooter && !state.scooter) toast('已获得小电驴 · V 换乘')
+      } else if (m.carFuel && !state.carFuel) toast('获得稀有跑车 · V 驾驶 · Shift+V 骑电动车')
+      else if (m.scooter && !state.scooter) toast('已获得小电驴 · V 换乘')
       else if (m.gear === 'hand' && state.ammo) toast('弹药耗尽，已切回徒手')
-      else if (m.gear === 'sniper' && state.gear !== m.gear) toast('狙击枪 · 按住 Z 瞄准，F 开火')
+      else if (m.gear === 'sniper' && state.gear !== m.gear)
+        toast('稀有狙击枪 · 腰射散布大，按住 Z 瞄准')
       else if (m.gear !== state.gear) toast('已装备' + names[m.gear] + ' · F 使用')
       else if (m.kits > state.kits) toast('获得医疗包 · B 恢复生命')
       else if (m.kits < state.kits) toast('已使用医疗包')
@@ -130,6 +148,23 @@ export function drops({ bike, ground, sample, wake, toast }) {
         if (b.textContent !== text) b.textContent = text
       })
       state = m
+      const bags = new Map(m.drops?.map((p) => [p.id, p]))
+      items = items.filter((p) => {
+        if (typeof p.id === 'number') return true
+        if (bags.delete(p.id)) return true
+        group.remove(p.mesh)
+        return false
+      })
+      for (const p of bags.values()) {
+        const mesh = templates[p.kind].clone()
+        const angle = ('abksv'.indexOf(p.id[2]) * Math.PI * 2) / 5
+        const x = p.x + Math.sin(angle) * 0.95,
+          z = p.z + Math.cos(angle) * 0.95
+        mesh.position.set(x, p.level || ground.floorAt(x, z, 0), z)
+        if (p.kind === 'car' || p.kind === 'bike') mesh.scale.setScalar(0.5)
+        group.add(mesh)
+        items.push({ ...p, x, z, mesh, origin: p })
+      }
       const taken = new Set(m.taken)
       for (const p of items) p.taken = taken.has(p.id)
       heal.hidden = !m.kits
@@ -153,8 +188,15 @@ export function drops({ bike, ground, sample, wake, toast }) {
         const d = Math.hypot(x - p.x, z - p.z)
         p.mesh.visible = !p.taken && d < 80
         if (!p.mesh.visible) continue
-        if (p.kind !== 'bike') p.mesh.rotation.y = now / 1200
-        if (!ride && !level && d < best && !(p.kind === 'bike' && state.scooter)) {
+        if (p.kind !== 'bike' && p.kind !== 'car') p.mesh.rotation.y = now / 1200
+        if (
+          !ride &&
+          Math.abs((level || 0) - (p.level || 0)) < 0.5 &&
+          d < best &&
+          (!p.origin || Math.hypot(x - p.origin.x, z - p.origin.z) <= 3) &&
+          !(p.kind === 'car' && state.carFuel) &&
+          !(p.kind === 'bike' && state.scooter)
+        ) {
           best = d
           near = p
         }
@@ -164,7 +206,8 @@ export function drops({ bike, ground, sample, wake, toast }) {
         pickup.textContent =
           'R 拾取' +
           names[near.kind] +
-          (state.spare !== 'hand' && near.kind !== 'bike' && near.kind !== 'kit'
+          (near.amount && !['car', 'bike'].includes(near.kind) ? ' ×' + near.amount : '') +
+          (state.spare !== 'hand' && near.kind !== 'car' && near.kind !== 'bike' && near.kind !== 'kit'
             ? ' · 替换 ' + state.slot + ' 号位'
             : '')
     },
@@ -175,6 +218,13 @@ export function drops({ bike, ground, sample, wake, toast }) {
           c.beginPath()
           c.arc(p.x, p.z, (full ? 4 : 3) / s, 0, Math.PI * 2)
           c.fill()
+          if (full && ['car', 'sniper'].includes(p.kind)) {
+            c.save()
+            c.scale(1 / s, 1 / s)
+            c.font = 'bold 13px sans-serif'
+            c.fillText(names[p.kind], p.x * s + 6, p.z * s - 6)
+            c.restore()
+          }
         }
     },
   }

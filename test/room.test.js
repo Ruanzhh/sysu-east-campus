@@ -1047,3 +1047,90 @@ test('高延迟时限制攻击等待和移动预测，近期峰值随新样本�
   assert.equal(leadDistance(-50, 3, 180), -9)
   assert.ok(leadDistance(5, 0.1, 180) > leadDistance(5, 0.1, 0))
 })
+
+test('稀有物资固定分区，跑车撞击冷却、油耗与淘汰掉落唯一归属', async (t) => {
+  const send = await service(t)
+  const a = participant(),
+    { room } = await send(a),
+    b = participant(room),
+    c = participant(room)
+  await send(b)
+  await send(c)
+  let now = 3000,
+    sequence = 1,
+    round = 0
+  const sync = async (u, opts = {}, pose = [0, -90, 0, 0, 0], punch = false) =>
+    (
+      await send(
+        {
+          ...u,
+          room,
+          op: 'sync',
+          sequence: ++sequence,
+          match: { round, ...opts },
+          pose,
+          fight: { hp: 100, punch },
+        },
+        200,
+        now,
+      )
+    ).match
+  await sync(b, { ready: true })
+  await sync(c, { ready: true })
+  round = (await sync(a, { ready: true, start: true })).round
+  const find = (kind, r = round) => supplies.filter((p) => kindAt(p.id, r) === kind)
+  assert.equal(find('car').length, 4)
+  assert.equal(find('sniper').length, 3)
+  for (const kind of ['car', 'sniper']) assert.deepEqual(find(kind), find(kind, round + 37))
+  for (const car of find('car'))
+    for (const gun of find('sniper')) assert.ok(Math.hypot(car.x - gun.x, car.z - gun.z) > 100)
+  for (const kind of ['sniper', 'glove', 'kit', 'car']) {
+    const p = find(kind)[0]
+    await sync(a, { pick: p.id }, [p.x, p.z, 0, 0, 0])
+    if (kind === 'sniper') await sync(a, {}, undefined, true)
+  }
+  await sync(b)
+  await sync(c, {}, [20, -90, 0, 0, 0])
+  const drive = [0, -92, 0, 15, 2, 0, 0, 0, 0, 0]
+  now += 1000
+  assert.equal((await sync(a, {}, drive)).carFuel, 44000)
+  assert.equal((await sync(b)).health, 70)
+  now += 100
+  await sync(a, {}, drive)
+  assert.equal((await sync(b)).health, 70)
+  const { drops } = await sync(a, { out: true, wounds: 100 })
+  assert.equal(drops.length, 4)
+  const pick = (kind) => drops.find((p) => p.kind === kind).id
+  assert.equal((await sync(c, { pick: pick('kit') }, [20, -90, 0, 0, 0])).kits, 0)
+  assert.equal((await sync(b, { pick: pick('kit') })).kits, 1)
+  assert.equal((await sync(c, { pick: pick('kit') })).kits, 0)
+  assert.equal((await sync(b, { pick: pick('sniper') })).ammo, 4)
+  assert.equal((await sync(b, { pick: pick('glove') })).spare, 'sniper')
+  const last = await sync(c, { pick: pick('car') })
+  assert.equal(last.carFuel, 43900)
+  assert.deepEqual(last.drops, [])
+  for (let i = 0; i < 5; i++) {
+    now += 10000
+    await sync(b, {}, [20, -90, 0, 0, 0])
+    const driving = await sync(c, {}, drive)
+    assert.equal(driving.carFuel, Math.max(0, 43900 - 10000 * (i + 1)))
+  }
+  await sync(b)
+  await sync(c, {}, drive)
+  assert.equal((await sync(b)).health, 70)
+})
+
+import { PerspectiveCamera } from 'three'
+import { shotAngles } from '../src/rangedAim.js'
+test('狙击枪腰射有散布，开镜和流光球保持准星精度', (t) => {
+  const camera = new PerspectiveCamera(65, 1, 0.1, 490)
+  camera.position.set(0, 1.21, -2)
+  camera.lookAt(0, 1.21, 20)
+  camera.updateMatrixWorld()
+  const aim = (gear, scoped) =>
+    shotAngles(camera, { x: 0, y: 0 }, { x: 0, y: 0, z: 0 }, [], gear, scoped)
+  t.mock.method(Math, 'random', () => 0.5)
+  assert.ok(Math.abs(aim('sniper', false)[0]) > 0.1)
+  assert.ok(Math.abs(aim('sniper', true)[0]) < 1e-6)
+  assert.deepEqual(aim('spark', false), aim('spark', true))
+})

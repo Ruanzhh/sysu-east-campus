@@ -1,6 +1,15 @@
 import { nightMove } from './night.js'
 import { deadline } from '../src/nightRules.js'
-import { capacity, supplies, kindAt, zonePeriod, zoneDamage, heal } from '../src/supplies.js'
+import {
+  tank,
+  speedLimit,
+  capacity,
+  supplies,
+  kindAt,
+  zonePeriod,
+  zoneDamage,
+  heal,
+} from '../src/supplies.js'
 // Run these statements inside the room batch, before replacing the previous pose.
 export function survival(batch, sql, id, member, msg, now, expiry) {
   const { sequence, pose, match } = msg
@@ -39,7 +48,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
     batch.push(
       sql(
         `UPDATE players SET entered=?,pose=${night ? "json_set(pose,'$[4]',0,'$[3]',0)" : 'pose'},spawn=json_extract(?, '$['||seat||']'),
-     eliminated=0,exposure=0,ready=0,health=100,wounds=0,kits=?,scooter=0,gear='hand',ammo=0,spare='hand',spare_ammo=0,weapon_slot=1,fight=NULL,strike_pose=NULL,trip=NULL
+     eliminated=0,exposure=0,ready=0,health=100,wounds=0,kits=?,scooter=0,car_fuel=0,ram_at=0,gear='hand',ammo=0,spare='hand',spare_ammo=0,weapon_slot=1,fight=NULL,strike_pose=NULL,trip=NULL
      WHERE room=? AND ready=? AND updated>? AND EXISTS
      (SELECT 1 FROM rooms WHERE id=? AND owner=? AND started=?)`,
         now,
@@ -93,7 +102,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
       fresh +
       " AND entered=? AND eliminated=0 AND EXISTS(SELECT 1 FROM rooms WHERE id=players.room AND started=players.entered AND paused_at=0 AND finished=0 AND json_extract(loot,'$.night') IS NULL)"
     const binding = [...args, match.round]
-    if (match.out === true)
+    if (night && match.out === true)
       batch.push(
         sql(`UPDATE players SET eliminated=1 WHERE ${fresh} AND entered=? AND eliminated=0`, ...binding),
       )
@@ -102,11 +111,12 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
       const ticks = `CASE WHEN exposure>0 AND outside THEN max(0,cast((clock-exposure)/${zonePeriod} AS INTEGER)) ELSE 0 END`
       batch.push(
         sql(
-          `UPDATE players SET health=max(0,health-max(0,?-wounds)-${zoneDamage}*(${ticks})),
+          `UPDATE players SET pose=CASE WHEN ${pose[4] === 2 ? 'car_fuel>0' : pose[4] === 1 ? 'scooter>0' : '1'} THEN ? ELSE pose END,health=max(0,health-max(0,?-wounds)-${zoneDamage}*(${ticks})),
       wounds=max(wounds,?),exposure=CASE WHEN NOT outside THEN 0 WHEN exposure=0 THEN clock ELSE exposure+${zonePeriod}*(${ticks}) END,
       eliminated=?
       FROM (SELECT ?-paused_ms AS clock, ?-paused_ms-started>=? AS outside FROM rooms WHERE id=?) AS timer
       WHERE ${filter}`,
+          JSON.stringify(pose),
           wounds,
           wounds,
           match.out === true ? 1 : 0,
@@ -128,33 +138,100 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
           ),
         )
       }
+      const vehicle = pose[4] === 2 ? 'car' : pose[4] === 1 ? 'bike' : null
+      if (vehicle) {
+        const column = vehicle === 'car' ? 'car_fuel' : 'scooter'
+        const speed = Math.abs(pose[3])
+        if (vehicle === 'car' && speed >= 7 && speed <= speedLimit.car) {
+          // Project onto the car axes. The victim owns the impact cooldown.
+          const dx = "(json_extract(pose,'$[0]')-?)"
+          const dz = "(json_extract(pose,'$[1]')-?)"
+          const c = Math.cos(pose[2]),
+            h = Math.sin(pose[2])
+          batch.push(
+            sql(
+              `UPDATE players SET health=max(0,health-?),ram_at=?
+            WHERE room=? AND member<>? AND entered=? AND eliminated=0 AND health>0 AND ram_at<? AND updated>?
+            AND coalesce(json_extract(pose,'$[5]'),0)=0 AND coalesce(json_extract(pose,'$[10]'),0)=?
+            AND abs(${dx}*?-${dz}*?)<=1.25 AND abs(${dx}*?+${dz}*?)<=2.75
+            AND EXISTS(SELECT 1 FROM players WHERE ${filter} AND car_fuel>0 AND health>0)`,
+              Math.round(speed * 2),
+              now,
+              id,
+              member,
+              match.round,
+              now - 1500,
+              expiry,
+              pose[10] ?? 0,
+              pose[0],
+              c,
+              pose[1],
+              h,
+              pose[0],
+              h,
+              pose[1],
+              c,
+              ...binding,
+            ),
+          )
+        }
+        if (speed > 0.1)
+          batch.push(
+            sql(
+              `UPDATE players SET ${column}=max(0,${column}-max(0,?-updated)) WHERE ${filter} AND ${column}>0`,
+              now,
+              ...binding,
+            ),
+          )
+      }
       const item = Number.isInteger(match.pick) ? supplies[match.pick] : null
-      if (item && !pose[4] && !pose[5] && Math.hypot(item.x - pose[0], item.z - pose[1]) <= 3) {
-        const kind = kindAt(item.id, match.round)
-        const path = '$.s' + item.id
-        // Fill the empty slot first. With two occupied slots only replace the equipped one.
-        const fill = "gear<>'hand' AND spare='hand'"
-        const effect =
-          kind === 'bike'
-            ? 'scooter=1'
-            : kind === 'kit'
-              ? 'kits=kits+1'
-              : `spare=CASE WHEN ${fill} THEN gear ELSE spare END,
-           spare_ammo=CASE WHEN ${fill} THEN ammo ELSE spare_ammo END,
-           weapon_slot=CASE WHEN ${fill} THEN 3-weapon_slot ELSE weapon_slot END,
-           gear='${kind}',ammo=${capacity[kind] ?? 0}`
-        // Both statements run in the room transaction, so only one player can claim a drop.
+      const dropped = typeof match.pick === 'string' && /^d[0-5][abksv]$/.test(match.pick)
+      if (!pose[4] && (dropped || (item && !pose[5]))) {
+        const path = dropped ? '$.' + match.pick.slice(0, 2) : '$.s' + item.id
+        const slot = dropped ? path + '.' + match.pick[2] : path
+        const kind = item && kindAt(item.id, match.round)
+        const source = dropped
+          ? 'json_extract(loot,?) AS bundle,json_extract(loot,?) AS x,json_extract(loot,?) AS z,json_extract(loot,?) AS level'
+          : 'json_array(?,?) AS bundle,? AS x,? AS z,0 AS level'
+        const params = dropped
+          ? [slot, path + '.x', path + '.z', path + '.level']
+          : [kind, tank[kind] ?? capacity[kind] ?? (kind === 'kit' ? 1 : 0), item.x, item.z]
+        const weapon = "kind IN ('glove','spark','sniper')"
+        const fill = weapon + " AND gear<>'hand' AND spare='hand'"
         batch.push(
           sql(
-            `UPDATE players SET ${effect} WHERE ${filter} AND health>0
-        AND EXISTS(SELECT 1 FROM rooms WHERE id=? AND started=? AND finished=0 AND json_extract(loot,?) IS NULL)`,
-            ...binding,
+            `UPDATE players SET
+          scooter=CASE WHEN kind='bike' THEN amount ELSE scooter END,
+          car_fuel=CASE WHEN kind='car' THEN amount ELSE car_fuel END,
+          kits=kits+CASE WHEN kind='kit' THEN amount ELSE 0 END,
+          spare=CASE WHEN ${fill} THEN gear ELSE spare END,
+          spare_ammo=CASE WHEN ${fill} THEN ammo ELSE spare_ammo END,
+          weapon_slot=CASE WHEN ${fill} THEN 3-weapon_slot ELSE weapon_slot END,
+          gear=CASE WHEN ${weapon} THEN kind ELSE gear END,
+          ammo=CASE WHEN ${weapon} THEN amount ELSE ammo END
+          FROM (SELECT json_extract(bundle,'$[0]') AS kind,json_extract(bundle,'$[1]') AS amount,x,z,level
+          FROM (SELECT ${source} FROM rooms WHERE id=? AND json_extract(loot,?) IS ${dropped ? 'NOT ' : ''}NULL))
+          WHERE ${filter} AND health>0 AND kind<>'hand' AND (amount>0 OR kind='glove')
+          AND (kind<>'bike' OR scooter=0) AND (kind<>'car' OR car_fuel=0)
+          AND abs(level-?)<0.5 AND (x-?)*(x-?)+(z-?)*(z-?)<=9`,
+            ...params,
             id,
-            match.round,
-            path,
+            slot,
+            ...binding,
+            pose[5] ?? 0,
+            pose[0],
+            pose[0],
+            pose[1],
+            pose[1],
           ),
         )
-        batch.push(sql('UPDATE rooms SET loot=json_set(loot,?,1) WHERE id=? AND changes()=1', path, id))
+        batch.push(
+          sql(
+            `UPDATE rooms SET loot=${dropped ? 'json_remove(loot,?)' : 'json_set(loot,?,1)'} WHERE id=? AND changes()=1`,
+            slot,
+            id,
+          ),
+        )
       }
       if (match.heal === true)
         batch.push(
