@@ -4,6 +4,8 @@ import { lookFor } from './looks.js'
 import { colors } from './room-protocol.js'
 import { seatRider } from './actors.js'
 import { makePerson, animatePerson } from './people.js'
+import { makeGT } from './gtModel.js'
+import { bankAt, exhaust } from './gt.js'
 
 // Peers share geometry and textures. Each has its own skeletons, scooter
 // paint and nameplate, released when that player leaves the room.
@@ -41,6 +43,7 @@ function avatar({ bike, brake }, user) {
     tick: -1,
     remove() {
       scene.remove(scooter, seated, walking)
+      this.gt?.remove()
       rideRig.skeleton.dispose()
       walkRig.skeleton.dispose()
       paint.dispose()
@@ -87,25 +90,43 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
   }
   function draw(now, dt, me) {
     for (const p of peers.values()) {
-      const [x, z, yaw, v, ride, level = 0] = p.user.pose
+      const [x, z, yaw, v, ride, level = 0, , slip = 0, effect = 0, steer = 0] = p.user.pose
       const age = (now - p.updated) / 1000
       // Predict only a small part of the next network tick. Stop when stale
       // and snap large scene jumps instead of riding through buildings.
       const k = hypot(p.x - x, p.z - z) > 12 ? 1 : 1 - Math.exp(-dt * 13)
       const lead = min(0.2, age) * v
-      p.x += (x + sin(yaw) * lead - p.x) * k
-      p.z += (z + cos(yaw) * lead - p.z) * k
+      p.x += (x + sin(yaw - slip) * lead - p.x) * k
+      p.z += (z + cos(yaw - slip) * lead - p.z) * k
       p.yaw += wrap(yaw - p.yaw) * k
       const d = hypot(me[0] - p.x, me[1] - p.z)
       const visible = d > 0.72 && d < 165 && age < 24
-      p.scooter.visible = p.seated.visible = visible && !!ride
+      p.scooter.visible = p.seated.visible = visible && ride === 1
+      if (visible && ride === 2) p.gt ??= makeGT()
+      if (p.gt) p.gt.root.visible = visible && ride === 2
       p.walking.visible = visible && !ride
       if (!visible) {
         p.label.hidden = true
         continue
       }
       const y = ride ? 0.06 + roadHeight(p.x, p.z) : floorAt(p.x, p.z, level)
-      if (ride) {
+      if (ride === 2) {
+        p.gt.pose(
+          p.x,
+          y - 0.06,
+          p.z,
+          p.yaw,
+          pitch(p.x, p.z, p.yaw),
+          bankAt(roadHeight, p.x, p.z, p.yaw),
+          age > 0.65 ? 0 : v,
+          steer,
+          slip,
+          effect < 0,
+          age > 0.65 ? 0 : exhaust(effect),
+          now / 1000,
+          dt,
+        )
+      } else if (ride) {
         p.scooter.position.set(p.x, y, p.z)
         p.scooter.rotation.set(pitch(p.x, p.z, p.yaw), p.yaw, 0, 'YXZ')
         seatRider(p.scooter, p.seated)

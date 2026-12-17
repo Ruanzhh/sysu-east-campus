@@ -28,6 +28,7 @@ try {
       const { roadCount, samples, errors: blocked, steps, stops, legs } = result
       assert.deepEqual(blocked, [])
       assert.deepEqual(result.school, { flights: 124, crossings: 48, entrances: 7, rooms: 86 })
+      assert.equal(result.car.checkpoints, 17)
       assert.ok(samples > 0 && stops >= 12 && legs >= 29)
       console.log({
         roadCount,
@@ -40,6 +41,7 @@ try {
         school: result.school,
         ...result.living,
         movement: result.movement,
+        car: result.car,
         interaction: result.interaction,
       })
     } else {
@@ -109,6 +111,7 @@ try {
       assert.equal(await page.locator('#mode').textContent(), '步行')
       for (const key of ['r', 'l', 'g', 'i']) await page.keyboard.press(key)
       assert.match(await page.locator('#place').textContent(), /生活区侧梯/)
+      assert.equal(await page.locator('#gtPanel').isVisible(), false)
       await page.keyboard.press('m')
       await page.locator('#reset').click()
       await page.waitForFunction(
@@ -141,6 +144,8 @@ try {
 
       await page.goto(link + encodeURIComponent('筱园 A 座'))
       await page.locator('#mapBtn[data-floor="A 座 · 6F"]').waitFor({ timeout: 5000 })
+      await page.keyboard.press('Shift+g')
+      assert.equal(await page.locator('#mode').textContent(), '步行')
       for (const [width, height] of [
         [320, 568],
         [667, 375],
@@ -151,8 +156,11 @@ try {
           .evaluate((el) => getComputedStyle(el, '::after').content)
         assert.match(floor, /6F/, '窄屏应显示筱园楼层')
         const overlaps = await page.evaluate(() => {
-          const items = [...document.querySelectorAll('#mobile button,#mapBtn,#gauge')]
+          const items = [...document.querySelectorAll('#mobile button,#mapBtn,#gauge')].filter(
+            (el) => el.getClientRects().length,
+          )
           const failures = []
+          if (items.length !== 11) failures.push('步行按钮显隐异常')
           for (const [i, el] of items.entries()) {
             const a = el.getBoundingClientRect()
             if (a.width < 44 || a.left < 0 || a.right > innerWidth || a.bottom > innerHeight)
@@ -173,6 +181,29 @@ try {
         assert.deepEqual(overlaps, [], '窄屏按键或速度表重叠 ' + JSON.stringify(overlaps))
       }
       await page.setViewportSize({ width: 960, height: 640 })
+      await page.keyboard.press('m')
+      await page.locator('#reset').click()
+      await page.keyboard.press('g')
+      await page.keyboard.press('Shift+r')
+      assert.equal(await page.locator('#mode').textContent(), '小电驴')
+      await page.keyboard.press('Shift+g')
+      await page.locator('#gtPanel').waitFor()
+      assert.equal(await page.locator('#mode').textContent(), '木棉 GT')
+      await page.keyboard.press('Control')
+      await page.locator('body.gt.boosting').waitFor({ state: 'attached' })
+      await page.keyboard.down('Space')
+      await page.waitForFunction(
+        () =>
+          document.getElementById('speed').textContent === '00' &&
+          !document.body.classList.contains('boosting'),
+      )
+      await page.keyboard.up('Space')
+      await page.keyboard.press('v')
+      assert.equal(await page.locator('#mode').textContent(), '步行')
+      await page.keyboard.press('v')
+      assert.equal(await page.locator('#mode').textContent(), '木棉 GT')
+      await page.keyboard.press('Shift+g')
+      assert.equal(await page.locator('#mode').textContent(), '小电驴')
       await page.keyboard.press('m')
       await page.locator('#scenery').selectOption({ label: '草坪互动' })
       await page.locator('#npcName').filter({ hasText: '小程' }).waitFor({ timeout: 5000 })

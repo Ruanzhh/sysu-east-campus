@@ -158,7 +158,13 @@ export function multiplayer({
                   ? '已报名 · '
                   : '') +
         (u.host ? '房主 · ' : '') +
-        (u.fight ? '对战 · ' + u.fight.hp + (u.playing ? '/100' : '/3') : u.pose[4] ? '骑行' : '步行') +
+        (u.fight
+          ? '对战 · ' + u.fight.hp + (u.playing ? '/100' : '/3')
+          : u.pose[4] === 2
+            ? '木棉 GT'
+            : u.pose[4]
+              ? '骑行'
+              : '步行') +
         (u.id === myId || u.playing || match.active || (enabled && u.fight) ? '' : ' · ' + d + ' m')
       const node = list.children[i].querySelector('small')
       if (node.textContent !== detail) node.textContent = detail

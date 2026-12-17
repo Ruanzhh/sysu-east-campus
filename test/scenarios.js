@@ -419,6 +419,91 @@ function runScenarios() {
       brake: Number(stop.toFixed(2)),
     }
   }
+  function gtTest() {
+    home()
+    keys = {}
+    summonGT()
+    if (!gt.active || samplePlayer()[4] !== 2) throw Error('草坪无法召唤跑车')
+    const nose = yaw
+    for (const [code, side] of [
+      ['KeyQ', 1],
+      ['KeyE', -1],
+    ]) {
+      press(code)
+      advanceFrame(0.68)
+      if (abs(wrap(view - nose - (side * pi) / 2)) > 0.01 || yaw !== nose)
+        throw Error('跑车侧看时车头偏转')
+      keys[code] = false
+      advanceFrame(0.68)
+      if (abs(wrap(view - nose)) > 0.01) throw Error('跑车侧看未回正')
+    }
+    const atDoor = npcs.find((n) => n.name === '阿林')
+    if (abs(atDoor.x - x) < 1.38 && abs(atDoor.z - z) < 2.54) throw Error('路人未避让车身')
+    keys = { ArrowUp: true }
+    advanceFrame(1.0)
+    keys.ShiftRight = keys.ArrowLeft = true
+    advanceFrame(0.55)
+    const slide = gt.drive.slip
+    if (!gt.drive.drift || slide < 0.59 || gt.drive.charge <= 1.36) throw Error('草坪未能漂移集气')
+    keys = { ArrowUp: true }
+    advanceFrame(0.06)
+    press('KeyX')
+    press('ControlLeft')
+    advanceFrame(0.2)
+    if (!gt.model.jets.visible || samplePlayer()[8] !== 3) throw Error('小喷与氮气没有叠加')
+    keys = { Space: true }
+    advanceFrame(0.8)
+    if (v !== 0 || gt.drive.nitro || gt.model.jets.visible) throw Error('跑车制动异常')
+    press('KeyV')
+    if (riding || !gt.parked || !gt.near(x, z)) throw Error('车门落点异常')
+    press('KeyV')
+    if (!gt.active || gt.parked) throw Error('原地上车失败')
+    press('SummonGT')
+    if (gt.active || !riding) throw Error('跑车未切回骑行')
+    // Straight road on the east side of the lawn. A nitro run covers the
+    // same surface as a regular run and cannot cross a thin barrier.
+    home()
+    keys = { KeyW: true }
+    x = U(752)
+    z = W(390)
+    summonGT()
+    advanceFrame(2.12)
+    const cruise = v
+    press('KeyN')
+    advanceFrame(0.61)
+    const boosted = v
+    if (cruise !== 32 || boosted !== 47) throw Error('跑车极速异常 ' + [cruise, boosted])
+    const wall = { x, z: z + 7.86, w: 3.5, d: 0.04, c: 1, s: 0, h: 0, base: 0 }
+    blocks.push(wall)
+    try {
+      advanceFrame(0.25)
+      if (z > wall.z - 2.1 || v > 0.01 || gt.drive.nitro) throw Error('跑车穿过薄墙 ' + [wall.z - z, v])
+      keys = { KeyS: true }
+      advanceFrame(0.5)
+      if (v >= 0 || wall.z - z < 3.6) throw Error('跑车无法倒出')
+    } finally {
+      blocks.splice(blocks.indexOf(wall), 1)
+    }
+    // A timed car run has a separate record from the scooter.
+    const previousBest = state.best
+    home()
+    keys = {}
+    summonGT()
+    $('race').click()
+    if (race !== 0 || !gt.active) throw Error('跑车开赛后车型丢失')
+    press('KeyV')
+    press('SummonGT')
+    if (!gt.active) throw Error('计时中可以换车')
+    for (let i = 0; i < route.length; i++) follow()
+    if (!state.carBest || state.best !== previousBest || race !== -1) throw Error('跑车计时成绩串档')
+    angleIndex = visits.findIndex(([name]) => name === '筱园 A 座')
+    visit()
+    summonGT()
+    if (gt.active || !indoorY || riding) throw Error('楼上允许召唤跑车')
+    home()
+    keys = {}
+    return { cruise, boosted, slide, checkpoints: route.length }
+  }
   function stepsTest() {
     const dt = 1 / 60
     function go(n) {
@@ -1532,6 +1617,7 @@ function runScenarios() {
     school: schoolTest(),
     living: livingTest(),
     movement: movementTest(),
+    car: gtTest(),
     interaction: interactionTest(),
   }
 }

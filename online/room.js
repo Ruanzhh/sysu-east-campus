@@ -22,21 +22,35 @@ function response(body, status = 200) {
 // A room has one unlisted invitation. Members have independent write secrets.
 // Persist only digests, never put either secret in URLs, access logs or rosters.
 const validKey = (s) => typeof s === 'string' && inviteFormat.test(s)
-const validPose = (p) =>
-  Array.isArray(p) &&
-  (p.length === 5 ||
-    (((p.length === 6 && p[4] === 0) ||
-      (p.length === 7 && looks.some((item) => item.id === p[6]) && (p[4] === 0 || p[5] === 0))) &&
-      p[5] >= 0 &&
-      // Only the six-storey south college wings rise above the dining floors.
-      (p[5] <= 10 || (p[0] >= -316 && p[0] <= -89 && p[1] >= 14 && p[1] <= 142 && p[5] <= 24)))) &&
-  p.every(Number.isFinite) &&
-  Math.abs(p[0]) <= 1000 &&
-  p[1] >= -800 &&
-  p[1] <= 1300 &&
-  Math.abs(p[2]) <= 3.142 &&
-  Math.abs(p[3]) <= 35 &&
-  (p[4] === 1 || p[4] === 0)
+function validPose(p) {
+  if (!Array.isArray(p) || !p.every(Number.isFinite)) return false
+  const [x, z, yaw, speed, vehicle, level, look, slip, effect, steer] = p
+  if (Math.abs(x) > 1000 || z < -800 || z > 1300 || Math.abs(yaw) > 3.142) return false
+  // Cars retain the shared floor and outfit fields, then add slide, boost and steering.
+  const validLook = looks.some((item) => item.id === look)
+  if (vehicle === 2)
+    return (
+      p.length === 10 &&
+      validLook &&
+      level === 0 &&
+      speed >= -8 &&
+      speed <= 52 &&
+      Math.abs(slip) <= 0.7 &&
+      Number.isInteger(effect) &&
+      effect >= -1 &&
+      effect <= 3 &&
+      Math.abs(steer) <= 1
+    )
+  if (Math.abs(speed) > 35 || (vehicle !== 0 && vehicle !== 1)) return false
+  if (p.length === 5) return true
+  // Only the six-storey south college wings rise above the dining floors.
+  return (
+    ((p.length === 6 && vehicle === 0) ||
+      (p.length === 7 && validLook && (vehicle === 0 || level === 0))) &&
+    level >= 0 &&
+    (level <= 10 || (x >= -316 && x <= -89 && z >= 14 && z <= 142 && level <= 24))
+  )
+}
 const invalid = () => response({ error: 'invalid' }, 400)
 const gone = () => response({ error: 'expired' }, 410)
 
@@ -104,7 +118,13 @@ export async function roomAPI(request, db, now = Date.now()) {
     const r = await sql('DELETE FROM rooms WHERE id=? AND owner=?', id, member).run()
     return r.meta.changes ? response({ ok: true }) : response({ error: 'denied' }, 403)
   }
-  if (!validName(nickname) || !validPose(pose) || !Number.isSafeInteger(sequence) || sequence < 1)
+  if (
+    !validName(nickname) ||
+    !validPose(pose) ||
+    (pose[4] === 2 && msg.match?.round) ||
+    !Number.isSafeInteger(sequence) ||
+    sequence < 1
+  )
     return invalid()
   const data = JSON.stringify(pose)
   const f = msg.fight

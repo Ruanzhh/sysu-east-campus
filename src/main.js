@@ -94,6 +94,7 @@ import { createTheatre } from './seventh.js'
 import { multiplayer } from './multiplayer.js'
 import { poi, route, quests } from './destinations.js'
 import { createNavigator } from './navigation.js'
+import { garage } from './gt.js'
 
 // The navigation grid must see every collider before the first frame.
 placement.onGround = true
@@ -132,6 +133,7 @@ bake()
 
 const { bike, brake, rider, walker, npcs } = createActors()
 const closet = wardrobe(walker, rider)
+const gt = garage({ roadHeight, pitch, collision, isEntry, toast })
 const findPath = createNavigator()
 let onDeck = false
 // A height hint distinguishes stacked floors and stairs at the same XZ.
@@ -342,7 +344,17 @@ const street = createEncounters(npcs, {
   },
 })
 function playerHere() {
-  return { x, z, y: floorAt(x, z), yaw, riding, level: indoorY, speed: v }
+  return {
+    x,
+    z,
+    y: floorAt(x, z),
+    yaw,
+    riding,
+    level: indoorY,
+    speed: v,
+    car: gt.active,
+    slip: gt.drive.slip,
+  }
 }
 function toast(s) {
   $('toast').textContent = s
@@ -398,7 +410,7 @@ function next() {
   $('count').textContent = state.found.length + ' / ' + poi.length
   $('chapter').textContent =
     race >= 0
-      ? '环校计时赛　' + race + ' / ' + (route.length - 1)
+      ? (gt.active ? '跑车计时赛　' : '环校计时赛　') + race + ' / ' + (route.length - 1)
       : nav >= 0
         ? '自定义导航'
         : state.step < 3
@@ -432,9 +444,10 @@ function check() {
     race++
     ping(race === route.length)
     if (race === route.length) {
-      const best = !state.best || elapsed < state.best
+      const category = gt.active ? 'carBest' : 'best'
+      const best = !state[category] || elapsed < state[category]
       if (best) {
-        state.best = elapsed
+        state[category] = elapsed
         save()
       }
       toast((best ? '个人新纪录　' : '完赛　') + elapsed.toFixed(2) + ' 秒')
@@ -492,7 +505,7 @@ function slopeBetween(a, b, dx, dz) {
 function pitch(a, b, h) {
   return -Math.atan(slopeBetween(a, b, 0.67 * sin(h), 0.67 * cos(h)))
 }
-function mount(on, keepPeople = false) {
+function mount(on, keepPeople = false, parked = null) {
   if (on && isEntry(x, z, 1.01)) {
     toast(
       schoolHeight(x, z, indoorY, 1.01)
@@ -503,6 +516,7 @@ function mount(on, keepPeople = false) {
     )
     return
   }
+  gt.leave(parked)
   if (!on) {
     const side = collision(x + cos(yaw) * 1.38, z - sin(yaw) * 1.38) ? -1 : 1
     bike.position.set(
@@ -523,8 +537,43 @@ function mount(on, keepPeople = false) {
   document.body.classList.toggle('walking', !on)
   rider.p.visible = on
   walker.p.visible = !on
-  $('switch').textContent = on ? '下车' : '骑车'
+  $('switch').textContent = on ? '下车' : parked ? '上车' : '骑车'
   $('mode').textContent = on ? '小电驴' : '步行'
+}
+function summonGT() {
+  if (race >= 0 || team?.match.active || team?.match.signed) return toast('比赛结束或取消报名后可以换车')
+  if (street.hero.action?.kind === 'down') return
+  if (gt.active) {
+    v = 0
+    mount(true, true)
+    tilt = 0.115
+    toast('已换回小电驴')
+    return
+  }
+  const spot = gt.near(x, z) && !indoorY ? gt.parked : { x, z, h: yaw }
+  if (indoorY || !gt.fits(spot.x, spot.z, spot.h)) return toast('车位不足 · 请到室外开阔路面召唤')
+  x = spot.x
+  z = spot.z
+  yaw = view = spot.h
+  v = orbit = hold = 0
+  tilt = 0.012
+  mount(true, true)
+  gt.enter(x, z, yaw)
+  rider.p.visible = bike.visible = false
+  keys.ShiftLeft = keys.ShiftRight = false
+  toast('木棉 GT　·　转向时按住漂移，出弯小喷')
+}
+function parkGT() {
+  if (race >= 0) return toast('按 M 退出计时赛后可下车')
+  const spot = gt.exitSpot(x, z, yaw)
+  if (!spot) return toast('车门被挡住了 · 请移到开阔处')
+  const parked = { x, z, h: yaw }
+  x = spot.x
+  z = spot.z
+  tilt = 0.115
+  mount(false, true, parked)
+  bike.visible = false
+  toast('已停车 · 靠近跑车可重新上车')
 }
 let team, tableGame
 const [tileU, tileW] = thirdPoint(67.5, 22.3)
@@ -558,6 +607,7 @@ function home() {
   hold = v = orbit = 0
   fuel = 1
   mount(true)
+  gt.drive.charge = 1
   nav = race = -1
   next()
 }
@@ -644,7 +694,7 @@ function simulate(dt) {
   if (t > toastTime) $('toast').style.opacity = 0
   const locked = (team?.match.night && street.hero.hp <= 0) || (!riding && (street.locked || keys.KeyF))
   if (locked) v = 0
-  const steer = locked ? 0 : drive(dt)
+  const steer = locked || gt.active ? 0 : drive(dt)
   const me = playerHere()
   const hero = street.step(dt, me, keys.KeyF, steering())
   yaw = me.yaw
@@ -653,7 +703,8 @@ function simulate(dt) {
   const prevX = x,
     prevZ = z
   function pass(a, b) {
-    if ((!riding && street.blocked(me, a, b)) || collision(a, b)) return false
+    if ((!riding && (street.blocked(me, a, b) || (!indoorY && gt.occupied(a, b)))) || collision(a, b))
+      return false
     if (riding && isEntry(a, b, 0.83)) {
       if (t > stairHint) {
         toast(
@@ -685,8 +736,13 @@ function simulate(dt) {
     indoorY = nextHeight
     return true
   }
-  if (pass(x + dx, z)) x += dx
-  if (pass(x, z + dz)) z += dz
+  if (gt.active) {
+    const rough = terrain(mu(x), mw(z)) < 152 || westHeight(x, z) > 0.02
+    ;({ x, z, yaw, v } = gt.move(x, z, yaw, v, dt, keys, steering(), rough, t))
+  } else {
+    if (pass(x + dx, z)) x += dx
+    if (pass(x, z + dz)) z += dz
+  }
   onDeck = upperLane(x, z, onDeck)
   if (dt > 1e-8 && abs(v) > 1 && hypot(x - prevX, z - prevZ) < abs(v) * dt * 0.22) v *= 0.42
   updateSouthDoors(x, z, dt)
@@ -700,7 +756,7 @@ function simulate(dt) {
   me.level = indoorY
   street.resolve(dt, me, drag === null && t >= hold && Math.abs(orbit) < 0.12)
   if (!riding) animatePerson(walker, walkPhase, v, hero.action, t, hero.ready)
-  if (riding) {
+  if (riding && !gt.active) {
     bike.position.set(x, 0.06 + roadHeight(x, z), z)
     bike.rotation.set(
       pitch(x, z, yaw),
@@ -711,7 +767,7 @@ function simulate(dt) {
     seatRider(bike, rider.p)
   }
   if (drag === null && hold < t) orbit *= Math.exp(-5 * dt)
-  followHeading(yaw, dt)
+  followHeading(yaw - (gt.active ? gt.drive.slip * 0.78 : 0), dt)
   if (!team?.match.active) check()
 }
 let stairCamera
@@ -720,7 +776,9 @@ function draw(now = performance.now(), dt = 1 / 60) {
   const dx = sin(view + 1.06 * close),
     dz = cos(view + 1.06 * close),
     mobile = cam.aspect < 0.85,
-    follow = (riding ? 5.8 : 4.65) + (mobile ? 1.9 : 0) + abs(v) * 0.068 - close * (mobile ? 2.87 : 1.65)
+    follow = gt.active
+      ? 6.52 + (mobile ? (innerWidth <= 370 ? 2.8 : 2.2) : 0) + abs(v) * 0.025
+      : (riding ? 5.8 : 4.65) + (mobile ? 1.9 : 0) + abs(v) * 0.068 - close * (mobile ? 2.87 : 1.65)
   const standY = standHeight(x, z)
   const entry = isEntry(x, z)
   let groundY = standY
@@ -760,7 +818,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
         ? max(dz, 0) * 0.21
         : max(-dz, 0) * southPitch(x, z)
   const angle = clamp(0.18 - tilt - slope - climbing, -0.86, 0.86)
-  const lensY = groundY + 1.59
+  const lensY = groundY + (gt.active ? 1.18 : 1.59)
   // Trace the actual view slope. A fixed upward ray lets the following camera
   // fall behind the construction fence when the player looks up at a facade.
   const lift = 0.14 + Math.tan(angle)
@@ -814,14 +872,18 @@ function draw(now = performance.now(), dt = 1 / 60) {
   // In narrow corners ease into the view through the doorway rather
   // than filling the frame with the back of the avatar's head.
   walker.p.visible = !riding && r > 2.08
-  rider.p.visible = riding && r > 2.45
-  bike.visible = !riding || rider.p.visible
+  rider.p.visible = riding && !gt.active && r > 2.45
+  bike.visible = !gt.parked && (!riding || rider.p.visible)
+  if (gt.parked) gt.model.root.visible = true
+  gt.draw(v, dt, r, state.sound && document.hasFocus() && !team?.showing && !theatre.active ? ac : null)
   cam.position.set(bx, eyeY, bz)
   const nearTarget = 0.59 * close
   const ahead = 4 * (1 - close)
+  // Leave room for the rear bumper and both exhausts above the touch controls.
+  const chaseDrop = gt.active ? (r + ahead) * (mobile ? (innerHeight < 660 ? 0.175 : 0.115) : 0.085) : 0
   cam.lookAt(
     x + dx * ahead + sin(yaw) * nearTarget,
-    lerp(lensY + 0.14 * r - 4 * Math.tan(angle), groundY + 1.06, close),
+    lerp(lensY + 0.14 * r - 4 * Math.tan(angle), groundY + 1.06, close) - chaseDrop,
     z + dz * ahead + cos(yaw) * nearTarget,
   )
   sky.position.copy(cam.position)
@@ -867,8 +929,16 @@ function draw(now = performance.now(), dt = 1 / 60) {
     let s = V(turn.x, roadHeight(turn.x, turn.z) + 4.25, turn.z).project(cam),
       a = wrap(atan2(turn.x - x, turn.z - z) - view)
     let hit = abs(a) < pi / 2 && s.x >= -0.8 && s.x <= 0.8 && s.z < 1
-    $('tag').style.left = (hit ? clamp(50 + s.x * 50, 18, 82) : a > 0 ? 12 : 88) + '%'
-    $('tag').style.top = (hit ? clamp(50 - s.y * 50, 25, 67) : 49) + '%'
+    const compact = gt.active && mobile
+    const margin = compact ? 21 : 12
+    const limit = compact ? max(25, (154 / innerHeight) * 100) : 25
+    $('tag').style.left =
+      (hit
+        ? clamp(50 + s.x * 50, max(18, margin), 100 - max(18, margin))
+        : a > 0
+          ? margin
+          : 100 - margin) + '%'
+    $('tag').style.top = (hit ? clamp(50 - s.y * 50, limit, 67) : 49) + '%'
     $('arrow').style.transform = 'rotate(' + -a + 'rad)'
     $('dist').textContent = (turn === aim ? aim.name : '沿路') + ' ' + Math.round(total) + ' m'
   }
@@ -1049,6 +1119,7 @@ function chart(full) {
 function showMap(on) {
   street.release()
   if (!on && closet.open) closet.close()
+  if (on) gt.silence()
   map = on
   keys = {}
   drag = null
@@ -1072,9 +1143,11 @@ function showMap(on) {
     ' / 12　·　跑腿 ' +
     state.step +
     ' / 3' +
-    (state.best ? '　·　最佳 ' + state.best.toFixed(2) + ' 秒' : '')
+    (state.best ? '　·　最佳 ' + state.best.toFixed(2) + ' 秒' : '') +
+    (state.carBest ? '　·　跑车最佳 ' + state.carBest.toFixed(2) + ' 秒' : '')
+  $('race').textContent = gt.active ? '跑车环校计时赛' : '环校计时赛'
   $('resume').textContent = race >= 0 ? '退出计时赛' : state.step === 3 ? '重玩跑腿任务' : '继续跑腿任务'
-  $('sound').textContent = '到达提示音　' + (state.sound ? '开' : '关')
+  $('sound').textContent = '游戏音效　' + (state.sound ? '开' : '关')
   if (!storage) $('progress').textContent += '　本次进度无法保存'
 }
 function select(id) {
@@ -1099,7 +1172,11 @@ $('race').onclick = () => {
   race = 0
   elapsed = 0
   nav = -1
-  mount(true)
+  if (gt.active) {
+    gt.resetDrive()
+    gt.drive.charge = 1
+    v = 0
+  } else mount(true)
   next()
   showMap(false)
 }
@@ -1125,6 +1202,7 @@ for (let el of ['mission', 'stats', 'mapBtn']) $(el).onclick = () => showMap(tru
 $('close').onclick = () => showMap(false)
 function paused(b) {
   street.release()
+  if (b) gt.silence()
   pause = b
   keys = {}
   drag = null
@@ -1353,6 +1431,7 @@ const theatre = createTheatre({
   },
   release() {
     street.release()
+    gt.silence()
     keys = {}
     drag = null
     mouseTap = null
@@ -1384,6 +1463,12 @@ function press(k) {
     return
   }
   if (map) return
+  if (k === 'SummonGT') return summonGT()
+  if (gt.active) {
+    if (k === 'KeyV') return parkGT()
+    if (k === 'TouchBoost') k = 'TouchDrift'
+    gt.input(k, v)
+  } else if (k === 'KeyV' && !riding && !indoorY && gt.near(x, z)) return summonGT()
   if (k === 'Escape' || k === 'KeyP') paused(true)
   if (k === 'KeyQ' || k === 'KeyE') {
     keys[k] = true
@@ -1430,7 +1515,20 @@ function press(k) {
   keys[k] = true
 }
 addEventListener('keydown', (e) => {
-  if (closet.open || tableGame?.active || e.metaKey || e.altKey || e.ctrlKey || team?.showing) return
+  if (closet.open || tableGame?.active || e.metaKey || e.altKey || team?.showing) return
+  if (
+    e.ctrlKey &&
+    !(
+      gt.active &&
+      !theatre.active &&
+      !pause &&
+      !map &&
+      /^(ControlLeft|ControlRight|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|ShiftLeft|ShiftRight|Key[WASDX]|Space)$/.test(
+        e.code,
+      )
+    )
+  )
+    return
   if (team?.match.night) {
     if (team.match.ending || team.match.horror.desk.active) return
     const guide = team.match.horror.guide
@@ -1442,11 +1540,16 @@ addEventListener('keydown', (e) => {
     if (guide.open) return
   }
   if (theatre.active) return theatre.key(e)
+  if (e.code === 'KeyG' && e.shiftKey && !pause && !map) {
+    e.preventDefault()
+    if (!e.repeat) press('SummonGT')
+    return
+  }
   if (e.code === 'KeyJ' && !e.repeat && team) {
     team.open()
     return
   }
-  if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
+  if (e.ctrlKey || e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
   if (!e.repeat) press(e.code)
 })
 addEventListener('keyup', (e) => {
@@ -1454,18 +1557,51 @@ addEventListener('keyup', (e) => {
   theatre.up(e.code)
 })
 addEventListener('blur', () => {
+  gt.silence()
+  cancelSwitch()
   if (theatre.active) return theatre.blur()
   street.release()
   keys = {}
   drag = mouseTap = null
 })
+let switchTimer
+function cancelSwitch() {
+  clearTimeout(switchTimer)
+  switchTimer = null
+}
 for (let b of document.querySelectorAll('[data-key]')) {
   b.onpointerdown = (e) => {
     e.preventDefault()
     b.setPointerCapture(e.pointerId)
+    if (b.dataset.key === 'KeyV' && e.pointerType === 'touch' && !team?.match.active) {
+      cancelSwitch()
+      switchTimer = setTimeout(() => {
+        cancelSwitch()
+        if (!map && !pause && !theatre.active && !tableGame?.active && !team?.showing) press('SummonGT')
+      }, 850)
+      return
+    }
     press(b.dataset.key)
   }
-  b.onlostpointercapture = b.onpointerup = b.onpointercancel = () => (keys[b.dataset.key] = false)
+  b.onlostpointercapture =
+    b.onpointerup =
+    b.onpointercancel =
+      (e) => {
+        if (b.dataset.key === 'KeyV' && switchTimer) {
+          cancelSwitch()
+          if (
+            e.type === 'pointerup' &&
+            !map &&
+            !pause &&
+            !team?.showing &&
+            !theatre.active &&
+            !tableGame?.active
+          )
+            press('KeyV')
+        }
+        keys[b.dataset.key] = false
+        if (b.dataset.key === 'TouchBoost') keys.TouchDrift = false
+      }
 }
 let mouseTap = null
 gl.domElement.onpointerdown = (e) => {
@@ -1562,7 +1698,15 @@ function meet(friend, roster) {
 function samplePlayer() {
   if (theatre.playing) return theatre.pose()
   const round = (n) => Math.round(n * 1000) / 1000
-  const pose = [round(x), round(z), round(wrap(yaw)), pause || map ? 0 : round(v), riding ? 1 : 0]
+  const pose = [
+    round(x),
+    round(z),
+    round(wrap(yaw)),
+    pause || map ? 0 : round(v),
+    gt.active ? 2 : riding ? 1 : 0,
+  ]
+  if (gt.active)
+    pose.push(0, closet.id, round(gt.drive.slip), pause || map ? 0 : gt.effect(), round(gt.drive.steer))
   if (indoorY && !riding) pose.push(round(indoorY))
   return pose
 }
@@ -1615,7 +1759,7 @@ if (__ROOMS__) {
       audio: () => (state.sound ? ac : null),
     },
     enter(slot, night) {
-      saved = { x, z, yaw, riding, indoorY, onDeck, tilt, fuel }
+      saved = { x, z, yaw, riding, indoorY, onDeck, tilt, fuel, driving: gt.active }
       $('party').close()
       paused(false)
       showMap(false)
@@ -1667,6 +1811,7 @@ if (__ROOMS__) {
       v = orbit = 0
       keys = {}
       mount(saved.riding)
+      if (saved.driving) gt.enter(x, z, yaw)
       saved = null
       next()
       if (map) showMap(true)
@@ -1675,7 +1820,7 @@ if (__ROOMS__) {
     ground: { roadHeight, floorAt, pitch, wrap },
     sample: () => {
       const pose = samplePlayer()
-      return closet.id ? [...pose.slice(0, 5), pose[5] ?? 0, closet.id] : pose
+      return closet.id && pose[4] !== 2 ? [...pose.slice(0, 5), pose[5] ?? 0, closet.id] : pose
     },
     hero: street.hero,
     canFight: () =>
@@ -1690,6 +1835,7 @@ if (__ROOMS__) {
     toast,
     release() {
       street.release()
+      gt.silence()
       keys = {}
       drag = null
       v = 0
@@ -1738,6 +1884,7 @@ function start() {
       }
       if (theatre.playing) {
         theatre.frame(frameTime)
+        if (gt.model) gt.model.root.visible = false
         rider.p.visible = walker.p.visible = bike.visible = marker.visible = false
         sky.position.copy(cam.position)
         updateTiles(cam.position.x, cam.position.z)

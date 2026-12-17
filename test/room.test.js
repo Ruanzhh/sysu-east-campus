@@ -32,6 +32,31 @@ async function service(t) {
     return reply
   }
 }
+test('跑车的速度、漂移、喷气和方向独立同步，不能套用到室内或生存赛', async (t) => {
+  const send = await service(t)
+  const host = participant()
+  const pose = [0, -90, 0.81, 52, 2, 0, 1, 0.69, 3, -1]
+  const { room } = await send({ ...host, pose })
+  const guest = await send(participant(room))
+  assert.deepEqual(guest.players.find((p) => p.host).pose, pose)
+  for (const [i, bad] of [
+    [3, 52.01],
+    [3, -9],
+    [4, 1],
+    [5, 3.84],
+    [6, 99],
+    [7, 1],
+    [8, 4],
+    [8, 0.25],
+    [9, 1.1],
+  ]) {
+    const invalid = pose.slice()
+    invalid[i] = bad
+    await send({ ...participant(), pose: invalid }, 400)
+  }
+  await send({ ...participant(), pose: pose.slice(0, 5) }, 400)
+  await send({ ...participant(), pose, match: { round: 123 } }, 400)
+})
 test('筱园六楼同步高度只允许步行且限制在楼群内', async (t) => {
   const send = await service(t)
   const a = participant()

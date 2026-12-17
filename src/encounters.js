@@ -1,5 +1,5 @@
 // NPCs remain local. Remote punches use the same defensive checks.
-import { abs, atan2, clamp, cos, hypot, lerp, min, pi, sin } from './engine.js'
+import { abs, atan2, clamp, cos, hypot, lerp, min, max, pi, sin } from './engine.js'
 import { tunnelWorld } from './tunnel.js'
 import { animatePerson, contactTime } from './people.js'
 
@@ -284,22 +284,23 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
     const dx = n.x - me.x,
       dz = n.z - me.z
     if (abs(n.y - me.y) > 0.52) return
-    const h = me.yaw + (me.speed < 0 ? pi : 0)
+    const h = me.yaw - (me.car ? me.slip : 0) + (me.speed < 0 ? pi : 0)
     const ahead = dx * sin(h) + dz * cos(h)
     const across = dx * cos(h) - dz * sin(h)
-    const approaching =
-      abs(me.speed) > 0.2 && ahead >= 0 && ahead < 1.06 + abs(me.speed) * 0.22 && abs(across) < 0.83
+    const approaching = me.car
+      ? ahead > -2.64 && ahead < 2.64 + abs(me.speed) * 0.48 && abs(across) < 1.48 + abs(me.slip)
+      : abs(me.speed) > 0.2 && ahead >= 0 && ahead < 1.06 + abs(me.speed) * 0.22 && abs(across) < 0.83
     const walkingIntoPlayer =
       n.v && dx * dx + dz * dz < 1.35 && dx * sin(n.yaw) + dz * cos(n.yaw) < -0.38
     if ((!approaching && !walkingIntoPlayer) || !clear(me, n)) return
     const dir = approaching ? h + ((across < 0 ? -1 : 1) * pi) / 2 : bearing(me, n) + pi / 2
     n.yaw = dir
-    act(n, 'aside', 0.34)
+    act(n, 'aside', me.car ? max(0.2, (2.12 + abs(me.slip) - abs(across)) / 4.25) : 0.34)
   }
   function respond(n, me, dt) {
     const a = n.action
     const d = distance(n, me)
-    if (d > 15) {
+    if (d > (me.car ? 30 : 15)) {
       restore(n)
       return
     }
@@ -308,7 +309,7 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
     n.speed = 0
     switch (a.kind) {
       case 'aside':
-        n.speed = 3.36
+        n.speed = me.car ? 4.25 : 3.36
         if (!move(n, n.yaw, n.speed * dt) || a.progress === 1) act(n, 'wait', 0.82)
         return
       case 'wave':
@@ -368,7 +369,7 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
         n.yaw = atan2(n.homeX - n.x, n.homeZ - n.z)
         const remain = hypot(n.homeX - n.x, n.homeZ - n.z)
         n.speed = 1.52
-        if (d < 0.65 && remain > 0.06 && cos(turn(n.yaw, bearing(n, me))) > 0) {
+        if (d < (me.car ? 2.96 : 0.65) && remain > 0.06 && cos(turn(n.yaw, bearing(n, me))) > 0) {
           act(n, 'wait', 0.62)
           return
         }
@@ -399,7 +400,8 @@ export function createEncounters(npcs, { floorAt, roadHeight, collision, sound, 
         n.t = (n.t + dt * n.v) % (n.length * 2)
         patrol(n)
       }
-      if (!n.action && abs(me.x - n.x) < 6 && abs(me.z - n.z) < 6) {
+      const range = me.car ? 3 + abs(me.speed) * 0.48 : 6
+      if (!n.action && abs(me.x - n.x) < range && abs(me.z - n.z) < range) {
         n.y = ground(n)
         if (dt > 0) giveWay(n, me)
       }
