@@ -555,6 +555,8 @@
     #roomPause button {border-radius:14px;padding:12px 24px;background:var(--gold);color:#103938}
     #roomPause small {font-size:14px;color:#cbf4e8}
     #roomOwner {display:block;color:var(--gold);margin-top:12px;font-size:14px}
+    #modePicker {display:flex;align-items:center;gap:12px;margin:12px 0;font-weight:700}
+    #roomMode {flex:1;padding:10px;border:1px solid #96bab7;border-radius:10px;background:#e4f4ef;color:#16453f;font:inherit}
     #nightCard {background:linear-gradient(120deg,#101728,#46212b);color:#fff1d9;padding:14px;border-radius:14px;margin:12px 0}
     #party #nightCard p {color:#dacacf;margin:8px 0;font-size:13px}
     #nightCard strong {font:700 16px serif;letter-spacing:1px}
@@ -648,6 +650,7 @@
     body:not(.walking) .on-foot, .walking .on-bike {display:none}
     #mobile .on-foot {bottom:calc(var(--bottom) + var(--step));font-size:14px}
     #mobile [data-key="KeyR"] {right:calc(18px + 3 * var(--step))}
+    #mobile #zoom {right:calc(18px + var(--step));bottom:calc(var(--bottom) + 2 * var(--step));background:#254d5e}
     #mobile [data-key="KeyF"] {right:calc(18px + var(--step));background:#db6037;color:#fff9ec}
     #mobile #dodge {right:calc(18px + 2 * var(--step));background:#155858dc}
     #mobile #dodge.cooling {opacity:.52}
@@ -862,6 +865,7 @@
       <button class="on-foot" data-key="KeyR">招呼</button>
       <button class="on-foot" data-key="KeyF">出拳</button>
       <button class="on-foot" data-key="KeyC" id="dodge">闪避</button>
+      <button id="zoom" hidden data-key="KeyZ">瞄准</button>
       <button class="on-foot roamMove" data-key="KeyK">踢腿</button>
       <button class="on-foot roamMove" data-key="Space">格挡</button>
     </div>
@@ -875,7 +879,13 @@
           <button id="close">×</button>
         </div>
         <p>点选地标导航，进入光圈自动打卡。<br />选择取景点可直接前往。</p>
-        <div id="sportMap"><button data-sport="football">足球　3V3</button><button data-sport="basketball">篮球　2V2</button></div>
+        <strong>游戏地点 · 快速前往</strong>
+        <div id="sportMap">
+          <button data-venue="真草体育场" data-sport="football">足球场</button>
+          <button data-venue="篮球场" data-sport="basketball">篮球场</button>
+          <button data-venue="麻将房">三楼麻将房</button>
+          <button data-venue="德州扑克室">德州扑克室</button>
+        </div>
         <button id="dojoOpen"><span>东校擂台　1V1</span><small>练习 · 本地双人　B</small></button>
         <select id="scenery" aria-label="选择校园取景点">
           <option value="" selected disabled>选择取景点 · 教学区与生活区</option>
@@ -889,12 +899,13 @@
         </div>
         <p>
           WASD / 方向键移动，拖动环顾、仰视<br />按住 Q / E 从左、右绕到正面，松开回正<br />V 骑车或步行，Shift 加速，空格刹车<br />M 地图，P
-          暂停，T 球赛。进度保存在本机。
+          暂停，到球场按 T 开赛。进度保存在本机。
         </p>
         <p>2024 校图 · 生活区按 2026 年施工公告绕行<br />非官方游戏 · 请勿用于现实导航</p>
       </section>
     </div>
   </div>
+  <div id="scope" hidden style="position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 36vmin,#001019ca 37vmin);z-index:1"><span style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:#ff6858;font-size:32px">＋</span></div>
   <button id="mjDoor" hidden>竹影牌室 · R 打川麻</button>
   <div id="roomPause" hidden role="status"><strong>房主已暂停比赛</strong><small>比赛时间和伤害计时已冻结</small>
     <button id="resumeMatch" hidden>继续比赛 · P</button><button id="pausedParty">查看房间 · J</button>
@@ -920,14 +931,18 @@
     <div id="roomInfo" hidden>
       <strong id="roomOwner" role="status"></strong>
       <p id="rideGuide" hidden>跑车停稳后，去会合或靠近车门，按 V 或点「坐副驾」。C 切换车内视角，V 下车。每辆车限一位乘客。</p>
-      <p id="streetGuide">同房间步行时可直接交手。按住 F 连击，K 旋风腿，空格挡正面，S + K 扫堂腿破防，W + C 前滚。也可在成员列表选择擂台、足球或篮球约战。</p>
-      <div id="nightCard">
+      <p id="streetGuide">同房间步行时可直接交手。按住 F 连击，K 旋风腿，空格挡正面，S + K 扫堂腿破防，W + C 前滚。球赛和牌局请按 M 前往对应场地。</p>
+      <label id="modePicker">房间玩法
+        <select id="roomMode"><option value="battle">校园大逃杀</option><option value="night">东校异闻录</option></select>
+      </label>
+      <small id="modeHelp">选择玩法后报名，房主负责开局。切换玩法会取消原报名。</small>
+      <div id="nightCard" hidden>
         <strong>东校异闻录　·　凌晨两点的东校</strong>
         <p id="nightInfo"></p>
         <div class="row"><button id="joinNight">报名逃亡</button><button id="startNight" hidden>房主开启逃亡</button></div>
       </div>
-      <button id="toTiles" class="wide">前往三楼麻将房 · 川麻</button>
-      <div class="row"><button id="joinMatch">报名大逃杀</button><button class="primary" id="startMatch" hidden>房主开局</button></div>
+
+      <div class="row" id="battleCard"><button id="joinMatch">报名大逃杀</button><button class="primary" id="startMatch" hidden>房主开局</button></div>
       <button class="primary wide" id="pauseMatch" hidden>暂停比赛</button><p id="matchInfo"></p>
       <label class="field" for="invite">邀请链接 · 请只发给同行的朋友</label>
       <div class="row">

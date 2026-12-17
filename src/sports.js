@@ -23,42 +23,9 @@ import {
 
 // The same layout locates the court paint, nets, hoops, goals and minimap.
 // All dimensions in this section use the drawing units of roads.js.
-const fields = [
-  [900, 728],
-  [460, 885],
-]
+import { fields, outdoor } from './venues.js'
+export { nearCourt } from './venues.js'
 const tennis = [[785, 764], [807, 764], ...Array.from({ length: 4 }, (_, i) => [782 + i * 18.3, 801])]
-const courtRows = [
-  // west edge, north edge, columns, rows, width, length, sport
-  [626, 696, 4, 1, 14.96, 26, 'basketball'],
-  [611, 722, 5, 1, 14.96, 26, 'basketball'],
-  [611, 748, 4, 1, 14.96, 26, 'basketball'],
-  [595, 785, 5, 2, 15, 25.8, 'basketball'],
-  [595, 836.6, 1, 1, 15, 25.8, 'basketball'],
-  [520, 785, 5, 2, 13.25, 22.1, 'volleyball'],
-  [520, 836, 4, 1, 16.4, 22.7, 'volleyball'],
-  [520, 870, 2, 1, 16.4, 22.7, 'volleyball'],
-]
-const outdoor = []
-for (const [u, w, cols, rows, dx, dz, type] of courtRows)
-  for (let i = 0; i < cols; i++)
-    for (let j = 0; j < rows; j++) outdoor.push([u + (i + 0.5) * dx, w + (j + 0.5) * dz, dx, dz, type])
-
-export function nearCourt(u, w) {
-  if (fields.some(([x, z]) => Math.abs(u - x) < 46 && Math.abs(w - z) < 69)) return 'football'
-  if (
-    u >= 592 &&
-    u <= 690 &&
-    w >= 692 &&
-    w < 866 &&
-    outdoor.some(
-      ([x, z, dx, dz, type]) =>
-        type === 'basketball' && Math.abs(u - x) <= dx / 2 + 3 && Math.abs(w - z) <= dz / 2 + 3,
-    )
-  )
-    return 'basketball'
-}
-
 function oval(c, x, z, r, straight, color) {
   c.beginPath()
   c.roundRect(x - r, z - straight - r, 2 * r, (straight + r) * 2, r)

@@ -232,11 +232,16 @@ export function createEncounters(
     }
   }
   function retaliate(me, n, remote = false, gear = 'hand', form) {
+    const sniper = hero.survival && gear === 'sniper'
     const spark = hero.survival && gear === 'spark'
     const glove = hero.survival && gear === 'glove'
     const strike = !hero.survival && streetStrike(form)
-    const range = spark ? 26 : glove ? 2.5 : (strike?.reach ?? 1.42)
-    const cone = spark ? Math.atan2(0.85, distance(me, n)) + 0.045 : 1.1
+    const range = sniper ? 120 : spark ? 26 : glove ? 2.5 : (strike?.reach ?? 1.42)
+    const cone = sniper
+      ? Math.atan2(0.46, distance(me, n)) + 0.008
+      : spark
+        ? Math.atan2(0.85, distance(me, n)) + 0.045
+        : 1.1
     if (
       hero.guard > 0 ||
       hero.action?.kind === 'down' ||
@@ -258,7 +263,7 @@ export function createEncounters(
       flash(n, me, false, true)
       return 'block'
     }
-    const loss = hero.survival ? (spark ? 14 : glove ? 24 : 12) : 1
+    const loss = hero.survival ? (sniper ? 65 : spark ? 14 : glove ? 24 : 12) : 1
     hero.hp = Math.max(0, hero.hp - loss)
     if (hero.survival) hero.wounds += loss
     hero.guard = sparring ? 0.35 : 0.75

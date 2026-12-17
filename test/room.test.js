@@ -37,9 +37,10 @@ async function service(t) {
 for (const sport of ['football', 'basketball']) {
   test(sport + ' · 两台设备按不同间隔发送移动与蓄力，进球和重新开球同步', async (t) => {
     const send = await service(t)
-    const a = participant(),
+    const pose = sport === 'football' ? [200, 190, 0, 0, 0] : [-93, 170, 0, 0, 0]
+    const a = { ...participant(), pose },
       { room } = await send(a)
-    const b = participant(room)
+    const b = { ...participant(room), pose }
     const peer = (await send(b)).self
     const duel = (p, cmd, fields, tick = 0) =>
       send(
@@ -95,9 +96,10 @@ for (const sport of ['football', 'basketball']) {
   })
   test(sport + ' · 约球项目不可替换，裁判统一推进两端，旁观者不能控制、虚报进球或认输', async (t) => {
     const send = await service(t)
-    const a = participant(),
+    const pose = sport === 'football' ? [200, 190, 0, 0, 0] : [-93, 170, 0, 0, 0]
+    const a = { ...participant(), pose },
       { room } = await send(a)
-    const b = participant(room),
+    const b = { ...participant(room), pose },
       c = participant(room)
     const peer = (await send(b)).self
     await send(c)
@@ -906,4 +908,63 @@ test('超时由在线成员接任，空房间重进后仍可开局', async (t) =
   await send({ ...b, op: 'leave' }, 200, silence + 1003)
   const reopened = await send(participant(a.room), 200, silence + 1004)
   assert.ok(reopened.players[0].host)
+})
+
+test('场外禁止加入牌桌和发起球赛，德州响应只给玩家本人的底牌', async (t) => {
+  const send = await service(t)
+  const a = participant(),
+    { room } = await send(a),
+    b = participant(room),
+    peer = (await send(b)).self
+  const play = (u, op, action, rev) => send({ op, room, session: u.session, action, rev })
+  for (const op of ['poker', 'mahjong']) assert.equal((await play(a, op, 'sit', 0)).error, 'venue')
+  assert.equal(
+    (await send({ op: 'duel', room, session: a.session, peer, cmd: 'offer', sport: 'football' })).error,
+    'venue',
+  )
+  for (const u of [a, b])
+    await send({ ...u, room, op: 'sync', sequence: 2, pose: [-84.501, 900.688, 0, 0, 0, 9.45] })
+  await play(a, 'poker', 'sit', 0)
+  await play(b, 'poker', 'sit', 1)
+  const { table } = await play(a, 'poker', 'start', 2)
+  assert.equal(table.seats[0].cards.length, 2)
+  assert.equal(table.seats[1].cards, undefined)
+  assert.equal(table.deck, undefined)
+  assert.equal((await play(a, 'poker', 'call', 2)).error, 'stale')
+  assert.equal((await play(a, 'mahjong', 'sit', 0)).error, 'venue')
+})
+test('每局七辆电动车，远程空射扣弹，冷却内不重复扣弹，最后一发保留武器判定', async (t) => {
+  const send = await service(t)
+  const a = participant(),
+    { room } = await send(a),
+    b = participant(room)
+  await send(b)
+  let sequence = 1,
+    now = 1500
+  const sync = (u, match, pose = [0, -90, 0, 0, 0], punch = false) =>
+    send(
+      { ...u, room, op: 'sync', sequence: ++sequence, match, pose, fight: { hp: 100, punch } },
+      200,
+      now,
+    )
+  await sync(b, { ready: true })
+  const {
+    match: { round },
+  } = await sync(a, { ready: true, start: true })
+  assert.equal(supplies.filter((p) => kindAt(p.id, round) === 'bike').length, 7)
+  for (const [gear, count] of [
+    ['sniper', 5],
+    ['spark', 12],
+  ]) {
+    const p = supplies.find((p) => kindAt(p.id, round) === gear)
+    assert.equal((await sync(a, { round, pick: p.id }, [p.x, p.z, 0, 0, 0])).match.ammo, count)
+    for (let left = count - 1; left >= 0; left--) {
+      now += gear === 'sniper' ? 1300 : 450
+      const r = await sync(a, { round }, undefined, true)
+      assert.equal(r.match.ammo, left)
+      assert.equal(r.match.gear, left ? gear : 'hand')
+      assert.equal(r.players[0].strike.gear, gear)
+      if (left) assert.equal((await sync(a, { round }, undefined, true)).match.ammo, left)
+    }
+  }
 })

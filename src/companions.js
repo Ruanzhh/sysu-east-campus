@@ -1,4 +1,4 @@
-import { equipGloves } from './attackFx.js'
+import { equipGloves, equipRifle } from './attackFx.js'
 import { T, $, cam, scene, V, pi, sin, cos, abs, min, hypot } from './engine.js'
 import { lookFor } from './looks.js'
 import { colors } from './room-protocol.js'
@@ -90,6 +90,7 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         if (u.fight?.action !== p.user?.fight?.action) p.actionStart = now
         if (!u.fight) p.punched = undefined
         equipGloves(p.walkRig, u.fight?.gear === 'glove')
+        equipRifle(p.walkRig, u.fight?.gear === 'sniper')
         if (p.user?.pose[6] !== u.pose[6]) {
           const { style } = lookFor(u.pose[6])
           p.walkRig.setStyle(style)

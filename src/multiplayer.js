@@ -1,3 +1,4 @@
+import { sportAt } from './venues.js'
 import { attackFx } from './attackFx.js'
 import { survival } from './survival.js'
 import { $ } from './engine.js'
@@ -87,7 +88,13 @@ export function multiplayer({
   function notice(str = '') {
     $('notice').textContent = str
   }
-  function open() {
+  function open(sport) {
+    const choice = $('duelChoice')
+    const local = sportAt(sample())
+    for (const option of choice.options)
+      if (option.value) option.disabled = option.hidden = option.value !== local
+    choice.hidden = !local
+    choice.value = sport && sport === local ? sport : ''
     release()
     if (!match.active) suspendCombat()
     if (!dialog.open) dialog.showModal()
@@ -148,7 +155,16 @@ export function multiplayer({
           fight.className = 'duelChallenge'
           fight.textContent = '约战'
           fight.setAttribute('aria-label', '约战 ' + u.name)
-          fight.onclick = () => duels.challenge(u.id, $('duelChoice').value || undefined)
+          fight.onclick = () => {
+            const sport = $('duelChoice').value
+            if (
+              sport &&
+              (sportAt(sample()) !== sport ||
+                sportAt(roster.find((p) => p.id === u.id)?.pose || []) !== sport)
+            )
+              return notice('双方需先到对应球场，可在地图中快速前往')
+            duels.challenge(u.id, sport || undefined)
+          }
           row.append(b, fight)
         }
         list.append(row)
@@ -459,14 +475,19 @@ export function multiplayer({
   followInvite()
   return {
     open(sport) {
-      if (sport !== undefined) $('duelChoice').value = sport
-      open()
+      open(sport)
       if (myId) updateList()
     },
     match,
     car,
     get connected() {
       return !!myId
+    },
+    syncPosition() {
+      client?.wake(true)
+    },
+    poker(cmd) {
+      return client.poker(cmd)
     },
     mahjong(cmd) {
       return client.mahjong(cmd)

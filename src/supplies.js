@@ -1,5 +1,5 @@
 // Walkable world coordinates around the outdoor landmarks and race route.
-// Each cluster has one of every item. The order rotates between rounds.
+// Each cluster has three essentials. One of every four bonus slots has a scooter.
 const points = [
   [0, -22.6],
   [-1.4, -19.1],
@@ -114,12 +114,23 @@ const points = [
   [56.2, -181.8],
   [62.2, -174.6],
 ]
-export const kinds = ['glove', 'spark', 'kit', 'bike']
+export const kinds = ['glove', 'spark', 'kit', 'bike', 'sniper']
+export const capacity = { spark: 12, sniper: 5 }
 export const supplies = points.map(([x, z], id) => ({ id, x, z }))
 export function kindAt(id, round) {
-  return kinds[(id + Math.floor(id / 4) + round) % 4]
+  const group = Math.floor(id / 4)
+  const slot = (id + group + round) % 4
+  if (slot !== 3) return kinds[slot]
+  return ['bike', 'sniper', 'kit', 'sniper'][(group + Math.floor(round / 4)) % 4]
 }
 export const zonePeriod = 3000,
   zoneDamage = 10,
   heal = 35
-export const names = { hand: '徒手', glove: '星能拳套', spark: '流光球', kit: '医疗包', bike: '小电驴' }
+export const names = {
+  hand: '徒手',
+  sniper: '狙击枪',
+  glove: '星能拳套',
+  spark: '流光球',
+  kit: '医疗包',
+  bike: '小电驴',
+}

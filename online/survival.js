@@ -1,6 +1,6 @@
 import { nightMove } from './night.js'
 import { deadline } from '../src/nightRules.js'
-import { supplies, kindAt, zonePeriod, zoneDamage, heal } from '../src/supplies.js'
+import { capacity, supplies, kindAt, zonePeriod, zoneDamage, heal } from '../src/supplies.js'
 // Run these statements inside the room batch, before replacing the previous pose.
 export function survival(batch, sql, id, member, msg, now, expiry) {
   const { sequence, pose, match } = msg
@@ -39,7 +39,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
     batch.push(
       sql(
         `UPDATE players SET entered=?,pose=${night ? "json_set(pose,'$[4]',0,'$[3]',0)" : 'pose'},spawn=json_extract(?, '$['||seat||']'),
-     eliminated=0,exposure=0,ready=0,health=100,wounds=0,kits=?,scooter=0,gear='hand',fight=NULL,strike_pose=NULL,trip=NULL
+     eliminated=0,exposure=0,ready=0,health=100,wounds=0,kits=?,scooter=0,gear='hand',ammo=0,fight=NULL,strike_pose=NULL,trip=NULL
      WHERE room=? AND ready=? AND updated>? AND EXISTS
      (SELECT 1 FROM rooms WHERE id=? AND owner=? AND started=?)`,
         now,
@@ -124,8 +124,9 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
         const effect = {
           bike: 'scooter=1',
           kit: 'kits=kits+1',
-          glove: "gear='glove'",
-          spark: "gear='spark'",
+          glove: "gear='glove',ammo=0",
+          spark: `gear='spark',ammo=${capacity.spark}`,
+          sniper: `gear='sniper',ammo=${capacity.sniper}`,
         }[kind]
         // Both statements run in the room transaction, so only one player can claim a drop.
         batch.push(

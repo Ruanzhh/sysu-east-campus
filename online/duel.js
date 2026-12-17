@@ -1,3 +1,4 @@
+import { sportAt } from '../src/venues.js'
 import { playUntil, queueInput, maxChanges, maxLag } from '../src/duelTimeline.js'
 import { matchState, forfeit, inputMask } from '../src/duel.js'
 import { ballMatch, isSport, leaveBallMatch } from '../src/ballGame.js'
@@ -102,6 +103,8 @@ function transition(old, rows, me, msg, now) {
     if (msg.sport !== undefined && !isSport(msg.sport)) return invalid
     if (!peer || peer === me) return invalid
     if (!eligible(me) || !eligible(peer)) return busy
+    if (msg.sport && [me, peer].some((p) => sportAt(JSON.parse(p.pose)) !== msg.sport))
+      return { error: 'venue' }
     if (s && s.phase !== 'result') {
       if (s.phase === 'offer' && s.ids[0] === self && s.ids[1] === msg.peer && s.sport === msg.sport)
         return { reply: display(s, 0) }
@@ -130,6 +133,7 @@ function transition(old, rows, me, msg, now) {
     if (s.phase === 'offer') {
       const pair = s.ids.map((id) => rows.find((p) => p.uid === id))
       if (!pair.every(eligible)) return busy
+      if (s.sport && pair.some((p) => sportAt(JSON.parse(p.pose)) !== s.sport)) return { error: 'venue' }
       const people = pair.map((p) => ({
         name: p.nickname || seats[p.seat],
         look: JSON.parse(p.pose)[6] || 0,

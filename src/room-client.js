@@ -1,3 +1,4 @@
+import { tableAt } from './venues.js'
 import { freshToken } from './room-protocol.js'
 
 const endpoint = '/api/room'
@@ -47,6 +48,19 @@ export function connectRoom({
     sessionStorage.removeItem(slot)
     if (room && saved?.room === room && /^[0-9a-f]{32}$/.test(saved.session)) session = saved.session
   } catch {}
+  let confirmedTable
+  async function table(op, cmd) {
+    if (!enrolled || ended) throw Error('expired')
+    if (cmd.rev == null && confirmedTable !== op) {
+      if (busy) urgent = true
+      else {
+        clearTimeout(timer)
+        await exchange()
+      }
+      if (confirmedTable !== op) return { error: 'venue' }
+    }
+    return request({ ...cmd, ...message(op) })
+  }
   let urgent = false
   let sequence = 0,
     ended = false,
@@ -128,6 +142,7 @@ export function connectRoom({
         )
       )
         activeUntil = now + 550
+      confirmedTable = tableAt(previous)
       enrolled = true
       failuresInRow = 0
       shared = reply.theatre || 0
@@ -172,10 +187,8 @@ export function connectRoom({
       if (!enrolled || ended) throw Error('expired')
       return request({ ...cmd, ...message('duel') })
     },
-    mahjong(cmd) {
-      if (!enrolled || ended) throw Error('expired')
-      return request({ ...cmd, ...message('mahjong') })
-    },
+    poker: (cmd) => table('poker', cmd),
+    mahjong: (cmd) => table('mahjong', cmd),
     rename(value) {
       name = value
       if (!busy) schedule(0)

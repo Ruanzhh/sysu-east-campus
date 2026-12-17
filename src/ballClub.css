@@ -1,6 +1,7 @@
 /* Entry points in the campus HUD, map and friends panel */
 #sportMap {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
   margin: 12px 0 8px;
 }
@@ -20,7 +21,7 @@
   font-size: 14px;
   color: #baf5d6;
 }
-#sportMap button + button {
+#sportMap button:nth-child(even) {
   background: #5f473b;
   color: #ffce9e;
 }
@@ -159,25 +160,6 @@ body.inClub > :not(#game, #club, script, style) {
   left: var(--side);
   width: clamp(366px, 36vw, 516px);
   transform: translateY(-50%);
-}
-#sportTabs {
-  display: inline-flex;
-  gap: 3px;
-  border: 1px solid #c7f9ff32;
-  background: #071f29aa;
-  border-radius: 40px;
-  padding: 4px;
-}
-#sportTabs button {
-  border-radius: 40px;
-  min-height: 37px;
-  padding: 0 18px;
-  color: #d4e2e5;
-  font-size: 16px;
-}
-#sportTabs [aria-pressed='true'] {
-  background: white;
-  color: var(--deep);
 }
 #sportTitle {
   display: flex;
@@ -748,11 +730,6 @@ body.inClub > :not(#game, #club, script, style) {
   #sportLevel {
     height: 54px;
   }
-  #sportTabs button {
-    min-height: 34px;
-    padding: 0 13px;
-    font-size: 15px;
-  }
   #clubModes button {
     min-height: 48px;
     font-size: 14px;
@@ -836,10 +813,6 @@ body.inClub > :not(#game, #club, script, style) {
   }
   #clubModes button {
     min-height: 42px;
-  }
-  #sportTabs button {
-    min-height: 30px;
-    font-size: 14px;
   }
 }
 @media (max-height: 500px) and (orientation: landscape) {

@@ -1,7 +1,8 @@
+import { rifleModel } from './attackFx.js'
 import { $, T, scene } from './engine.js'
-import { supplies, kindAt, names } from './supplies.js'
+import { capacity, supplies, kindAt, names } from './supplies.js'
 
-const colors = { glove: 0xffad34, spark: 0x9d77ff, kit: 0x33ddae, bike: 0x37caff }
+const colors = { sniper: 0xff5353, glove: 0xffad34, spark: 0x9d77ff, kit: 0x33ddae, bike: 0x37caff }
 function model(kind, bike) {
   const root = new T.Group()
   const paint = new T.MeshStandardMaterial({
@@ -31,6 +32,11 @@ function model(kind, bike) {
       add(new T.BoxGeometry(0.44, 0.13, 0.03), white, 0, 0.42, z)
       add(new T.BoxGeometry(0.13, 0.44, 0.03), white, 0, 0.42, z)
     }
+  } else if (kind === 'sniper') {
+    const rifle = rifleModel()
+    rifle.scale.setScalar(1.6)
+    rifle.position.set(0, 0.68, -0.68)
+    root.add(rifle)
   } else if (kind === 'spark') {
     add(new T.IcosahedronGeometry(0.33, 1), paint, 0, 0.62, 0)
     add(new T.TorusGeometry(0.51, 0.032, 6, 32), white, 0, 0.62, 0).rotation.x = 1
@@ -54,11 +60,14 @@ export function drops({ bike, ground, sample, wake, toast }) {
     near,
     request = {},
     state
+  let nextShot = 0
   const reset = () => {
+    nextShot = 0
     group.clear()
     items = []
     state = near = null
     request = {}
+    $('scope').hidden = $('zoom').hidden = true
     pickup.hidden = heal.hidden = true
   }
   function take() {
@@ -97,6 +106,8 @@ export function drops({ bike, ground, sample, wake, toast }) {
           return { ...p, mesh, kind }
         })
       } else if (m.scooter && !state.scooter) toast('已获得小电驴 · V 换乘')
+      else if (m.gear === 'hand' && state.ammo) toast('弹药耗尽，已切回徒手')
+      else if (m.gear === 'sniper' && state.gear !== m.gear) toast('狙击枪 · 按住 Z 瞄准，F 开火')
       else if (m.gear !== state.gear) toast('已装备' + names[m.gear] + ' · F 使用')
       else if (m.kits > state.kits) toast('获得医疗包 · B 恢复生命')
       else if (m.kits < state.kits) toast('已使用医疗包')
@@ -105,6 +116,12 @@ export function drops({ bike, ground, sample, wake, toast }) {
       for (const p of items) p.taken = taken.has(p.id)
       heal.hidden = !m.kits
       heal.textContent = 'B 医疗包 ×' + m.kits
+    },
+    fire() {
+      const now = performance.now()
+      if (now < nextShot) return false
+      nextShot = now + 1250
+      return true
     },
     get gear() {
       return state?.gear
@@ -123,7 +140,7 @@ export function drops({ bike, ground, sample, wake, toast }) {
           !ride &&
           !level &&
           d < best &&
-          p.kind !== state.gear &&
+          (p.kind !== state.gear || (state.ammo && state.ammo < capacity[state.gear])) &&
           !(p.kind === 'bike' && state.scooter)
         ) {
           best = d

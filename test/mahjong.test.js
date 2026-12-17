@@ -90,8 +90,8 @@ test('联机牌桌隐藏暗牌、凭证与牌墙，拒绝旁人操作和重复�
     )
     return r.json()
   }
-  room = (await send(0, { op: 'create', sequence: 1, pose: [0, -90, 0, 0, 0] })).room
-  await send(1, { op: 'join', sequence: 1, pose: [0, -90, 0, 0, 0] })
+  room = (await send(0, { op: 'create', sequence: 1, pose: [-85.149, 892.714, 0, 0, 0, 9.45] })).room
+  await send(1, { op: 'join', sequence: 1, pose: [-85.149, 892.714, 0, 0, 0, 9.45] })
   assert.equal((await send(2, {})).error, 'expired')
   await send(0, { action: 'sit', rev: 0 })
   await send(1, { action: 'sit', rev: 1 })

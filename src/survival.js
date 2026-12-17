@@ -74,6 +74,21 @@ export function survival({
   wall.position.set(0, 14, -90)
   wall.visible = false
   scene.add(wall)
+  let suggestedMode
+  const picker = $('roomMode')
+  function showMode(active = false) {
+    const showNight = picker.value === 'night'
+    $('modePicker').hidden = $('modeHelp').hidden = active
+    $('nightCard').hidden = !showNight
+    $('battleCard').hidden = info.hidden = showNight && !active
+  }
+  picker.onchange = () => {
+    if (!round && signed && (picker.value === 'night') !== night) {
+      signed = night = request = false
+      wake()
+    }
+    showMode()
+  }
   enroll.onclick = () => {
     if (round) return
     if (!canEnter()) return toast('请先结束其他活动')
@@ -225,7 +240,16 @@ export function survival({
       enroll.textContent = night && signed ? '取消逃亡报名' : '报名逃亡'
       launch.hidden = !!m.round || !me.host
       launch.disabled = !me.nightReady || !night
-      $('nightCard').hidden = !!m.round && !m.night
+      if (m.round) picker.value = m.night ? 'night' : 'battle'
+      else if (signed) picker.value = night ? 'night' : 'battle'
+      else {
+        const owner = players.find((p) => p.host)
+        const suggestion = owner?.nightReady ? 'night' : owner?.ready ? 'battle' : null
+        if (initial || (!me.host && suggestion && suggestion !== suggestedMode))
+          picker.value = suggestion || 'battle'
+        suggestedMode = suggestion
+      }
+      showMode(!!m.round)
       $('nightInfo').textContent = m.round
         ? '已逃出 ' +
           (m.night?.escaped || 0) +
@@ -315,7 +339,8 @@ export function survival({
           ' · ' +
           hero.hp +
           '/100 · ' +
-          names[m.gear]
+          names[m.gear] +
+          (m.ammo ? ' ×' + m.ammo : '')
     },
     mark(c, s, full) {
       if (!round || declined) return

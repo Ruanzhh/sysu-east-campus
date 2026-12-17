@@ -193,6 +193,14 @@ function runScenarios() {
     expect(street.receive({ ...me, riding: true }, attack) && hero.hp === 50, '骑车仍会受击')
     mount(false, true)
     expect(hero.hp === 50, '换乘保留生命')
+    hero.guard = 0
+    hero.hp = 100
+    expect(!street.receive(me, [me.x, me.z - 121, 0, 0, 0], 'sniper'), '狙击枪射程上限')
+    expect(!street.receive(me, [me.x, me.z - 4, 1, 0, 0], 'sniper'), '狙击枪偏离目标')
+    expect(street.receive(me, [me.x, me.z - 4, 0, 0, 0], 'sniper') && hero.hp === 35, '狙击枪命中')
+    equipRifle(walker, true)
+    expect(walker.rifle.visible, '狙击枪模型')
+    equipRifle(walker, false)
     street.setSurvival(false)
     choose()
     // Exercise remote animation and map pins locally, without joining a room.
@@ -223,10 +231,10 @@ function runScenarios() {
     )
     equipGloves(walker, false)
     const beforeFx = scene.children.length
-    for (const gear of ['hand', 'glove', 'spark']) attackFx([0, -90, 0], 0, gear)
+    for (const gear of ['hand', 'glove', 'spark', 'sniper']) attackFx([0, -90, 0], 0, gear)
     const effects = scene.children.slice(beforeFx)
     drawAttacks(performance.now() + 50)
-    expect(effects.length === 3 && effects.every((e) => e.visible), '三种攻击特效可同时播放')
+    expect(effects.length === 4 && effects.every((e) => e.visible), '四种攻击特效可同时播放')
     drawAttacks(performance.now() + 500)
     expect(
       effects.every((e) => !e.visible),

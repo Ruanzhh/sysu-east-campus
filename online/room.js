@@ -127,7 +127,7 @@ function strikeFor(p, inMatch) {
   // Survival and pre-update rooms store a bare pose in the same column.
   const data = JSON.parse(p.strike_pose)
   const hit = Array.isArray(data) ? { pose: data } : data
-  return { at: p.strike_at, ...hit, gear: inMatch ? p.gear : 'hand' }
+  return { at: p.strike_at, ...hit, gear: inMatch ? (hit.gear ?? 'hand') : 'hand' }
 }
 function streetReceipt(receipt, now) {
   if (
@@ -177,12 +177,15 @@ export async function roomAPI(request, db, now = Date.now()) {
   const { op, sequence, pose, nickname = '', theatre = 0 } = msg
   if (theatre !== scope(theatre)) return invalid()
   const room = op === 'create' ? freshToken() : msg.room
-  if (!validKey(room) || !['create', 'join', 'sync', 'leave', 'close', 'mahjong', 'duel'].includes(op))
+  if (
+    !validKey(room) ||
+    !['create', 'join', 'sync', 'leave', 'close', 'mahjong', 'poker', 'duel'].includes(op)
+  )
     return invalid()
   const [id, member] = await Promise.all([digest(room), digest(room + '|' + msg.session)])
   const sql = (s, ...values) => db.prepare(s).bind(...values)
   if (op === 'duel') return response(await duelRequest(sql, id, member, msg, now, now - silence))
-  if (op === 'mahjong')
+  if (op === 'mahjong' || op === 'poker')
     return response(await tableRequest(sql, id, member, msg, now, now - silence, seats))
   // Choose exactly one live successor in the same transaction as departure
   // or expiry. Prefer current participants so the pause controls remain usable.
@@ -316,6 +319,12 @@ export async function roomAPI(request, db, now = Date.now()) {
           now - silence,
         ),
       )
+    // SQLite evaluates these assignments against the same pre-shot row, including the last round.
+    const shot =
+      strike && msg.match?.round
+        ? "?>strike_at+CASE WHEN gear='sniper' THEN 1200 ELSE 350 END"
+        : '?>strike_at+350'
+    const ranged = !!(strike && msg.match?.round)
     batch.push(
       sql(
         `UPDATE players SET pose=${
@@ -326,8 +335,14 @@ export async function roomAPI(request, db, now = Date.now()) {
         ) THEN pose ELSE ? END`
             : '?'
         },nickname=?,updated=?,sequence=?,fight=?,trip=${riding ? claimSeat : '?'},
-        strike_pose=CASE WHEN ? IS NULL THEN NULL WHEN ?>strike_at+350 THEN ? ELSE strike_pose END,
-        strike_at=CASE WHEN ?>strike_at+350 THEN ? ELSE strike_at END
+        strike_pose=CASE WHEN ? IS NULL THEN NULL WHEN ${shot} THEN ${ranged ? "json_object('pose',json(?),'gear',gear)" : '?'} ELSE strike_pose END,
+        ${
+          ranged
+            ? `ammo=CASE WHEN ${shot} THEN max(0,ammo-1) ELSE ammo END,
+        gear=CASE WHEN ${shot} AND ammo=1 THEN 'hand' ELSE gear END,`
+            : ''
+        }
+        strike_at=CASE WHEN ${shot} THEN ? ELSE strike_at END
       WHERE room=? AND member=? AND sequence<? AND updated>?
         AND EXISTS (SELECT 1 FROM rooms WHERE id=? AND expires>?)`,
         data,
@@ -353,6 +368,7 @@ export async function roomAPI(request, db, now = Date.now()) {
         fight,
         strike,
         strike && !msg.match?.round ? streetContact(pose, f) : data,
+        ...(ranged ? [strike, strike] : []),
         strike,
         strike,
         id,
@@ -367,7 +383,7 @@ export async function roomAPI(request, db, now = Date.now()) {
   batch.push(
     elect(),
     sql(
-      `SELECT p.sequence,r.paused_at,r.paused_ms,r.loot,p.health,p.wounds,p.kits,p.gear,p.scooter,r.started,r.finished,r.winner,p.ready,p.entered,p.spawn,p.eliminated,p.exposure,p.fight,p.strike_at,p.strike_pose,p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
+      `SELECT p.sequence,r.paused_at,r.paused_ms,r.loot,p.health,p.wounds,p.kits,p.ammo,p.gear,p.scooter,r.started,r.finished,r.winner,p.ready,p.entered,p.spawn,p.eliminated,p.exposure,p.fight,p.strike_at,p.strike_pose,p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
      p.trip, substr(p.member,1,16) AS uid, r.owner=p.member AS host, r.theatre, CASE WHEN p.member=? THEN r.duel END AS duel
      FROM rooms r LEFT JOIN players p ON p.room=r.id AND p.updated>?
      WHERE r.id=? AND r.expires>? ORDER BY p.seat`,
@@ -433,6 +449,7 @@ export async function roomAPI(request, db, now = Date.now()) {
       health: self.health,
       wounds: self.wounds,
       gear: self.gear,
+      ammo: self.ammo,
       scooter: !!self.scooter,
       kits: self.kits,
       taken:

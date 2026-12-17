@@ -475,6 +475,10 @@ export function animatePerson(rig, phase, speed, action = null, time = 0, ready 
     z += s * (0.64 * hurt + 0.48 * down + 0.47 * startled + 0.39 * dodge)
     arm.rotation.set(x, -s * 0.045 + (s === side ? 0.623 * s * strike : 0), z, 'YZX')
     fore.rotation.set(elbow - 0.24 * hurt, 0, s < 0 ? -wave * (1.196 + 0.37 * sin(t * 6 * pi)) : 0)
+    if (rig.rifle?.visible && !down && !dodge) {
+      arm.rotation.set(s > 0 ? -0.45 : -0.94, -s * 0.46, 0, 'YXZ')
+      fore.rotation.set(s > 0 ? -1.78 : -1.08, 0, 0)
+    }
   }
   hips.position.y =
     support +

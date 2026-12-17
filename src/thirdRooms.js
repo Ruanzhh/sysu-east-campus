@@ -291,9 +291,8 @@ function auditorium() {
   for (const x of [5.22, 10.41, 15.65, 21.17, 63.39, 69.21, 74.21]) table(x, 6.29, 2, x | 0, 'lightWall')
 }
 // A fictional club room in the bay beside the auditorium.
-function tileRoom() {
-  const x = 67.5,
-    z = 22.3,
+function tileRoom(x, poker = false) {
+  const z = 22.3,
     green = 0x176354
   for (const [q, d, w, l] of [
     [x, z + 3.6, 7.4, 0.16],
@@ -307,12 +306,38 @@ function tileRoom() {
     roomBlock(q, d, w, l, 4.5)
   }
   box(wood, x, 3.52, z - 3.6, 3, 1.96, 0.18)
-  sign('竹影牌室 · 川麻', x, 3.06, z - 3.72, 2.84, 0.68, pi, '#145746', '#ffe5a7')
-  sign('竹影牌室', x, 2.22, z + 3.49, 3.6, 0.87, pi, '#145746', '#ffe5a7')
+  sign(
+    poker ? '星河牌室 · 德州扑克' : '竹影牌室 · 川麻',
+    x,
+    3.06,
+    z - 3.72,
+    2.84,
+    0.68,
+    pi,
+    '#145746',
+    '#ffe5a7',
+  )
+  sign(poker ? '星河牌室' : '竹影牌室', x, 2.22, z + 3.49, 3.6, 0.87, pi, '#145746', '#ffe5a7')
   cyl(steel, x, 3.54, z, 0.022, 1.94)
   cyl(0xd29c47, x, 2.63, z, 0.62, 0.15)
   cyl(lamp, x, 2.55, z, 0.59, 0.04)
   box(wood, x, 0.4, z, 0.57, 0.8, 0.57)
+  if (poker) {
+    cyl(0x563322, x, 0.8, z, 1.34, 0.16)
+    cyl(0x14545b, x, 0.89, z, 1.24, 0.035)
+    roomBlock(x, z, 2.65, 2.65)
+    for (let i = 0; i < 6; i++) {
+      const a = (i * pi) / 3,
+        q = Math.sin(a),
+        d = Math.cos(a)
+      cyl(wood, x + q * 1.65, 0.25, z + d * 1.65, 0.25, 0.5)
+      cyl(0x204660, x + q * 1.65, 0.53, z + d * 1.65, 0.28, 0.09)
+      roomBlock(x + q * 1.65, z + d * 1.65, 0.52, 0.52)
+      cyl(i % 2 ? 0xe2ac43 : 0xb33838, x + q * 0.84, 0.96, z + d * 0.84, 0.079, 0.12)
+    }
+    for (let i = -2; i <= 2; i++) box(paper, x + i * 0.21, 0.916, z, 0.17, 0.015, 0.26)
+    return
+  }
   box(0x49322b, x, 0.8, z, 1.48, 0.16, 1.48)
   box(green, x, 0.89, z, 1.35, 0.03, 1.35)
   roomBlock(x, z, 1.5, 1.5)
@@ -345,7 +370,8 @@ export function thirdRooms() {
     if (f < 2) diningFloor(f)
     else {
       auditorium()
-      tileRoom()
+      tileRoom(67.5)
+      tileRoom(75.5, true)
     }
     placement.tr = third
     // Keep the view towards the island open from the central window bay.

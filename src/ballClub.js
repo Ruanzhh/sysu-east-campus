@@ -38,7 +38,7 @@ function shell() {
   const sheet = document.createElement('style')
   sheet.textContent = skin
   document.head.append(sheet)
-  for (const b of document.querySelectorAll('#sportMap button'))
+  for (const b of document.querySelectorAll('#sportMap [data-sport]'))
     b.insertAdjacentHTML('afterbegin', icons[b.dataset.sport])
   document.body.insertAdjacentHTML(
     'beforeend',
@@ -48,7 +48,7 @@ function shell() {
         <header><div class="clubLogo"><i>EC</i><div>东校球赛<small>EAST CAMPUS</small></div></div>
           <button id="sportExit">${icons.back} 返回校园</button></header>
         <div id="clubSheet">
-          <div id="sportTabs"><button data-sport="football">${icons.football} 足球</button><button data-sport="basketball">${icons.basketball} 篮球</button></div>
+
           <div id="sportTitle"><h1></h1><em></em></div>
           <div id="sportVenue">${icons.pin}<span></span></div>
           <div class="clubStart"><button id="sportCPU">${icons.play}单人开赛</button>
@@ -262,8 +262,7 @@ export function ballClub({ canPlay, release, style, unlock, audio, toast, openFr
     if (!mode && getLink()?.waiting) return toast('已发出约战，请先等候或撤回')
     if (!mode && !canPlay()) return toast('请先下副驾、结束当前比赛或取消报名')
     enter(kind, 'home')
-    for (const b of document.querySelectorAll('#sportTabs button'))
-      b.setAttribute('aria-pressed', String(kind === b.dataset.sport))
+
     const b = hoop()
     text($('sportTitle').firstElementChild, b ? '全场篮球' : '草地足球')
     text($('sportTitle').lastElementChild, b ? '2V2' : '3V3')
@@ -383,8 +382,6 @@ export function ballClub({ canPlay, release, style, unlock, audio, toast, openFr
     $('sportCamera').setAttribute('aria-pressed', String(wide))
   }
 
-  for (const button of document.querySelectorAll('#sportTabs button,#sportMap button'))
-    button.onclick = () => home(button.dataset.sport)
   near.onclick = () => home(localCourt)
   $('sportExit').onclick = exit
   $('sportCPU').onclick = () => enter(sport, 'cpu')

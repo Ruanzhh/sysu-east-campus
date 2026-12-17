@@ -1,6 +1,8 @@
+import { poker } from './poker.js'
+import { tableAt } from './venues.js'
 import { sideView } from './sideView.js'
 import { mahjong } from './mahjong.js'
-import { attackFx, drawAttacks, equipGloves } from './attackFx.js'
+import { attackFx, drawAttacks, equipGloves, equipRifle } from './attackFx.js'
 import {
   T,
   $,
@@ -347,6 +349,7 @@ const street = createEncounters(npcs, {
   bodies: () => team?.bodies(),
   traffic: () => team?.car.traffic,
   punch: (target) => {
+    if (team?.match.loot.gear === 'sniper' && !team.match.loot.fire()) return
     attackFx(
       [x, z, yaw],
       floorAt(x, z),
@@ -594,22 +597,14 @@ function parkGT() {
   toast('已停车 · 靠近跑车可重新上车')
 }
 let team, tableGame
-const [tileU, tileW] = thirdPoint(67.5, 22.3)
 function nearTiles() {
-  return (
-    !riding &&
-    !map &&
-    !pause &&
-    !team?.match.active &&
-    !theatre.active &&
-    Math.abs(indoorY - storey(2)) < 0.1 &&
-    hypot(x - U(tileU), z - W(tileW)) < 3.5
-  )
+  if (!map && !pause && !riding && !team?.match.active && !theatre.active && race < 0)
+    return tableAt(samplePlayer())
 }
 function playTiles() {
   if (!nearTiles()) return
-  if (!team) return toast('好友川麻请使用联机版')
-  if (team.match.signed) return toast('请先取消大逃杀报名')
+  if (!team) return toast('好友牌桌请使用联机版')
+  if (team.match.signed) return toast('请先取消比赛报名')
   if (!team.connected) return team.open()
   tableGame.open()
 }
@@ -684,7 +679,7 @@ function drive(dt) {
   v += clamp(goal - v, -rate * dt, rate * dt)
   if (careful) v = clamp(v, -2.1, 2.9)
   const turnRate = riding ? lerp(2.66, 1.61, clamp(abs(v) / 24, 0, 1)) : 3.65
-  yaw += steer * turnRate * dt
+  yaw += steer * turnRate * dt * (keys.KeyZ && team?.match.loot.gear === 'sniper' ? 0.12 : 1)
   return steer
 }
 function followHeading(heading, dt) {
@@ -940,6 +935,18 @@ function draw(now = performance.now(), dt = 1 / 60) {
       tilt,
     )
   }
+  const scoped = team?.match.loot.gear === 'sniper' && !team.match.ghost && !riding && keys.KeyZ
+  if (scoped) {
+    walker.p.visible = false
+    cam.position.set(x, groundY + 1.5, z)
+    cam.lookAt(x + sin(yaw), groundY + 1.5, z + cos(yaw))
+  }
+  if (scoped ? cam.fov !== 24 : cam.fov === 24) {
+    cam.fov = scoped ? 24 : 65
+    cam.updateProjectionMatrix()
+  }
+  $('scope').hidden = !scoped
+  $('zoom').hidden = team?.match.loot.gear !== 'sniper' || riding || team.match.ghost
   sky.position.copy(cam.position)
   clouds.position.copy(cam.position)
   let X = Math.round(x / 5) * 5,
@@ -955,6 +962,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
   sharpen(x, z)
   updateTiles(x, z)
   equipGloves(walker, team?.match.loot.gear === 'glove')
+  equipRifle(walker, team?.match.loot.gear === 'sniper')
   team?.draw(now, dt)
   drawAttacks(now)
   if (team?.match.active) {
@@ -1005,8 +1013,13 @@ function draw(now = performance.now(), dt = 1 / 60) {
   $('time').textContent = pad(Math.floor(minutes / 60)) + ':' + pad(minutes % 60)
   $('speed').textContent = pad(Math.round(abs(v) * 3.6))
   $('fuel').style.width = 100 * fuel + '%'
-  $('mjDoor').hidden = !team || !nearTiles()
-  $('place').textContent = nearTiles() ? '三楼活动中心 · 麻将房' : region()
+  const table = nearTiles()
+  $('mjDoor').hidden = !team || !table
+  if (table)
+    $('mjDoor').textContent = table === 'poker' ? '星河牌室 · R 德州扑克' : '竹影牌室 · R 打川麻'
+  $('place').textContent = table
+    ? '三楼活动中心 · ' + (table === 'poker' ? '德州扑克室' : '麻将房')
+    : region()
   chart(false)
 }
 function chart(full) {
@@ -1184,6 +1197,8 @@ function showMap(on) {
   if (!on) return
   for (const id of ['scenery', 'visit', 'reset', 'south', 'race', 'resume'])
     $(id).disabled = !!team?.match.active || !!team?.car.busy
+  for (const b of document.querySelectorAll('[data-venue]'))
+    b.disabled = !!team?.match.active || !!team?.car.busy || !!team?.match.signed || race >= 0
   chart(true)
   $('list').replaceChildren()
   for (let p of poi) {
@@ -1224,7 +1239,7 @@ $('chart').onclick = (e) => {
   if (d(p) * s < 33) select(p.id)
 }
 $('race').onclick = () => {
-  if (team?.match.signed) return toast('请先取消大逃杀报名')
+  if (team?.match.signed) return toast('请先取消比赛报名')
   if (isEntry(x, z, 1.01)) home()
   race = 0
   elapsed = 0
@@ -1340,6 +1355,7 @@ const surroundings = [
   ['三饭主厅', ...thirdPoint(21.01, 20.7), -4, 0.21],
   ['三饭东侧楼梯', ...thirdStairView(0)],
   ['二楼四饭', ...thirdPoint(33.63, 21.34), -57, 0.154, 2],
+  ['德州扑克室', ...thirdPoint(75.5, 19.55), -85.35, 0.1, 3],
   ['麻将房', ...thirdPoint(67.5, 19.96), -85.35, -0.055, 3],
   ['三楼活动中心', ...thirdPoint(42, 17.6), -85.35, 0.19, 3],
   ['三饭弧形厅', ...thirdPoint(93.6, 7.81), 4.65, 0.183],
@@ -1534,6 +1550,22 @@ const arena = createArena({
     v = 0
   },
 })
+function goVenue(name) {
+  if (
+    team?.match.active ||
+    team?.car.busy ||
+    team?.match.signed ||
+    race >= 0 ||
+    tableGame?.active ||
+    theatre.active
+  )
+    return toast('请先结束活动、离开副驾或取消报名')
+  angleIndex = visits.findIndex(([label]) => label === name)
+  visit()
+  team?.syncPosition()
+}
+for (const button of document.querySelectorAll('[data-venue]'))
+  button.onclick = () => goVenue(button.dataset.venue)
 function press(k) {
   if (arena.active) return
   if (team?.match.active) {
@@ -1549,7 +1581,10 @@ function press(k) {
     showMap(!map)
     return
   }
-  if (k === 'KeyT' && !team?.match.active) return arena.courts(nearCourt(mu(x), mw(z)))
+  if (k === 'KeyT' && !team?.match.active) {
+    const kind = !map && !gt.active && !indoorY && nearCourt(mu(x), mw(z))
+    return kind ? arena.courts(kind) : toast('按 M 打开地图，先前往足球场或篮球场')
+  }
   if (map) return
   if (team?.match.night && (k === 'KeyV' || k === 'SummonGT')) return toast('恐怖逃亡仅限步行')
   if (k === 'KeyV' && team?.car.press()) return
@@ -1748,8 +1783,7 @@ function linkedView() {
   const label = new URLSearchParams(location.hash.slice(1)).get('view')
   if (arena.active) return
   if (label === '擂台') return arena.home()
-  if (label === '篮球' || label === '足球')
-    return arena.courts(label === '篮球' ? 'basketball' : 'football')
+  if (label === '篮球' || label === '足球') return goVenue(label === '篮球' ? '篮球场' : '真草体育场')
   if (label === '第七排') return theatre.open()
   if (tableGame?.active || theatre.active) return
   const i = visits.findIndex(([name]) => name === label)
@@ -1852,23 +1886,23 @@ if (__ROOMS__) {
   walker.p.traverse((o) => {
     if (o.isMesh) parts.push([o, o.material])
   })
-  tableGame = mahjong(
-    () => team,
-    () => {
-      street.release()
-      keys = {}
-      drag = mouseTap = null
-      v = 0
+  function releaseTable() {
+    street.release()
+    keys = {}
+    drag = mouseTap = null
+    v = 0
+  }
+  const tables = { mahjong: mahjong(() => team, releaseTable), poker: poker(() => team, releaseTable) }
+  tableGame = {
+    get active() {
+      return tables.mahjong.active || tables.poker.active
     },
-  )
-  $('toTiles').onclick = () => {
-    if (team.car.busy) return toast('请先从副驾下车')
-    if (race >= 0 || team.match.active || team.match.signed) return toast('请先结束比赛或取消报名')
-    $('party').close()
-    paused(false)
-    angleIndex = visits.findIndex(([label]) => label === '麻将房')
-    visit()
-    playTiles()
+    open() {
+      tables[nearTiles()]?.open()
+    },
+    close() {
+      for (const t of Object.values(tables)) if (t.active) t.close()
+    },
   }
   team = multiplayer({
     transport: {

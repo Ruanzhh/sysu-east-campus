@@ -1,3 +1,5 @@
+import { tableAt } from '../src/venues.js'
+import { emptyPoker, pokerMove, pokerView, resetPoker } from './poker.js'
 // A tile is its face (0..26). Duplicate copies are indistinguishable.
 const suit = (t) => Math.floor(t / 9)
 const count = (hand, t) => hand.filter((x) => x === t).length
@@ -264,10 +266,12 @@ export function view(g, id) {
 
 // Compare-and-swap protects a discard from double clicks and concurrent claims.
 export async function tableRequest(sql, room, member, msg, now, cutoff, names) {
+  const poker = msg.op === 'poker'
+  const column = poker ? 'poker' : 'mahjong'
   for (let attempt = 0; attempt < 3; attempt++) {
     const rows = (
       await sql(
-        `SELECT r.mahjong,p.member,p.nickname,p.seat FROM rooms r
+        `SELECT r.${column} AS game,p.pose,p.member,p.nickname,p.seat FROM rooms r
      JOIN players p ON p.room=r.id WHERE r.id=? AND r.expires>? AND p.updated>?`,
         room,
         now,
@@ -276,13 +280,16 @@ export async function tableRequest(sql, room, member, msg, now, cutoff, names) {
     ).results
     const player = rows.find((p) => p.member === member)
     if (!player) return { error: 'expired' }
-    const g = player.mahjong ? JSON.parse(player.mahjong) : emptyTable()
+    const here = (p) => tableAt(JSON.parse(p.pose)) === column
+    if (!here(player) && msg.action !== 'leave') return { error: 'venue' }
+    const g = player.game ? JSON.parse(player.game) : poker ? emptyPoker() : emptyTable()
     const rev = g.rev
     let error
-    const present = g.seats.filter((s) => rows.some((p) => p.member === s.id))
+    const present = g.seats.filter((s) => rows.some((p) => p.member === s.id && here(p)))
     if (present.length !== g.seats.length) {
       g.seats = present
-      reset(g)
+      if (poker) resetPoker(g)
+      else reset(g)
       g.rev++
       note(g, '有牌友离线，已回到候桌区')
     }
@@ -297,7 +304,11 @@ export async function tableRequest(sql, room, member, msg, now, cutoff, names) {
       if (msg.rev !== g.rev && !simultaneous) error = 'stale'
       else {
         try {
-          move(g, { id: member, name: player.nickname || names[player.seat] }, msg)
+          ;(poker ? pokerMove : move)(
+            g,
+            { id: member, name: player.nickname || names[player.seat] },
+            msg,
+          )
         } catch (e) {
           if (e.message !== 'invalid move') throw e
           error = 'illegal'
@@ -306,7 +317,7 @@ export async function tableRequest(sql, room, member, msg, now, cutoff, names) {
     }
     if (g.rev !== rev) {
       const result = await sql(
-        `UPDATE rooms SET mahjong=? WHERE id=? AND expires>? AND coalesce(json_extract(mahjong,'$.rev'),0)=?`,
+        `UPDATE rooms SET ${column}=? WHERE id=? AND expires>? AND coalesce(json_extract(${column},'$.rev'),0)=?`,
         JSON.stringify(g),
         room,
         now,
@@ -314,7 +325,7 @@ export async function tableRequest(sql, room, member, msg, now, cutoff, names) {
       ).run()
       if (!result.meta.changes) continue
     }
-    return { table: view(g, member), error }
+    return { table: (poker ? pokerView : view)(g, member), error }
   }
   return { error: 'busy' }
 }

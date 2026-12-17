@@ -41,6 +41,7 @@ export function duelLink({ canPlay, begin, exit, toast }) {
   $('party').addEventListener('close', showOffer)
   const reasons = {
     settling: '上一场正在结算，请稍后再约战',
+    venue: '请双方先前往对应球场',
     busy: '房间已有约战或对手已报名其他比赛',
     invalid: '无法发起这场约战',
     expired: '房间已断开',

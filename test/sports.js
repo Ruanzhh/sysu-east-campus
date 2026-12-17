@@ -35,13 +35,17 @@ async function solo() {
     await p.click('#sportExit')
     await press('m')
     await p.click('#sportMap [data-sport=football]')
+    await p.click('#courtGate')
     assert.equal(await p.locator('#shade').isVisible(), false)
     await p.click('#sportHelp')
     assert.match(await p.locator('#sportDesc').innerText(), /门将/)
     await p.click('#sportGot')
     for (const sport of kinds) {
       const h = sport === 'basketball'
-      await p.click('#sportTabs [data-sport=' + sport + ']')
+      await p.click('#sportExit')
+      await p.click('#mapBtn')
+      await p.click('#sportMap [data-sport=' + sport + ']')
+      await p.click('#courtGate')
       await p.waitForTimeout(640)
       await photo(sport)
       await p.click('#sportPractice')
@@ -105,7 +109,10 @@ async function solo() {
     assert.equal(await p.locator('#club').getAttribute('data-sport'), 'football')
     await p.setViewportSize({ width: 390, height: 744 })
     for (const sport of kinds) {
-      await p.click('#sportTabs [data-sport=' + sport + ']')
+      await p.click('#sportExit')
+      await p.click('#mapBtn')
+      await p.click('#sportMap [data-sport=' + sport + ']')
+      await p.click('#courtGate')
       await p.waitForTimeout(400)
       await photo(sport + '-small')
       await p.click('#sportPractice')
@@ -141,8 +148,12 @@ async function online({ host, guest, photo }) {
     for (const sport of kinds) {
       const h = sport === 'basketball'
       const [a, b] = h ? [guest, host] : clients
+      for (const p of [b, a]) {
+        await p.click('#mapBtn')
+        await p.click('#sportMap [data-sport=' + sport + ']')
+        await p.locator('#courtGate').waitFor()
+      }
       await a.keyboard.press('t')
-      await a.click('#sportTabs [data-sport=' + sport + ']')
       await a.click('#sportFriends')
       assert.equal(await a.locator('#duelChoice').inputValue(), sport)
       await a.locator('.duelChallenge').click()

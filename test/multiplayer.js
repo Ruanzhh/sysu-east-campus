@@ -121,6 +121,7 @@ try {
   log('创建邀请通过，初始单机无联机请求')
   if (!prod) {
     await a.keyboard.press('j')
+    await a.selectOption('#roomMode', 'night')
     await a.locator('#joinNight').click()
     await a.locator('#startNight').click()
     await a.locator('#matchHud').filter({ hasText: '调查麻将桌' }).waitFor()
@@ -210,6 +211,7 @@ try {
         await guest('sync', false, session, { night: true, ready: true })
       }
       await a.keyboard.press('j')
+      await a.selectOption('#roomMode', 'night')
       await a.locator('#joinNight').click()
       await a.locator('#startNight').click()
       await a.locator('#caseNote').waitFor()
@@ -296,6 +298,7 @@ try {
     await guest('join', false, third)
     for (const key of [session, third]) await guest('sync', false, key, { ready: true })
     await a.keyboard.press('j')
+    await a.selectOption('#roomMode', 'battle')
     await a.locator('#joinMatch').click()
     await a.locator('#startMatch').click()
     const hud = a.locator('#matchHud')
@@ -439,8 +442,9 @@ try {
     const status = (p, hasText) => p.locator('#mj .status').filter({ hasText }).waitFor()
     for (const [i, p] of [a, b].entries()) {
       await play(p)
-      await p.locator('#onlineBtn').click()
-      await p.locator('#toTiles').click()
+      await p.locator('#mapBtn').click()
+      await p.locator('[data-venue="麻将房"]').click()
+      await p.locator('#mjDoor').click()
       await click(p, '入座')
       await status(p, i + 1 + '/4')
     }
@@ -477,6 +481,31 @@ try {
       await p.locator('#mj').waitFor({ state: 'hidden' })
     }
     log('好友川麻换牌、定缺、出牌和离桌通过')
+    const poker = (p, action) => p.locator('#poker [data-act=' + action + ']').click()
+    for (const p of [a, b]) {
+      await p.click('#mapBtn')
+      await p.click('[data-venue="德州扑克室"]')
+      await p.locator('#mjDoor').filter({ hasText: '德州扑克' }).click()
+      await poker(p, 'sit')
+      await p.locator('#poker .seat b').filter({ hasText: '我' }).waitFor()
+    }
+    await poker(a, 'start')
+    for (const p of [a, b]) {
+      await p.locator('#poker strong').filter({ hasText: '翻牌前' }).waitFor()
+      assert.equal(await p.locator('#poker .seat i[class]').count(), 2)
+    }
+    await poker(a, 'call')
+    await poker(b, 'call')
+    await a.locator('#poker strong').filter({ hasText: '翻牌 ·' }).waitFor()
+    await poker(b, 'all')
+    await poker(a, 'call')
+    for (const p of [b, a]) {
+      await p.locator('#poker strong').filter({ hasText: '本手结束' }).waitFor()
+    }
+    await poker(b, 'leave')
+    await a.locator('#poker strong').filter({ hasText: '1/6' }).waitFor()
+    await poker(a, 'leave')
+    log('德州入座、底牌隐藏、翻牌、全下和摊牌通过')
   }
   await b.context().setOffline(true)
   await b.locator('#onlineBtn[data-status=retry]').waitFor()
@@ -491,6 +520,7 @@ try {
   await play(a)
   await a.locator('#onlineBtn').click()
   if (!prod) {
+    await a.selectOption('#roomMode', 'night')
     await a.locator('#joinNight').click()
     await a.locator('#startNight:enabled').waitFor()
     await a.reload({ waitUntil: 'domcontentloaded' })
@@ -499,6 +529,7 @@ try {
     await a.locator('#roomOwner').filter({ hasText: '你是房主' }).waitFor()
     await a.locator('#startNight:enabled').waitFor()
     await b.locator('#onlineBtn').click()
+    await b.selectOption('#roomMode', 'night')
     await b.locator('#joinNight').click()
     await b.locator('#nightInfo').filter({ hasText: '等待房主' }).waitFor()
     await a.locator('#leaveRoom').click()

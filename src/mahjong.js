@@ -273,10 +273,11 @@ export function mahjong(getTeam, release) {
       }
       if (cmd.action && !result.error) selected = []
       if (result.table && state?.rev !== result.table.rev) accept(result.table)
-      if (result.error)
+      if (result.error === 'venue') warn('正在同步牌室位置…')
+      else if (result.error)
         warn(result.error === 'illegal' ? '这步不符合当前牌局规则' : '牌局已更新，请重试')
       else if (cmd.action === 'leave') dialog.close()
-      else if (cmd.action) warn('')
+      else if (cmd.action || find('.warn').textContent === '正在同步牌室位置…') warn('')
     } catch {
       if (e === epoch) warn('网络连接中断，正在重试')
     } finally {

@@ -1,0 +1,163 @@
+#poker {
+  width: min(920px, 97vw);
+  max-height: 96dvh;
+  overflow: auto;
+  box-sizing: border-box;
+  background: #10232e;
+  color: #f8edcd;
+  border: 1px solid #ae8755;
+  border-radius: 19px;
+  padding: 14px;
+  font: 15px/1.45 system-ui;
+}
+#poker::backdrop {
+  background: #04131cdc;
+}
+#poker header,
+#poker footer,
+#poker .board {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+#poker header {
+  justify-content: space-between;
+  letter-spacing: 2px;
+}
+#poker button,
+#poker input {
+  background: #21475a;
+  color: #fff4d6;
+  padding: 10px;
+  border: 0;
+  border-radius: 9px;
+  font: bold 14px system-ui;
+}
+#poker input {
+  width: 79px;
+  background: #fff;
+  color: #12293b;
+}
+#poker button:hover,
+#poker [data-act='start'],
+#poker [data-act='sit'],
+#poker [data-act='call'] {
+  background: #efc575;
+  color: #142332;
+}
+#poker [data-act='fold'] {
+  background: #94474a;
+}
+#poker section {
+  position: relative;
+  height: clamp(350px, 57dvh, 500px);
+  margin: 10px 0;
+  text-align: center;
+}
+#poker .felt {
+  position: absolute;
+  inset: 10% 5%;
+  border: 9px solid #593728;
+  box-shadow:
+    inset 0 0 0 2px #b99353,
+    inset 0 0 50px #002f33,
+    0 8px 16px #08141c;
+  border-radius: 48%;
+  background: radial-gradient(#227a72, #0b494e);
+  display: grid;
+  align-content: center;
+  gap: 9px;
+}
+#poker i {
+  display: inline-grid;
+  place-items: center;
+  background: repeating-linear-gradient(45deg, #233953 0 3px, #345670 3px 5px);
+  color: #152536;
+  border: 1px solid #c5d2cd;
+  width: clamp(30px, 5vw, 50px);
+  aspect-ratio: 0.74;
+  border-radius: 5px;
+  font: bold clamp(13px, 2vw, 20px) Georgia;
+}
+#poker i.red,
+#poker i.black {
+  background: #fff9e9;
+}
+#poker i.red {
+  color: #c63744;
+}
+#poker .seat {
+  position: absolute;
+  width: 24%;
+  max-width: 145px;
+  border: 1px solid #61777b;
+  background: #122733f5;
+  border-radius: 12px;
+  padding: 4px;
+  font-size: 13px;
+}
+#poker .seat b,
+#poker .seat span,
+#poker .seat em {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+#poker .seat span {
+  color: #ffd483;
+}
+#poker .seat i {
+  width: 30px;
+  font-size: 14px;
+  margin: 1px;
+}
+#poker .turn {
+  box-shadow:
+    0 0 0 3px #ffd782,
+    0 0 18px #ffdb825e;
+}
+#poker .folded {
+  opacity: 0.65;
+}
+#poker [data-pos='0'],
+#poker [data-pos='3'] {
+  left: 50%;
+  transform: translateX(-50%);
+}
+#poker [data-pos='0'] {
+  bottom: 0;
+}
+#poker [data-pos='1'],
+#poker [data-pos='5'] {
+  bottom: 4%;
+}
+#poker [data-pos='2'],
+#poker [data-pos='4'] {
+  top: 4%;
+}
+#poker [data-pos='4'],
+#poker [data-pos='5'] {
+  right: 0;
+}
+#poker .history,
+#poker small {
+  text-align: center;
+  display: block;
+  color: #a7cecf;
+  font-size: 13px;
+  margin: 8px;
+}
+@media (max-width: 600px) {
+  #poker section {
+    height: 410px;
+  }
+  #poker {
+    padding: 8px;
+  }
+  #poker .seat {
+    font-size: 12px;
+  }
+}
