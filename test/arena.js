@@ -99,6 +99,26 @@ try {
   assert.equal(snapshots.get(a).id, match)
   assert.equal(snapshots.get(b).id, match)
   console.log('短时断网后自动回到原对局')
+  // Exercise both clients with asymmetric real delays on top of loopback.
+  if (process.env.DUEL_LATENCY) {
+    for (const [page, delay] of [
+      [a, 300],
+      [b, 130],
+    ]) {
+      await page.route('**/api/room', async (route) => {
+        if (route.request().postDataJSON().cmd !== 'keys') return route.continue()
+        try {
+          await page.waitForTimeout(delay)
+          const response = await route.fetch()
+          await page.waitForTimeout(delay)
+          await route.fulfill({ response })
+        } catch (error) {
+          if (!page.isClosed()) errors.push(String(error))
+        }
+      })
+    }
+    console.log('为两端分别加入 600 和 260 毫秒往返延迟')
+  }
   await a.keyboard.down('d')
   await waitFor(b, (g) => Math.abs(g.players[1].x - g.players[0].x) < 0.91)
   await a.keyboard.up('d')

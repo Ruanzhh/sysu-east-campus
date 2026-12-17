@@ -1,6 +1,7 @@
 import { zoneAt, zoneArrival } from '../online/survival.js'
 import { supplies, kindAt } from '../src/supplies.js'
 import { test } from 'node:test'
+import { matchState, fightStep } from '../src/duel.js'
 import assert from 'node:assert/strict'
 import { memoryDB } from '../online/preview.js'
 import { roomAPI, lifetime, silence } from '../online/room.js'
@@ -98,6 +99,68 @@ test('两个玩家并发更新仍共享一个判定，重放、伪造血量、�
   s = await call(b, 'keys', { id: next.id, seq: 2, held: 0, press: 0 }, 20300)
   assert.equal(s.game.reason, '对手离线')
   assert.equal(s.game.winner, 0)
+})
+
+test('高延迟约战还原两次回包间的指令，乱序输入被拒绝，客户端不能调快比赛', async (t) => {
+  const send = await service(t)
+  const a = participant(),
+    { room } = await send(a),
+    b = participant(room),
+    peer = await send(b)
+  const call = (player, cmd, fields, now) =>
+    send({ room, session: player.session, op: 'duel', cmd, ...fields }, 200, now)
+  const { id } = await call(a, 'offer', { peer: peer.self }, 1000)
+  await call(b, 'accept', { id }, 1000)
+  const submit = (player, seq, tick, changes = [], now = 1300 + Math.round((tick * 1000) / 60)) =>
+    call(
+      player,
+      'keys',
+      { id, seq, through: tick, changes, held: changes.at(-1)?.[1] || 0, press: 0 },
+      now,
+    )
+  const both = async (seq, tick, changes, now) => {
+    await submit(a, seq, tick, changes, now)
+    return submit(b, seq, tick, [], now)
+  }
+  await both(1, 0, [], 1000)
+  await both(2, 128)
+  await both(3, 164, [
+    [129, 2],
+    [164, 0],
+  ])
+  const changes = [
+    [167, 8],
+    [170, 0],
+    [174, 2],
+    [179, 18],
+    [181, 0],
+  ]
+  assert.equal(
+    (
+      await submit(a, 4, 200, [
+        [174, 2],
+        [167, 8],
+      ])
+    ).error,
+    'invalid',
+  )
+  assert.equal((await submit(a, 4, 200, [[174, 1024]])).error, 'invalid')
+  const s = await both(4, 200, changes)
+  const replay = matchState()
+  const inputs = new Map([[129, 2], [164, 0], ...changes])
+  let held = 0
+  for (let f = 1; f <= 200; f++) {
+    if (inputs.has(f)) held = inputs.get(f)
+    fightStep(replay, [held, 0])
+  }
+  assert.equal(s.game.tick, 200)
+  assert.equal(s.game.players[1].hp, 86)
+  assert.deepEqual(s.game, replay)
+  assert.deepEqual((await submit(a, 4, 200, changes)).game, replay)
+  const ahead = await both(5, 9999999, [], 4900)
+  assert.equal(ahead.game.tick, 234)
+  const stalled = await submit(a, 6, 0, [], 7600)
+  assert.ok(stalled.game.tick >= 306)
 })
 
 test('连续两局仅发送按键，双方收到同一个 KO 和胜负，结算前无法被下一次约战覆盖', async (t) => {

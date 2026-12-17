@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
+import { prediction } from '../src/duelTimeline.js'
 import {
   matchState,
   fightStep,
@@ -22,6 +23,45 @@ function play(d = 0.8, practice = false) {
   b.x = d / 2
   return { g, act, a, b }
 }
+test('600 毫秒往返仍逐帧响应，回包间的下、前、拳不会合并成一次按键', () => {
+  const { g } = play(1.7)
+  const create = (tick) => {
+    const game = structuredClone(g)
+    game.tick = tick
+    return { game, held: [0, 0], edges: [0, 0], queue: [[], []], running: true, clock: tick }
+  }
+  const predict = prediction(0)
+  const p = create(124)
+  predict.receive(p, 0, 600)
+  predict.advance(1)
+  const initial = p.game.tick
+  predict.input(k.down, k.down, 20)
+  predict.input(0, 0, 70)
+  predict.input(k.right, k.right, 100)
+  predict.input(k.right | k.jab, k.jab, 160)
+  predict.input(0, 0, 200)
+  predict.advance(595)
+  assert.ok(p.game.tick - initial >= 35)
+  assert.equal(p.game.players[1].hp, 86)
+  assert.ok(p.game.events.some((e) => e.move === 'rush' && e.kind === 'hit'))
+  const cmd = predict.take(600)
+  assert.deepEqual(
+    cmd.changes.map((c) => c[1]),
+    [8, 0, 2, 18, 0],
+  )
+  assert.equal(cmd.held, 0)
+  assert.equal(predict.dirty, false)
+  // A new input during the next request must survive a clock correction.
+  predict.input(k.kick, k.kick, 1190)
+  const corrected = create(180)
+  predict.receive(corrected, 1200, 400)
+  predict.advance(1210)
+  assert.equal(corrected.game.players[0].move, 'kick')
+  const after = predict.take(1210)
+  assert.equal(after.changes.length, 1)
+  assert.ok(after.changes[0][0] <= after.through + 1)
+})
+
 test('空挥不接连招，长按轻拳三段确认，收招前不能无条件取消', () => {
   const far = play(3)
   far.act(40, k.jab)

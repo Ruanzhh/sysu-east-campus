@@ -2,6 +2,8 @@
 
 一款以中山大学广州校区东校园为场景的非官方 3D 探索游戏。骑小电驴从中央草坪出发，在图书馆取书，到公教楼送书，再穿过中环路去一饭。还可以自由探索 12 个地标，挑战环校计时赛，下车和校园里的路人互动，或者收下旧戏票，去三饭楼上的剧场调查《不存在的第七排》。
 
+[打开东校漫游](https://east-campus-ride.cloudybead131072.chatgpt.site)　·　[直接进擂台](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E6%93%82%E5%8F%B0)
+
 ![图书馆北立面实机画面](docs/campus.jpg)
 
 ## 启动游戏
@@ -172,7 +174,7 @@ npm run dev
 | 特殊招式 | 快速依次输入下、前、拳使出「穿云肘」，下、后、脚使出「旋风腿」。 |
 | 赤霞三叠 | 命中、受击或格挡时蓄气，气满按绝招。试试轻拳命中后马上接绝招，打出四连击。 |
 
-按 **Esc** 或 **P** 打开暂停或离场菜单。联机对局查阅招式表时比赛继续，中途退出判负。一方连续约 15 秒没有发送对战输入或心跳，另一方可获胜。联机擂台由房间服务统一计算体力、命中和胜负，画面会先按本地输入短暂预测，高延迟时位置或动作可能回调。
+按 **Esc** 或 **P** 打开暂停或离场菜单。联机对局查阅招式表时比赛继续，中途退出判负。一方连续约 15 秒没有发送对战输入或心跳，另一方可获胜。联机擂台会保留回包间每次按下和松开的顺序及间隔。自己的动作先在本机播放，房间服务统一判定命中、体力和胜负。延迟较高时，对手的动作可能晚些出现，画面也可能根据服务端结果修正。
 
 ### 和路人互动
 
@@ -233,7 +235,7 @@ npm run dev
 | 三饭、四饭和三楼活动中心 | [thirdHall.js](src/thirdHall.js)、[thirdRooms.js](src/thirdRooms.js) |
 | 剧场密室、道具、线索和谜题 | [seventh.js](src/seventh.js)、[seventhSet.js](src/seventhSet.js)、[seventhRules.js](src/seventhRules.js)、[剧场文档](docs/seventh.md) |
 | 擂台动作、场地、输入与界面 | [duelPose.js](src/duelPose.js)、[duelStage.js](src/duelStage.js)、[duelControls.js](src/duelControls.js)、[arena.js](src/arena.js) |
-| 擂台判定、约战和服务端裁判 | [duel.js](src/duel.js)、[duelLink.js](src/duelLink.js)、[online/duel.js](online/duel.js) |
+| 擂台判定、约战和服务端裁判 | [duel.js](src/duel.js)、[duelLink.js](src/duelLink.js)、[duelTimeline.js](src/duelTimeline.js)、[online/duel.js](online/duel.js) |
 | 好友同步和房间服务 | [multiplayer.js](src/multiplayer.js)、[room-client.js](src/room-client.js)、[room.js](online/room.js) |
 | 2026 年施工区域、围挡和封路 | [construction.js](src/construction.js) |
 | 树木、路灯、绿化 | [landscape.js](src/landscape.js) |
@@ -276,7 +278,7 @@ npm run online
 
 打开[本机联机预览](http://127.0.0.1:5174)，可以在第二个窗口验证邀请。构建生成 Worker 和数据库迁移文件，不会自动部署。升级已有联机服务时先应用 [0007_duel.sql](online/drizzle/0007_duel.sql)，再更新 Worker 和网页。
 
-`npm test` 包含擂台判定与离线入口测试。`npm run test:online` 覆盖房间权限、并发按键、连续两局 KO 与掉线结算。`npm run test:arena` 在本机启动临时房间，用键盘和手机触控模拟分别验证拒绝、应战、攻击、认输与回到校园。
+`npm test` 包含擂台判定与离线入口测试。`npm run test:online` 覆盖房间权限、并发按键、连续两局 KO 与掉线结算。`npm run test:arena` 在本机启动临时房间，用键盘和手机触控模拟验证婉拒、应战、断网恢复、认输、再约战与完整两局 KO。使用 `DUEL_LATENCY=1 npm run test:arena` 可为双方的擂台按键请求分别增加 600 和 260 毫秒往返延迟。
 
 ## 参考和局限
 

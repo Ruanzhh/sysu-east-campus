@@ -1,5 +1,5 @@
 import { $ } from './engine.js'
-import { fightStep } from './duel.js'
+import { prediction } from './duelTimeline.js'
 
 // Invitations travel with regular room snapshots. Only the two players in a
 // live match send fast input packets, with at most one request in flight.
@@ -76,24 +76,18 @@ export function duelLink({ canPlay, begin, exit, toast }) {
     s.done = packet.phase === 'result'
     s.since = performance.now()
     s.view = packet.game
-    s.at = s.view.tick
     s.started = packet.running
-    s.buttons = packet.held.slice()
-    s.taps = packet.edges.slice()
-    s.predict |= s.press
+    s.predict.receive(packet, s.since, s.ping)
     s.lag = false
     if (s.done) clearTimeout(timer)
   }
   async function exchange(s) {
     if (s !== session || s.done || s.pending) return
     const sent = performance.now()
-    const pressed = s.press
-    s.press = 0
     s.pending = true
     // Retry the same numbered input after an uncertain response. A lost reply
     // cannot spend a second power bar or duplicate a short button press.
-    const cmd = s.retry || { cmd: 'keys', id: s.id, seq: ++s.seq, held: s.held, press: pressed }
-    if (s.retry) s.press |= pressed
+    const cmd = s.retry || { cmd: 'keys', id: s.id, seq: ++s.seq, ...s.predict.take(sent) }
     s.retry = cmd
     try {
       const reply = await room.duel(cmd)
@@ -114,11 +108,9 @@ export function duelLink({ canPlay, begin, exit, toast }) {
           s,
           s.lag
             ? 400
-            : s.retry
-              ? 45
-              : s.press || cmd.held !== s.held
-                ? 0
-                : Math.max(18, (document.hidden ? 750 : 112) - (performance.now() - sent)),
+            : s.predict.dirty
+              ? 0
+              : Math.max(18, (document.hidden ? 750 : 112) - (performance.now() - sent)),
         )
     }
   }
@@ -135,9 +127,7 @@ export function duelLink({ canPlay, begin, exit, toast }) {
       slot: packet.ids.indexOf(me),
       seq: 0,
       rev: 0,
-      held: 0,
-      press: 0,
-      predict: 0,
+      predict: prediction(packet.ids.indexOf(me)),
       ping: 0,
     })
     receive(s, packet)
@@ -209,29 +199,13 @@ export function duelLink({ canPlay, begin, exit, toast }) {
     keys(held, pressed) {
       const s = session
       if (!s || s.done) return
-      s.press |= pressed
-      s.predict |= pressed
-      s.held = held
+      s.predict.input(held, pressed, performance.now())
       if (!s.pending) schedule(s, 0)
     },
     view(now) {
       const s = session
       if (!s) return null
-      // Between acknowledgements, predict at most 14 ticks. Each packet
-      // replaces the preview. The room alone decides the result.
-      if (!s.done && s.started) {
-        const frames = Math.max(
-          0,
-          Math.min(14, Math.floor((now - s.since + Math.min(95, s.ping * 0.5)) * 0.06)),
-        )
-        while (s.view.tick < s.at + frames && s.view.stage !== 'end') {
-          s.buttons[s.slot] = s.held
-          s.taps[s.slot] |= s.predict
-          s.predict = 0
-          fightStep(s.view, s.buttons, s.taps)
-          s.taps[0] = s.taps[1] = 0
-        }
-      }
+      if (!s.done && s.started) s.predict.advance(now)
       return s
     },
     leave() {

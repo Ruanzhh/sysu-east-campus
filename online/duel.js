@@ -1,19 +1,50 @@
-import { fightStep, matchState, forfeit, inputMask } from '../src/duel.js'
+import { playUntil, queueInput, maxChanges, maxLag } from '../src/duelTimeline.js'
+import { matchState, forfeit, inputMask } from '../src/duel.js'
 import { freshToken, seats } from '../src/room-protocol.js'
 
 const invitation = 30000,
   grace = 15000,
   resultTTL = 25000
 const valid = (m) => Number.isInteger(m) && m >= 0 && m <= inputMask
+const frame = (t) => Number.isSafeInteger(t) && t >= 0
+function validBatch(msg) {
+  if (msg.through === undefined) return msg.changes === undefined
+  return (
+    frame(msg.through) &&
+    Array.isArray(msg.changes) &&
+    msg.changes.length <= maxChanges &&
+    msg.changes.every(
+      (item, index) =>
+        Array.isArray(item) &&
+        item.length === 2 &&
+        frame(item[0]) &&
+        item[0] <= msg.through + 1 &&
+        (!index || item[0] >= msg.changes[index - 1][0]) &&
+        valid(item[1]),
+    )
+  )
+}
 function advance(s, now) {
   if (!s.start || s.game.stage === 'end') return
-  const tick = Math.floor((now - s.start) * 0.06)
-  while (s.game.tick < tick && s.game.stage !== 'end') {
-    const stamp = s.start + ((s.game.tick + 1) * 1000) / 60
-    const buttons = s.held.map((m, i) => (stamp - s.seen[i] < 500 ? m : 0))
-    fightStep(s.game, buttons, s.edges)
-    s.edges[0] = s.edges[1] = 0
+  const clock = (s.clock = Math.max(s.clock, Math.floor((now - s.start) * 0.06)))
+  const confirmed = Math.min(...s.through.map((t) => t ?? clock))
+  // Neither player can advance past server time or stall a match indefinitely.
+  const target = Math.max(clock - maxLag, Math.min(clock, confirmed))
+  const expiry = s.through.map((t, i) => (t ?? Math.floor((s.seen[i] - s.start) * 0.06)) + 30)
+  playUntil(s, target, expiry)
+}
+function acceptInput(s, i, msg) {
+  if (msg.through === undefined) {
+    // Clients with the original single-mask protocol still work.
+    s.through[i] = null
+    queueInput(s, i, s.clock + 1, msg.held, msg.press)
+    return
   }
+  const floor = Math.max(s.game.tick, s.through[i] ?? 0)
+  const end = Math.max(floor, Math.min(s.clock, msg.through))
+  for (const [t, bits] of msg.changes) queueInput(s, i, Math.max(floor + 1, Math.min(end + 1, t)), bits)
+  queueInput(s, i, end + 1, msg.held)
+  s.through[i] = end
 }
 function finish(s, now, loser, reason) {
   if (s.phase !== 'live') return
@@ -40,6 +71,8 @@ const display = (s, who) => ({
   rev: s.rev,
   people: s.people,
   game: s.game,
+  clock: s.clock,
+  queue: s.queue,
   held: s.held,
   edges: s.edges,
   seq: s.seq?.[who],
@@ -55,6 +88,7 @@ function transition(old, rows, me, msg, now) {
   if (s) {
     const lost = absent(s, rows, now)
     if (s.phase === 'live') {
+      if (!s.queue) Object.assign(s, { clock: s.game.tick, queue: [[], []], through: [null, null] })
       if (lost >= 0) finish(s, now, lost, '对手离线')
       else {
         advance(s, now)
@@ -94,6 +128,9 @@ function transition(old, rows, me, msg, now) {
         people,
         game: matchState(),
         start: 0,
+        clock: 0,
+        through: [null, null],
+        queue: [[], []],
         seen: [now, now],
         seq: [0, 0],
         held: [0, 0],
@@ -108,6 +145,7 @@ function transition(old, rows, me, msg, now) {
       s.phase === 'offer' ||
       !valid(msg.held) ||
       !valid(msg.press) ||
+      !validBatch(msg) ||
       !Number.isSafeInteger(msg.seq) ||
       msg.seq < 1
     )
@@ -115,11 +153,12 @@ function transition(old, rows, me, msg, now) {
     if (s.phase === 'live') {
       if (msg.seq > s.seq[i]) {
         s.seq[i] = msg.seq
-        s.edges[i] |= msg.press | (msg.held & ~s.held[i])
-        s.held[i] = msg.held
+        acceptInput(s, i, msg)
         s.seen[i] = now
         if (!s.start && s.seq[0] && s.seq[1]) s.start = now
         s.until = Math.max(...s.seen) + grace
+        advance(s, now)
+        if (s.game.stage === 'end') finish(s, now)
       }
     }
   } else if (msg.cmd !== 'state') return invalid
