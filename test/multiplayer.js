@@ -352,7 +352,9 @@ try {
   await photo(a, 'together')
   await a.locator('#mapBtn').click()
   for (const [key, id] of [
-    ['dolts', 1],
+    ['qian', 2],
+    ['hai', 3],
+    ['qiang', 4],
     ['default', 0],
   ]) {
     await a.locator('#looksBtn').click()
@@ -362,7 +364,7 @@ try {
     await waitPose(b, (pose) => (pose[6] ?? 0) === id)
   }
   await a.locator('#close').click()
-  log('切换 dolts、恢复默认形象及联机同步通过')
+  log('切换谦、海、强、恢复默认形象及联机同步通过')
   await play(b)
   await b.locator('#onlineBtn').click()
   assert.equal(await b.locator('#endRoom').isVisible(), false)
@@ -388,10 +390,10 @@ try {
     await waitPose(b, (p) => p[4] === 2 && p[5] === 0)
     await a.locator('#mapBtn').click()
     await a.locator('#looksBtn').click()
-    await a.locator('#wardrobe [data-key="dolts"]').click()
+    await a.locator('#wardrobe [data-key="qian"]').click()
     await a.locator('#wardrobe .wear').click()
     await a.locator('#close').click()
-    await waitPose(b, (p) => p[4] === 2 && p[6] === 1)
+    await waitPose(b, (p) => p[4] === 2 && p[6] === 2)
     await play(b)
     await b.locator('#onlineBtn').click()
     await b.locator('#memberList').filter({ hasText: '木棉 GT' }).waitFor()
@@ -404,7 +406,7 @@ try {
     await waitPose(b, (p) => p[4] === 2 && p[8] === -1 && p[3] === 0)
     await a.keyboard.up('Space')
     await a.keyboard.press('Shift+g')
-    await waitPose(b, (p) => p[4] === 1 && p[6] === 1)
+    await waitPose(b, (p) => p[4] === 1 && p[6] === 2)
     log('好友视角跑车召唤、换装、氮气、刹车与换回骑行通过')
   }
   await play(a)

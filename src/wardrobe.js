@@ -6,7 +6,9 @@ export function wardrobe(walker, rider) {
   const key = 'east_avatar_v1'
   let chosen = looks[0]
   try {
-    chosen = looks.find((item) => item.key === localStorage.getItem(key)) ?? chosen
+    const saved = localStorage.getItem(key)
+    chosen = looks.find((item) => item.key === saved) ?? chosen
+    if (saved && saved !== chosen.key) localStorage.removeItem(key)
   } catch {}
   function apply(item) {
     chosen = item

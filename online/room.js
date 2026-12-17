@@ -27,7 +27,8 @@ function validPose(p) {
   const [x, z, yaw, speed, vehicle, level, look, slip, effect, steer] = p
   if (Math.abs(x) > 1000 || z < -800 || z > 1300 || Math.abs(yaw) > 3.142) return false
   // Cars retain the shared floor and outfit fields, then add slide, boost and steering.
-  const validLook = looks.some((item) => item.id === look)
+  // Accept the retired ID from older clients. lookFor renders it as default.
+  const validLook = look === 1 || looks.some((item) => item.id === look)
   if (vehicle === 2)
     return (
       p.length === 10 &&

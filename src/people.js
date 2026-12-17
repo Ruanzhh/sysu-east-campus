@@ -20,7 +20,7 @@ import {
   lerp,
 } from './engine.js'
 
-import { doltsHead, doltsJacket } from './dolts.js'
+import { portrait } from './portraits.js'
 const kit = [
   // jacket, trim, trousers, hair, skin, bag
   [0xffb128, 0xf37a29, 0x243b54, 0x29303d, 0xffb780, 0x117b76],
@@ -30,7 +30,9 @@ const kit = [
   [0x5069ae, 0x90bad7, 0x233448, 0x43302b, 0xe09c69, 0x7b4536],
   [0xd7e5e4, 0x55917a, 0x374a4d, 0x293040, 0xf3b882, 0xc08246],
   [0x9a79b7, 0xd6b9c8, 0x313951, 0x532f29, 0xf8b98d, 0x304861],
-  [0x158ea5, 0x10686c, 0x253647, 0x14141e, 0xe7a374, 0x12656a],
+  [0x12858a, 0x16424b, 0x263245, 0x15161d, 0xe5ac8b, 0x182334],
+  [0x19243b, 0x101929, 0x344059, 0x191820, 0xd99a72, 0xebe7da],
+  [0x1e1e25, 0x121217, 0x2c3441, 0x15161d, 0xe1a37e, 0x383842],
 ]
 const mat = new T.MeshLambertMaterial({ vertexColors: true })
 const bead = new T.SphereGeometry(1, 10, 7)
@@ -49,6 +51,7 @@ const sides = [-1, 1]
 
 function outfit(index, ride, rig) {
   const [cloth, edge, pants, hair, skin, bag] = kit[index]
+  const custom = index >= 7
   const parts = []
   function part(bone, paint) {
     const shape = new T.Group()
@@ -78,7 +81,20 @@ function outfit(index, ride, rig) {
     soft(p, cloth, 0, 0.409, 0, 0.225, 0.085, 0.14)
     tube(p, edge, 0, 0.045, 0, 0.192, 0.07, 0.131)
     cyl(skin, 0, 0.517, 0, 0.067, 0.124, p)
-    if (index === 7) return doltsJacket(p, cloth, edge)
+    if (custom) {
+      soft(p, cloth, 0, 0.423, -0.099, 0.212, 0.099, 0.161)
+      soft(p, edge, 0, 0.431, 0.094, 0.101, 0.054, 0.073)
+      for (const s of sides) {
+        const collar = soft(p, cloth, s * 0.085, 0.381, 0.11, 0.051, 0.135, 0.049)
+        collar.rotation.z = -s * 0.51
+        if (index === 7) {
+          rod(bag, [s * 0.16, 0.465, 0.079], [s * 0.167, 0.123, 0.083], 0.027, p)
+          rod(bag, [s * 0.16, 0.465, 0.079], [s * 0.141, 0.439, -0.162], 0.026, p)
+        } else rod(edge, [s * 0.078, 0.403, 0.159], [s * 0.052, 0.215, 0.149], 0.007, p)
+      }
+      if (index === 7) box(bag, 0, 0.26, -0.162, 0.332, 0.341, 0.153, 0, p)
+      return
+    }
     if (hoodie) {
       soft(p, edge, 0, 0.456, -0.081, 0.21, 0.086, 0.142)
       soft(p, cloth, 0, 0.49, -0.091, 0.191, 0.068, 0.122)
@@ -116,7 +132,7 @@ function outfit(index, ride, rig) {
     }
   })
   part(rig.head, (p) => {
-    if (index === 7) doltsHead(p, skin, hair, ride)
+    if (custom) portrait(p, index, skin, ride)
     else {
       soft(p, skin, 0, 0.13, 0.02, 0.133, 0.159, 0.13)
       soft(p, skin, 0, 0.103, 0.144, 0.021, 0.019, 0.021)
@@ -143,7 +159,7 @@ function outfit(index, ride, rig) {
         soft(p, cream, s * 0.133, 0.095, -0.034, 0.042, 0.078, 0.061)
         rod(dark, [s * 0.127, 0.105, 0.016], [s * 0.055, 0.007, 0.081], 0.012, p)
       }
-    } else if (index !== 7) {
+    } else if (!custom) {
       soft(p, hair, 0, 0.191, -0.029, 0.151, 0.127, 0.138)
       soft(p, hair, 0, 0.119, -0.084, 0.131, 0.1, 0.079)
       for (const s of sides) soft(p, hair, 0.12 * s, 0.166, -0.015, 0.033, 0.074, 0.08)
@@ -165,8 +181,8 @@ function outfit(index, ride, rig) {
   for (const [i, s] of sides.entries()) {
     const { arm, fore, leg, knee, shoe } = rig.sides[i]
     part(arm, (p) => {
-      soft(p, cloth, 0, 0, 0, 0.091, 0.088, 0.088)
-      tube(p, cloth, 0, -upper / 2, 0, 0.089, upper, 0.086)
+      soft(p, index === 7 ? 0x283552 : cloth, 0, 0, 0, 0.091, 0.088, 0.088)
+      tube(p, index === 7 ? 0x283552 : cloth, 0, -upper / 2, 0, 0.089, upper, 0.086)
       tube(p, edge, 0, -0.178, 0, 0.09, 0.06, 0.09)
       soft(p, cloth, 0, -upper, 0, 0.076, 0.077, 0.075)
     })
