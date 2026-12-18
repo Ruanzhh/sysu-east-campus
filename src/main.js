@@ -1,3 +1,4 @@
+import { setupBulletin } from './bulletin.js'
 import { follower } from './accessories.js'
 import { speedLimit } from './supplies.js'
 import { isRanged, shotAngles } from './rangedAim.js'
@@ -2151,6 +2152,12 @@ addEventListener('keyup', (e) => {
   if (e.code === 'Digit3' || e.code === 'Digit4') team?.match.throws.release(e.code)
   keys[e.code] = false
   theatre.up(e.code)
+})
+setupBulletin(() => {
+  cancelSwitch()
+  street.release()
+  keys = {}
+  drag = mouseTap = null
 })
 addEventListener('blur', () => {
   if (flight.active) return flight.blur()

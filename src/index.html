@@ -830,6 +830,36 @@
     #liftFloors { display:grid; grid-template-columns:repeat(3,56px); gap:10px; margin:16px }
     #liftFloors button { height:50px; border-radius:10px; background:#275655 }
     #liftFloors button:disabled { background:#dfc28e; color:#103938 }
+    #bulletinBtn {
+      position:absolute;right:var(--pad);top:calc(var(--pad) + 166px);
+      display:flex;align-items:center;gap:7px;background:#123d39f5;color:#fff5d9;
+      border:1px solid #e1cc8b99;border-radius:24px;padding:11px 16px;font-size:14px;font-weight:700;
+      box-shadow:0 4px 16px #13252635
+    }
+    #bulletinBtn svg {width:19px;height:19px;stroke:var(--gold);stroke-width:1.8;stroke-linejoin:round;fill:none}
+    #bulletinBtn:hover {background:#21655b}
+    .inBattle #bulletinBtn {display:none}
+    @media(pointer:coarse),(max-width:680px){
+      #bulletinBtn {top:calc(var(--pad) + 142px);padding:9px 11px;font-size:13px}
+    }
+    @media(max-height:500px) and (max-width:960px){
+      #bulletinBtn {top:calc(var(--pad) + 111px)}
+    }
+    #bulletin {padding:0;border:1px solid #ffe6a8;border-radius:21px;width:min(500px,92vw);background:#fcf7e9;color:#153c38;box-shadow:0 22px 70px #061d2366}
+    #bulletin::backdrop {background:#061f28aa}
+    #bulletin header {display:flex;align-items:center;justify-content:space-between;background:#123f39;color:white;padding:16px 21px}
+    #bulletin small {color:#ffdc85;letter-spacing:.09em}
+    #bulletin h2 {margin:4px 0 0;font-size:22px}
+    #bulletin button {width:38px;height:38px;border:0;border-radius:50%;background:#ffffff20;color:white;font-size:24px}
+    #bulletin section,#bulletin section * {touch-action:pan-y}
+    #bulletin section {max-height:min(60dvh,510px);overflow:auto;overscroll-behavior:contain;padding:0 22px 12px}
+    #bulletin article {padding:15px 0;border-top:1px solid #dbcfae}
+    #bulletin h3 {margin:0;font-size:16px;display:flex;align-items:center;gap:8px}
+    #bulletin h3:before {content:"";width:5px;height:16px;border-radius:4px;background:#db9b30}
+    #bulletin article div {background:#e5efdf;border-radius:9px;margin-top:9px;padding:9px 12px;font-size:13px;line-height:1.65;font-weight:500}
+    #bulletin article b {color:#13604c;margin-right:8px}
+    #bulletin time {margin-left:auto;font-size:12px;color:#546b65;font-weight:500}
+    #bulletin p {margin:6px 0 0;font-size:14px;font-weight:500;line-height:1.65;color:#34544f}
 </style>
   <div id="game"></div>
   <div id="smokeVeil" hidden></div>
@@ -885,6 +915,9 @@
     <div id="throwHint" hidden></div>
     <div id="blastWarning" hidden></div>
     <button id="matchHud" hidden></button>
+    <button id="bulletinBtn" aria-haspopup="dialog" aria-controls="bulletin">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h5l12-5v16L8 15H3zM8 9v6l2 6H6l-2-6"/></svg>公示栏
+    </button>
     <a id="onlineBtn" hidden href="#play" title="和朋友跨网同游">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8.5" cy="7.5" r="3.5"/><path d="M2 20v-1a6.5 5 0 0 1 13 0v1M15.5 4.5a3.5 3.5 0 0 1 0 6.7M18 14a5.5 5.5 0 0 1 4 5v1"/></svg>
       <span id="onlineLabel">好友联机</span>
@@ -988,6 +1021,10 @@
   <div id="reticle" hidden></div>
   <button id="mjDoor" hidden>竹影牌室 · R 打川麻</button>
   <button id="liftCall" hidden>R · 乘坐电梯</button>
+  <dialog id="bulletin" aria-labelledby="bulletinTitle">
+    <header><div><small>东校漫游 · 最近 24 小时</small><h2 id="bulletinTitle">校园公示栏</h2></div><button aria-label="关闭公示栏" autofocus>×</button></header>
+    <section tabindex="0" aria-label="更新内容"></section>
+  </dialog>
   <dialog id="liftPanel" aria-label="筱园 B 座电梯">
     <span id="liftTitle">筱园 B 座 · 请选择楼层</span>
     <div id="liftFloors"></div>

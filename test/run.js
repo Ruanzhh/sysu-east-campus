@@ -66,6 +66,32 @@ try {
         assert.equal(await page.locator('#tag').isVisible(), false)
       }
       await checkRoaming()
+      const bulletin = page.locator('#bulletin')
+      for (const [width, height] of [
+        [390, 844],
+        [740, 360],
+        [960, 640],
+      ]) {
+        await page.setViewportSize({ width, height })
+        await page.locator('#bulletinBtn').click()
+        assert.ok(await bulletin.isVisible())
+        assert.ok(await bulletin.locator('article').count())
+        assert.ok(
+          await bulletin
+            .locator('article')
+            .evaluateAll((rows) =>
+              rows.every((row) => row.querySelector('span')?.textContent.length > 5),
+            ),
+        )
+        assert.ok(await bulletin.evaluate((el) => el.scrollWidth <= el.clientWidth))
+        await bulletin.locator('article').last().scrollIntoViewIfNeeded()
+        await page.keyboard.press('m')
+        assert.equal(await page.locator('#panel').isVisible(), false)
+        if (width === 390) await bulletin.locator('button').click()
+        else if (width === 740) await page.mouse.click(2, 2)
+        else await page.keyboard.press('Escape')
+        await bulletin.waitFor({ state: 'hidden', timeout: 5000 })
+      }
       assert.equal(await page.locator('#scenery optgroup').first().getAttribute('label'), '楼内漫游')
       assert.ok((await page.locator('#scenery optgroup[label="楼内漫游"] option').count()) >= 48)
       await page.keyboard.press('m')
