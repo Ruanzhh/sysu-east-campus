@@ -2060,14 +2060,20 @@ function runScenarios() {
     }, () => 0.5)
     x = spot.x
     z = spot.z - 23
-    for (let i = 0; i < 21; i++) visitor.step(1, true, x, z, 0)
-    z = spot.z - 2
+    for (let i = 0; i < 190; i++) visitor.step(0.1, true, x, z, 0)
+    if (visitor.position) throw Error('superfish 提前出现')
+    for (let i = 0; i < 35; i++) visitor.step(0.1, true, x, z, 0)
+    const p = visitor.position
+    if (!p || hypot(p.x - spot.x, p.z - spot.z) < 1 || terrain(mu(p.x), mw(p.z)) < 220 ||
+      collision(p.x, p.z)) throw Error('superfish 未沿路跳跃')
+    x = p.x
+    z = p.z - 2
     for (let i = 0; i < 12; i++) visitor.step(0.1, true, x, z, 0)
     if (hits) throw Error('superfish 隔墙攻击')
     blocked = false
     for (let i = 0; i < 12; i++) visitor.step(0.1, true, x, z, 0)
     simulate(0)
-    if (hits !== 1 || riding || collision(x, z) || !region().includes('D504') || superfishAllowed())
+    if (hits !== 1 || visitor.position || riding || collision(x, z) || !region().includes('D504') || superfishAllowed())
       throw Error('superfish 传送落点异常 ' + [hits, region()])
     walk(b.t, b.rooms[3].gate, 4, b.base + 4 * pitchY)
     home()
