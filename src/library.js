@@ -60,7 +60,9 @@ export function buildLibrary() {
     alloy = 0xa9b5b5,
     lip = 0xe2c0a2
   readingRooms(rise + floorH)
-  box(0x815044, 0, 31.63, (southRear + 5) / 2, 93.8, 7.14, southRear - 5)
+  // Keep the stairwell clear through the upper stacks.
+  for (const j of [-1, 1])
+    box(0x815044, j * 46.94, 31.63, (southRear + 5) / 2, 0.12, 7.14, southRear - 5)
   for (const j of [-1, 1]) {
     block(30 * j, 1, 34, 7, 36)
     block(j * 28.1, (southRear + 91) / 2, 37.8, 91 - southRear, 37)
@@ -80,7 +82,13 @@ export function buildLibrary() {
   roof.closePath()
   const eye = new T.Path()
   eye.absellipse(0, -4.6, 10.05, 10.05, 0, tau, true)
-  roof.holes.push(eye)
+  const hatch = new T.Path()
+  hatch.moveTo(-20.45, -35.5)
+  hatch.lineTo(-15.35, -35.5)
+  hatch.lineTo(-15.35, -28.78)
+  hatch.lineTo(-20.45, -28.78)
+  hatch.closePath()
+  roof.holes.push(eye, hatch)
   const rg = new T.ExtrudeGeometry(roof, { depth: 1.85, bevelEnabled: false, curveSegments: 48 })
   mesh(rg, sandstone, 0, 34.6, 0, 1, 1, 1, 0, -pi / 2)
   box(0xc28b72, 0, 36.56, -6.91, 94, 0.22, 0.36)

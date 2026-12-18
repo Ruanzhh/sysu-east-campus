@@ -58,7 +58,7 @@ export function buildingTest({ blocks, collision, indoorHeight, floorAt, isEntry
     for (const s of p.stairs || []) {
       const a = s.z - s.dir * 1.4,
         b = s.z + s.dir * (s.run + 1.09)
-      for (let i = s.first; i < p.levels.length - 1; i++) {
+      for (let i = s.first; i < p.levels.length; i++) {
         const x = s.x - s.half * 0.5,
           X = s.x + s.half * 0.5
         both(
@@ -70,7 +70,7 @@ export function buildingTest({ blocks, collision, indoorHeight, floorAt, isEntry
             [X, a],
           ],
           p.levels[i],
-          p.levels[i + 1],
+          p.levels[i + 1] ?? p.h,
           i + 1 + '楼梯',
         )
         flights++

@@ -218,7 +218,25 @@ export function createSuperfish(
     lifetime = firing = 0
     delay = 35 + random() * 50
   }
-  function step(dt, allowed, x, z, heading) {
+  let snapshot
+  function step(dt, allowed, x, z, heading, remote) {
+    snapshot = undefined
+    if (remote) {
+      lifetime = firing = 0
+      const data = remote.state?.[0]
+      if (remote.hide || data?.[0] !== 4) {
+        if (model) model.root.visible = false
+        return
+      }
+      const [, a, h, b, angle, tx, ty, tz, shot, t, lift, bend] = data.map((n) => n / 100)
+      model ??= kangaroo()
+      model.root.visible = true
+      model.root.position.set(a, h, b)
+      model.root.rotation.y = angle
+      model.pose(tx, ty, tz, shot > 0, t, lift, bend)
+      return
+    }
+    if (model && !lifetime) model.root.visible = false
     if (!allowed) {
       if (lifetime) vanish()
       return
@@ -273,10 +291,19 @@ export function createSuperfish(
       return
     }
     if (firing) model.root.rotation.y = atan2(x - p.x, z - p.z)
+    snapshot = [
+      [
+        4,
+        ...[p.x, p.y, p.z, model.root.rotation.y, x, y, z, firing, clock, lift, bend].map((n) =>
+          Math.round(n * 100),
+        ),
+      ],
+    ]
     model.pose(x, y, z, firing > 0, clock, lift, bend)
   }
   return {
     step,
+    snapshot: () => snapshot,
     get position() {
       return model?.root.visible ? model.root.position : null
     },

@@ -21,7 +21,7 @@ export function playUntil(s, tick, expiry) {
   const { game, held, edges, queue } = s
   const step = game.sport ? ballStep : fightStep
   while (game.tick < tick && game.stage !== 'end') {
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < queue.length; i++) {
       const list = queue[i]
       while (list.length && list[0][0] <= game.tick + 1) {
         const [, bits, pressed] = list.shift()
@@ -31,7 +31,7 @@ export function playUntil(s, tick, expiry) {
       if (expiry && game.tick >= expiry[i]) held[i] = 0
     }
     step(game, held, edges)
-    edges[0] = edges[1] = 0
+    edges.fill(0)
   }
 }
 

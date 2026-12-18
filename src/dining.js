@@ -396,8 +396,10 @@ function stairwell(pane) {
     flight(outer, returnAt, end, sill + half)
     flight(inner, end, returnAt, storey(1))
     flight(outer, returnAt, end, storey(1) + half)
+    flight(inner, end, returnAt, storey(2))
+    flight(outer, returnAt, end, storey(2) + half)
     const landing = (turn + returnAt) / 2
-    for (const y of [sill + half, storey(1) + half]) {
+    for (const y of [sill + half, storey(1) + half, storey(2) + half]) {
       box(trim, mid, y - 0.17, z(landing), width, 0.34, returnAt - turn)
       rail([left, y, z(turn)], [left, y, z(returnAt)], 1, 2)
     }
@@ -408,8 +410,8 @@ function stairwell(pane) {
     rail([inner - width / 4, sill, z(turn)], [right, sill, z(turn)])
     rail([left, storey(1) + half, z(turn)], [right, storey(1) + half, z(turn)], 1.06, 5)
     block(mid, z(turn), width, 0.09, 1.19, '', storey(1) + half)
-    rail([mid, storey(2), z(end)], [right, storey(2), z(end)])
-    block(inner, z(end), width / 2, 0.12, 1.19, '', storey(2))
+    rail([mid, roof, z(end)], [right, roof, z(end)])
+    block(inner, z(end), width / 2, 0.12, 1.19, '', roof)
     for (const x of [left + 0.19, right - 0.21])
       for (const d of [turn + 0.48, end + 0.15]) {
         box(trim, x, roof / 2, z(d), 0.48, roof, 0.48)
@@ -429,9 +431,9 @@ function stairwell(pane) {
     sign('↑ 3F  五饭', inner, storey(1) + 3.97, z(end - 0.137), 2.56, 0.48, dir > 0 ? 0 : pi)
     box(0x28504a, inner, storey(1) + 3.97, z(end - 0.21), 2.6, 0.53, 0.13)
   }
-  box(trim, mid, roof - 0.092, H, width + 0.3, 0.38, cz - 2 * turn + 0.44)
+  box(trim, mid, roof - 0.19, H, width + 0.3, 0.38, span)
   for (let j = 0; j < 9; j++) {
-    const z = turn + (j * (cz - 2 * turn)) / 8
+    const z = end + (j * span) / 8
     box(0xe4decb, mid, roof - 0.35, z, width, 0.21, 0.21)
     for (let k = 0; k < 3; k++) cyl(light, left + 1.43 + k * 2.45, roof - 0.286, z + 0.63, 0.155, 0.06)
   }

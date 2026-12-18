@@ -82,6 +82,8 @@ function snapshot(state, reply) {
     p.nightReady,
     p.playing,
     p.ghost,
+    p.entities?.length,
+    p.entities?.[0]?.[0] === 4 && p.entities[0][8] > 0,
     p.driver,
     p.trip,
     p.pose[4],
@@ -186,7 +188,7 @@ export class RoomHub {
       key <= 0 ||
       !data ||
       typeof data.op !== 'string' ||
-      encoder.encode(JSON.stringify(data)).length > 768
+      encoder.encode(JSON.stringify(data)).length > 960
     )
       return ws.close(1008, 'invalid')
     const count = this.pending.get(ws) || 0
@@ -208,7 +210,7 @@ export class RoomHub {
         })
         // A client without a socket still relies on frequent committed poses.
         body.streaming = body.players.every((u) => connected.has(u.id))
-      } else if (response.ok && data.op === 'duel' && data.cmd !== 'keys') {
+      } else if (response.ok && data.op === 'duel' && data.cmd !== 'keys' && data.cmd !== 'watch') {
         this.refresh(ws)
       }
       send(ws, [key, response.status, body])

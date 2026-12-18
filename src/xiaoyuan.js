@@ -50,7 +50,7 @@ function set(t, y, inside = false) {
 // Continuous walls use one barrier for all floors. Furniture, railings at
 // openings and the ends of the stair runs have explicit vertical bounds.
 function wall(x, z, w, d) {
-  block(x, z, w, d, top + 5, '筱园 2 号')
+  block(x, z, w, d, top + placement.level, '筱园 2 号')
 }
 function beam(x0, y0, x1, y1, z, h, d, c) {
   mesh(
@@ -125,7 +125,7 @@ function shell(w) {
     depth: 0.25,
     bevelEnabled: false,
   })
-  const cap = new T.ExtrudeGeometry(planShape(w.outline, []), { depth: 0.38, bevelEnabled: false })
+  const cap = new T.ExtrudeGeometry(planShape(w.outline, w.holes), { depth: 0.38, bevelEnabled: false })
   set(w.t, w.base)
   // Leave two real voids in every suspended slab. A solid plinth below
   // the first storey meets the falling site without a floating foundation.
@@ -369,7 +369,10 @@ function riverCrossing(l) {
   set(l.t, 0)
   for (const side of [-1, 1]) {
     const z = side * (h - 0.12)
-    for (const [a, b] of [[0, l.crossing - half], [l.crossing + half, l.length]]) {
+    for (const [a, b] of [
+      [0, l.crossing - half],
+      [l.crossing + half, l.length],
+    ]) {
       const x = (a + b) / 2
       const width = b - a
       const ceiling = l.from.base + pitchY
@@ -379,17 +382,15 @@ function riverCrossing(l) {
       box(0x3f6470, x, 2.04, z, width, 1.8, 0.16)
       box(stone, x, 2.44, z, width, 0.08, 0.22)
       const bays = Math.ceil(width / 2.8)
-      for (let i = 0; i <= bays; i++)
-        box(brick, a + (i * width) / bays, 2.04, z, 0.32, 1.86, 0.27)
+      for (let i = 0; i <= bays; i++) box(brick, a + (i * width) / bays, 2.04, z, 0.32, 1.86, 0.27)
       box(brick, x, (ceiling + 2.93) / 2, z, width, ceiling - 2.93, 0.26)
     }
   }
   box(tile, l.length / 2, rise / 2, 0, l.length, rise, 2 * h)
   for (const side of [-1, 1]) {
-    set(frame(t, 0, 0, side * pi / 2), 0)
+    set(frame(t, 0, 0, (side * pi) / 2), 0)
     beam(h, rise / 2, h + run, -rise / 2, 0, rise, 2 * half, tile)
-    for (const j of [-1, 1])
-      beam(h, rise, h + run, 0, j * (half - 0.09), 0.02, 0.16, cream)
+    for (const j of [-1, 1]) beam(h, rise, h + run, 0, j * (half - 0.09), 0.02, 0.16, cream)
   }
 }
 function bridge(l) {
@@ -500,15 +501,12 @@ function stairwell(w, well) {
   wall(length, 0, 0.16, half * 2)
   box(0xe7d8c1, length, top / 2, 0, 0.16, top, half * 2)
   wall(run / 2, 0, run, 0.1)
-  // Seal the under-stair void and the missing upward lane on the top floor.
+  // Seal the under-stair void only.
   block(0, -half / 2, 0.16, half, 2.46, '', w.base)
   box(0xc7b8a1, 0, 1.22, -half / 2, 0.16, 2.44, half)
-  block(0, half / 2, 0.16, half, 1.1, '', w.base + top - pitchY)
-  box(cream, 0, top - pitchY + 0.53, half / 2, 0.15, 1.06, half)
-  box(steel, 0, top - pitchY + 1.1, half / 2, 0.2, 0.08, half)
   for (let i = 0; i < storeys; i++) {
     set(well, w.base + i * pitchY)
-    if (i < storeys - 1) {
+    {
       box(tile, (run + length) / 2, mid - 0.115, 0, length - run, 0.23, half * 2)
       box(0xf6ce78, run + 0.12, mid + 0.006, 0, 0.18, 0.01, half * 2 - 0.12)
       for (const j of [-1, 1]) {
@@ -545,7 +543,7 @@ function stairwell(w, well) {
       box(cream, (length + run) / 2, mid + 1.19, s, length - run, 0.13, 0.04)
       box(0x85523d, (length + run) / 2, mid + 0.09, s, length - run, 0.18, 0.04)
     }
-    if (i === storeys - 1) continue
+
     box(0xcee2d6, length - 0.11, mid + 1.52, 0, 0.09, 2.45, 5.1)
     sign(
       '← ' + (i + 2) + 'F     ' + (i + 1) + 'F →',

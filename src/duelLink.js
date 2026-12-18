@@ -1,3 +1,4 @@
+import { sportAt } from './venues.js'
 import { $ } from './engine.js'
 import { prediction } from './duelTimeline.js'
 
@@ -18,7 +19,39 @@ export function duelLink({ canPlay, begin, exit, toast }) {
   notice.hidden = true
   notice.innerHTML = '<span></span><button id="duelYes">应战</button><button id="duelNo">婉拒</button>'
   document.body.append(notice)
+  let info
+  const lobby = document.createElement('div')
+  $('duelChoice').parentElement.after(lobby)
+  function renderTeams() {
+    lobby.replaceChildren()
+    if (!room || session) return
+    const button = (text, cmd, data = {}) => {
+      const b = document.createElement('button')
+      b.textContent = text
+      b.disabled = loading
+      b.onclick = () => command({ cmd, id: info?.id, ...data })
+      lobby.append(b)
+    }
+    if (info?.phase === 'live') {
+      if (!info.ids.includes(me))
+        button('观战 · ' + ({ football: '足球', basketball: '篮球' }[info.sport] || '擂台'), 'watch')
+      return
+    }
+    const pose = roster.find((p) => p.id === me)?.pose
+    const sport = pose && sportAt(pose)
+    const team = info?.phase === 'lineup' ? info : null
+    if (team?.ids.includes(me)) button('退出报名', 'withdraw')
+    if (!sport || (team && team.sport !== sport) || info?.phase === 'offer') return
+    for (const [i, name] of ['蓝队', '红队'].entries()) {
+      const names = team?.ids
+        .filter((_, k) => team.teams[k] === i)
+        .map((id) => roster.find((p) => p.id === id)?.name || '玩家')
+      button('报名' + name + ' · ' + (names?.join('、') || '空位'), 'signup', { team: i, sport })
+    }
+    if (team?.ids[0] === me && new Set(team.teams).size === 2) button('开始比赛', 'kickoff', { sport })
+  }
   function showOffer() {
+    renderTeams()
     if (!offer || session || !canPlay()) {
       notice.hidden = true
       return
@@ -90,7 +123,10 @@ export function duelLink({ canPlay, begin, exit, toast }) {
     s.pending = true
     // Retry the same numbered input after an uncertain response. A lost reply
     // cannot spend a second power bar or duplicate a short button press.
-    const cmd = s.retry || { cmd: 'keys', id: s.id, seq: ++s.seq, ...s.predict.take(sent) }
+    const cmd =
+      s.slot < 0
+        ? { cmd: 'watch', id: s.id }
+        : s.retry || { cmd: 'keys', id: s.id, seq: ++s.seq, ...s.predict.take(sent) }
     s.retry = cmd
     try {
       const reply = await room.duel(cmd)
@@ -120,7 +156,7 @@ export function duelLink({ canPlay, begin, exit, toast }) {
   function start(packet) {
     if (session || !packet.game) return
     if (!canPlay()) {
-      room.duel({ cmd: 'quit', id: packet.id }).catch(() => {})
+      if (packet.ids.includes(me)) room.duel({ cmd: 'quit', id: packet.id }).catch(() => {})
       return
     }
     notice.hidden = true
@@ -134,7 +170,7 @@ export function duelLink({ canPlay, begin, exit, toast }) {
       ping: 0,
     })
     receive(s, packet)
-    begin(packet.people, s.slot, packet.sport)
+    begin(packet.people, s.slot, packet.sport, packet.game.controllers)
     if (!s.done) schedule(s, 0)
   }
   async function command(cmd) {
@@ -183,7 +219,7 @@ export function duelLink({ canPlay, begin, exit, toast }) {
       room = client
       me = packet.self
       roster = packet.players
-      const info = packet.duel
+      info = packet.duel
       if (loading || session) return
       if (!info?.ids.includes(me)) {
         if (offer) message('约战已结束或对方已婉拒')
@@ -201,7 +237,7 @@ export function duelLink({ canPlay, begin, exit, toast }) {
     },
     keys(held, pressed) {
       const s = session
-      if (!s || s.done) return
+      if (!s || s.done || s.slot < 0) return
       s.predict.input(held, pressed, performance.now())
       if (!s.pending) schedule(s, 0)
     },
@@ -212,7 +248,8 @@ export function duelLink({ canPlay, begin, exit, toast }) {
       return s
     },
     leave() {
-      if (session && !session.done) room?.duel({ cmd: 'quit', id: session.id }).catch(() => {})
+      if (session && session.slot >= 0 && !session.done)
+        room?.duel({ cmd: 'quit', id: session.id }).catch(() => {})
       detach()
       room?.wake()
     },

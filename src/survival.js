@@ -1,3 +1,4 @@
+import { celebrate } from './victory.js'
 import { endingScene } from './nightEnding.js'
 import { nightGame } from './night.js'
 import { drops } from './drops.js'
@@ -87,6 +88,19 @@ export function survival({
   wall.position.set(0, 14, -90)
   wall.visible = false
   scene.add(wall)
+  let observing = false
+  const spectate = document.createElement('button')
+  spectate.hidden = true
+  $('battleCard').before(spectate)
+  spectate.onclick = () => {
+    if (observing) reset()
+    else if (canEnter()) {
+      observing = true
+      night = picker.value === 'night'
+      signed = true
+    } else return toast('请先结束其他活动')
+    wake()
+  }
   let suggestedMode
   const picker = $('roomMode')
   function showMode(active = false) {
@@ -141,6 +155,8 @@ export function survival({
   function reset() {
     ending.close()
     watchingExit = false
+    observing = false
+    spectate.hidden = true
     const was = round
     horror.reset()
     night = false
@@ -186,6 +202,7 @@ export function survival({
     },
     reset,
     message() {
+      if (observing) return {}
       if (ending.open) return { round, night }
       const pause = command
       command = undefined
@@ -208,7 +225,11 @@ export function survival({
       }
     },
     update({ players, self, match: m }, initial = false, oneWay = 0) {
-      const me = players.find((p) => p.id === self)
+      let me = players.find((p) => p.id === self)
+      if (observing && (me.playing || (!round && (!m.round || !canEnter())))) reset()
+      spectate.hidden = !m.round || me.playing
+      spectate.textContent = observing ? '退出观战' : '进入观战'
+      if (observing) me = { ...me, playing: true, ghost: true }
       if (initial && !m.round && me.nightReady) {
         night = signed = true
       }
@@ -219,6 +240,7 @@ export function survival({
       // escape can finish the room in the very same response as the exit.
       if (
         night &&
+        !observing &&
         round &&
         !declined &&
         !out &&
@@ -236,6 +258,7 @@ export function survival({
         return
       }
       if (round && round !== m.round) {
+        if (!night && winnerName) celebrate(players.find((p) => p.id === m.winner))
         reset()
         toast(m.night ? horror.ending(m.night) : winnerName ? '本局胜者 · ' + winnerName : '本局结束')
       }
@@ -244,7 +267,7 @@ export function survival({
         declined = out = !signed || night !== !!m.night || !canEnter()
         signed = false
         if (!out) {
-          enter(m.spawn, night, me.seat)
+          enter(m.spawn ?? 0, night, me.seat)
           if (night) horror.begin(round, me)
         } else {
           wake()
@@ -298,7 +321,9 @@ export function survival({
         loot.reset()
         ghost = true
         spectral(true)
-        toast(me.escaped ? '成功逃出 · 观战' : '已淘汰 · 幽灵观战')
+        toast(
+          observing ? '正在观战 · 点击切换视角' : me.escaped ? '成功逃出 · 观战' : '已淘汰 · 幽灵观战',
+        )
       }
       if (!ghost) {
         hero.hp = m.health

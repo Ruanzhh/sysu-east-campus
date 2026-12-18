@@ -147,14 +147,24 @@ court.steps = [
   approach(frame(court.t, 0, 0, pi / 2), court.from.base, court.half, court.length, 0.7),
   approach(frame(court.t, court.length, 0, -pi / 2), court.to.base, court.half, court.length, 0.7),
 ]
-court.paving = corners(court.t, 0, -court.half, court.length, court.half).flatMap(([x, z]) => [mu(x), mw(z)])
+court.paving = corners(court.t, 0, -court.half, court.length, court.half).flatMap(([x, z]) => [
+  mu(x),
+  mw(z),
+])
 // The raised crossing is part of the road, not a stair or an indoor floor.
 const inner = frame(court.t, court.crossing, 0)
 const outer = frame(riverside.t, riverside.crossing, 0)
 const turn = frame(outer, 0, 13)
 const bankRoad = frame(outer, 0, -13)
 export const courtPath = [
-  640, mw(inner.z), 525, mw(inner.z), mu(turn.x), mw(turn.z), mu(bankRoad.x), mw(bankRoad.z),
+  640,
+  mw(inner.z),
+  525,
+  mw(inner.z),
+  mu(turn.x),
+  mw(turn.z),
+  mu(bankRoad.x),
+  mw(bankRoad.z),
 ]
 riverside.ramp = { t: outer, half: 2.8, rise: riverside.from.base, run: 4.5 }
 export function crossingHeight(x, z) {
@@ -218,13 +228,13 @@ export function locateSchool(x, z, hint = 0, margin = 0) {
       // trigger. Find the nearest instance of this tread on the stairs.
       const n = clamp(Math.ceil((s * stair.steps) / stair.run), 0, stair.steps)
       const h = (v > 0 ? n : 2 * stair.steps - n) * riser
-      const floor = levelOf(w.base + h, hint, storeys - 1)
+      const floor = levelOf(w.base + h, hint, storeys)
       return { w, y: w.base + floor * pitchY + h, floor, well }
     }
     // A101 is a single tall hall. Only its side foyer has an upper room.
     if (!inside && q >= annex.lobby)
       return { w, y: w.base + auditoriumHeight(q, d), floor: 0, lecture: true }
-    const floor = levelOf(w.base, hint, inside ? storeys : 2)
+    const floor = levelOf(w.base, hint, inside ? storeys + 1 : 2)
     return { w, y: w.base + floor * pitchY, floor, lecture: !inside }
   }
   for (const link of links) {

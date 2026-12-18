@@ -198,16 +198,22 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
         typeof match.pick === 'string' &&
         /^d[0-5].$/.test(match.pick) &&
         dropSlots.includes(match.pick[2])
-      if (!pose[4] && (dropped || (item && !pose[5]))) {
+      if (!pose[4] && (dropped || item)) {
         const path = dropped ? '$.' + match.pick.slice(0, 2) : '$.s' + item.id
         const slot = dropped ? path + '.' + match.pick[2] : path
         const kind = item && kindAt(item.id, match.round)
         const source = dropped
           ? 'json_extract(loot,?) AS bundle,json_extract(loot,?) AS x,json_extract(loot,?) AS z,json_extract(loot,?) AS level'
-          : 'json_array(?,?) AS bundle,? AS x,? AS z,0 AS level'
+          : 'json_array(?,?) AS bundle,? AS x,? AS z,? AS level'
         const params = dropped
           ? [slot, path + '.x', path + '.z', path + '.level']
-          : [kind, tank[kind] ?? capacity[kind] ?? (kind === 'kit' ? 1 : 0), item.x, item.z]
+          : [
+              kind,
+              tank[kind] ?? capacity[kind] ?? (kind === 'kit' ? 1 : 0),
+              item.x,
+              item.z,
+              item.level ?? 0,
+            ]
         const weapon = "kind IN ('glove','spark','sniper')"
         const fill = weapon + " AND gear<>'hand' AND spare='hand'"
         batch.push(
@@ -291,7 +297,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
 
 // Waiting time (s), contraction time (s), target radius (m).
 const phases = [
-  [60, 60, 700],
+  [75, 60, 700],
   [45, 45, 400],
   [30, 40, 200],
   [25, 30, 80],

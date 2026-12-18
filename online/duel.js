@@ -50,9 +50,10 @@ function acceptInput(s, i, msg) {
 }
 function finish(s, now, loser, reason) {
   if (s.phase !== 'live') return
-  if (loser !== undefined) (s.sport ? leaveBallMatch : forfeit)(s.game, loser, reason)
+  if (loser !== undefined)
+    (s.sport ? leaveBallMatch : forfeit)(s.game, s.teams?.[loser] ?? loser, reason)
   s.phase = 'result'
-  s.received = [false, false]
+  s.received = s.ids.map(() => false)
   s.until = now + resultTTL
 }
 function absent(s, rows, now) {
@@ -64,11 +65,20 @@ export function duelSummary(raw, now) {
   if (!raw) return null
   const s = JSON.parse(raw)
   if (now >= s.until) return null
-  return { id: s.id, ids: s.ids, sport: s.sport, phase: s.phase, rev: s.rev, ms: s.until - now }
+  return {
+    id: s.id,
+    ids: s.ids,
+    teams: s.teams,
+    sport: s.sport,
+    phase: s.phase,
+    rev: s.rev,
+    ms: s.until - now,
+  }
 }
 const display = (s, who) => ({
   id: s.id,
   ids: s.ids,
+  teams: s.teams,
   sport: s.sport,
   phase: s.phase,
   rev: s.rev,
@@ -99,6 +109,31 @@ function transition(old, rows, me, msg, now) {
       }
     } else if (now >= s.until || (s.phase === 'offer' && lost >= 0)) s = null
   }
+  if (s?.phase === 'lineup') {
+    for (let j = s.ids.length - 1; j >= 0; j--) {
+      const p = rows.find((r) => r.uid === s.ids[j])
+      if (!eligible(p) || sportAt(JSON.parse(p.pose)) !== s.sport) {
+        s.ids.splice(j, 1)
+        s.teams.splice(j, 1)
+      }
+    }
+    if (!s.ids.length) s = null
+  }
+  if (msg.cmd === 'signup') {
+    if (!isSport(msg.sport) || !valid(msg.team, 1)) return invalid
+    if (!eligible(me) || sportAt(JSON.parse(me.pose)) !== msg.sport) return { error: 'venue' }
+    if (!s || s.phase === 'result')
+      s = { id: freshToken(), phase: 'lineup', ids: [], teams: [], sport: msg.sport, rev: 0 }
+    if (s.phase !== 'lineup' || s.sport !== msg.sport) return busy
+    let j = s.ids.indexOf(self)
+    if (s.teams.filter((t, k) => t === msg.team && k !== j).length >= (s.sport === 'football' ? 3 : 2))
+      return busy
+    if (j < 0) j = s.ids.push(self) - 1
+    s.teams[j] = msg.team
+    s.until = now + 120000
+    s.rev++
+    return { state: s, reply: display(s, j) }
+  }
   if (msg.cmd === 'offer') {
     if (msg.sport !== undefined && !isSport(msg.sport)) return invalid
     if (!peer || peer === me) return invalid
@@ -125,12 +160,23 @@ function transition(old, rows, me, msg, now) {
   }
   if (!s || s.id !== msg.id) return { error: 'stale' }
   const i = s.ids.indexOf(self)
+  if (msg.cmd === 'watch' && i < 0 && eligible(me) && s.game) return { reply: display(s, -1) }
+  if (s.phase === 'lineup') {
+    if (i < 0) return { error: 'denied' }
+    if (msg.cmd === 'withdraw') {
+      s.ids.splice(i, 1)
+      s.teams.splice(i, 1)
+      s.rev++
+      return { state: s.ids.length ? s : null, reply: { closed: true } }
+    }
+    if (msg.cmd !== 'kickoff' || i !== 0 || new Set(s.teams).size !== 2) return invalid
+  }
   if (i < 0) return { error: 'denied' }
   if (msg.cmd === 'cancel' && s.phase === 'offer') return { state: null, reply: { closed: true } }
-  if (msg.cmd === 'accept') {
-    if (i !== 1) return { error: 'denied' }
+  if (msg.cmd === 'accept' || msg.cmd === 'kickoff') {
+    if (s.phase !== 'lineup' && (i !== 1 || msg.cmd !== 'accept')) return { error: 'denied' }
     if (msg.sport !== s.sport) return invalid
-    if (s.phase === 'offer') {
+    if (s.phase === 'offer' || s.phase === 'lineup') {
       const pair = s.ids.map((id) => rows.find((p) => p.uid === id))
       if (!pair.every(eligible)) return busy
       if (s.sport && pair.some((p) => sportAt(JSON.parse(p.pose)) !== s.sport)) return { error: 'venue' }
@@ -144,14 +190,18 @@ function transition(old, rows, me, msg, now) {
         game: s.sport ? ballMatch(s.sport) : matchState(),
         start: 0,
         clock: 0,
-        through: [null, null],
-        queue: [[], []],
-        seen: [now, now],
-        seq: [0, 0],
-        held: [0, 0],
-        edges: [0, 0],
+        through: pair.map(() => null),
+        queue: pair.map(() => []),
+        seen: pair.map(() => now),
+        seq: pair.map(() => 0),
+        held: pair.map(() => 0),
+        edges: pair.map(() => 0),
         until: now + grace,
       })
+      if (s.teams)
+        s.game.controllers = s.teams.map(
+          (t, j) => t + 2 * s.teams.slice(0, j).filter((v) => v === t).length,
+        )
     }
   } else if (msg.cmd === 'quit' || msg.cmd === 'cancel') {
     finish(s, now, i, '认输')
@@ -171,7 +221,7 @@ function transition(old, rows, me, msg, now) {
         s.seq[i] = msg.seq
         acceptInput(s, i, msg)
         s.seen[i] = now
-        if (!s.start && s.seq[0] && s.seq[1]) s.start = now
+        if (!s.start && s.seq.every(Boolean)) s.start = now
         s.until = Math.max(...s.seen) + grace
         advance(s, now)
         if (s.game.stage === 'end') finish(s, now)

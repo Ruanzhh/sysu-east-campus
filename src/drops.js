@@ -161,7 +161,7 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
         items = supplies.map((p) => {
           const kind = kindAt(p.id, m.round)
           const mesh = templates[kind].clone()
-          mesh.position.set(p.x, ground.floorAt(p.x, p.z, 0), p.z)
+          mesh.position.set(p.x, p.level ?? ground.floorAt(p.x, p.z, 0), p.z)
           group.add(mesh)
           return { ...p, mesh, kind }
         })
@@ -189,6 +189,7 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
           '<kbd>' + (i + 1) + '</kbd><span>' + title + '</span><b>' + (ammo ? '×' + ammo : '') + '</b>'
         if (b.innerHTML !== content) b.innerHTML = content
       })
+      const changed = state && state.taken.length !== m.taken.length
       state = m
       const bags = new Map(m.drops?.map((p) => [p.id, p]))
       items = items.filter((p) => {
@@ -209,6 +210,7 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
       }
       const taken = new Set(m.taken)
       for (const p of items) p.taken = taken.has(p.id)
+      if (changed) refreshMap()
       heal.disabled = !m.kits || m.health >= 100
       heal.querySelector('b').textContent = '×' + m.kits
     },
@@ -268,15 +270,35 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
       for (const p of items) {
         if (p.taken) continue
         if (full) counts[p.kind] = (counts[p.kind] || 0) + 1
+        const rare = p.kind === 'car' || p.kind === 'sniper'
+        if (full && rare) {
+          c.save()
+          c.translate(p.x, p.z)
+          c.scale(1 / s, 1 / s)
+          c.beginPath()
+          c.arc(0, 0, 18, 0, Math.PI * 2)
+          c.fillStyle = '#10283b'
+          c.fill()
+          c.lineWidth = 3
+          c.strokeStyle = c.fillStyle = '#' + colors[p.kind].toString(16).padStart(6, '0')
+          c.stroke()
+          c.textAlign = 'center'
+          c.textBaseline = 'middle'
+          c.font = 'bold 23px sans-serif'
+          c.fillText(p.kind === 'car' ? '车' : '狙', 0, 1)
+          c.restore()
+        }
         if (filter && p.kind !== filter) continue
         c.fillStyle = '#' + colors[p.kind].toString(16)
         c.beginPath()
         c.arc(p.x, p.z, (filter ? 10 : full ? 4 : 3) / s, 0, Math.PI * 2)
-        c.fill()
+        if (!full || !rare) c.fill()
         if (filter) {
-          c.lineWidth = 3 / s
-          c.strokeStyle = '#112933'
-          c.stroke()
+          if (!full || !rare) {
+            c.lineWidth = 3 / s
+            c.strokeStyle = '#112933'
+            c.stroke()
+          }
           const d = Math.hypot(p.x - x, p.z - z)
           if (d < distance) {
             distance = d
@@ -313,7 +335,7 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
       $('allLoot').disabled = !filter
       let message = filter
         ? names[filter] + '已被捡完'
-        : '选择一种物资，查看最近的点位。数字为剩余点位数。'
+        : '我 · 当前位置　狙 · 狙击枪　车 · 跑车。选择物资查看最近点位。'
       if (nearest) {
         const angle = Math.atan2(nearest.x - x, z - nearest.z)
         const bearing = ['北', '东北', '东', '东南', '南', '西南', '西', '西北'][
@@ -323,7 +345,7 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
           names[filter] +
           ' · ' +
           (distance < 3 ? '附近' : bearing + ' · 直线 ' + Math.ceil(distance) + ' 米') +
-          (nearest.level ? ' · 楼内' : '') +
+          (nearest.floor ? ' · ' + nearest.floor + ' 楼' : nearest.level ? ' · 楼内' : '') +
           '。小地图黄线指向最近的物资。'
       }
       if (direction.textContent !== message) direction.textContent = message

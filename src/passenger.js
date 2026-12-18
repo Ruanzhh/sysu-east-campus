@@ -157,7 +157,10 @@ export function passengerSeat(
       }
       const [x, z, h] = car.pose
       const upper = !!car.pose[10]
-      const spot = !airborne(car.pose) && deck() === upper && gt.exitSpot(x, z, h, true)
+      const spot =
+        !airborne(car.pose) &&
+        deck() === upper &&
+        gt.exitSpot(x, z, h, true, isHeli(car.pose) ? car.pose[12] : 0)
       if (spot) lastSafe = { ...spot, deck: upper }
       if (!driver) {
         enter(x, z, h)

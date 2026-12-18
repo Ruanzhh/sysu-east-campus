@@ -18,7 +18,7 @@ export function stairHeight(p, x, z, near) {
     const a = (z - s.z) * s.dir
     if (abs(x - s.x) > s.half || a < 0 || a > s.depth) continue
     let best
-    for (let i = s.first; i < p.levels.length - 1; i++) {
+    for (let i = s.first; i < p.levels.length; i++) {
       const f = p.floors[i]
       const steps = Math.ceil(f.height / 0.36)
       const part = clamp(Math.floor((a / s.run) * steps) + 1, 1, steps) / (2 * steps)
@@ -73,14 +73,33 @@ export function floorPlate(p, f, color = 0xe3d5bd, top = 0xf8f1de, customSlab) {
     }
     slab(left, p.w, -p.d, p.d)
   }
-  if (!p.openRoof && f.i === p.levels.length - 1) box(top, 0, f.height - 0.11, 0, p.w * 2, 0.22, p.d * 2)
+  if (f.i === p.levels.length - 1 && (!p.openRoof || p.stairs?.length)) {
+    const old = placement.level
+    placement.level = p.h
+    const cuts = [...(p.stairs || [])].sort((a, b) => a.x - b.x)
+    let left = -p.w
+    const plate = (a, b, c, d) => {
+      if (b > a && d > c) box(top, (a + b) / 2, -0.11, (c + d) / 2, b - a, 0.22, d - c)
+    }
+    for (const s of cuts) {
+      const l = s.x - s.half,
+        r = s.x + s.half,
+        end = s.z + s.dir * s.depth
+      plate(left, l, -p.d, p.d)
+      plate(l, r, -p.d, min(s.z, end))
+      plate(l, r, max(s.z, end), p.d)
+      box(jade, s.x + s.half / 2, 0.012, s.z - s.dir * 0.18, s.half, 0.024, 0.3)
+      left = r
+    }
+    plate(left, p.w, -p.d, p.d)
+    placement.level = old
+  }
   placement.interior = 'flight'
   for (const s of p.stairs ?? []) if (f.i >= s.first) stairs(p, f, s)
   placement.interior = true
 }
 function stairs(p, f, s) {
   const { x, z, run, dir, half, depth } = s
-  const last = f.i === p.levels.length - 1
   const halfH = f.height / 2
   const N = Math.ceil(f.height / 0.36)
   const step = run / N
@@ -92,11 +111,10 @@ function stairs(p, f, s) {
     const X = x + half * j
     partition(f, ivory, X, center, 0.16, depth)
     box(jade, X, 0.78, z, 0.21, 1.56, 0.28)
-    if ((f.i === s.first && j === 1) || (last && j === -1)) {
+    if (f.i === s.first && j === 1) {
       partition(f, 0xb4c8bf, x + (j * half) / 2, z, half, 0.13, 1.1)
       box(iron, x + (j * half) / 2, 1.12, z, half, 0.07, 0.14)
     }
-    if (last) continue
     const y1 = j === -1 ? 0 : f.height
     const dy = (halfH - y1) / N
     for (let k = 0; k < N; k++) {
@@ -121,8 +139,7 @@ function stairs(p, f, s) {
       -dir * axis,
     )
   }
-  if (!last) box(0xe6d4ae, x, halfH - 0.11, z + (dir * (run + depth)) / 2, half * 2, 0.22, depth - run)
-  if (last) box(rail, x, 0.54, z + (dir * run) / 2, 0.1, 1.08, run)
+  box(0xe6d4ae, x, halfH - 0.11, z + (dir * (run + depth)) / 2, half * 2, 0.22, depth - run)
 }
 
 export function liftDoors(p, f, x, z, side = 1) {

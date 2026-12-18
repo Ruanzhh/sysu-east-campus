@@ -11,7 +11,7 @@ function standings(s, now) {
   const done = !!s.start && (elapsed >= limit || s.drivers.every((d) => d.out || d.car.finish))
   return { elapsed, limit, done }
 }
-function pack(s, now, me, error) {
+function pack(s, now, me, error, watch) {
   if (!s) return error ? { error } : undefined
   const { elapsed, limit, done } = standings(s, now)
   const inside = s.drivers.some((d) => d.id === me)
@@ -29,7 +29,7 @@ function pack(s, now, me, error) {
       egret: !!egret,
       retired: !!out,
       out: out || !!(done && !car.finish),
-      car: inside && s.start ? car : undefined,
+      car: (inside || watch === s.id) && s.start ? car : undefined,
     })),
   }
 }
@@ -87,7 +87,7 @@ function apply(s, rows, self, cmd, now) {
     if (!s.drivers.length) s = s.last || null
   }
   const result = (error, one) => ({ s, dirty, error, one })
-  if (!cmd) return result()
+  if (!cmd || cmd.cmd === 'watch') return result()
   const old = s?.drivers.find((d) => d.id === me)
   if (cmd.cmd === 'join') {
     if (self.ready || (self.entered && self.entered === self.started && !self.finished))
@@ -151,7 +151,7 @@ export async function circuitSync(sql, room, rows, self, cmd, now, cutoff) {
   if (!raw && !cmd) return
   for (let attempt = 0; attempt < seats.length + 1; attempt++) {
     const { s, dirty, error, one } = apply(raw ? JSON.parse(raw) : null, rows, self, cmd, now)
-    if (!dirty) return pack(s, now, self.uid, error)
+    if (!dirty) return pack(s, now, self.uid, error, cmd?.cmd === 'watch' ? cmd.id : null)
     // During a race the roster is fixed. Patch only this driver's previous
     // tick, so six simultaneous updates do not overwrite one another.
     const path = one && '$.drivers[' + one.index + ']'
@@ -178,7 +178,14 @@ export async function circuitSync(sql, room, rows, self, cmd, now, cutoff) {
           raw,
         )
     const changed = (await update.all()).results[0]
-    if (changed) return pack(changed.circuit ? JSON.parse(changed.circuit) : null, now, self.uid, error)
+    if (changed)
+      return pack(
+        changed.circuit ? JSON.parse(changed.circuit) : null,
+        now,
+        self.uid,
+        error,
+        cmd?.cmd === 'watch' ? cmd.id : null,
+      )
     rows = (
       await sql(
         `SELECT r.circuit,r.started,r.finished,p.entered,p.ready,

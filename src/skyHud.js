@@ -206,12 +206,12 @@ export function skyHud() {
             : busy
               ? member
                 ? '返回比赛'
-                : '比赛进行中'
+                : '点击观战'
               : '2 – 6 人  /  报名',
     )
     $('skySwitch').disabled = $('skyGT').disabled = $('skyX1').disabled = !!pending
     $('skySolo').disabled = !!pending
-    $('skyFriends').disabled = !!pending || !!(busy && !member)
+    $('skyFriends').disabled = !!pending
     $('skyAgain').disabled = !!pending
     if (phase !== 'lobby' || !waiting) return
     const lead = s.drivers[0].id === id

@@ -150,6 +150,8 @@ export function ballClub({ canPlay, release, style, unlock, audio, toast, openFr
     level = 1,
     game,
     view,
+    watching = false,
+    actor,
     slot = 0,
     fraction = 0,
     overlay = '',
@@ -221,20 +223,32 @@ export function ballClub({ canPlay, release, style, unlock, audio, toast, openFr
     match.inert = homePanel.inert = false
     $('sportActions').replaceChildren()
   }
-  function enter(kind, type, people, index = 0) {
+  function enter(kind, type, people, index = 0, controllers) {
     if (!mode) release()
     if (online()) getLink().leave()
     hide()
     controls.reset()
     mode = type
     sport = kind
-    slot = index
+    watching = index < 0
+    actor = controllers?.[index]
+    slot = watching ? 0 : actor == null ? index : actor % 2
     fraction = eventId = bounce = 0
     lastControls = ''
-    wide = mode === 'pair'
+    wide = watching || !!controllers || mode === 'pair'
     game = ballMatch(kind, type === 'online' ? 'versus' : type, level)
     view ??= ballStage($('courtInk'))
-    view.dress(kind, people ? people.map((p) => p.look) : [style(), 3])
+    view.dress(
+      kind,
+      controllers
+        ? Array.from(
+            { length: kind === 'football' ? 6 : 4 },
+            (_, i) => people[controllers.indexOf(i)]?.look,
+          )
+        : people
+          ? people.map((p) => p.look)
+          : [style(), 3],
+    )
     document.body.classList.add('inClub')
     root.hidden = false
     root.dataset.sport = kind
@@ -247,13 +261,15 @@ export function ballClub({ canPlay, release, style, unlock, audio, toast, openFr
     $('sportEvent').hidden = $('sportBanner').hidden = true
     if (mode !== 'home') {
       unlock()
-      names = people
-        ? people.map((p) => p.name)
-        : mode === 'pair'
-          ? ['青队 1P', '橙队 2P']
-          : mode === 'practice'
-            ? ['命中', '出手']
-            : ['我', '电脑']
+      names = controllers
+        ? ['蓝队', '红队']
+        : people
+          ? people.map((p) => p.name)
+          : mode === 'pair'
+            ? ['蓝队 1P', '红队 2P']
+            : mode === 'practice'
+              ? ['命中', '出手']
+              : ['我', '电脑']
       for (const i of [0, 1]) text($('squad' + i).querySelector('span'), names[i])
       hud(game)
     }
@@ -333,18 +349,22 @@ export function ballClub({ canPlay, release, style, unlock, audio, toast, openFr
     if (overlay === 'end') return exit()
     if (overlay && (overlay !== 'help' || mode === 'home')) return hide()
     if (mode === 'home') return exit()
-    const confirm = online() ? '对局继续计时。现在离开将判负。' : '比赛已暂停。'
+    const confirm = watching
+      ? '退出不影响比赛'
+      : online()
+        ? '对局继续计时。现在离开将判负。'
+        : '比赛已暂停。'
     const choices = [['继续比赛', hide, 'sportResume']]
     if (!online()) choices.push(['重新开始', () => enter(sport, mode), 'sportRestart'])
     choices.push(['操作指南', help, 'sportGuide'])
     if (!online()) choices.push(['选择玩法', () => home(), 'sportHome'])
-    choices.push([online() ? '认输离场' : '返回校园', exit, 'sportQuit'])
+    choices.push([watching ? '退出观战' : online() ? '认输离场' : '返回校园', exit, 'sportQuit'])
     card('pause', online() ? '联机比赛' : '暂停', confirm, choices)
   }
   function finish() {
     const stats = game.stats
-    const name = game.winner === slot ? '胜利' : '惜败'
-    const label = mode === 'pair' ? (game.winner ? '橙队' : '青队') + '获胜' : name
+    const name = watching ? '比赛结束' : game.winner === slot ? '胜利' : '惜败'
+    const label = mode === 'pair' ? (game.winner ? '红队' : '蓝队') + '获胜' : name
     const rows = [
       ['出手', 'shots'],
       ['命中', 'made'],
@@ -373,7 +393,7 @@ export function ballClub({ canPlay, release, style, unlock, audio, toast, openFr
             ['选择玩法', () => home()],
             ['返回校园', exit, 'sportQuit'],
           ],
-      '青队　 / 　' + (game.reason === '认输' ? '对手认输' : game.reason) + '　 / 　橙队',
+      '蓝队　 / 　' + (game.reason === '认输' ? '对手认输' : game.reason) + '　 / 　红队',
     )
   }
   function camera() {
@@ -426,7 +446,11 @@ export function ballClub({ canPlay, release, style, unlock, audio, toast, openFr
     const pair = mode === 'pair'
     text(
       $('clubKeys').firstElementChild,
-      pair ? '同屏双人' : (offense ? '进攻 ' : '防守 ') + (offense ? arrow : attackArrow(1 - slot)),
+      watching
+        ? '观战中'
+        : pair
+          ? '同屏双人'
+          : (offense ? '进攻 ' : '防守 ') + (offense ? arrow : attackArrow(1 - slot)),
     )
     text(
       $('clubKeys').lastElementChild,
@@ -468,9 +492,11 @@ export function ballClub({ canPlay, release, style, unlock, audio, toast, openFr
     )
     text(
       $('sportMode').lastElementChild,
-      mode === 'pair'
-        ? '青 ' + attackArrow(0) + '　橙 ' + attackArrow(1)
-        : (slot ? '橙队' : '青队') + '  攻向 ' + attackArrow(slot),
+      watching
+        ? '观战 · 蓝队 / 红队'
+        : mode === 'pair'
+          ? '蓝 ' + attackArrow(0) + '　红 ' + attackArrow(1)
+          : (slot ? '红队' : '蓝队') + '  攻向 ' + attackArrow(slot),
     )
     const point = g.stage === 'point' && !session?.lag
     match.classList.toggle('celebrate', point)
@@ -483,15 +509,17 @@ export function ballClub({ canPlay, release, style, unlock, audio, toast, openFr
         practice
           ? '按住' + (isTouch() ? (g.hoop ? '投篮' : '射门') : ' F ') + '蓄力，绿区松开'
           : mode === 'pair'
-            ? '青队 ' + attackArrow(0) + '　　橙队 ' + attackArrow(1)
-            : '你是' + (slot ? '橙队' : '青队') + '，攻向 ' + attackArrow(slot),
+            ? '蓝队 ' + attackArrow(0) + '　　红队 ' + attackArrow(1)
+            : watching
+              ? '观战中'
+              : '你是' + (slot ? '红队' : '蓝队') + '，攻向 ' + attackArrow(slot),
       )
     else if (g.stage === 'point')
       banner(
         g.highlight,
         practice
           ? '命中 ' + count[0] + ' / ' + count[1]
-          : (g.scorer ? '橙队' : '青队') + '　' + g.score.join(' ∶ '),
+          : (g.scorer ? '红队' : '蓝队') + '　' + g.score.join(' ∶ '),
       )
     else if (g.stage === 'reset') banner(g.highlight)
     else banner()
@@ -542,6 +570,8 @@ export function ballClub({ canPlay, release, style, unlock, audio, toast, openFr
       session = getLink().view(now)
       if (!session) return
       game = session.view
+      if (actor != null && game)
+        game = { ...game, active: game.active.map((id, t) => (slot === t ? actor : id)) }
     } else if (!lobby) {
       fraction += dt * 60
       while (fraction >= 1) {
@@ -563,6 +593,6 @@ export function ballClub({ canPlay, release, style, unlock, audio, toast, openFr
     gate,
     exit,
     draw,
-    online: (kind, people, index) => enter(kind, 'online', people, index),
+    online: (kind, people, index, c) => enter(kind, 'online', people, index, c),
   }
 }

@@ -51,7 +51,7 @@ const red = 0xa56053,
   enamel = 0x285156,
   stone = 0xd8cfb9,
   metal = 0x96a5a2
-const roof = storey(3) + 0.68,
+const roof = storey(3),
   cap = roof + 0.59
 const lit = new T.Color(1.86, 2.03, 1.94)
 
@@ -337,7 +337,7 @@ function staircase(t, rail) {
   for (const z of [0, width]) {
     block(length / 2, z, length, 0.125)
     box(0xb7b1a4, length / 2, sill + 0.29, z, length, 0.58, 0.19)
-    for (let f = 1; f <= 2; f++) {
+    for (let f = 1; f <= 3; f++) {
       const y = storey(f)
       box(stone, length / 2, y - 0.158, z, length, 0.33, 0.23)
       rail([0, y, z], [length, y, z], 1.03, 6)
@@ -346,12 +346,12 @@ function staircase(t, rail) {
   block(length, bay, 0.135, width)
   block(run / 2, bay, run, 0.117)
   block(0.075, bay * 1.5, 0.13, bay, 3.24)
-  block(0.075, bay * 0.5, 0.13, bay, 1.1, '', storey(2))
+  block(0.075, bay * 0.5, 0.13, bay, 1.1, '', storey(3))
   box(0xede4d0, 0.105, sill + 1.39, bay * 1.5, 0.18, 2.78, bay)
   sign('1F   第三食堂', -0.012, sill + 1.79, bay * 1.5, 2.74, 0.79, -pi / 2, '#ede4d0', '#28514a')
   box(steel, 0.006, sill + 0.31, bay * 1.5, 0.04, 0.62, bay)
-  rail([0, storey(2), 0], [0, storey(2), bay])
-  for (let f = 0; f < 2; f++) {
+  rail([0, storey(3), 0], [0, storey(3), bay])
+  for (let f = 0; f < 3; f++) {
     const y = storey(f),
       mid = y + half
     box(stone, (length + run) / 2, mid - 0.125, bay, length - run, 0.25, width)
@@ -420,7 +420,7 @@ function staircase(t, rail) {
     )
   }
   box(steel, 0.11, storey(2) + 3.27, bay, 0.184, 0.75, width)
-  sign('3F  活动中心      ↓  二楼四饭', -0.012, storey(2) + 3.27, bay, 5.87, 0.699, -pi / 2, '#264b45')
+  sign('3F  活动中心   ↑ 天台   ↓ 四饭', -0.012, storey(2) + 3.27, bay, 5.87, 0.699, -pi / 2, '#264b45')
 }
 
 // A repeatable floor material on a single plane. Use the same stair holes
@@ -523,7 +523,7 @@ function roofPlant() {
 export function thirdHall(pane, rail, parkedCycles) {
   placement.tr = third
   for (const i of [0, 1, 2, 3]) {
-    const holes = i > 0 && i < 3 ? wells : [],
+    const holes = i > 0 ? wells : [],
       y = i === 3 ? roof : storey(i)
     slab(thirdOutline, y, i ? 0.3 : sill, [0xdbccb6, 0x737576, 0xe0dbca, 0xd1cbbb][i], holes)
     finishFloor(thirdOutline, y, holes, i === 0 || i === 2)

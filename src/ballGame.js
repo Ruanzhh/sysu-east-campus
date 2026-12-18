@@ -836,18 +836,20 @@ export function ballStep(s, held, edges = [0, 0]) {
   const current = s.active.slice()
   const inputs = s.players.map((p) => {
     if (p.out) return [0, 0, false]
-    const manual = p.id === current[p.team] && !(s.mode === 'cpu' && p.team === 1)
-    const bits = manual ? held[p.team] : autoKeys(s, p)
-    let edge = manual ? edges[p.team] | (bits & ~s.last[p.team]) : bits & ~p.prev
+    const owner = s.controllers?.indexOf(p.id) ?? p.team
+    const manual = s.controllers
+      ? owner >= 0
+      : p.id === current[p.team] && !(s.mode === 'cpu' && p.team === 1)
+    const bits = manual ? held[owner] : autoKeys(s, p)
+    let edge = manual ? edges[owner] | (bits & ~s.last[owner]) : bits & ~p.prev
     p.prev = bits
-    if (manual && s.offense !== p.team && edge & pass) {
+    if (!s.controllers && manual && s.offense !== p.team && edge & pass) {
       s.active[p.team] = p.id ^ 2
       edge = 0
     }
     return [bits, edge, manual]
   })
-  s.last[0] = held[0]
-  s.last[1] = held[1]
+  s.last = held.slice()
   for (const p of s.players) if (!p.out) advancePlayer(s, p, ...inputs[p.id])
   separate(s)
   if (b.owner >= 0) {

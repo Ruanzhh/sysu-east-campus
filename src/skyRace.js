@@ -73,6 +73,7 @@ export function createSkyRace({
     if (phase === 'menu') view.reset()
   }
   const held = new Map()
+  let watching = false
   let phase = '',
     run,
     packet,
@@ -116,6 +117,7 @@ export function createSkyRace({
     }
   }
   function menu() {
+    watching = false
     preview.seat = 0
     run = null
     show('menu')
@@ -129,6 +131,7 @@ export function createSkyRace({
     room()?.syncPosition()
   }
   function leave() {
+    if (watching) return
     // A join may still be in flight. Withdraw it as soon as its roster ID
     // arrives, even when the player has already returned to the campus.
     if (pending?.cmd === 'join') withdraw = true
@@ -138,6 +141,7 @@ export function createSkyRace({
   function close(notify = true) {
     if (!phase) return
     if (notify) leave()
+    watching = false
     show('')
     view.hide()
     run = null
@@ -179,6 +183,11 @@ export function createSkyRace({
       startRemote(packet, 0)
       return
     }
+    if (packet?.phase === 'race') {
+      watching = true
+      room()?.syncPosition()
+      return
+    }
     withdraw = false
     send('join')
     note('正在报名…')
@@ -196,7 +205,13 @@ export function createSkyRace({
   }
   function startRemote(s, oneWay) {
     const fresh = run?.id !== s.id
-    run = reconcile(run, s, self, performance.now(), oneWay)
+    run = reconcile(
+      run,
+      s,
+      watching ? (s.drivers.find((d) => !d.out && !d.car.finish) || s.drivers[0]).id : self,
+      performance.now(),
+      oneWay,
+    )
     if (fresh) {
       selectTrack(s.track)
       preview.seat = run.mine.seat
@@ -214,6 +229,7 @@ export function createSkyRace({
   }
   function message() {
     if (pending) return pending
+    if (watching && phase !== 'result') return { cmd: 'watch', id: run?.id ?? packet?.id }
     if (phase === 'race' && run.id) {
       // WebGL may be waiting for a frame (especially on mobile). Keep
       // the input stream on the room stopwatch independently of rendering.
@@ -250,6 +266,11 @@ export function createSkyRace({
           show('lobby')
         } else if (s.phase === 'race') return startRemote(s, oneWay)
       }
+    }
+    if (watching) {
+      if (!packet || packet.phase === 'lobby' || (run && run.id !== packet.id)) menu()
+      else if (packet.drivers[0]?.car && phase !== 'result') startRemote(packet, oneWay)
+      return
     }
     if (phase === 'lobby') {
       if (!member || member.out) {
@@ -323,7 +344,7 @@ export function createSkyRace({
     }
     const clock = run.id ? performance.now() : paused || now
     const elapsed = clock - run.start
-    taps = advance(run, clock, mask, taps)
+    if (!watching) taps = advance(run, clock, mask, taps)
     if (run.done) return results()
     const mine = run.mine.car
     const focus =
@@ -340,6 +361,7 @@ export function createSkyRace({
       chime(ac, mine.line?.flash ? (mine.line.tight ? 1320 : 990) : 780, 0.19)
     }
     hud.update(run, elapsed, focus, now)
+    if (watching) $('skyGuide').textContent = '观战 · ' + focus.name
     if (run.id && disconnected) $('skyGuide').textContent = '网络中断 · 正在重新连接'
     view.render(run.drivers, focus, clock / 1000, dt, elapsed, ac, style())
   }

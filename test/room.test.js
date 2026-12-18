@@ -493,9 +493,10 @@ test('筱园五楼同步高度只允许步行且限制在楼群内', async (t) =
   const a = participant()
   const first = await send({ ...a, pose: [-161, 47, 0, 0, 0, 19.82] })
   assert.equal(first.players[0].pose[5], 19.82)
+  await send({ ...participant(), pose: [-161, 47, 0, 0, 0, 23.66] })
   for (const pose of [
     [-161, 47, 0, 0, 1, 19.82],
-    [-161, 47, 0, 0, 0, 23.66],
+    [-161, 47, 0, 0, 0, 24.66],
     [0, -90, 0, 0, 0, 19.82],
   ])
     await send({ ...participant(), pose }, 400)
@@ -517,7 +518,7 @@ test('新增室内楼层按建筑高度同步，楼外及骑行时不能沿用�
     const pose = [x, z, 0, 0, 0, y]
     const frame = await send({ ...participant(), pose })
     assert.deepEqual(frame.players[0].pose, pose)
-    await send({ ...participant(), pose: [x, z, 0, 0, 0, y + 1] }, 400)
+    await send({ ...participant(), pose: [x, z, 0, 0, 0, y + 16] }, 400)
     await send({ ...participant(), pose: [x, z, 0, 0, 1, y] }, 400)
   }
   for (const [x, z] of [
@@ -865,8 +866,8 @@ test('大逃杀仅房主能开局，随机分配、缩圈、淘汰、观战和�
   const burn = await sync(b, { round }, far)
   assert.ok(
     burn.match.phase === 'shrink' &&
-      burn.match.radius > 850 &&
-      burn.match.radius < 855 &&
+      burn.match.radius > 966 &&
+      burn.match.radius < 970 &&
       burn.match.health === 100,
   )
   now += 2200
@@ -912,8 +913,15 @@ test('物资距离、唯一归属、装备、受击去重、治疗上限和车�
     return (await sync(u, { round, pick: id }, [x, z, 0, 0, 0])).match
   }
   assert.deepEqual((await sync(a, { round, pick: item('kit').id })).match.taken, [])
+  const indoor = supplies.find((p) => p.floor === 2 && kindAt(p.id, round) === 'kit')
+  const below = [indoor.x, indoor.z, 0, 0, 0, indoor.level - 4]
+  assert.equal((await sync(b, { round, pick: indoor.id }, below)).match.kits, 0)
   assert.equal((await take(a, 'kit')).kits, 1)
   assert.equal((await take(b, 'kit')).kits, 0)
+  assert.equal(
+    (await sync(b, { round, pick: indoor.id }, [...below.slice(0, 5), indoor.level])).match.kits,
+    1,
+  )
   assert.equal((await take(a, 'glove')).gear, 'glove')
   assert.equal((await take(a, 'spark')).gear, 'spark')
   assert.equal((await take(a, 'bike')).scooter, true)
@@ -960,12 +968,12 @@ test('六段缩圈的等待、匀速收缩、边界安全与最终闭圈一致',
   let from = 1160,
     previous = 0
   for (const [i, [start, end, target]] of [
-    [60, 120, 700],
-    [165, 210, 400],
-    [240, 280, 200],
-    [305, 335, 80],
-    [355, 375, 25],
-    [390, 410, 0],
+    [75, 135, 700],
+    [180, 225, 400],
+    [255, 295, 200],
+    [320, 350, 80],
+    [370, 390, 25],
+    [405, 425, 0],
   ].entries()) {
     const wait = zoneAt(previous * 1000)
     assert.equal(wait.phase, 'wait')
@@ -982,8 +990,8 @@ test('六段缩圈的等待、匀速收缩、边界安全与最终闭圈一致',
     previous = end
     from = target
   }
-  assert.equal(zoneArrival(0), 410000)
-  assert.equal(zoneAt(410000).phase, 'closed')
+  assert.equal(zoneArrival(0), 425000)
+  assert.equal(zoneAt(425000).phase, 'closed')
   assert.equal(zoneAt(500000).radius, 0)
 })
 
@@ -1959,4 +1967,53 @@ test('飞车 · 六个客户端并发报名和慢速分包跑完两圈，所有�
       reference,
     )
   }
+})
+
+test('队伍报名、换队、三人开球和中途只读观战', async (t) => {
+  const send = await service(t)
+  const pose = [200, 190, 0, 0, 0]
+  const a = { ...participant(), pose }
+  const { room } = await send(a)
+  const players = [a]
+  for (let i = 1; i < 4; i++) {
+    const p = { ...participant(room), pose }
+    await send(p)
+    players.push(p)
+  }
+  const play = (i, cmd, more = {}, now = 1000) =>
+    send({ room, session: players[i].session, op: 'duel', cmd, ...more }, 200, now)
+  const signup = (i, team) => play(i, 'signup', { sport: 'football', team })
+  const { id } = await signup(0, 0)
+  await signup(1, 0)
+  assert.ok((await play(0, 'kickoff', { id, sport: 'football' })).error)
+  await signup(1, 1)
+  await signup(2, 0)
+  const packet = await play(0, 'kickoff', { id, sport: 'football' })
+  assert.deepEqual(packet.game.controllers, [0, 1, 2])
+  for (let i = 0; i < 3; i++) await play(i, 'keys', { id, seq: 1, held: 0, press: 0 })
+  const view = await play(3, 'watch', { id }, 1300)
+  assert.equal(view.running, true)
+  assert.ok(view.game.tick > 0)
+  assert.ok((await play(3, 'quit', { id })).error)
+  assert.equal((await play(1, 'state', { id }, 1300)).phase, 'live')
+})
+test('中途入房可见房主 superfish 及异闻录追逐者', async (t) => {
+  const send = await service(t)
+  const a = participant()
+  const { room } = await send(a)
+  const fish = [[4, 120, 200, 300, 20, 100, 200, 0, 0, 0, 0, 0]]
+  const sync = (entities, match) =>
+    send({ ...a, op: 'sync', sequence: ++a.sequence, room, entities, match })
+  await sync(fish)
+  const b = participant(room)
+  assert.deepEqual((await send(b)).players[0].entities, fish)
+  const {
+    match: { round },
+  } = await sync(undefined, { night: true, ready: true, start: true })
+  const ghosts = [
+    [0, 100, 200, 300, 12],
+    [2, -200, 400, 500, -30],
+  ]
+  await sync(ghosts, { night: true, round })
+  assert.deepEqual((await send(participant(room))).players[0].entities, ghosts)
 })

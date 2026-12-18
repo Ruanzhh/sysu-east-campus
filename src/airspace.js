@@ -1,3 +1,4 @@
+import { rooftop } from './rooftops.js'
 import { T, tiles3d, blocks, roofs, U, W, canvas, S, mu, mw, grade } from './engine.js'
 import { terrain, mwid, mhei } from './terrain.js'
 import { tunnelCeiling } from './tunnel.js'
@@ -82,7 +83,14 @@ export function airspace(roadHeight, isEntry, collision, traffic) {
     if (u < 12 || u > mwid - 12 || w < 12 || w > mhei - 12) return null
     const ground = roadHeight(x, z, true)
     const top = surface(x, z, 5.8)
-    // No rooftop landings. The full rotor and tail must clear the surroundings,
+    const roof = rooftop(x, z, Infinity, 2)
+    if (
+      roof &&
+      top <= roof + 2.95 &&
+      [-1, 1].every((i) => [-1, 1].every((j) => rooftop(x + i * 1.5, z + j * 1.5, roof)))
+    )
+      return { ground: roof, pad: true, floor: roof, roof: true }
+    // The full rotor and tail must clear the surroundings,
     // and all four corners of the skids need level, walkable ground.
     let pad =
       top <= ground + 0.5 &&
@@ -120,7 +128,7 @@ export function airspace(roadHeight, isEntry, collision, traffic) {
       const a = spot.h + (i * Math.PI) / 6
       const x = spot.x + Math.cos(a) * 13,
         z = spot.z - Math.sin(a) * 13
-      if (approach(x, z)?.pad) return { x, z, h: spot.h }
+      if (approach(x, z)?.pad && !probe(x, z).roof) return { x, z, h: spot.h }
     }
     return spot
   }

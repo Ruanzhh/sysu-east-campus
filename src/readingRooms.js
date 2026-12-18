@@ -266,7 +266,7 @@ const departments = [
   ['港澳台文献', '特藏文献'],
 ]
 function studyHall(f, j) {
-  const room = departments[f.i][j < 0 ? 0 : 1]
+  const room = departments[Math.min(f.i, 5)][j < 0 ? 0 : 1]
   const north = f.i === 0 ? -11 : -34
   zone(f, 31 * j, (north + 34) / 2, 22, 34 - north, room)
   sign(room, 22 * j, 2.26, 6, 3.66, 0.61, (-j * pi) / 2)
@@ -326,8 +326,8 @@ function service(f) {
   sign('南门  ↓  一楼', 0, 3.05, -8.4, 5.4, 0.61, pi)
 }
 export function readingRooms(north) {
-  const levels = [southHeight(southRear), north, ...[1, 2, 3, 4].map((i) => north + i * 4.56)]
-  const p = buildingPlan(0, (southRear + 3) / 2, 94, southRear - 3, '图书馆', levels, 33)
+  const levels = [southHeight(southRear), north, ...[1, 2, 3, 4, 5, 6].map((i) => north + i * 4.56)]
+  const p = buildingPlan(0, (southRear + 3) / 2, 94, southRear - 3, '图书馆', levels, 41.65)
   p.portals = [
     [0, -p.d, pi],
     [-7.81, p.d, 0],
@@ -337,7 +337,7 @@ export function readingRooms(north) {
   roundHall(p)
   buildFloors(p, (f) => {
     floorPlate(p, f, 0xe5dccc, ivory, f.i === 1 ? perforatedFloor : null)
-    f.name = ['中庭', '借阅大厅', '图书阅览', '图书阅览', '专藏阅览', '特藏阅览'][f.i]
+    f.name = ['中庭', '借阅大厅', '图书阅览', '图书阅览', '专藏阅览', '特藏阅览', '书库', '书库'][f.i]
     placement.interior = false
     for (const side of [-1, 1]) {
       partition(f, ivory, 44.76 * side, 0, 4.32, 71)

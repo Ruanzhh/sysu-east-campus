@@ -1,3 +1,4 @@
+import { encodeEntities, sharedEntities } from './entities.js'
 import { validPose, validAim } from '../src/room-motion.js'
 import { droppedItems, speedLimit } from '../src/supplies.js'
 import { activeThrows } from '../src/ordnance.js'
@@ -121,12 +122,12 @@ function streetReceipt(receipt, now) {
 async function readMessage(request) {
   if (
     !request.headers.get('Content-Type')?.toLowerCase().startsWith('application/json') ||
-    Number(request.headers.get('Content-Length')) > 768 ||
+    Number(request.headers.get('Content-Length')) > 960 ||
     !request.body
   )
     return
   const reader = request.body.getReader()
-  const buf = new Uint8Array(768)
+  const buf = new Uint8Array(960)
   let offset = 0
   for (;;) {
     const { done, value } = await reader.read()
@@ -335,7 +336,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
           AND finished=0 AND (json_extract(loot,'$.night')=1 OR ${pose[4] === 2 ? 'car_fuel' : 'scooter'}<=0)
         ) THEN pose ELSE ? END`
             : '?'
-        },nickname=?,updated=?,sequence=?,reading=?,fight=?,trip=${riding ? claimSeat : '?'},
+        },nickname=?,updated=?,sequence=?,reading=?,entities=?,fight=?,trip=${riding ? claimSeat : '?'},
         strike_pose=CASE WHEN ? IS NULL THEN NULL WHEN ${shot} THEN ${ranged ? "json_object('pose',json(?),'gear',gear,'aim',json(?),'seq',?)" : '?'} ELSE strike_pose END,
         ${
           ranged
@@ -351,6 +352,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
         now,
         sequence,
         inquiry?.at ?? null,
+        encodeEntities(msg.entities),
         fight,
         ...(riding
           ? [
@@ -395,7 +397,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
   batch.push(
     elect(),
     sql(
-      `SELECT p.sequence,r.paused_at,r.paused_ms,r.loot,p.health,p.wounds,p.kits,p.smoke,p.frag,p.armor,p.throw_seq,p.throw_at,
+      `SELECT p.entities,p.sequence,r.paused_at,r.paused_ms,r.loot,p.health,p.wounds,p.kits,p.smoke,p.frag,p.armor,p.throw_seq,p.throw_at,
        p.ammo,p.spare,p.spare_ammo,p.weapon_slot,p.gear,p.car_fuel,p.scooter,r.started,r.finished,r.winner,p.ready,p.entered,p.spawn,p.eliminated,p.exposure,p.fight,p.strike_at,p.strike_pose,p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
      p.trip, substr(p.member,1,16) AS uid, r.owner=p.member AS host, r.theatre, CASE WHEN p.member=? THEN r.duel END AS duel,
       CASE WHEN p.member=? THEN r.circuit END AS circuit,
@@ -426,6 +428,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
     (participating(self) && participating(p) && !self.eliminated && !p.eliminated)
   const players = rows.map((p) => ({
     id: p.uid,
+    entities: sharedEntities(p, now, round, loot.night),
     ready: p.ready === 1,
     nightReady: p.ready === 2,
     escaped: p.eliminated === 2,

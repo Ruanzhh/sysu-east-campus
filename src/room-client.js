@@ -32,6 +32,7 @@ export function connectRoom({
   room,
   name,
   sample,
+  entities,
   fighting,
   match,
   travel,
@@ -141,6 +142,7 @@ export function connectRoom({
         circuit: race,
         yellow,
         match: op === 'sync' ? match() : null,
+        entities: op === 'sync' ? entities?.() : undefined,
         fight: op === 'sync' ? fighting() : null,
         ...(op === 'sync' && completed & ~shared ? { theatre: completed } : {}),
         sequence: ++sequence,
@@ -191,12 +193,12 @@ export function connectRoom({
       const realtime = !!(
         race ||
         (reply.match?.round && !reply.match.paused) ||
-        players.some((p) => p.strike || p.fight?.action)
+        players.some((p) => p.entities?.length || p.strike || p.fight?.action)
       )
       // Walking now always carries health. Idle friends on opposite sides of
       // campus should still use the slower refresh rate.
       if (
-        race ||
+        realtime ||
         players.some(
           (p) =>
             Math.abs(p.pose[3]) > 0.08 ||

@@ -271,7 +271,15 @@ function umbrellas(p) {
 }
 
 export function administrationB() {
-  const p = buildingPlan(U(653), W(455), 2 * w, 2 * d, '行政会议中心 B 座', [base, 9.62], 14.36)
+  const p = buildingPlan(
+    U(653),
+    W(455),
+    2 * w,
+    2 * d,
+    '行政会议中心 B 座',
+    [base, 9.62, 14.36, 18.8, 23.2],
+    27.5,
+  )
   p.openRoof = true
   stairsFor(p, [stair(19.55, 4.07)])
   for (const [x, half] of portals)
@@ -290,6 +298,13 @@ export function administrationB() {
   buildFloors(p, (f) => {
     f.name = f.i ? '二层门廊' : '大堂'
     floorPlate(p, f, stone, ivory, lakesideSlab)
+    if (f.i >= 2) {
+      f.name = '会议中心楼梯间'
+      partition(f, ivory, 19.55, 1, 10, 0.16)
+      partition(f, ivory, 14.55, 6, 0.16, 10)
+      partition(f, ivory, 24.55, 6, 0.16, 10)
+      return
+    }
     placement.interior = false
     wallWithDoors(f, -w, w, -d + 0.17, f.i ? [] : portals, ivory, 3.05)
     partition(f, ivory, (wing + w) / 2, d - 0.19, w - wing, 0.38)

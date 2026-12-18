@@ -466,7 +466,7 @@ try {
     // client on the ground. Check the remote packet and the actual HUD.
     for (const [label, place, height, tolerance = 0.01] of [
       ['筱园 A 座', 'A 座 · 5 楼', 19.82],
-      ['图书馆电梯', '图书馆 · 6F', 28.4],
+      ['图书馆电梯', '图书馆 · 8F', 37.52],
       ['管院 602 会议室', '602 会议室', 24.64],
       // Either direction along the aisle is safe. The visitor is one or two
       // steps above or below their friend, not on the same horizontal slab.

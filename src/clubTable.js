@@ -39,6 +39,7 @@ export function clubTable(kind, team, release) {
     return b
   }
   function render() {
+    head.firstChild.textContent = clubs[kind] + (g.me < 0 && g.phase !== 'lobby' ? ' · 观战中' : '')
     main.replaceChildren()
     if (estate) return estateBoard(main, g, action)
     const { me, seats, phase, turn } = g,

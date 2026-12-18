@@ -22,7 +22,11 @@ import {
 function runScenarios() {
   function scan() {
     for (const p of supplies)
-      if (collision(p.x, p.z) || isEntry(p.x, p.z)) throw Error('物资点阻塞 ' + p.id)
+      if (
+        collision(p.x, p.z, 0, 0, p.level ?? 0) ||
+        (p.floor ? Math.abs(floorAt(p.x, p.z, p.level) - p.level) > 0.02 : isEntry(p.x, p.z))
+      )
+        throw Error('物资点阻塞 ' + p.id)
     for (const p of poi) if (p.id !== 2 && collision(p.x, p.z)) throw Error('大逃杀出生点阻塞 ' + p.name)
     const errors = []
     let count = 0
@@ -656,7 +660,7 @@ function runScenarios() {
     home()
     keys = {}
     press('SummonHeli')
-    const f = gt.flight
+    let f = gt.flight
     if (!f || samplePlayer()[11] !== HELI || f.air) throw Error('中央草坪无法召唤直升机')
     const pilot = gt.model.root
     const rotor = pilot.getObjectByName('rotor')
@@ -682,14 +686,20 @@ function runScenarios() {
       x !== 0 ||
       z < 42 ||
       z > 62 ||
-      f.pad ||
+      !f.pad ||
       Math.abs(f.y - cruise) > 0.01 ||
       found.length !== state.found.length
     )
       throw Error('飞越图书馆时高度或地标状态有误')
     press('KeyV')
     fly(6, { KeyX: true })
-    if (!f.air || f.landing || f.y < 40 || f.y > 50) throw Error('不能降落在图书馆或穿过楼顶')
+    if (f.air || Math.abs(f.y - 41.65) > 0.01) throw Error('图书馆天台降落异常 ' + f.y)
+    keys = {}
+    press('KeyV')
+    if (gt.active || riding || Math.abs(floorAt(x, z) - 41.65) > 0.01) throw Error('天台下机落脚点异常')
+    press('KeyV')
+    if (!gt.flight || Math.abs(gt.flight.y - 41.65) > 0.01) throw Error('天台无法重新登机')
+    f = gt.flight
     fly(2, { Space: true })
     fly(3.45, { KeyW: true })
     fly(1.5)
@@ -1007,7 +1017,8 @@ function runScenarios() {
       simulate(0)
       if (collision(x, z)) throw Error('取景点不可达 ' + visits[i][0])
       if (visits[i][0] === '筱园桌球') {
-        const a = U(poolSpot.u), b = W(poolSpot.w)
+        const a = U(poolSpot.u),
+          b = W(poolSpot.w)
         if (nearTiles() !== 'pool' || riding || !collision(a, b) || collision(a, W(654)))
           throw Error('筱园球桌位置、碰撞或庭院通道异常')
       }
@@ -1953,7 +1964,9 @@ function runScenarios() {
         if (!collision(guard.x, guard.z)) throw Error('筱园楼梯中线缺失')
         stairs(w, well, 0, storeys - 1)
         if (!region().includes(storeys + ' 楼')) throw Error('筱园楼层标记丢失')
-        stairs(w, well, storeys - 1, 0)
+        stairs(w, well, storeys - 1, storeys)
+        if (!region().includes('天台')) throw Error('天台标记丢失')
+        stairs(w, well, storeys, 0)
       }
     }
     for (const link of links) {
@@ -2052,25 +2065,38 @@ function runScenarios() {
     walk(a.doors[1].t, 0, a.doors[1].length + 1.5, 0)
     home()
     // A constant draw places superfish exactly 23 m ahead on a clear paved tile.
-    const spot = route.find(p => terrain(mu(p.x), mw(p.z)) >= 220 &&
-      !isEntry(p.x, p.z, 1) && !collision(p.x, p.z, 0, 0.6, 0))
-    let hits = 0, blocked = true
-    const visitor = createSuperfish({
-      collision: (...args) => (blocked && args[2] > 0) || collision(...args),
-      isEntry, roadHeight, toast: () => {},
-      teleport() {
-        hits++
-        sendToD504()
+    const spot = route.find(
+      (p) =>
+        terrain(mu(p.x), mw(p.z)) >= 220 && !isEntry(p.x, p.z, 1) && !collision(p.x, p.z, 0, 0.6, 0),
+    )
+    let hits = 0,
+      blocked = true
+    const visitor = createSuperfish(
+      {
+        collision: (...args) => (blocked && args[2] > 0) || collision(...args),
+        isEntry,
+        roadHeight,
+        toast: () => {},
+        teleport() {
+          hits++
+          sendToD504()
+        },
       },
-    }, () => 0.5)
+      () => 0.5,
+    )
     x = spot.x
     z = spot.z - 23
     for (let i = 0; i < 190; i++) visitor.step(0.1, true, x, z, 0)
     if (visitor.position) throw Error('superfish 提前出现')
     for (let i = 0; i < 35; i++) visitor.step(0.1, true, x, z, 0)
     const p = visitor.position
-    if (!p || hypot(p.x - spot.x, p.z - spot.z) < 1 || terrain(mu(p.x), mw(p.z)) < 220 ||
-      collision(p.x, p.z)) throw Error('superfish 未沿路跳跃')
+    if (
+      !p ||
+      hypot(p.x - spot.x, p.z - spot.z) < 1 ||
+      terrain(mu(p.x), mw(p.z)) < 220 ||
+      collision(p.x, p.z)
+    )
+      throw Error('superfish 未沿路跳跃')
     x = p.x
     z = p.z - 2
     for (let i = 0; i < 12; i++) visitor.step(0.1, true, x, z, 0)
@@ -2078,7 +2104,14 @@ function runScenarios() {
     blocked = false
     for (let i = 0; i < 12; i++) visitor.step(0.1, true, x, z, 0)
     simulate(0)
-    if (hits !== 1 || visitor.position || riding || collision(x, z) || !region().includes('D504') || superfishAllowed())
+    if (
+      hits !== 1 ||
+      visitor.position ||
+      riding ||
+      collision(x, z) ||
+      !region().includes('D504') ||
+      superfishAllowed()
+    )
       throw Error('superfish 传送落点异常 ' + [hits, region()])
     walk(b.t, b.rooms[3].gate, 4, b.base + 4 * pitchY)
     home()

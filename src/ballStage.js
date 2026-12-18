@@ -8,7 +8,7 @@ const { PI, sin, cos, hypot, abs, min, max, atan2, sqrt } = Math
 const tau = 2 * PI
 const mint = '#64ffdd',
   tangerine = '#ff815b'
-const skyTeam = [0x50ffdd, 0xff6840]
+const skyTeam = [0x4d9cff, 0xff4455]
 const down = new T.Vector3(0, -1, 0)
 const dot = new T.Vector3(),
   reach = new T.Vector3(),
@@ -265,7 +265,8 @@ export function ballStage(canvas) {
   function dress(sport, looks) {
     if (!scenes.has(sport)) scenes.set(sport, build(sport))
     view = scenes.get(sport)
-    for (const [i, look] of looks.entries()) view.actors[i].rig.setStyle(lookFor(look).style)
+    for (const [i, actor] of view.actors.entries())
+      actor.rig.setStyle(looks[i] === undefined ? [0, 3, 1, 2, 4, 5][i] : lookFor(looks[i]).style)
     before = ''
     history.length = 0
     previous = undefined
@@ -320,7 +321,7 @@ export function ballStage(canvas) {
     const length = area.x,
       depth = area.z
     const close = h ? 16.55 : 19.85
-    const fraction = vertical ? 0.55 : 0.575
+    const fraction = full ? 0.42 : vertical ? 0.55 : 0.575
     const top = Math.sqrt(1 - fraction * fraction)
     let d = vertical
       ? max(close * 1.24, min(35, 5.1 / (a * 0.397)))

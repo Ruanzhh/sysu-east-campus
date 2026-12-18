@@ -1,3 +1,4 @@
+import { rooftop } from './rooftops.js'
 import { sin, cos, abs, min, max, hypot, clamp, cam } from './engine.js'
 import { vehicleFor } from './egretModel.js'
 import { HELI, airborne, flightState, fly } from './flight.js'
@@ -56,10 +57,10 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast, transform
     }
     return true
   }
-  function enter(x, z, h, form = 0) {
+  function enter(x, z, h, form = 0, height) {
     vehicle = vehicleFor(vehicle, form, true)
     if (form === HELI) {
-      flight = flightState(roadHeight(x, z, true))
+      flight = flightState(height ?? roadHeight(x, z, true))
       wash ??= downwash()
     } else if (form) transform(form)
     trip = freshToken().slice(0, 16)
@@ -96,7 +97,7 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast, transform
     }
     return true
   }
-  function exitSpot(x, z, h, passenger = false) {
+  function exitSpot(x, z, h, passenger = false, height = flight?.y) {
     const dx = sin(h),
       dz = cos(h)
     // If one door faces a wall, try a bumper or a staggered position
@@ -113,6 +114,10 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast, transform
     ]) {
       const a = x + s * dz + f * dx,
         b = z - s * dx + f * dz
+      if (height && rooftop(x, z, height)) {
+        if (rooftop(a, b, height, 0.2)) return { x: a, z: b, y: height }
+        continue
+      }
       if (
         !collision(a, b) &&
         !isEntry(a, b, 0.42) &&
@@ -134,7 +139,8 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast, transform
       clearPath(x, z, a, b)
     )
   }
-  function near(x, z) {
+  function near(x, z, level = 0) {
+    if (parked?.y) return Math.abs(level - parked.y) < 0.1 && hypot(x - parked.x, z - parked.z) < 3.4
     return (
       parked &&
       hypot(x - parked.x, z - parked.z) < 3.4 &&
@@ -175,7 +181,7 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast, transform
     if (vehicle.form === HELI) {
       vehicle.pose(
         x,
-        flight?.y ?? roadHeight(x, z, true),
+        flight?.y ?? parked?.y ?? roadHeight(x, z, true),
         z,
         h,
         flight?.pitch || 0,

@@ -28,11 +28,11 @@ try {
       assert.ok(result)
       const { roadCount, samples, errors: blocked, steps, stops, legs } = result
       assert.deepEqual(blocked, [])
-      assert.deepEqual(result.school, { flights: 100, crossings: 40, entrances: 9, rooms: 72 })
+      assert.deepEqual(result.school, { flights: 124, crossings: 40, entrances: 9, rooms: 72 })
       assert.deepEqual(result.interiors.failures, [])
       assert.deepEqual(result.interiors, {
         doors: 77,
-        flights: 309,
+        flights: 383,
         classrooms: 112,
         links: 32,
         dorms: 24,
@@ -241,9 +241,9 @@ try {
       await page.locator('#scenery').selectOption({ label: '图书馆电梯' })
       await page.locator('#liftCall').waitFor()
       await page.keyboard.press('r')
-      assert.equal(await page.locator('#liftFloors button').count(), 6)
+      assert.equal(await page.locator('#liftFloors button').count(), 8)
       await page.locator('#liftFloors button').last().click()
-      await page.locator('#mapBtn[data-floor="6F · 电梯厅"]').waitFor({ timeout: 5000 })
+      await page.locator('#mapBtn[data-floor="8F · 电梯厅"]').waitFor({ timeout: 5000 })
       await page.locator('#liftCall').click()
       await page.locator('#liftFloors button').first().click()
       await page.locator('#mapBtn[data-floor="1F · 电梯厅"]').waitFor({ timeout: 5000 })

@@ -252,6 +252,12 @@ export function multiplayer({
       room,
       name: nickname,
       sample,
+      entities: () =>
+        match.night
+          ? match.horror.entities()
+          : !match.active && roster.find((p) => p.id === myId)?.host
+            ? nightScene.superfish.snapshot()
+            : undefined,
       travel: car.message,
       circuit: flight.message,
       match: () => match.message(),
@@ -584,6 +590,11 @@ export function multiplayer({
     },
     match,
     car,
+    get fishOwner() {
+      if (!myId) return
+      const owner = roster.find((p) => p.host)
+      if (owner?.id !== myId) return { state: owner?.entities, hide: match.active }
+    },
     get connected() {
       return !!myId
     },

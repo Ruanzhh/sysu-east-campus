@@ -38,7 +38,7 @@ function range(u, w, v, t, width, floors, name = '', direction = pi) {
   const span = (abs(sin(a)) * L + abs(cos(a)) * d) / 2
   const plinth = grade(z - span) - grade(z + span)
   placement.level = grade(z - span)
-  block(0, 0, L, d, h, name)
+  block(0, 0, L, d, h + placement.level + 0.41, name)
   box(0xac553d, 0, h / 2, 0, L, h, d)
   box(0x936653, 0, 0.39 - plinth / 2, 0, L + 0.23, plinth + 0.78, d + 0.24)
   box(cream, 0, h, 0, L + 1.22, 0.48, d + 1.25)

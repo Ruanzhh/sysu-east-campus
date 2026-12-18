@@ -159,6 +159,31 @@ export function nightGame({
     $('chapter').textContent = '东校异闻录　/　02:00'
     say('最后一局散了。广播说，四点以前必须离校。', 7)
   }
+  const visitors = []
+  function syncVisitors(players, user) {
+    let index = 0
+    for (const p of players) {
+      if (p.id === user.id) continue
+      for (const [kind, x, y, z, angle] of p.entities || []) {
+        if (kind === 4) continue
+        if (!visitors[index]) {
+          const body = makePerson()
+          const mesh = body.p.children.find((o) => o.isSkinnedMesh)
+          visitors.push({ body, mesh, normal: mesh.material, distort: apparition(body) })
+        }
+        const a = visitors[index++]
+        a.kind = kind
+        a.mesh.material = kind === 3 ? a.normal : shade
+        a.body.p.scale.y = kind === 3 ? 1 : 1.22
+        a.target = new T.Vector3(x / 100, y / 100, z / 100)
+        if (!a.body.p.visible || a.body.p.position.distanceTo(a.target) > 6)
+          a.body.p.position.copy(a.target)
+        a.body.p.rotation.y = angle / 100
+        a.body.p.visible = true
+      }
+    }
+    for (; index < visitors.length; index++) visitors[index].body.p.visible = false
+  }
   function vanish() {
     monster = null
     wave = []
@@ -170,6 +195,7 @@ export function nightGame({
   function reset() {
     if (!saved) return
     vanish()
+    syncVisitors([], me)
     label.remove()
     rescue = undefined
     for (const n of npcs) scene.add(n.p)
@@ -195,6 +221,7 @@ export function nightGame({
     hint.textContent = ''
   }
   function update(m, user, players) {
+    syncVisitors(players, user)
     desk.sync(m, user)
     guide.team(players)
     if (m.paused && guide.open) guide.toggle()
@@ -446,6 +473,12 @@ export function nightGame({
     }
   }
   function frame(dt) {
+    for (const a of visitors)
+      if (a.body.p.visible) {
+        a.body.p.position.lerp(a.target, 1 - Math.exp(-18 * dt))
+        animatePerson(a.body, clock * 13, 3, null, clock)
+        a.distort(a.kind, clock)
+      }
     const [x, z, yaw, v, ride, h = 0] = sample()
     clock += Math.min(dt, Math.max(0, 3 - (performance.now() - stamp) / 1000))
     const left = Math.max(0, Math.ceil(deadline / 1000 - clock))
@@ -562,6 +595,16 @@ export function nightGame({
     frame,
     key,
     mark,
+    entities() {
+      if (!wave.length || me?.ghost || me?.down) return
+      return wave.map(({ kind, actor }) => {
+        const p = actor.rig.p
+        return [
+          kind,
+          ...[p.position.x, p.position.y, p.position.z, p.rotation.y].map((n) => Math.round(n * 100)),
+        ]
+      })
+    },
     get ready() {
       return !!done
     },

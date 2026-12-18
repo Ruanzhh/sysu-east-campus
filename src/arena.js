@@ -175,6 +175,7 @@ export function createArena({ canStart, release, style, unlock, audio, toast, op
     game,
     scene,
     bot,
+    watching = false,
     slot = 0,
     expert = false,
     overlay = '',
@@ -201,8 +202,8 @@ export function createArena({ canStart, release, style, unlock, audio, toast, op
         canPlay,
         toast,
         exit: () => (club.active ? club.exit() : exit()),
-        begin: (people, seat, sport) =>
-          sport ? club.online(sport, people, seat) : start('online', people, seat),
+        begin: (people, seat, sport, controllers) =>
+          sport ? club.online(sport, people, seat, controllers) : start('online', people, seat),
       })
     : null
   if (link) text($('dojoOpen').querySelector('small'), '练习 · 双人 · 约战　B')
@@ -280,7 +281,8 @@ export function createArena({ canStart, release, style, unlock, audio, toast, op
     enter()
     unlock()
     mode = type
-    slot = index
+    watching = index < 0
+    slot = Math.max(0, index)
     game = matchState(type === 'study')
     bot = coach(expert)
     names = people
@@ -292,7 +294,7 @@ export function createArena({ canStart, release, style, unlock, audio, toast, op
     scene.dress(people ? people.map((p) => p.look) : [style(), 0])
     $('dojo').hidden = true
     $('ringGame').hidden = false
-    score.set(names, type, slot, expert)
+    score.set(names, type, watching ? -1 : slot, expert)
     if (type === 'study') setGuard(0)
   }
   function setGuard(i) {
@@ -328,10 +330,16 @@ export function createArena({ canStart, release, style, unlock, audio, toast, op
     if (overlay) return hideCard()
     if (mode === 'home') return exit()
     if (online())
-      card('pause', '离开擂台？', '联机比赛仍在继续', '中途离开会判本场认输。', [
-        ['继续对战', hideCard],
-        ['认输并退出', exit],
-      ])
+      card(
+        'pause',
+        '离开擂台？',
+        '联机比赛仍在继续',
+        watching ? '退出观战不会影响对局。' : '中途离开会判本场认输。',
+        [
+          ['继续对战', hideCard],
+          [watching ? '退出观战' : '认输并退出', exit],
+        ],
+      )
     else if (mode === 'study')
       card(
         'pause',
@@ -369,7 +377,7 @@ export function createArena({ canStart, release, style, unlock, audio, toast, op
   }
   function finish() {
     const p = game.winner
-    const verdict = p === slot ? '胜利' : '惜败'
+    const verdict = watching ? names[p] + ' 胜出' : p === slot ? '胜利' : '惜败'
     card(
       'end',
       mode === 'pair' ? names[p] + ' 胜出' : verdict,

@@ -1,3 +1,4 @@
+import { rooftop } from './rooftops.js'
 import { setupBulletin } from './bulletin.js'
 import { follower } from './accessories.js'
 import { speedLimit } from './supplies.js'
@@ -191,6 +192,8 @@ let indoorY = 0
 const flightHere = () => gt.flight || team?.car.flight
 const pathToGoal = () => (flightHere() && aim ? [aim] : findPath(x, z, aim, riding, onDeck))
 function indoorHeight(x, z, near, margin = 0) {
+  const roof = rooftop(x, z, near)
+  if (roof) return roof
   const inside = interiorAt(x, z, near, margin)
   if (inside) return inside.y
   return z > W(840) ? diningHeight(x, z, margin, near) : schoolHeight(x, z, near, margin)
@@ -221,6 +224,8 @@ function roadHeight(x, z, upper = onDeck) {
   return max(grade(z, x), crossingHeight(x, z))
 }
 function floorAt(x, z, near = indoorY) {
+  const roof = rooftop(x, z, near)
+  if (roof) return roof
   const inside = interiorAt(x, z, near)
   if (inside) return inside.y
   if (z > W(840)) return diningHeight(x, z, 0, near) || roadHeight(x, z)
@@ -232,6 +237,7 @@ function floorAt(x, z, near = indoorY) {
   )
 }
 function region() {
+  if (rooftop(x, z, indoorY)) return '天台'
   if (onDeck) return '隧道顶横路'
   if (onBridge(x, z)) return '跨路天桥'
   if (indoorY) {
@@ -578,7 +584,8 @@ function pitch(a, b, h, upper) {
 }
 let leaveBike = true
 function mount(on, keepPeople = false, parked = null, showBike = true) {
-  if (on && (interiorAt(x, z, indoorY, 1.01) || isEntry(x, z, 1.01))) {
+  if (on && rooftop(x, z, indoorY) && !gt.parked?.y) return toast('天台仅可登机')
+  if (on && !rooftop(x, z, indoorY) && (interiorAt(x, z, indoorY, 1.01) || isEntry(x, z, 1.01))) {
     toast(
       interiorAt(x, z, indoorY, 1.01)
         ? '走到楼外再骑车'
@@ -616,13 +623,17 @@ function mount(on, keepPeople = false, parked = null, showBike = true) {
   $('mode').textContent = on ? '小电驴' : '步行'
 }
 function vehicleSpot(form) {
-  const spot = gt.near(x, z) && !indoorY ? gt.parked : { x, z, h: yaw }
+  const spot = gt.near(x, z, indoorY) ? gt.parked : { x, z, h: yaw }
   return form === HELI && !indoorY && !onDeck ? gt.sky.parking(spot) : spot
 }
 function vehicleError(form, spot) {
   if (gt.flight?.air) return '请先将直升机降落'
   if (team?.car.guest && chassis(form) !== chassis(gt.form)) return '请先让副驾下来再换乘'
-  if (form === HELI && (indoorY || onDeck || !gt.sky.approach(spot.x, spot.z)?.pad))
+  if (form === HELI && spot.y && rooftop(x, z, indoorY) && gt.sky.approach(spot.x, spot.z)?.pad) return
+  if (
+    form === HELI &&
+    (gt.sky.probe(spot.x, spot.z)?.roof || indoorY || onDeck || !gt.sky.approach(spot.x, spot.z)?.pad)
+  )
     return '旋翼需要平坦空地 · 可在地图回到中央草坪'
   if (indoorY || !gt.fits(spot.x, spot.z, spot.h)) return '车位不足 · 请到室外开阔路面召唤'
 }
@@ -651,7 +662,8 @@ function summonGT(battle = false, form = 0, deploy = false) {
   v = orbit = hold = 0
   tilt = 0.012
   mount(true, true)
-  gt.enter(x, z, yaw, form)
+  indoorY = 0
+  gt.enter(x, z, yaw, form, spot.y)
   rider.p.visible = bike.visible = false
   keys.ShiftLeft = keys.ShiftRight = false
   if (form === HELI) {
@@ -670,14 +682,15 @@ function parkGT() {
   if (race >= 0) return toast('按 M 退出计时赛后可下车')
   const heli = gt.flight
   if (heli?.air) {
-    if (!heli.pad) return toast('下方无法降落 · 请飞往草坪或广场')
+    if (!heli.pad) return toast('下方无法降落 · 请飞往开阔天台或草坪')
     keys = {}
     heli.landing = !heli.landing
     return toast(heli.landing ? '自动降落 · 再按一次取消' : '已取消自动降落')
   }
   const spot = gt.exitSpot(x, z, yaw)
   if (!spot) return toast('车门被挡住了 · 请移到开阔处')
-  const parked = { x, z, h: yaw }
+  const parked = { x, z, h: yaw, y: spot.y }
+  indoorY = spot.y || 0
   x = spot.x
   z = spot.z
   tilt = 0.115
@@ -762,9 +775,19 @@ function sendToD504() {
 }
 const superfish = createSuperfish({ collision, isEntry, roadHeight, toast, teleport: sendToD504 })
 function superfishAllowed() {
-  return !indoorY && !onDeck && race < 0 && !flightHere() && !team?.car.busy &&
-    !team?.car.guest && !team?.match.active && !team?.match.signed && !team?.showing &&
-    !theatre.active && !isEntry(x, z)
+  return (
+    !indoorY &&
+    !onDeck &&
+    race < 0 &&
+    !flightHere() &&
+    !team?.car.busy &&
+    !team?.car.guest &&
+    !team?.match.active &&
+    !team?.match.signed &&
+    !team?.showing &&
+    !theatre.active &&
+    !isEntry(x, z)
+  )
 }
 function home() {
   onDeck = false
@@ -1051,8 +1074,8 @@ function draw(now = performance.now(), dt = 1 / 60) {
   // Trace the actual view slope. A fixed upward ray lets the following camera
   // fall behind the construction fence when the player looks up at a facade.
   const lift = 0.14 + Math.tan(angle)
-  const atSchool = nearXiaoyuan(x, z)
-  const inside = indoorY && interiorAt(x, z, indoorY)
+  const atSchool = !rooftop(x, z, indoorY) && nearXiaoyuan(x, z)
+  const inside = !rooftop(x, z, indoorY) && indoorY && interiorAt(x, z, indoorY)
   const eyeBase = atSchool || inside || libraryEntry(x, z) ? groundY : standY + indoorY
   let r = follow
   for (let i = 0.5; !flight && i <= follow; i += 0.25) {
@@ -1083,19 +1106,21 @@ function draw(now = performance.now(), dt = 1 / 60) {
   // Measure the clearance at the lens, not under the player's feet. Keep
   // stair flights free to pitch up and down inside their open slab voids.
   const rear = atSchool && locateSchool(bx, bz, indoorY)
-  const ceiling = min(
-    inside && inside.f.eyeLimit ? inside.f.eyeLimit(inside.x, inside.z) : Infinity,
-    libraryEntry(x, z) && z > 4 ? southCeiling : Infinity,
-    rear && !rear.well && !rear.lecture ? rear.y + 2.13 : Infinity,
-    inside
-      ? min(indoorY, groundY) + inside.f.height - 0.46
-      : indoorY
-        ? min(indoorY, groundY) + (atSchool ? pitchY - 0.51 : 3.67)
-        : Infinity,
-    inside && (inside.f.i > 0 || inside.stairs) ? Infinity : min(headroom(bx, bz), headroom(x, z)),
-    onDeck ? Infinity : tunnelCeiling(bx, bz),
-    onDeck ? Infinity : tunnelCeiling(x, z),
-  )
+  const ceiling = rooftop(x, z, indoorY)
+    ? Infinity
+    : min(
+        inside && inside.f.eyeLimit ? inside.f.eyeLimit(inside.x, inside.z) : Infinity,
+        libraryEntry(x, z) && z > 4 ? southCeiling : Infinity,
+        rear && !rear.well && !rear.lecture ? rear.y + 2.13 : Infinity,
+        inside
+          ? min(indoorY, groundY) + inside.f.height - 0.46
+          : indoorY
+            ? min(indoorY, groundY) + (atSchool ? pitchY - 0.51 : 3.67)
+            : Infinity,
+        inside && (inside.f.i > 0 || inside.stairs) ? Infinity : min(headroom(bx, bz), headroom(x, z)),
+        onDeck ? Infinity : tunnelCeiling(bx, bz),
+        onDeck ? Infinity : tunnelCeiling(x, z),
+      )
   const floorEye = floorAt(bx, bz) + 0.66
   const desired = max(behindY, floorEye)
   const eyeY = min(
@@ -1470,6 +1495,28 @@ function chart(full) {
     dot(x + (aim.x - x) * k, z + (aim.z - z) * k, 12, '#ffc529')
   }
   team?.mark(c, s, full)
+  if (team?.match.active && !team.match.night) {
+    c.save()
+    c.translate(x, z)
+    c.scale(1 / s, 1 / s)
+    c.beginPath()
+    c.arc(0, 0, full ? 29 : 26, 0, tau)
+    c.fillStyle = '#072738ce'
+    c.fill()
+    c.strokeStyle = '#6effeb'
+    c.lineWidth = 4
+    c.stroke()
+    if (full) {
+      c.font = 'bold 26px sans-serif'
+      c.textAlign = 'center'
+      c.lineWidth = 7
+      c.strokeStyle = '#072738'
+      c.strokeText('我', 0, -46)
+      c.fillStyle = 'white'
+      c.fillText('我', 0, -46)
+    }
+    c.restore()
+  }
   c.translate(x, z)
   c.rotate(-yaw)
   c.scale(2.4 / s, 2.4 / s)
@@ -2093,7 +2140,7 @@ function press(k) {
       return
     }
     if (!team?.match.active) gt.input(k, v)
-  } else if (k === 'KeyV' && !riding && !indoorY && gt.near(x, z)) return summonGT(false, gt.form)
+  } else if (k === 'KeyV' && !riding && gt.near(x, z, indoorY)) return summonGT(false, gt.form)
   if (k === 'Escape' || k === 'KeyP') paused(true)
   if (k === 'KeyQ' || k === 'KeyE') {
     keys[k] = true
@@ -2532,7 +2579,8 @@ if (__ROOMS__) {
         z = spot.z
         onDeck = upperLane(x, z, spot.deck)
         yaw = view = h
-        indoorY = lookOffset = orbit = v = hold = 0
+        indoorY = spot.y || 0
+        lookOffset = orbit = v = hold = 0
         keys = {}
         drag = mouseTap = null
         mount(false, true, null, false)
@@ -2549,6 +2597,7 @@ if (__ROOMS__) {
       !theatre.active &&
       race < 0,
     nightScene: {
+      superfish,
       closeOverlays() {
         if (map) showMap(false)
         $('party').close()
@@ -2748,7 +2797,7 @@ function start() {
         team?.draw(now, frameTime)
         gl.render(scene, cam)
       } else {
-        superfish.step(frameTime, superfishAllowed(), x, z, yaw)
+        superfish.step(frameTime, superfishAllowed(), x, z, yaw, team?.fishOwner)
         if (!theatre.active) advanceFrame(frameTime)
         draw(now, frameTime)
       }

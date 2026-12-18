@@ -289,9 +289,13 @@ function administration() {
       w = (r - l) * S,
       d = (s - n) * S
     const isB = n >= 432
-    if (isB) box(0xbc6648, x, (top + 9.11) / 2, z, w, top - 9.11, d)
-    box(cream, x, top, z, w + 0.84, 0.56, d + 0.88)
-    box(0xb3afa0, x, top + 0.31, z, w - 1.1, 0.17, d - 1.2)
+    if (isB) {
+      for (const j of [-1, 1])
+        box(0xbc6648, x + j * (w / 2 - 0.15), (top + 9.11) / 2, z, 0.3, top - 9.11, d)
+    } else {
+      box(cream, x, top, z, w + 0.84, 0.56, d + 0.88)
+      box(0xb3afa0, x, top + 0.31, z, w - 1.1, 0.17, d - 1.2)
+    }
     for (const j of [-1, 1]) {
       const edgeX = j === 1 ? r === 674 : l === 632
       const edgeZ = j === 1 ? s === 415 || s === 478 : n === 368 || n === 432

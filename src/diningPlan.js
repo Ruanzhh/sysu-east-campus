@@ -87,7 +87,7 @@ export const stair = {
 }
 export const riser = levelHeight / (stair.steps * 2),
   tread = (stair.turn - stair.foot) / stair.steps
-const floorNumber = (height) => clamp(Math.round((height - sill) / levelHeight), 0, 2)
+const floorNumber = (height) => clamp(Math.round((height - sill) / levelHeight), 0, 3)
 export function roomBlock(x, z, w, d, h = 1.15) {
   block(x, z, w, d, h, '', placement.level)
 }
@@ -113,12 +113,12 @@ export function diningHeight(X, Z, margin = 0, near = 0) {
     const half = levelHeight / 2
     if (d <= foot || (x >= mid && d < turn)) return sill
     if (d < turn) return sill + Math.ceil((d - foot) / tread) * riser
-    if (d >= end) return storey(near > storey(1) + half ? 2 : 1)
-    const upper = near > storey(1) + 0.01
-    if (d < returnAt) return storey(upper ? 1 : 0) + half
+    if (d >= end) return storey(Math.max(1, floorNumber(near)))
+    const upper = near > storey(2) + 0.01 ? 2 : near > storey(1) + 0.01 ? 1 : 0
+    if (d < returnAt) return storey(upper) + half
     const n = clamp(Math.ceil((d - returnAt) / tread), 0, steps)
-    if (x >= mid) return storey(1) + (steps - n) * riser
-    return storey(upper ? 1 : 0) + half + n * riser
+    if (x >= mid) return storey(near > storey(2) - 0.01 ? 2 : 1) + (steps - n) * riser
+    return storey(upper) + half + n * riser
   }
   if (x >= left - margin && x <= right + 3.3 + margin && z > cz) {
     if (d >= -3.22 - margin) return sill
@@ -240,7 +240,7 @@ function thirdHeight(X, Z, margin, near) {
   // A single XY can be a return from 3F or a climb from 1F. At exactly 2F
   // the two adjacent lanes lead in opposite vertical directions.
   const up = d < well.width / 2
-  const base = storey(near > storey(1) + (up ? -0.01 : 0.01) ? 1 : 0)
+  const base = storey(clamp(Math.floor((near - sill + (up ? 0.01 : -0.01)) / levelHeight), 0, 2))
   const n = clamp(Math.ceil(q / tread), 0, stair.steps)
   return base + (up ? n : 2 * stair.steps - n) * riser
 }

@@ -165,7 +165,7 @@ async function online({ host, guest, photo }) {
         await p.locator('#sportBanner').waitFor({ state: 'hidden' })
         assert.equal(await p.locator('#club').getAttribute('data-sport'), sport)
         assert.equal(await p.locator('#squad' + Number(h) + ' span').textContent(), '阿榕')
-        assert.match(await p.locator('#sportMode span').innerText(), i ? /橙队/ : /青队/)
+        assert.match(await p.locator('#sportMode span').innerText(), i ? /红队/ : /蓝队/)
       }
       await photo(host, sport + '-desktop')
       await photo(guest, sport + '-phone')
