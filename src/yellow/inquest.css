@@ -1,0 +1,289 @@
+#yellow .interview {
+  font: 750 clamp(17px, 1.4vw, 20px)/1.6 var(--font);
+  color: #702d20;
+  margin: 0 0 11px;
+}
+#yellow .paper .annotation {
+  font: 550 14px/1.55 var(--ui);
+  color: #633e26;
+  margin: 9px 0;
+}
+#yellow .picks,
+#yellow .loose {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+#yellow .picks.pick-4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#yellow .pick,
+#yellow .loose button {
+  font-size: 14px;
+  min-width: 0;
+  padding: 6px 4px;
+  background: #fff4d542;
+  box-shadow: 0 2px 0 #47210e24;
+}
+#yellow .loose {
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  margin: 12px 0;
+}
+#yellow .paper .pick[aria-pressed='true'] {
+  background: #234442;
+  color: #fff2c7;
+  border-color: #153630;
+  box-shadow:
+    inset 0 0 0 2px #224341,
+    inset 0 0 0 3px #e3bf744d;
+}
+#yellow .match-sketch {
+  position: relative;
+  background: radial-gradient(ellipse at var(--wick) 42%, #614425, #211919 80%);
+  border: 3px ridge #ba8a49;
+  border-radius: 4px;
+  overflow: hidden;
+}
+#yellow .match-sketch svg {
+  display: block;
+  width: 100%;
+}
+#yellow .match-sketch i {
+  position: absolute;
+  left: var(--wick);
+  top: 32%;
+  width: 8px;
+  height: 16px;
+  background: #fffde8;
+  border-radius: 99% 0 75% 52%;
+  transform: rotate(-26deg);
+  box-shadow:
+    0 0 4px #fff5b9,
+    0 0 14px 6px #ffb937dd,
+    0 0 40px 16px #ff95008a;
+}
+#yellow.inspect:not(.overlay) .leaf .byline,
+#yellow.inspect:not(.overlay) .leaf blockquote {
+  display: none;
+}
+#yellow .paper .light p {
+  margin: 4px 0;
+}
+#yellow .paper .light {
+  margin-bottom: 12px;
+}
+@media (max-width: 380px) {
+  #yellow .picks.pick-6 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+#yellow .garden,
+#yellow .threshold {
+  position: relative;
+  box-shadow: 0 2px 3px #61391535;
+  border: 1px solid #86643a;
+  margin: 8px 0;
+}
+#yellow .garden svg,
+#yellow .threshold svg {
+  display: block;
+  width: 100%;
+}
+#yellow .garden .pick,
+#yellow .garden b {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+}
+#yellow .garden b {
+  left: 12%;
+  top: 81%;
+  font: 800 14px var(--font);
+  color: #fff5cd;
+  background: #454d31;
+  padding: 3px 6px;
+}
+#yellow .garden .pick {
+  padding: 4px 7px;
+  gap: 3px;
+  box-shadow: 0 2px 2px #43261955;
+  min-height: 36px;
+  font: 800 14px var(--font);
+  background: #fff0bf;
+  border: 1px solid #794529;
+}
+#yellow .garden .pick[aria-pressed='true'] {
+  background: #833125;
+}
+#yellow .garden .pick i {
+  font: 750 13px var(--ui);
+}
+#yellow .red-thread {
+  min-height: 24px;
+  text-align: center;
+  font: 700 14px/1.5 var(--font);
+  color: #762d21;
+}
+#yellow .threshold {
+  border: 4px ridge #936735;
+}
+#yellow .margins {
+  display: grid;
+  gap: 5px;
+}
+#yellow .margins .pick {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font: 600 16px/1.55 var(--font);
+  padding: 7px 11px;
+  border: 0;
+  border-left: 4px solid #c79c65;
+  box-shadow: 0 1px 0 #96511e44;
+  border-radius: 0;
+}
+#yellow .margins .pick b,
+#yellow .times b {
+  font: 700 13px var(--ui);
+  color: #853627;
+}
+#yellow .margins em {
+  display: block;
+  margin-top: 1px;
+  color: #335953;
+  font: 600 13px/1.4 var(--ui);
+}
+#yellow .slips .pick {
+  border-left-color: #42645c;
+  background-color: #ebd09a78;
+}
+#yellow .margins [aria-pressed='true'] b,
+#yellow .times [aria-pressed='true'] b,
+#yellow .margins [aria-pressed='true'] em {
+  color: #f4d28b;
+}
+#yellow .bookmarks {
+  display: grid;
+  grid-template-columns: minmax(42px, 0.6fr) 1fr 1fr;
+  gap: 6px;
+  margin: 10px 0;
+  align-items: stretch;
+}
+#yellow .watch {
+  max-height: 93px;
+  width: 100%;
+  height: auto;
+  align-self: center;
+}
+#yellow .bookmarks .pick,
+#yellow .times .pick {
+  display: flex;
+  gap: 3px;
+  flex-direction: column;
+  line-height: 1.4;
+}
+#yellow .bookmarks .pick {
+  position: relative;
+  border: 1px solid #984327;
+  border-bottom-width: 5px;
+}
+#yellow .bookmarks span {
+  font: 700 14px/1.4 var(--font);
+}
+#yellow .bookmarks .pick[aria-pressed='true'] {
+  border-bottom-color: #ac462b;
+}
+#yellow .times .pick {
+  font: 700 15px/1.4 var(--font);
+}
+#yellow .times b {
+  font: 700 12px/1.4 var(--ui);
+}
+#yellow .paper .asked {
+  color: #79311f;
+  font-weight: 750;
+}
+@media (max-width: 380px) {
+  #yellow .margins .pick {
+    font-size: 15px;
+    padding: 6px 9px;
+  }
+  #yellow .garden .pick {
+    font-size: 13px;
+    padding: 3px 5px;
+    min-height: 33px;
+    gap: 2px;
+  }
+  #yellow .bookmarks {
+    grid-template-columns: 40px 1fr 1fr;
+  }
+  #yellow .bookmarks b,
+  #yellow .bookmarks span {
+    font-size: 13px;
+  }
+}
+
+#yellow .paper .slips .pick {
+  position: relative;
+  padding-right: 41px;
+}
+#yellow .crossed {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  width: 26px;
+  height: 26px;
+  font: 700 15px/24px var(--font);
+  text-align: center;
+  color: #7e3021;
+}
+#yellow .pick[aria-pressed='true'] .crossed {
+  color: #ffe2a4;
+}
+@media (min-width: 851px) and (max-height: 870px) {
+  #yellow .garden {
+    max-width: 360px;
+    margin: 0 auto;
+  }
+  #yellow .threshold {
+    max-width: clamp(284px, calc(80vh - 286px), 376px);
+    margin: 0 auto;
+  }
+  #yellow .paper:has(.threshold) .pick-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  #yellow .paper:has(.garden, .threshold, .bookmarks, .margins) .row {
+    margin-top: 10px;
+  }
+  #yellow .paper:has(.garden, .threshold, .bookmarks, .margins) {
+    padding: 18px 24px;
+  }
+  #yellow .paper:has(.bookmarks, .threshold) .excerpt-note {
+    margin-bottom: 2px;
+  }
+  #yellow .paper:has(.garden, .threshold, .bookmarks) summary {
+    padding: 4px 2px;
+  }
+  #yellow .paper:has(.garden, .threshold, .bookmarks, .margins) h2 {
+    margin-bottom: 8px;
+    padding-bottom: 6px;
+  }
+  #yellow .paper:has(.garden, .threshold, .bookmarks) p {
+    margin: 6px 0;
+    line-height: 1.6;
+  }
+  #yellow .paper:has(.bookmarks) .times .pick {
+    flex-direction: row;
+    gap: 7px;
+  }
+  #yellow .bookmarks {
+    margin: 6px 0;
+  }
+  #yellow .bookmarks .watch {
+    max-height: 65px;
+  }
+}

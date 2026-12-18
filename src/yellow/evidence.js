@@ -1,5 +1,6 @@
 import { headline, btn, icon, note, row } from './ui.js'
-import { names, allowed, next } from './rules.js'
+import { follow, resume } from './inquest.js'
+import { names, allowed } from './rules.js'
 import { notes } from './text.js'
 
 const waitFor = (id, reason, goal) =>
@@ -9,17 +10,15 @@ const excerpt = (id) =>
   `<details class="excerpt-note"><summary>${notes[id][0]}</summary>${note(id, false)}</details>`
 function bed(s) {
   if (s.done.includes('bed')) {
-    const part = next(s)
-    const id = part === 'table' ? 'stone' : part === 'exit' ? (s.key ? 'door' : 'press') : part
     return (
       headline('床底  /  老雅克', notes.bed[0]) +
       note('bed', false) +
       note('cloth') +
-      row(names[id] ? btn('visit-' + id, '去' + names[id], 'primary') : btn('back', '环视房间'))
+      row(allowed(s, 'dust') && !s.done.includes('dust') ? follow('dust', '去盥洗室', true) : resume(s))
     )
   }
   return (
-    headline('铁床  /  第 VII 章', '“凶手就藏在这下面！”') +
+    headline('床边　／　老雅克', '“凶手就藏在这下面！”') +
     `<div class="bedside"><svg viewBox="0 0 324 116" fill="none" stroke="currentColor" stroke-width="2.2">
    <path d="M5 106H319M35 104V30Q35 8 58 8H266Q289 8 289 30V104M35 24H289M35 65H289M35 76H289"/>
    ${Array.from({ length: 12 }, (_, i) => `<path d="M${52 + i * 20} 25V65"/>`).join('')}
@@ -35,17 +34,21 @@ const flower = `<svg viewBox="0 0 36 36" class="bud" aria-hidden="true"><g fill=
  <path d="M2 32V2H32M4 4L26 26Q35 9 14 18Q9 30 19 35M4 4L26 26Q9 35 18 14Q30 9 35 19"/>
  <circle cx="10" cy="10" r="5"/></g></svg>`
 function plan(s) {
-  if (!allowed(s, 'plate')) return waitFor('plate', '透光台没有背光', 'shutter')
+  if (!allowed(s, 'plate')) return waitFor('plate', '背着光，看不清图上的字', 'shutter')
   if (s.done.includes('plate'))
     return (
-      headline('现场勘验  /  第 VII 章', notes.lens[0]) +
+      headline('黄屋　／　桑克莱尔', notes.lens[0]) +
       note('lens', false) +
       excerpt('plate') +
-      row(btn('visit-stone', '用放大镜检查床头几', 'primary'))
+      row(
+        !s.done.includes('trail') ? follow('trail', '到园子里去', true) : '',
+        allowed(s, 'dust') && !s.done.includes('dust') ? follow('dust', '去盥洗室') : '',
+        follow('stone', '细看床头几', s.done.includes('trail')),
+      )
     )
   if (s.mapped)
     return (
-      headline('原书图例  /  第 VI 章', '哪扇窗没有铁栏？') +
+      headline('别馆　／　底层平面图', '哪扇窗没有铁栏？') +
       `<div class="plan-view" role="img" aria-label="别馆平面图，左上是黄屋，右侧为实验室，左下为前厅"></div>` +
       note('plate', false) +
       row(
@@ -66,7 +69,7 @@ function plan(s) {
      <div class="drawing" style="left:${-100 * x}%;top:${-100 * y}%">
        <span>LE GLANDIER</span>
        <div class="plan-view"></div>
-       <small>G. LEROUX · 1910</small>
+       <small>LE PAVILLON</small>
      </div>
      <i class="corner-${corner}">${flower}</i>
     </div>`,
@@ -76,11 +79,10 @@ function plan(s) {
     })
     .join('')
   return (
-    headline('梳妆台  /  透光板', '别馆平面图') +
-    '<p>点图块转动，让四朵角花朝外，接好图框。</p>' +
+    headline('梳妆台　／　四片碎纸', '别馆平面图') +
+    '<p>四朵角花，原在纸的四角。转一转这几片碎纸。</p>' +
     `<div class="board"><div class="map-grid">${parts}</div></div>` +
-    '<div class="byline centered">第 VI 章 · 1910 年原书插图</div>' +
-    row(btn('zero-map', '复位'), btn('lock-map', '锁定图纸', 'primary'))
+    row(btn('zero-map', '复位'), btn('lock-map', '拼拢', 'primary'))
   )
 }
 
@@ -111,29 +113,31 @@ function marble() {
 function dust(s) {
   const ready = s.wipe === 255
   return (
-    headline('放大镜  /  斜光勘验', '大理石几角') +
-    '<p>沿着石纹擦拭。可以滑过各处，也可长按擦拭键。</p>' +
+    headline('床边　／　放大镜', '大理石几角') +
+    '<p>石纹里夹着一道金光。用手指抹开浮尘，或按住「拂灰」。</p>' +
     `<div class="wipe">${marble()}
    <div class="dust">${Array.from({ length: 8 }, (_, i) => btn('wipe-' + i, '', s.wipe & (1 << i) ? 'clean' : '', `aria-label="擦拭第${i + 1}块" aria-pressed="${!!(s.wipe & (1 << i))}"`)).join('')}</div></div>` +
     `<div class="byline centered" data-polish>${progress(s)}</div>` +
     row(
-      btn('polish', '擦拭', '', ready ? 'hidden' : ''),
-      btn('take-stone', '收起金发', 'primary', ready ? '' : 'hidden'),
+      btn('polish', '拂灰', '', ready ? 'hidden' : ''),
+      btn('take-stone', '用纸包好金发', 'primary', ready ? '' : 'hidden'),
     )
   )
 }
 export const progress = (s) =>
   s.wipe === 255
     ? '左上角有一根不顺着石纹走的金发。'
-    : `已擦亮 ${s.wipe.toString(2).replaceAll('0', '').length} / 8`
+    : s.wipe & 1
+      ? '一头粘在带血的角上。另一头呢？'
+      : '几角上有一小块暗红。'
 function copper(s) {
   const x = s.x * 105 + 65,
     y = s.y * 86 + 48
   const feet = `<circle cx="-28" cy="-18" r="6"/><circle cx="28" cy="18" r="6"/>`
   return (
-    headline('复原板  /  床头几', '大理石的红角') +
+    headline('床边　／　小几', '大理石的红角') +
     excerpt('hair') +
-    `<p>点格子挪动铜样，让两只脚对准凹点，沾血的角贴近枕头。</p>
+    `<p>地毯上还留着两个凹点。把小几扶起来，照原来的脚印摆在枕边。</p>
     <div class="fixture">
       <svg viewBox="0 0 340 268" role="img" aria-label="上排左格是枕头，中排左格有两枚对角的凹点">
         <defs><pattern id="y-felt" width="14" height="14" patternUnits="userSpaceOnUse">
@@ -154,26 +158,33 @@ function copper(s) {
       </svg>
       <div class="positions">${Array.from({ length: 9 }, (_, i) => btn('place-' + i, '', '', `aria-label="${['上', '中', '下'][Math.floor(i / 3)]}排${['左', '中', '右'][i % 3]}列" aria-pressed="${i === s.y * 3 + s.x}"`)).join('')}</div>
    </div>
-   <div class="byline centered">沾血的角朝${corners[s.r]} · 夜展铜样</div>` +
-    row(btn('rotate', icon('turn') + ' 转动'), btn('restore', '核验位置', 'primary'))
+   <div class="byline centered">沾血的角朝${corners[s.r]}</div>` +
+    row(btn('rotate', icon('turn') + ' 转动'), btn('restore', '放下', 'primary'))
   )
 }
 function stone(s) {
-  if (!allowed(s, 'stone')) return waitFor('stone', '需要透光台上的放大镜', 'plate')
+  if (!allowed(s, 'stone')) return waitFor('stone', '放大镜压在梳妆台的图纸下', 'plate')
   if (!s.done.includes('stone')) return dust(s)
   if (!s.done.includes('table')) {
     if (s.board) return copper(s)
     return (
       headline('物证  /  床头几', notes.hair[0]) +
       note('hair', false) +
-      row(btn('board', '摆上铜样', 'primary'))
+      row(btn('board', '扶起小几', 'primary'))
     )
   }
   return (
-    headline('证物对照  /  床头几', notes.table[0]) +
+    headline('《晨报》　／　雅克', notes.table[0]) +
     note('table', false) +
     note('report') +
-    row(btn('visit-sound', '到比较筒复听', 'primary'))
+    row(
+      !s.done.includes('proof') ? follow('proof', '翻出三页旧笔记', true) : '',
+      !s.done.includes('sound')
+        ? follow('sound', '听那两声响动', s.done.includes('proof'))
+        : s.done.includes('proof')
+          ? resume(s)
+          : '',
+    )
   )
 }
 

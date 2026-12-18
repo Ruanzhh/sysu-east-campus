@@ -1,46 +1,65 @@
 import { soundPanel, pressPanel, exitPanel } from './finale.js'
+import { inquest, pending, recollections } from './inquest.js'
 import { evidence } from './evidence.js'
-import { notes, tips, sources, edition } from './text.js'
-import { arrange, names, next, runes, hintFor } from './rules.js'
+import { notes, tips, sources, edition, questions } from './text.js'
+import {
+  arrange,
+  names,
+  next,
+  runes,
+  hintFor,
+  location,
+  passages,
+  files,
+  supplement,
+  atEnding,
+} from './rules.js'
 
 import { icon, tool, btn, ornament, headline, note, row } from './ui.js'
 export function cover(s) {
   const [, a, b, c] = notes.intro
+  const remaining = supplement(s)
   return `<div class="cover">
-    <div class="imprint">东校图书馆 <i></i> 推理夜展</div>
+    <div class="imprint">格朗迪埃别馆 <i></i> 一八九二年十月</div>
     <div class="title"><div class="fleur">${ornament}</div><h1>黄屋奇案</h1>
       <div class="subtitle">第 二 声</div></div>
     <div class="excerpt"><p>${a}</p><p>${b}<br/><em>${c}</em></p></div>
-    ${row(btn('start', s.started ? (s.done.includes('exit') ? '重读结局' : '继续调查') : '推门入室', 'primary'), s.started ? btn('reset', '从头开始', 'link') : btn('more', '夜展须知', 'link'))}
-    <div class="credit">勒鲁《黄屋奇案》第一章节译 <i>◆</i> 1910 年版</div>
+    ${row(btn('start', s.started ? (s.done.includes('exit') ? '重读结局' : '继续调查') : '推门入室', 'primary'), remaining ? btn('visit-' + remaining, '补查新卷', 'link') : s.started ? btn('reset', '从头开始', 'link') : btn('more', '卷首说明', 'link'))}
+    <div class="credit">加斯通·勒鲁《黄屋奇案》 <i>◆</i> 1910 年版</div>
   </div>`
 }
 export const bar = (s, intro, overlay, inspect) => `<header>
-  ${overlay || (inspect && !s.done.includes('exit')) ? btn('back', icon('home') + (overlay ? '返回' : '环视'), 'tool') : '<span></span>'}
+  ${overlay || (inspect && !atEnding(s)) ? btn('back', icon('home') + (overlay ? '返回' : s.done.includes('exit') ? '结局' : '环视'), 'tool') : '<span></span>'}
   <div class="tools">
-  ${intro ? '' : tool('book', 'book', '手记', false) + (s.done.includes('exit') ? '' : tool('hint', 'lamp', '提示', false))}
+  ${intro ? '' : tool('book', 'book', '手记', false) + (atEnding(s) ? '' : tool('hint', 'lamp', '提示', false))}
   ${tool('mute', s.muted ? 'muted' : 'audio', s.muted ? '打开声音' : '关闭声音')}
-  ${intro ? tool('leave', 'close', '返回校园') : tool('menu', 'menu', '夜展菜单')}</div></header>`
+  ${intro ? tool('leave', 'close', '返回校园') : tool('menu', 'menu', '菜单')}</div></header>`
 
 const tasks = {
-  door: '你是今晚的报社校对。先取下门上的剪报。',
-  bed: '核对老雅克的说法。看看铁床底下。',
-  shutter: '用剪报背后的铜尺打开百叶窗。',
-  plate: '梳妆台的透光板亮了。把原书图纸拼起来。',
-  stone: '拿上放大镜，查看翻倒的床头几。',
-  table: '把铜样的两只脚对准复原板的凹点。',
-  sound: '对照证词，在比较筒里重现当晚的两声响动。',
-  press: '证物收齐了。去校印台重排两行铅字。',
-  exit: '抽出校印台的钥匙，打开房门。',
+  door: '房门上钉着一张十月二十六日的《晨报》。',
+  bed: '“你们一进屋，就看了床底下么？”',
+  lamp: '雅克要推开百叶。鲁尔塔比耶拦住他，“等一等！”',
+  shutter: '“够了！您可以打开百叶窗了。”',
+  plate: '鲁尔塔比耶画的图摊在梳妆台上。',
+  trail: '“你怎么知道他上池塘那儿去了？”',
+  dust: '盥洗室门槛上，法官也跪了下来。',
+  stone: '床头几翻倒了。大理石上有一点红。',
+  table: '假使把这张小几放回床边呢？',
+  proof: '“可是，那些痕迹呢？”',
+  sound: '“法官先生，我们只听见第二声。”',
+  watch: '“头一幕究竟发生在什么时候？”',
+  press: '《晨报》上的两声枪响，还能照原样印么？',
+  exit: '一把钥匙滑到了清样底下。',
 }
 export function panorama(s) {
   const part = next(s)
-  const target = part === 'table' ? 'stone' : part === 'exit' ? (s.key ? 'door' : 'press') : part
+  const target = location(s, part)
+  const action = (id) => 'visit-' + (target === id && files[part] ? part : id)
   const stations = Object.keys(names)
   return `<div class="pan" data-pan></div>
-   <div class="pins">${stations.map((id) => btn('visit-' + id, `<i></i><span>${names[id]}</span>`, 'pin' + (id === target ? ' current' : ''), `data-pin="${id}" hidden`)).join('')}</div>
-  <footer><div class="cue">${s.key ? '去房门口。' : tasks[part]}</div>
-  <nav aria-label="走近调查">${stations.map((id) => btn('visit-' + id, icon(id) + `<span>${names[id]}</span>`, id === target ? 'current' : s.done.includes(id) ? 'seen' : '')).join('')}</nav></footer>`
+   <div class="pins">${stations.map((id) => btn(action(id), `<i></i><span>${names[id]}</span>`, 'pin' + (id === target ? ' current' : ''), `data-pin="${id}" hidden`)).join('')}</div>
+  <footer><div class="cue">${s.key ? '钥匙在手。门还关着。' : tasks[part]}</div>
+  <nav aria-label="走近调查">${stations.map((id) => btn(action(id), icon(id) + `<span>${names[id]}</span>`, id === target ? 'current' : s.done.includes(id) ? 'seen' : '')).join('')}</nav></footer>`
 }
 
 const roman = ['Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ']
@@ -61,8 +80,8 @@ function ruler(s) {
 }
 export function windowPuzzle(s) {
   return (
-    headline('黄铜尺  /  四联闩', '百叶窗') +
-    `<p>月牙对月牙，四针托齿尖。每拨一轮，左针升、右针降，过头就绕回。</p>` +
+    headline('窗框内侧', '百叶窗') +
+    `<p>两道月牙合在一头，四根铜针正好能托住尺齿。转一只轮，左针升，右针降。</p>` +
     ruler(s) +
     row(btn('flip', '翻尺'), btn('zero', '复位'), btn('check-shutter', '推开百叶', 'primary'))
   )
@@ -70,36 +89,39 @@ export function windowPuzzle(s) {
 export function station(s) {
   const id = s.station,
     done = s.done.includes(id)
+  if (passages.includes(id)) return inquest(s)
   if (id === 'sound') return soundPanel(s)
   if (id === 'press') return pressPanel(s)
   if (id === 'door' && s.done.includes('press')) return exitPanel(s)
   if (id === 'door') {
     if (done)
       return (
-        headline('展具  /  剪报背面', '一把黄铜尺') +
+        headline('斯唐热松教授　／　笔录', notes.door[0]) +
+        note('door', false) +
+        '<details><summary>剪报背后的铜尺</summary>' +
         note('gauge', false) +
-        note('door') +
-        row(btn('visit-shutter', '走到百叶窗', 'primary'))
+        '</details>' +
+        row(btn('visit-shutter', s.done.includes('lamp') ? '走到窗前' : '跟雅克到窗边去', 'primary'))
       )
     return (
       headline('《晨报》  /  1892 年 10 月 26 日', notes.stub[0]) +
       note('stub', false) +
       `<div class="ink-stamp">剪 报</div>` +
-      row(btn('take-door', '取下剪报与铜尺', 'primary'))
+      row(btn('take-door', '揭下剪报', 'primary'))
     )
   }
   if (id === 'shutter') {
     if (done)
       return (
-        headline('百叶之后  /  雅克的证词', notes.seal[0]) +
+        headline('雅克　／　《晨报》', notes.seal[0]) +
         note('seal', false) +
         note('bars') +
         row(btn('visit-plate', '去梳妆台', 'primary'))
       )
     if (s.done.includes('door')) return windowPuzzle(s)
     return (
-      headline('窗框  /  暗扣', '少了一把尺') +
-      `<p>铜架上刻着月牙，针脚被扣死了。门上的剪报下露出一条黄铜边。</p>` +
+      headline('百叶窗内侧', '一弯月牙') +
+      `<p>铜架上刻着一弯月牙。门上那张剪报底下也露出一弯来。</p>` +
       row(btn('visit-door', '去房门', 'primary'))
     )
   }
@@ -111,6 +133,11 @@ export function leaves(s) {
 }
 function filed(id) {
   const chapter = sources[id]?.[0]
+  const focus = Object.keys(recollections).find((k) => recollections[k] === id)
+  const question =
+    focus && !notes[id].includes(questions[focus][1])
+      ? '<p class="asked">' + questions[focus][1] + '</p>'
+      : ''
   const cite = chapter
     ? `<a class="chapter" href="${edition}${chapter}" target="_blank" rel="noreferrer">查看本章法文原文（联网，含剧透）</a>`
     : ''
@@ -118,30 +145,31 @@ function filed(id) {
     id === 'plate'
       ? `<div class="map-copy"><div class="plan-view" role="img" aria-label="第六章原书平面图"></div></div>${btn('magnify', '放大原图', '', 'aria-pressed="false"')}`
       : ''
-  return `<details data-note="${id}"><summary>${notes[id][0]}</summary>${plan}${note(id, false)}${cite}</details>`
+  return `<details data-note="${id}" ${focus ? 'data-inquiry="' + focus + '"' : ''}><summary>${notes[id][0]}</summary>${plan}${question}${note(id, false)}${cite}</details>`
 }
 export function overlayPage(s, page) {
   switch (page) {
     case 'menu':
       return (
-        headline('东校图书馆  /  夜展', '黄屋奇案 · 第二声') +
+        headline('格朗迪埃别馆　／　十月', '黄屋奇案 · 第二声') +
         note('memo', false) +
-        row(btn('motion', s.soft ? '恢复镜头移动' : '减少镜头移动'), btn('more', '夜展须知')) +
+        pending(s) +
+        row(btn('motion', s.soft ? '恢复镜头移动' : '减少镜头移动'), btn('more', '卷首说明')) +
         row(
           btn('reset', '从头开始'),
           btn('leave', '返回校园'),
-          btn('back', s.done.includes('exit') ? '重读结局' : '继续调查', 'primary'),
+          btn('back', atEnding(s) ? '重读结局' : '继续调查', 'primary'),
         )
       )
     case 'more':
       return (
-        headline('入场须知  /  单人', '推理夜展') +
-        note('memo', false) +
+        headline('东校图书馆　／　单人', '卷首说明') +
+        '<p>跟随桑克莱尔重查黄屋的案子。先看门上的《晨报》。现场的言谈和案情据勒鲁一九一〇年法文版节译。说话的人也会弄错。</p><p>手记列有每页的出处。铜尺、拓片、声响、书签和印台供你动手推演。园图按书中描写绘制，别馆图取自原书。</p>' +
         `<p>拖动环视，点场景上的光标或下方物件走近。手记里可翻看证据。按 Esc 退回，数字键 1–7 选物件，N 翻手记，H 看提示。</p>
-   <p>进度存在这台设备的当前浏览器。轻度惊悚，涉及受伤与梦魇。声音可关，所有试音都有图示。</p>` +
-        row(btn('motion', s.soft ? '恢复镜头移动' : '减少镜头移动'), btn('back', '知道了', 'primary')) +
+   <p>十处谜题，随时可离开，进度存在当前浏览器。轻度惊悚，涉及受伤与梦魇。声音可关，所有试音都有图示。</p>` +
+        row(btn('motion', s.soft ? '恢复镜头移动' : '减少镜头移动'), btn('back', '合上', 'primary')) +
         '<details><summary>法文原书 · 含剧透，联网查看</summary>' +
-        ['I', 'III', 'VI', 'VII', 'XI', 'XXVII']
+        ['I', 'III', 'VI', 'VII', 'VIII', 'IX', 'XI', 'XXVII']
           .map(
             (c) => '<a href="' + edition + c + '" target="_blank" rel="noreferrer">第 ' + c + ' 章</a>',
           )
@@ -159,7 +187,7 @@ export function overlayPage(s, page) {
       if (!tips[part]) return headline('笔记', '已经离开了黄屋') + row(btn('book', '回读手记'))
       const n = s.hint[part] || 1
       return (
-        headline('展外帮助  /  ' + n + ' · 3', '一张便笺') +
+        headline('提示　／　' + n + ' · 3', files[part]?.[1] ?? '一张便笺') +
         tips[part]
           .slice(0, n)
           .map((line, i) => `<p class="hint"><b>〇${i + 1}</b> ${line}</p>`)
@@ -172,7 +200,8 @@ export function overlayPage(s, page) {
     }
     case 'book':
       return (
-        headline('夜展  /  私人记录', '校对手记') +
+        headline('格朗迪埃　／　十月', '桑克莱尔的手记') +
+        pending(s) +
         `<input type="search" maxlength="36" aria-label="检索手记" placeholder="按字词检索已收录的纸页" />
      <div class="leaves">${leaves(s).reverse().map(filed).join('')}</div>
      <p data-empty hidden>尚无相符的纸页。</p>`

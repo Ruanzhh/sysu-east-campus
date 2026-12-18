@@ -13,10 +13,14 @@ import {
   record,
   names,
   arrange,
+  passages,
+  supplement,
+  atEnding,
   typeNames,
   samples,
 } from '../src/yellow/rules.js'
-import { notes, sources, tips } from '../src/yellow/text.js'
+import { mark, recollections } from '../src/yellow/inquest.js'
+import { notes, sources, tips, questions, claims, rebuttals } from '../src/yellow/text.js'
 import { signals } from '../src/yellow/audio.js'
 
 function example() {
@@ -24,6 +28,13 @@ function example() {
     ...fresh(),
     started: true,
     station: 'door',
+    match: 1,
+    seen: 37,
+    route: [2, 0, 5, 3],
+    marks: 9,
+    parcel: 1,
+    pairs: [1, 2, 0],
+    times: [1, 3],
     flipped: true,
     dial: [2, 0, 3, 1],
     mapped: true,
@@ -47,8 +58,15 @@ test('每个线索能回读，章节、原书图和各级提示有来源', () =>
   assert.deepEqual(ids.sort(), Object.keys(notes).sort())
   for (const id of ids) {
     assert.ok(notes[id].length >= 2)
-    if (!['memo', 'gauge'].includes(id)) assert.match(sources[id][0], /^(I|III|VI|VII|XI|XXVII)$/)
+    if (!['memo', 'gauge'].includes(id))
+      assert.match(sources[id][0], /^(I|III|VI|VII|VIII|IX|XI|XXVII)$/)
   }
+  assert.equal(Object.keys(sources).length, 30)
+  assert.equal(new Set(Object.values(sources).map(([c]) => c)).size, 8)
+  assert.deepEqual(Object.keys(questions), passages)
+  for (const id of passages) assert.equal(questions[id][0], sources[recollections[id]][0])
+  for (const [, , id] of rebuttals) assert.ok(sources[id])
+  assert.equal(claims.length, rebuttals.length)
   for (const id of stages) assert.equal(tips[id].length, 3)
   assert.equal(Object.keys(names).length, 7)
   const plan = readFileSync(new URL('../src/yellow/plan-1910.jpg', import.meta.url))
@@ -58,8 +76,9 @@ test('每个线索能回读，章节、原书图和各级提示有来源', () =>
   )
 })
 test('受闩结构约束的 64 种刻度均可恢复，只有一组能开窗', () => {
-  const s = fresh()
+  const s = { ...fresh(), match: 1, seen: 37 }
   record(s, 'door')
+  record(s, 'lamp')
   const queue = [s.dial],
     seen = new Set()
   let count = 0
@@ -116,7 +135,22 @@ test('允许先查床底和后查床底。重载后不能越过物证、钥匙�
   for (const order of [
     stages,
     ['bed', 'door', ...stages.slice(2)],
-    ['door', 'shutter', 'plate', 'stone', 'table', 'sound', 'bed', 'press', 'exit'],
+    [
+      'door',
+      'lamp',
+      'shutter',
+      'plate',
+      'stone',
+      'table',
+      'sound',
+      'proof',
+      'bed',
+      'dust',
+      'trail',
+      'watch',
+      'press',
+      'exit',
+    ],
   ]) {
     const s = example()
     for (const part of order) {
@@ -137,14 +171,14 @@ test('允许先查床底和后查床底。重载后不能越过物证、钥匙�
       assert.equal(copy.unlocked, copy.key)
     }
     assert.equal(next(s), 'clear')
-    assert.equal(s.done.length, 9)
+    assert.equal(s.done.length, 14)
   }
   const s = { ...example(), done: stages.filter((k) => k !== 'bed') }
   assert.equal(recover(s).key, false)
   assert.equal(recover(s).done.includes('press'), false)
 })
 test('提示跟随正在调查的实物，损坏存档不能把内部状态作为证据', () => {
-  const s = { ...example(), done: ['door'], station: 'shutter' }
+  const s = { ...example(), done: ['door', 'lamp'], station: 'shutter' }
   assert.equal(next(s), 'bed')
   assert.equal(hintFor(s), 'shutter')
   for (const broken of [null, [], 0, 'bad', false]) assert.deepEqual(recover(broken), fresh())
@@ -152,6 +186,13 @@ test('提示跟随正在调查的实物，损坏存档不能把内部状态作�
     ...example(),
     station: ['door'],
     dial: [2, 2, 2, 2],
+    seen: 64,
+    match: Infinity,
+    marks: 16,
+    parcel: 3,
+    route: [2, 0, 3, 3],
+    pairs: [0, 0, 2],
+    times: [1, 6],
     tiles: [0],
     wipe: 999,
     done: stages,
@@ -160,9 +201,109 @@ test('提示跟随正在调查的实物，损坏存档不能把内部状态作�
     sounds: [4, 1],
   })
   assert.deepEqual(bad.done, ['door', 'bed'])
+  for (const k of ['seen', 'match', 'marks', 'parcel', 'route', 'pairs', 'times'])
+    assert.deepEqual(bad[k], fresh()[k])
   assert.deepEqual(bad.dial, fresh().dial)
   assert.equal(bad.mapped, false)
   assert.equal(bad.station, 'home')
   assert.equal(bad.key, false)
   assert.deepEqual([bad.sounds, bad.lines, bad.wipe, bad.hint], [[], [], 0, {}])
+})
+
+test('五份新调查分别只有一种能收进手记的组合', () => {
+  const s = { ...example(), done: stages }
+  const count = { lamp: 0, trail: 0, dust: 0, proof: 0, watch: 0 }
+  for (let match = 0; match < 3; match++)
+    for (let seen = 0; seen < 64; seen++) {
+      count.lamp += +fits({ ...s, match, seen }, 'lamp')
+    }
+  for (let marks = 0; marks < 16; marks++)
+    for (let parcel = 0; parcel < 3; parcel++) {
+      count.dust += +fits({ ...s, marks, parcel }, 'dust')
+    }
+  for (let i = 0; i < 6; i++)
+    for (let j = 0; j < 6; j++) {
+      count.watch += +fits({ ...s, times: [i, j] }, 'watch')
+      for (let k = 0; k < 6; k++) {
+        if (Math.max(i, j, k) < 3) count.proof += +fits({ ...s, pairs: [i, j, k] }, 'proof')
+        for (let l = 0; l < 6; l++) count.trail += +fits({ ...s, route: [i, j, k, l] }, 'trail')
+      }
+    }
+  assert.deepEqual(count, { lamp: 1, trail: 1, dust: 1, proof: 1, watch: 1 })
+  for (const part of passages) {
+    const missing = recover({ ...s, done: stages.filter((k) => k !== part) })
+    assert.ok(!missing.done.includes('press') && !missing.done.includes('exit') && !missing.key)
+    assert.ok(allowed(missing, part), part)
+    assert.equal(hintFor({ ...missing, station: part }), part)
+  }
+})
+test('园径重画、换旁证和换书签可逆，半途重载不会补全未解的题', () => {
+  const s = { ...example(), done: stages.slice(0, 5), station: 'trail', route: [] }
+  const tap = (cmd, i) => assert.ok(mark(s, cmd, i))
+  for (const point of [2, 0, 4, 3, 4]) tap('path', point)
+  assert.deepEqual(s.route, [2, 0])
+  tap('path', 5)
+  tap('undo')
+  assert.deepEqual(recover(s).route, [2, 0])
+  assert.equal(mark(s, 'reply', 1), false)
+  s.station = 'proof'
+  s.done.push('stone', 'table')
+  s.pairs = [-1, -1, -1]
+  for (const i of [1, 0, 2]) tap('reply', i)
+  assert.deepEqual(s.pairs, [1, 0, 2])
+  tap('reply', 0)
+  assert.deepEqual(s.pairs, example().pairs)
+  tap('reply', 0)
+  assert.deepEqual(recover(s).pairs, [1, 2, -1])
+  s.station = 'watch'
+  s.done = stages.slice(0, 11)
+  s.times = [3, 1]
+  tap('time', 1)
+  assert.deepEqual(recover(s).times, example().times)
+  tap('time', 1)
+  assert.deepEqual(recover(s).times, [-1, 3])
+})
+test('初版存档保留已开的窗和已印的清样，未付印者须自己调查新增内容', () => {
+  const legacy = { ...example(), done: stages.filter((k) => !passages.includes(k)) }
+  for (const k of [
+    'edition',
+    'oldPrint',
+    'oldLatch',
+    'seen',
+    'match',
+    'route',
+    'marks',
+    'parcel',
+    'pairs',
+    'times',
+  ])
+    delete legacy[k]
+  const ending = recover(legacy)
+  assert.ok(ending.oldPrint && ending.oldLatch)
+  assert.deepEqual(recover(ending).done, legacy.done)
+  assert.equal(next(ending), 'clear')
+  assert.ok(atEnding(ending))
+  assert.equal(supplement(ending), 'lamp')
+  let replay = { ...example(), done: ending.done.slice(), oldPrint: true, oldLatch: true }
+  for (const part of passages) {
+    assert.equal(supplement(replay), part)
+    assert.equal(record(replay, part), true)
+    replay = recover(replay)
+    assert.ok(replay.key && replay.unlocked && replay.done.includes('exit'))
+  }
+  assert.equal(replay.done.length, 14)
+  assert.equal(supplement(replay), undefined)
+  assert.ok(!replay.oldLatch && !replay.oldPrint)
+  const midway = recover({ ...legacy, done: legacy.done.slice(0, -2) })
+  assert.ok(midway.oldLatch && !midway.oldPrint)
+  assert.equal(next(midway), 'lamp')
+  assert.deepEqual(recover(midway).done, midway.done)
+  assert.ok(!record(midway, 'press'))
+  const wrong = recover({ ...legacy, dial: [0, 1, 0, 1] })
+  assert.deepEqual(wrong.done, ['door', 'bed'])
+  assert.ok(!wrong.oldPrint && !wrong.oldLatch)
+  const tampered = recover({ ...legacy, edition: 2 })
+  assert.deepEqual(tampered.done, ['door', 'bed'])
+  const partial = recover({ ...legacy, done: ['door'], station: 'shutter' })
+  assert.equal(partial.station, 'lamp')
 })

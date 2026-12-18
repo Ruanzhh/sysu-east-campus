@@ -18,6 +18,7 @@ export const shots = {
   home: [-0.12, 1.56, 3.22, -0.08, 1.16, -2.44],
   intro: [-2.78, 1.56, 3.16, 0.62, 1.32, -1.84],
   door: [-0.92, 1.53, -0.89, -0.59, 1.4, -3.57],
+  lamp: [-0.7, 1.38, -3.24, 1.15, 1, 1.45],
   shutter: [-1.71, 1.49, -0.49, -4.45, 1.61, -0.65],
   bed: [1.25, 1.54, 0.62, 3.2, 1.12, -2.24],
   plate: [1.24, 1.47, 1.43, 4.07, 1.22, 1.88],
@@ -544,14 +545,32 @@ export function makeRoom() {
     halo.position.set(0.06, 0.54, 0.12)
     halo.scale.setScalar(1.17)
     g.add(halo)
-    return light
+    return { light, halo, glass }
   }
   const flame = lamp(press, -0.791, 0.962, 0.024, 3.3)
-  lamp(dresser, -0.861, 0.97, 0.13, 3.6)
+  const mirrorLamp = lamp(dresser, -0.861, 0.97, 0.13, 3.6)
+  // Replay the one-match experiment before the shutters open (chapter VII).
+  // Reuse the press light so the three.js program keeps the same light count.
+  const usualFlame = flame.light.position.clone()
+  const wick = group(scene, 0, 0, 0)
+  const spark = ball(wick, luminous(0xffefb2), 0, 0, 0, 0.024, 0.061, 0.024)
+  spark.castShadow = false
+  const aura = flame.halo.clone()
+  aura.scale.setScalar(0.63)
+  aura.position.set(0, 0, 0)
+  wick.add(aura)
+  const stick = cyl(wick, 0xe0b175, 0.036, -0.095, 0, 0.009, 0.146)
+  stick.rotation.z = 0.53
+  const matchPositions = [
+    [3.75, 1.35, 1.81],
+    [-0.56, 1.1, 1.075],
+    [1.42, 1.03, -2.06],
+  ]
   const pendant = group(scene, 0.319, 0, 0.345)
   cyl(pendant, shadow, 0, 3.511, 0, 0.014, 0.827)
   cone(pendant, wood, 0, 3.135, 0, 0.092, 0.341, 0.201)
-  cone(pendant, luminous(0xffcd6a), 0, 2.982, 0, 0.29, 0.352, 0.165).castShadow = false
+  const dome = luminous(0xffcd6a)
+  cone(pendant, dome, 0, 2.982, 0, 0.29, 0.352, 0.165).castShadow = false
   cyl(pendant, gold, 0, 2.896, 0, 0.357, 0.034)
   const main = new T.SpotLight(0xffc076, 37, 11, 1.39, 0.88, 1.57)
   main.position.set(0.319, 2.849, 0.34)
@@ -615,7 +634,8 @@ export function makeRoom() {
     }
     const k = instant || s.soft ? 1 : 1 - Math.exp(-14 * dt)
     if (!s.soft) at += dt
-    const target = s.done.includes('shutter') ? 1 : 0
+    const dark = station === 'lamp'
+    const target = !dark && s.done.includes('shutter') ? 1 : 0
     slide += (target - slide) * k * 0.59
     open += ((s.unlocked ? 1 : 0) - open) * k * 0.49
     if (s.soft || instant) {
@@ -633,10 +653,25 @@ export function makeRoom() {
     proof.visible = !s.key
     key.visible = s.done.includes('press') && !s.key
     outside.material.color.setRGB(0.6 + slide * 0.2, 0.7 + slide * 0.25, 1)
-    moon.intensity = 2.4 + slide * 11
+    moon.intensity = dark ? 0.19 : 2.4 + slide * 11
+    main.intensity = dark ? 0.55 : 37
+    ambient.intensity = dark ? 0.14 : 0.7
+    flame.halo.visible = mirrorLamp.halo.visible = !dark
+    dome.color.setHex(dark ? 0x392518 : 0xffcd6a)
+    flame.glass.color.setHex(dark ? 0x392518 : 0xffdf88)
+    mirrorLamp.glass.color.copy(flame.glass.color)
+    mirrorLamp.light.intensity = dark ? 0 : 3.6
+    const place = matchPositions[s.match]
+    wick.visible = dark && !!place
+    if (wick.visible) {
+      wick.position.set(...place)
+      spark.scale.y = 0.055 + 0.011 * Math.sin(7 * at)
+      flame.light.parent.worldToLocal(flame.light.position.copy(wick.position))
+    } else flame.light.position.copy(usualFlame)
     particles.position.y = Math.sin(at * 0.35) * 0.17
     particles.rotation.y = 0.02 * at
-    flame.intensity = 3.3 + 0.17 * Math.sin(at * 4.2) + 0.187 * Math.cos(at * 6.1)
+    flame.light.intensity =
+      dark && !place ? 0 : (dark ? 6.4 : 3.3) + 0.17 * Math.sin(at * 4.2) + 0.187 * Math.cos(at * 6.1)
     const stamp = s.done.length * 4 + Number(s.key) + 2 * Number(s.unlocked)
     if ((slide > 0.001 && slide < 0.999) || (open > 0.001 && open < 0.999) || shadowStamp !== stamp) {
       main.shadow.needsUpdate = true

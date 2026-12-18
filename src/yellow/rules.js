@@ -10,8 +10,8 @@ export const names = {
   bed: '铁床',
   plate: '梳妆台',
   stone: '床头几',
-  sound: '比较筒',
-  press: '校印台',
+  sound: '留声机',
+  press: '印台',
 }
 export const targets = ['palm', 'trace', 'left', 'bolt', 'fall', 'ceiling']
 export const typeNames = {
@@ -28,41 +28,89 @@ export const samples = ['闩舌', '石几', '枪声', '玻璃']
 export const arrange = [
   ['door', 'stub', 'door', 'gauge'],
   ['bed', 'bed', 'cloth'],
+  ['lamp', 'light', 'glimpse'],
   ['shutter', 'seal', 'bars'],
   ['plate', 'plate', 'lens'],
+  ['trail', 'park', 'hedge', 'path'],
+  ['dust', 'powder', 'bundle', 'wash'],
   ['stone', 'hair'],
   ['table', 'table', 'report'],
+  ['proof', 'blood', 'braid', 'bone', 'corner'],
   ['sound', 'roll', 'voices'],
+  ['watch', 'hat', 'absence'],
   ['press', 'print'],
   ['exit', 'coda'],
 ]
+export const files = {
+  lamp: ['shutter', '一根火柴'],
+  trail: ['plate', '园中的脚印'],
+  dust: ['bed', '门槛里的灰'],
+  proof: ['stone', '三条旁批'],
+  watch: ['press', '那一小时'],
+}
+export const passages = Object.keys(files)
 const requires = {
-  shutter: ['door'],
+  lamp: ['door'],
+  shutter: ['lamp'],
   plate: ['shutter'],
+  trail: ['plate'],
+  dust: ['bed', 'plate'],
   stone: ['plate'],
   table: ['stone'],
+  proof: ['table'],
   sound: ['table'],
-  press: ['bed', 'sound'],
+  watch: ['lamp', 'trail', 'dust', 'proof', 'sound'],
+  press: ['watch'],
   exit: ['press'],
 }
 export function allowed(s, part) {
+  // A valid print or open shutter from the first edition keeps its exact
+  // state. No new evidence is awarded. An unfinished file still needs the new investigation.
+  if (part === 'shutter' && s.oldLatch) return s.done.includes('door')
+  if (part === 'press' && s.oldPrint) return s.done.includes('bed') && s.done.includes('sound')
   return (requires[part] ?? []).every((k) => s.done.includes(k))
 }
+// A finished first-edition save may read the new case files without losing
+// its ending or having to reset the original five mechanisms.
+export const supplement = (s) =>
+  s.oldPrint ? passages.find((k) => allowed(s, k) && !s.done.includes(k)) : undefined
+export const atEnding = (s) => s.station === 'door' && s.done.includes('exit')
 export function next(s) {
-  for (const [part] of arrange) if (!s.done.includes(part)) return part
+  if (s.done.includes('exit')) return 'clear'
+  if (s.done.includes('press')) return 'exit'
+  for (const [k] of arrange) if (!s.done.includes(k) && allowed(s, k)) return k
   return 'clear'
 }
-// A player may have skipped the bed to follow the window lead first.
+export function location(s, part) {
+  if (part === 'table') return 'stone'
+  if (part === 'exit') return s.key ? 'door' : 'press'
+  return files[part]?.[0] ?? part
+}
 export function hintFor(s) {
   let part = s.station
   if (part === 'stone' && s.done.includes('stone')) part = 'table'
   if (part === 'door' && s.done.includes('press')) part = 'exit'
   if (part !== 'home' && !s.done.includes(part) && allowed(s, part)) return part
+  if (s.done.includes('press')) return supplement(s) ?? next(s)
+  for (const id of passages)
+    if (location(s, id) === part && allowed(s, id) && !s.done.includes(id)) return id
   return next(s)
 }
 export function fresh() {
   return {
     started: false,
+    edition: 2,
+    oldLatch: false,
+    oldPrint: false,
+    match: -1,
+    seen: 0,
+    route: [],
+    marks: 0,
+    parcel: -1,
+    pairs: [-1, -1, -1],
+    sentence: 0,
+    times: [-1, -1],
+    bookmark: 0,
     done: [],
     dial: opening.slice(),
     flipped: false,
@@ -98,6 +146,16 @@ export function fits(s, part) {
     case 'door':
     case 'bed':
       return true
+    case 'lamp':
+      return s.match === 1 && s.seen === 37
+    case 'trail':
+      return same(s.route, [2, 0, 5, 3])
+    case 'dust':
+      return s.marks === 9 && s.parcel === 1
+    case 'proof':
+      return same(s.pairs, [1, 2, 0])
+    case 'watch':
+      return same(s.times, [1, 3])
     case 'shutter':
       return s.flipped && same(s.dial, runes)
     case 'plate':
@@ -127,8 +185,38 @@ export function recover(raw) {
   for (const key of ['started', 'muted', 'soft', 'flipped'])
     if (typeof raw[key] === 'boolean') s[key] = raw[key]
   if (!s.started) return s
-  if (typeof raw.station === 'string' && Object.hasOwn(names, raw.station)) s.station = raw.station
+  if (
+    typeof raw.station === 'string' &&
+    (Object.hasOwn(names, raw.station) || passages.includes(raw.station))
+  )
+    s.station = raw.station
   const limit = (v, n) => Number.isInteger(v) && v >= 0 && v < n
+  for (const [k, n] of Object.entries({
+    match: 3,
+    seen: 64,
+    marks: 16,
+    parcel: 3,
+    sentence: 3,
+    bookmark: 2,
+  }))
+    if (limit(raw[k], n)) s[k] = raw[k]
+  if (
+    Array.isArray(raw.route) &&
+    raw.route.length <= 4 &&
+    new Set(raw.route).size === raw.route.length &&
+    raw.route.every((i) => limit(i, 6))
+  )
+    s.route = raw.route.slice()
+  for (const [k, n] of [
+    ['pairs', 3],
+    ['times', 6],
+  ]) {
+    const v = raw[k]
+    if (!Array.isArray(v) || v.length !== s[k].length || !v.every((i) => i === -1 || limit(i, n)))
+      continue
+    const filled = v.filter((i) => i !== -1)
+    if (new Set(filled).size === filled.length) s[k] = v.slice()
+  }
   for (const k of ['dial', 'tiles'])
     if (Array.isArray(raw[k]) && raw[k].length === 4 && raw[k].every((v) => limit(v, 4)))
       s[k] = raw[k].slice()
@@ -151,6 +239,10 @@ export function recover(raw) {
     s.lines = raw.lines.slice()
   const done = new Set(Array.isArray(raw.done) ? raw.done : [])
   for (const [key] of arrange) {
+    if (key === 'shutter' && done.has(key) && !s.done.includes('lamp'))
+      s.oldLatch = raw.edition == null || raw.oldLatch === true
+    if (key === 'press' && done.has(key) && !s.done.includes('watch'))
+      s.oldPrint = raw.edition == null || raw.oldPrint === true
     if (limit(raw.hint?.[key], 4)) s.hint[key] = raw.hint[key]
     if (key === 'exit' && allowed(s, key)) {
       s.key = raw.key === true
@@ -161,6 +253,11 @@ export function recover(raw) {
   // Validate dependencies in canonical order, then preserve discovery order.
   const valid = new Set(s.done)
   s.done = [...done].filter((part) => valid.has(part))
+  if (!s.done.includes('shutter') || s.done.includes('lamp')) s.oldLatch = false
+  if (!s.done.includes('press') || s.done.includes('watch')) s.oldPrint = false
+  if (passages.includes(s.station) && !allowed(s, s.station)) s.station = 'home'
+  if (s.station === 'shutter' && s.done.includes('door') && !s.done.includes('lamp') && !s.oldLatch)
+    s.station = 'lamp'
   if (s.done.includes('exit')) s.station = 'door'
   s.board = s.done.includes('stone') && raw.board === true
   return s

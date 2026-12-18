@@ -1,10 +1,26 @@
 import css from './yellow.css' with { type: 'text' }
 import propsCss from './props.css' with { type: 'text' }
+import inquestCss from './inquest.css' with { type: 'text' }
+import { mark, conflict } from './inquest.js'
 import plan from './plan-1910.jpg'
 import { progress } from './evidence.js'
 import { makeAudio } from './audio.js'
 import { makeRoom } from './room.js'
-import { fresh, recover, names, hintFor, record, saveKey, rotate, opening, angles } from './rules.js'
+import {
+  fresh,
+  recover,
+  names,
+  hintFor,
+  record,
+  saveKey,
+  rotate,
+  opening,
+  angles,
+  allowed,
+  passages,
+  files,
+  atEnding,
+} from './rules.js'
 import { cover, bar, panorama, station, overlayPage } from './view.js'
 
 // This solo exhibit shares the campus renderer. Allocate the set on entry and
@@ -25,7 +41,7 @@ export function createYellow(host) {
     if (!document.getElementById('yellowStyle')) {
       const tag = document.createElement('style')
       tag.id = 'yellowStyle'
-      tag.textContent = css + propsCss
+      tag.textContent = css + propsCss + inquestCss
       document.head.append(tag)
     }
     try {
@@ -84,6 +100,7 @@ export function createYellow(host) {
     const panel = !intro && s.station !== 'home'
     const focus = document.activeElement?.dataset?.y
     const scroll = container.querySelector('article')?.scrollTop
+    const expanded = keep ? Array.from(container.querySelectorAll('details'), (d) => d.open) : []
     root.className =
       (intro ? 'intro' : panel ? 'inspect' : 'wide') +
       (overlay ? ' overlay' : '') +
@@ -101,6 +118,9 @@ export function createYellow(host) {
     pins = Array.from(root.querySelectorAll('[data-pin]'), (b) => [b.dataset.pin, b])
     if (keep) {
       const article = container.querySelector('article')
+      article?.querySelectorAll('details').forEach((d, i) => {
+        if (expanded[i]) d.open = true
+      })
       if (article) article.scrollTop = scroll || 0
       const previous = Array.from(root.querySelectorAll('[data-y]')).find((b) => b.dataset.y === focus)
       previous?.focus({ preventScroll: true })
@@ -110,6 +130,10 @@ export function createYellow(host) {
     transition = performance.now() + 870
   }
   function visit(id) {
+    if (id === 'shutter' && s.done.includes('door') && !s.done.includes('lamp') && !s.oldPrint)
+      id = 'lamp'
+    if (id === 'press' && allowed(s, 'watch') && !allowed(s, 'press')) id = 'watch'
+    if (passages.includes(id) && !allowed(s, id)) return
     overlay = ''
     intro = false
     s.station = id
@@ -123,12 +147,13 @@ export function createYellow(host) {
       return show()
     }
     if (intro) return leave()
-    if (s.station !== 'home' && !s.done.includes('exit')) return visit('home')
+    if (s.station !== 'home' && !atEnding(s)) return visit(s.done.includes('exit') ? 'door' : 'home')
     overlay = 'menu'
     show()
   }
   function take(part) {
     if (record(s, part)) {
+      if (part === 'lamp') s.oldLatch = false
       if (part === 'table') cue(1)
       else if (part !== 'sound') cue(part === 'shutter' ? 'door' : 'mark')
       save()
@@ -180,7 +205,7 @@ export function createYellow(host) {
       // Leave open testimony, reading position and search query intact.
       root.querySelector('header').outerHTML = bar(s, intro, overlay, !intro && s.station !== 'home')
       const caption = root.querySelector('.caption')
-      if (caption) caption.lastElementChild.textContent = s.muted ? '静音图示' : '展具试音'
+      if (caption) caption.lastElementChild.textContent = s.muted ? '静音' : '试听'
       return
     }
     if (!k.startsWith('listen-') && !['compare', 'pair', 'polish', 'restore'].includes(k))
@@ -195,14 +220,27 @@ export function createYellow(host) {
       overlay = overlay === k ? '' : k
       return show()
     }
+    if (k.startsWith('answer-')) {
+      const id = k.slice(7)
+      if (id === s.station && passages.includes(id) && !take(id)) notify(conflict(s, id))
+      return
+    }
     if (k === 'deeper') {
       const part = hintFor(s)
       s.hint[part] = Math.min(3, (s.hint[part] || 1) + 1)
     } else if (k === 'motion') s.soft = !s.soft
     else if (k.startsWith('visit-')) return visit(k.slice(6))
-    else if (k.startsWith('take-')) return take(k.slice(5))
+    else if (
+      passages.includes(s.station) &&
+      !s.done.includes(s.station) &&
+      mark(s, k.split('-')[0], Number(k.split('-')[1]))
+    ) {
+      save()
+      show(true)
+      return
+    } else if (k.startsWith('take-')) return take(k.slice(5))
     else if (k === 'check-shutter') {
-      if (!take('shutter')) notify(s.flipped ? '有针尖悬空或顶过了尺齿。' : '两个月牙还在不同的方向。')
+      if (!take('shutter')) notify(s.flipped ? '铜针还没贴紧齿尖。' : '尺上和窗框上的月牙还没对上。')
       return
     } else if (k.startsWith('listen-')) {
       s.sample = +k.slice(7)
@@ -210,29 +248,29 @@ export function createYellow(host) {
     } else if (k === 'load' && s.sounds.length < 2) s.sounds.push(s.sample)
     else if (k.startsWith('remove-')) s.sounds.splice(+k.slice(7), 1)
     else if (k === 'compare' || k === 'pair') {
-      if (s.sounds.length !== 2) return notify('请先装好两段试音。')
+      if (s.sounds.length !== 2) return notify('还差一声。')
       cue(s.sounds[0])
       cue(s.sounds[1], 0.74)
       if (k === 'pair') {
-        notify(s.muted ? '一声闷响 · 一声脆响' : '复听中…')
+        notify(s.muted ? '一声闷响 · 一声脆响' : '门外传来的响声……')
       } else if (!take('sound')) {
         notify(s.sounds[1] !== 2 ? '哪一声在屋外也听得真切？' : '对照教授说的第一声，再看看倒下的家具。')
       }
       return
     } else if (k.startsWith('type-')) {
-      if (s.lines.length >= 6) return notify('两行已满。点排好的铅字即可取下。')
+      if (s.lines.length >= 6) return notify('字盘满了。哪一枚要取下来？')
       const id = k.slice(5)
       if (!s.lines.includes(id)) s.lines.push(id)
     } else if (k.startsWith('pull-')) s.lines.splice(+k.slice(5), 1)
     else if (k === 'undo') s.lines.pop()
     else if (k === 'clear') s.lines = []
     else if (k === 'print') {
-      if (s.lines.length !== 6) return notify('还有空格。请排满两行。')
+      if (s.lines.length !== 6) return notify('清样上还有空白。')
       if (!take('press')) {
         if (s.lines.includes('window')) notify('检查平面图。黄屋的窗能走人吗？')
         else if (s.lines.includes('hidden')) notify('破门之后，床底已经搜过。')
         else if (s.lines.indexOf('trace') < s.lines.indexOf('palm')) notify('看看印在墙上的到底是什么。')
-        else notify('顺序有矛盾。对照锁门的时间、伤痕和两声响动。')
+        else notify('她落闩时，那只手还在黄屋里么？再听听后一声。')
       }
       return
     } else if (k === 'key') {
@@ -247,7 +285,7 @@ export function createYellow(host) {
       s.tiles[i] = (s.tiles[i] + 1) % 4
     } else if (k === 'zero-map') s.tiles = angles.slice()
     else if (k === 'lock-map') {
-      if (s.tiles.some((v) => v)) return notify('还有角花落在图里。外框应当连成整圆。')
+      if (s.tiles.some((v) => v)) return notify('角花怎么跑到纸当中去了？')
       s.mapped = true
       save()
       return show()
@@ -257,7 +295,9 @@ export function createYellow(host) {
         save()
         show(true)
         notify(
-          s.casement === 1 ? '黄屋仅有一扇窗，雅克检查过铁栏。' : '看看图例，实验室的两扇窗都有铁栏。',
+          s.casement === 1
+            ? '黄屋只有一扇窗，雅克摸过那几根铁栏。'
+            : '看看图例，实验室的两扇窗都有铁栏。',
         )
       }
       return
@@ -271,7 +311,7 @@ export function createYellow(host) {
     } else if (k === 'rotate') s.r = (s.r + 1) % 4
     else if (k === 'restore') {
       if (!take('table'))
-        notify(s.x || s.y !== 1 ? '两脚还没有套进铜板上的凹点。' : '对照枕头和沾血的几角，再转一下。')
+        notify(s.x || s.y !== 1 ? '地毯上那两个凹点还露在外头。' : '几角上的那点血，离枕头也太远了。')
       return
     } else if (k.startsWith('dial-')) s.dial = rotate(s.dial, +k.slice(5), 1)
     else if (k === 'flip') s.flipped = !s.flipped
@@ -340,7 +380,7 @@ export function createYellow(host) {
     }
     if (e.target?.tagName === 'INPUT' || e.ctrlKey || e.metaKey || intro || e.repeat) return
     if (e.code === 'KeyN') act('book')
-    else if (e.code === 'KeyH' && !s.done.includes('exit')) act('hint')
+    else if (e.code === 'KeyH' && !atEnding(s)) act('hint')
     else if (!overlay && !s.done.includes('exit') && /^Digit[1-7]$/.test(e.code))
       visit(Object.keys(names)[Number(e.code.at(-1)) - 1])
     else if (!overlay && s.station === 'home') {
@@ -353,7 +393,9 @@ export function createYellow(host) {
     }
   }
   function render(dt, instant) {
-    room.frame(s, intro ? 'intro' : s.done.includes('exit') ? 'leave' : s.station, dt, pins, instant)
+    const view =
+      s.station === 'lamp' && !s.done.includes('lamp') ? 'lamp' : (files[s.station]?.[0] ?? s.station)
+    room.frame(s, intro ? 'intro' : atEnding(s) ? 'leave' : view, dt, pins, instant)
   }
   function needsFrame(now) {
     const slow = (s.soft || overlay || s.station !== 'home') && now > transition
