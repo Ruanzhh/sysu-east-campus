@@ -171,13 +171,29 @@
     }
     #place {
       bottom: var(--pad);
-      left: calc(var(--pad) + clamp(73px, 7vw, 110px));
-      transform: translateX(-50%);
+      left: var(--pad);
+      min-width: clamp(146px, 14vw, 220px);
+      justify-content: center;
+      max-width: calc(50vw - var(--pad) - 198px);
       font-size: 13px;
       white-space: nowrap;
       border-radius: 15px;
-      padding: 5px 12px;
-      gap: 8px;
+      padding: 5px 10px;
+      gap: 6px;
+      overflow: hidden;
+    }
+    @media (pointer:fine) and (min-width:681px) {
+      .walking #mapBtn[data-floor] {
+        bottom:calc(var(--pad) + 51px);
+      }
+      .walking #mapBtn[data-floor] + #place {
+        max-width:clamp(146px, 20vw - 26px, 296px);
+        font-size:12px;
+        line-height:15px;
+        text-align:center;
+        white-space:normal;
+        text-wrap:balance;
+      }
     }
     #place:before {
       content: '';
@@ -449,7 +465,7 @@
         content: attr(data-floor);
         position: absolute;
         bottom: -5px;
-        left: 50%;
+        left: max(50%, 55px);
         transform: translateX(-50%);
         background: #103b36;
         color: #fff6ce;
@@ -698,7 +714,7 @@
     @media (max-width:1010px) {
       .walking #keys {
         flex-wrap:wrap; justify-content:center; row-gap:10px;
-        width:max-content; max-width:calc(100% - 400px); padding:10px 8px; font-size:11px;
+        width:max-content; max-width:calc(100% - 430px); padding:10px 8px; font-size:11px;
       }
       .walking #keys .on-foot {order:1;flex:0 0 100%;text-align:center}
       .walking #keys kbd {padding:2px 3px;font-size:11px;margin-left:3px}
@@ -947,7 +963,7 @@
         </div>
         <button id="dojoOpen"><span>东校擂台　1V1</span><small>练习 · 本地双人　B</small></button>
         <select id="scenery" aria-label="选择校园取景点">
-          <option value="" selected disabled>选择取景点 · 教学区与生活区</option>
+          <option value="" selected disabled>选择取景点 · 楼内漫游与校园</option>
         </select>
         <div id="list"></div>
         <p id="progress"></p>
@@ -971,7 +987,7 @@
   <button id="mjDoor" hidden>竹影牌室 · R 打川麻</button>
   <button id="liftCall" hidden>R · 乘坐电梯</button>
   <dialog id="liftPanel" aria-label="筱园 B 座电梯">
-    筱园 B 座 · 请选择楼层
+    <span id="liftTitle">筱园 B 座 · 请选择楼层</span>
     <div id="liftFloors"></div>
     <form method="dialog"><button>取消</button></form>
   </dialog>

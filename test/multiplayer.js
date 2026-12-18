@@ -205,6 +205,16 @@ try {
       })
       assert.equal(r.status, 200)
     }
+    // These guests have no browser to send regular pose updates. Keep them
+    // present even when a WebGL frame takes longer than usual in CI.
+    function keepPresent(keys, signup) {
+      const timer = setInterval(() => {
+        // An empty pre-game sync would cancel the guest's registration.
+        const match = frames.get(a).at(-1)?.match.round ? undefined : signup
+        for (const key of keys) guest('sync', false, key, match).catch(() => {})
+      }, 2000)
+      return timer.unref()
+    }
     // Exercise a last-player exit with the real local API, simulating travel
     // between landmarks instead of spending twenty minutes driving in CI.
     for (const duo of [false, true]) {
@@ -212,6 +222,7 @@ try {
         await guest('join')
         await guest('sync', false, session, { night: true, ready: true })
       }
+      const nightHeartbeat = duo && keepPresent([session], { night: true, ready: true })
       await a.keyboard.press('j')
       await a.selectOption('#roomMode', 'night')
       await a.locator('#joinNight').click()
@@ -241,6 +252,7 @@ try {
       if (duo) {
         await a.locator('#nightEnding [data-place=watch]').click()
         await a.locator('#matchHud').filter({ hasText: '已逃出' }).waitFor()
+        clearInterval(nightHeartbeat)
         await guest('leave')
         await a.locator('#nightEnding[open] [data-place=room]').waitFor()
         await a.locator('#nightEnding [data-place=room]').click()
@@ -255,8 +267,7 @@ try {
     }
     await a.setViewportSize({ width: 480, height: 320 })
     await guest('join')
-    const heartbeat = setInterval(() => guest('sync').catch(() => {}), 2000)
-    heartbeat.unref()
+    const heartbeat = keepPresent([session])
     await active(a, 2)
     await a.keyboard.press('v')
     assert.equal(await a.locator('#pvp').count(), 0, '进房步行默认可以交手')
@@ -299,18 +310,13 @@ try {
     const third = freshToken()
     await guest('join', false, third)
     for (const key of [session, third]) await guest('sync', false, key, { ready: true })
+    const matchHeartbeat = keepPresent([session, third], { ready: true })
     await a.keyboard.press('j')
     await a.selectOption('#roomMode', 'battle')
     await a.locator('#joinMatch').click()
     await a.locator('#startMatch').click()
     const hud = a.locator('#matchHud')
     await hud.filter({ hasText: '存活 3' }).waitFor()
-    // Keep both spectator targets connected while the browser walks through
-    // pause, pickup and map controls. Software rendering can take over 24 s.
-    const matchHeartbeat = setInterval(() => {
-      for (const key of [session, third]) guest('sync', false, key).catch(() => {})
-    }, 2000)
-    matchHeartbeat.unref()
     assert.match(await hud.textContent(), /第1圈.*秒后缩圈/)
     assert.match(await hud.textContent(), /100\/100/)
     await a.evaluate(() => window.dispatchEvent(new Event('blur')))
@@ -478,7 +484,7 @@ try {
   log('跨区域定位与会合通过')
   if (!prod) {
     // Above the old 10 m cap, a dropped height silently strands the other
-    // client five storeys below. Check the remote packet and the actual HUD.
+    // client on the ground. Check the remote packet and the actual HUD.
     const upstairs = (p) => !p[4] && Math.abs(p[5] - 19.82) < 0.01
     await play(a)
     await a.keyboard.press('m')
@@ -491,6 +497,20 @@ try {
     await b.locator('#place').filter({ hasText: 'A 座 · 5 楼' }).waitFor({ state: 'attached' })
     await waitPose(a, upstairs)
     log('筱园五楼高度同步与同层会合通过')
+    await play(a)
+    await a.keyboard.press('m')
+    await a.locator('#scenery').selectOption({ label: '图书馆电梯' })
+    await a.locator('#liftCall').click()
+    await a.locator('#liftFloors button').last().click()
+    const libraryTop = (p) => !p[4] && Math.abs(p[5] - 28.4) < 0.01
+    await waitPose(b, libraryTop)
+    await play(b)
+    await b.locator('#onlineBtn').click()
+    await b.locator('#memberList button').first().click()
+    await b.locator('#party').waitFor({ state: 'hidden' })
+    await b.locator('#place').filter({ hasText: '图书馆 · 6F' }).waitFor({ state: 'attached' })
+    await waitPose(a, libraryTop)
+    log('图书馆电梯六层同步及会合通过')
     const click = (p, name) => p.locator('#mj').getByRole('button', { name, exact: true }).click()
     const status = (p, hasText) => p.locator('#mj .status').filter({ hasText }).waitFor()
     for (const [i, p] of [a, b].entries()) {

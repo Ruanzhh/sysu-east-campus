@@ -1,3 +1,4 @@
+import { buildingTest } from '../test/indoorWalk.js'
 import { escapePath } from './nightPath.js'
 import { supplies } from './supplies.js'
 import { trajectory, behindCover } from './ordnance.js'
@@ -6,7 +7,18 @@ import { companions } from './companions.js'
 import { tunnelLocal } from './tunnel.js'
 import { bridgePath, streetPath } from './bridge.js'
 import { frame as localFrame, stairs3, porches } from './diningPlan.js'
-import { wings, links, courtPath, hall, depth, river, roomNumber, storeys, annex, riser } from './xiaoyuanPlan.js'
+import {
+  wings,
+  links,
+  courtPath,
+  hall,
+  depth,
+  river,
+  roomNumber,
+  storeys,
+  annex,
+  riser,
+} from './xiaoyuanPlan.js'
 function runScenarios() {
   function scan() {
     for (const p of supplies)
@@ -939,6 +951,34 @@ function runScenarios() {
       visit()
       simulate(0)
       if (collision(x, z)) throw Error('取景点不可达 ' + visits[i][0])
+      if (interiorViews.includes(visits[i])) {
+        const [name, , , , , , floor] = visits[i]
+        const level = (interiorAt(x, z, indoorY)?.f.i ?? 0) + 1
+        if (riding || level !== floor || visits.find((row) => row[0] === name) !== visits[i])
+          throw Error('楼内取景点重复、楼层或步行状态错误 ' + [name, floor, level, riding])
+        if (
+          [
+            '公教楼 A103',
+            '明德园四人间',
+            '体育馆看台',
+            '管院 602 会议室',
+            '管院 230 阶梯课室',
+            '管院 230 讲台',
+          ].includes(name)
+        ) {
+          draw()
+          const eye = cam.position
+          const lens = interiorAt(eye.x, eye.z, indoorY)
+          if (!lens || indoorLabel(lens) !== region()) throw Error('取景镜头留在门外 ' + name)
+          if (name === '体育馆看台' || name === '管院 230 阶梯课室') {
+            // The next step behind the avatar should not hide the shoes.
+            for (let t = 0.01; t < 1; t += 0.01) {
+              const ground = floorAt(lerp(x, eye.x, t), lerp(z, eye.z, t))
+              if (ground > lerp(indoorY + 0.07, eye.y, t)) throw Error('台阶遮挡人物 ' + name)
+            }
+          }
+        }
+      }
       if (visits[i][0] === '筱园连廊') {
         // A lost texture can render as a black rectangle even when the
         // location HUD and WebGL draw counters are both correct.
@@ -987,11 +1027,16 @@ function runScenarios() {
     walk(112)
     if (z < W(799) || floorAt(x, z) !== 0) throw Error('骑车驶上体育馆南侧台阶')
     mount(false)
-    walk(450)
+    // The old south door stopped the walker. Check the terrace before
+    // proceeding through the new doorway and down to the playing floor.
+    walk(265)
     if (abs(floorAt(x, z) - 3.15) > 0.001 || region() !== '体育馆 · 台阶')
       throw Error('体育馆南侧台阶上行异常 ' + [mu(x), mw(z), floorAt(x, z)])
+    walk(315)
+    if (abs(indoorY - 2.1) > 0.001 || region() !== '体育馆 · 1F · 主场地')
+      throw Error('未能走进体育馆 ' + [mw(z), region(), indoorY])
     yaw = v = 0
-    walk(440)
+    walk(635)
     if (floorAt(x, z) !== 0 || z <= W(799)) throw Error('体育馆南侧台阶下行异常')
     for (const w of [702, 754]) {
       home()
@@ -1846,8 +1891,10 @@ function runScenarios() {
           if (!collision(wall.x, wall.z, 0, 0, 0)) throw Error('谷河廊缺少侧墙')
           const mid = localFrame(link.t, link.crossing, side * (link.half + link.ramp.run / 2))
           for (const height of [roadHeight, floorAt]) {
-            if (abs(height(edge.x, edge.z) - link.ramp.rise) > 0.01 ||
-                abs(height(mid.x, mid.z) - link.ramp.rise / 2) > 0.01)
+            if (
+              abs(height(edge.x, edge.z) - link.ramp.rise) > 0.01 ||
+              abs(height(mid.x, mid.z) - link.ramp.rise / 2) > 0.01
+            )
               throw Error('谷河廊过路坡道高度错误')
           }
         }
@@ -1925,6 +1972,7 @@ function runScenarios() {
     southHeight: verifySouth(),
     surroundings: surroundingsTest(),
     school: schoolTest(),
+    interiors: buildingTest({ blocks, collision, indoorHeight, floorAt, isEntry }),
     living: livingTest(),
     movement: movementTest(),
     car: gtTest(),

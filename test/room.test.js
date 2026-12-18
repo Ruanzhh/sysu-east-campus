@@ -453,6 +453,36 @@ test('筱园五楼同步高度只允许步行且限制在楼群内', async (t) =
   ])
     await send({ ...participant(), pose }, 400)
 })
+test('新增室内楼层按建筑高度同步，楼外及骑行时不能沿用室内高度', async (t) => {
+  const send = await service(t)
+  const point = (u, w) => [((u - 730) * 200) / 165, ((w - 570) * 200) / 165]
+  for (const [x, z, y] of [
+    [0, 34, 28.4],
+    [...point(842, 366), 20.7],
+    [...point(805.5, 420), 20.7],
+    [...point(610, 265), 24.64],
+    [...point(940, 230), 21.5],
+    [...point(1033, 296), 16.2],
+    [...point(640, 951), 18.58],
+    [...point(810, 1391), 18.58],
+    [...point(627, 1376), 18.58],
+  ]) {
+    const pose = [x, z, 0, 0, 0, y]
+    const frame = await send({ ...participant(), pose })
+    assert.deepEqual(frame.players[0].pose, pose)
+    await send({ ...participant(), pose: [x, z, 0, 0, 0, y + 1] }, 400)
+    await send({ ...participant(), pose: [x, z, 0, 0, 1, y] }, 400)
+  }
+  for (const [x, z] of [
+    [0, 80],
+    [50, 35],
+    point(615, 951),
+    point(940, 270),
+    point(751, 1444),
+    point(840, 420),
+  ])
+    await send({ ...participant(), pose: [x, z, 0, 0, 0, 18.58] }, 400)
+})
 test('创建、独立邀请、凭证隔离、成员上限、释放座位', async (t) => {
   const send = await service(t)
   const a = participant()

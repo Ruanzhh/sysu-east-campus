@@ -1,4 +1,8 @@
 import { academic } from './academic.js'
+import { collegeSites, collegeProfile } from './campusSites.js'
+import { collegeRooms } from './collegeRooms.js'
+import { gymHall } from './gymHall.js'
+import { ribbon } from './indoorKit.js'
 import { waterside } from './waterside.js'
 import { sports } from './sports.js'
 import { northAxis } from './northAxis.js'
@@ -38,38 +42,49 @@ import {
   block,
 } from './engine.js'
 
-function building(x, z, w, d, f, name, rot = pi, col = brick, style = 0) {
-  const h = f * 2.85 + 0.7
-  block(x, z, w, d, h, name)
-  box(col, x, h * 0.5, z, w, h, d)
-  box(cream, x, h + 0.16, z, w + 0.9, 0.46, d + 0.8)
-  box(0xb3b2a4, x, h + 0.46, z, w - 1, 0.24, d - 1)
-  for (let a of [-1, 1]) {
-    let Z = z + a * d * 0.5
-    for (let i = 0; i < f; i++) {
-      const y = 1.76 + i * 2.85
-      box(glass, x, y, Z, w - 2.2, 1.75, 0.26)
-      box(cream, x, y - 0.92, Z, w - 1, 0.21, style ? 1.6 : 0.62)
-      box(0x98bdbb, x, y + 0.54, Z + a * 0.15, w - 2.2, 0.22, 0.08)
-      if (style) box(steel, x, y - 0.22, Z + a * 0.73, w - 1, 0.08, 0.08)
-      box(glass, x + w * 0.5 * a, y, z, 0.14, 1.3, d * 0.58)
+function site(u, v, width, depth, name, angle) {
+  const w = width * S,
+    d = depth * S
+  const tower = name === '超算中心'
+  const { floors, pitch } = collegeProfile(name)
+  const h = floors * pitch + 0.7
+  const col = tower ? 0x936553 : brick
+  placement.tr = { x: U(u), z: W(v), k: 1, y: 1, a: angle }
+  const reach = (abs(cos(angle)) * d + abs(sin(angle)) * w) * 0.5
+  placement.level = grade(W(v) - reach) + 0.14
+  const footing = placement.level - grade(W(v) + reach)
+  box(0xa18c78, 0, -footing / 2 - 0.05, 0, w, footing, d)
+  collegeRooms(w, d, floors, name, pitch)
+  box(cream, 0, h + 0.16, 0, w + 0.9, 0.46, d + 0.8)
+  box(0xb3b2a4, 0, h + 0.46, 0, w - 1, 0.24, d - 1)
+  for (const side of [-1, 1]) {
+    const Z = (side * d) / 2
+    const opening = [[0, 2.36]]
+    box(col, side * (w / 2 - 0.09), h / 2, 0, 0.24, h, d)
+    ribbon(col, -w / 2, w / 2, h / 2, Z, h, 0.28, opening)
+    box(col, 0, (h + 2.6) / 2, Z, 4.72, h - 2.6, 0.28)
+    for (let i = 0; i < floors; i++) {
+      const y = 1.79 + i * pitch,
+        cut = i ? [] : opening
+      ribbon(glass, -w / 2 + 1.1, w / 2 - 1.1, y, Z + side * 0.16, 1.75, 0.21, cut)
+      ribbon(cream, -w / 2 + 0.5, w / 2 - 0.5, y - 0.92, Z, 0.21, 0.77, cut)
+      ribbon(0x98bdbb, -w / 2 + 1.1, w / 2 - 1.1, y + 0.54, Z + side * 0.28, 0.22, 0.08, cut)
+      box(glass, w * 0.5 * side, y, 0, 0.14, 1.3, d * 0.58)
     }
-    for (let i = -w / 2 + 1.3; i < w / 2 - 0.6; i += 2.25)
-      box(i % 3 < 0.5 ? cream : stone, x + i, h / 2, Z, 0.24, h, 0.44)
-    for (let j of [-1, 1]) {
-      box(col, x + j * (w / 2 - 1.1), h / 2, Z, 1.95, h, 0.6)
-      box(cream, x + j * (w / 2 - 2.25), h / 2, Z, 0.34, h, 1)
+    for (let i = -w / 2 + 1.3; i < w / 2 - 0.6; i += 2.25) {
+      const start = abs(i) < 2.59 ? 3 : 0
+      box(i % 3 < 0.5 ? cream : stone, i, (h + start) / 2, Z + side * 0.16, 0.24, h - start, 0.44)
     }
-    box(cream, x, 3, Z, 8, 0.36, 3.4)
-    box(steel, x, 1.5, Z, 4.3, 3, 1)
+    for (const j of [-1, 1]) {
+      box(col, j * (w / 2 - 1.1), h / 2, Z, 1.95, h, 0.6)
+      box(cream, j * (w / 2 - 2.25), h / 2, Z, 0.34, h, 1)
+      box(steel, j * 2.56, 1.35, Z, 0.36, 2.7, 0.84)
+      box(0xffebaf, j * 1.88, 2.74, Z + side * 0.88, 1.6, 0.11, 0.52)
+    }
+    box(cream, 0, 2.96, Z, 8, 0.36, 3.4)
+    sign(name, 0, 3.55, Z + side * 1.74, 8, 1.04, side < 0 ? pi : 0)
   }
-  for (let i = 0; i < 3; i++) box(stone, x + rnd(-w * 0.35, w * 0.35), h + 1, z, 2.2, 1.1, 1.6)
-  if (name) sign(name, x, 3.64, z + cos(rot) * (d / 2 + 1.74), min(w * 0.7, 8), 1.21, rot)
-}
-function site(u, w, a, b, f, n = '', angle = 0, style = 0, dir = pi, col = brick) {
-  placement.tr = { x: U(u), z: W(w), k: 1, y: 1, a: angle }
-  placement.level = grade(W(w) + S * (abs(cos(angle)) * b + abs(sin(angle)) * a) * 0.5)
-  building(0, 0, a * S, b * S, f, n, dir, col, style)
+  for (let i = 0; i < 3; i++) box(stone, rnd(-w * 0.35, w * 0.35), h + 1, 0, 2.2, 1.1, 1.6)
   placement.level = null
   placement.tr = null
 }
@@ -96,8 +111,7 @@ export function gymHeight(x, z, margin = 0) {
 function gymExterior() {
   const x = gymX,
     z = W(754)
-  block(x, z, 61 * S, 66 * S, 24, '体育馆')
-  box(0xb96342, x, 5.92, z, 61 * S, 11.84, 66 * S)
+  gymHall(x, z, gymCount * gymStep, rearCount * gymStep, W(721) - gymEnd)
   for (const j of [-1, 1]) {
     const side = x + j * 37.25
     box(0x374d52, side, 14.42, z, 0.94, 15.7, 76)
@@ -116,8 +130,9 @@ function gymExterior() {
     block(x + j * 25.5, rearWall + 1.07, 20.96, 3.84, 6.12)
     box(0xdacea9, x + j * 29.7, 15.23, rearWall + 1.56, 12.9, 16.61, 5.1)
   }
-  box(0x29434a, x, 5.12, rearWall + 0.23, 29.6, 5.23, 0.58)
-  for (let i = -7; i <= 7; i++) box(0x756a58, x + i * 1.97, 5.6, rearWall + 0.66, 0.15, 4.92, 0.21)
+  ribbon(0x29434a, x - 14.8, x + 14.8, 5.12, rearWall + 0.23, 5.23, 0.58, [[x, 3.75]])
+  for (let i = -7; i <= 7; i++)
+    if (abs(i) >= 2) box(0x756a58, x + i * 1.97, 5.6, rearWall + 0.66, 0.15, 4.92, 0.21)
   box(0x453f34, x, 14.77, rearWall + 1.5, 47.1, 15.7, 4.1)
   box(0xe4d4bf, x, 15.64, rearWall + 3.55, 45.3, 14.63, 1)
   for (let i = -18; i <= 18; i++) box(0xf5edda, x + i * 1.22, 15.47, rearWall + 4.23, 0.25, 14.51, 0.57)
@@ -146,26 +161,28 @@ function gym() {
   // North wall of the gym as seen from the library landing (BV134411G71H, 07:53).
   const gx = gymX,
     gz = W(721)
-  box(0xb2785d, gx, 17.5, W(754), 74, 12.4, 79.2)
+  box(0xb2785d, gx, 15.13, rearWall - 0.13, 74, 16.23, 0.27)
   box(0x595b59, gx, 24, W(754), 82, 1.94, 86)
   box(0xbbb7aa, gx, 25.05, W(754), 82.2, 0.36, 86.2)
-  box(0x33515b, gx, 12.7, gz - 0.68, 70, 21, 0.95)
+  box(0x33515b, gx, 14.68, gz - 0.68, 70, 17.11, 0.95)
+  ribbon(0x33515b, gx - 35, gx + 35, 3.04, gz - 0.68, 6.12, 0.95, [[gx, 2.96]])
   for (let i = -11; i <= 11; i++) box(steel, gx + i * 2.78, 19.3, gz - 1.36, 0.36, 7.8, 0.7)
   for (const j of [-1, 1]) {
     box(0xd9d7c8, gx + j * 30.8, 12.6, gz - 1.26, 11.2, 21.3, 1.41)
     for (let k = -2; k <= 2; k++) box(0x998e80, gx + j * 30.8 + k * 2.18, 12.6, gz - 2, 0.23, 21.5, 0.45)
   }
-  box(0xbb785f, gx, 9.28, gz - 2.1, 43.7, 18.56, 3.84)
+  box(0xbb785f, gx, 12.05, gz - 2.1, 43.7, 13.02, 3.84)
+  ribbon(0xbb785f, gx - 21.85, gx + 21.85, 2.77, gz - 2.1, 5.54, 3.84, [[gx, 2.96]])
   box(0xc98a6b, gx, 11.2, gz - 4.05, 23.9, 6.35, 0.1)
   for (let y of [6.8, 15.1, 18.4]) box(0x995f53, gx, y, gz - 4.11, 43.6, 0.21, 0.25)
   for (let j of [-1, 1]) {
     box(steel, gx + j * 14.4, 10, gz - 4.1, 1.28, 1.72, 0.19)
     box(steel, gx + j * 19, 2.07, gz - 4.1, 2.1, 4.14, 0.25)
   }
-  block(gx, gz - 2.05, 43.8, 4.33, 18.56)
+  for (const j of [-1, 1]) block(gx + j * 12.43, gz - 2.05, 18.94, 4.33, 18.56)
   // Keep the east and west approaches clear through the last road sample.
   for (let j of [-1, 1]) {
-    for (let i of [1, 4, 7])
+    for (let i of [4, 7])
       box(0x34464b, gx + j * i, 3.55, gz - 4.13, i === 1 ? 1.18 : 0.88, i === 1 ? 3.25 : 1.84, 0.28)
     box(0xbd7b60, gx + j * 24.65, 2.82, gz - 2.27, 5.6, 5.64, 3.46)
     box(0x483e38, gx + j * 24.65, 3.12, gz - 4.02, 4.4, 2.55, 0.21)
@@ -212,29 +229,7 @@ export function buildCampus() {
   waterside()
   gym()
   sports()
-  for (let [u, w, a, d, n, r] of [
-    [837, 150, 70, 50, '兰园 1 号', 0],
-    [935, 122, 67, 47, '兰园 1 号', 0],
-    [1043, 146, 65, 45, '兰园 2 号', 0],
-    [1080, 220, 63, 44, '兰园 3 号', -0.53],
-    [1033, 296, 47, 36, '兰园 4 号', -0.4],
-    [940, 230, 72, 72, '超算中心', 0],
-    [844, 220, 71, 36, '兰园 5 号', 0],
-    [610, 265, 92, 35, '兰园 6 号', 0.59],
-    [500, 448, 63, 31, '信息管理学院', 0],
-    [426, 495, 68, 25, '政治与公共事务管理学院', 0],
-    [293, 592, 53, 32, '樱园 2 号', 0],
-    [313, 636, 58, 20, '樱园 3 号', 0],
-    [253, 677, 62, 23, '樱园 3 号', 0],
-    [216, 715, 55, 20, '樱园 3 号', 0],
-    [155, 806, 56, 20, '樱园 4 号', 0],
-    [155, 852, 61, 17, '樱园 4 号', 0],
-    [155, 897, 62, 18, '樱园 4 号', 0],
-    [464, 710, 32, 50, '传播与设计学院', 0.62],
-    [372, 779, 66, 20, '筱园 4 号', 0.62],
-    [332, 815, 66, 17, '筱园 4 号', 0.48],
-  ])
-    site(u, w, a, d, 4, n, r)
+  for (const siteData of collegeSites) site(...siteData)
   residences()
   buildConstruction()
   northAxis()

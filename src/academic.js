@@ -22,6 +22,10 @@ import {
   steel,
 } from './engine.js'
 import { courts } from './roads.js'
+import { classrooms, annexes, eastGallery } from './campusSites.js'
+import { administrationA, administrationB } from './administration.js'
+import { wingPlan, annexPlan, galleryPlan } from './teachingRooms.js'
+import { ribbon } from './indoorKit.js'
 
 // Plan coordinates give the walls and openings. Storey heights and bay counts
 // are estimates from the courtyard photographs linked in docs/surroundings.md.
@@ -30,59 +34,78 @@ const terra = 0xba5940,
   pane = 0x326276
 const level = 3.8,
   roof = 5 * level
-const classrooms = [
-  // east end, north and south wall
-  [880, 361, 371],
-  [878, 396, 407],
-  [872, 435, 446],
-  [865, 472, 484],
-  [864, 512, 523],
-]
-const annexes = [
-  [874, 389, 896, 402],
-  [875, 426, 900, 441],
-  [868, 463, 893, 477],
-  [860, 502, 877, 514],
-]
 
-function wing(left, top, right, bottom, main = false) {
+function wing(left, top, right, bottom) {
   const x = U((left + right) / 2),
     z = W((top + bottom) / 2)
   const width = (right - left) * S,
     depth = (bottom - top) * S
-  block(x, z, width, depth, roof, '公共教学楼')
-  box(terra, x, roof / 2, z, width, roof, depth)
-  box(0x9c4832, x, 0.4, z, width + 0.22, 0.8, depth + 0.3)
+  const p = wingPlan(left, top, right, bottom)
   box(porcelain, x, roof, z, width + 1.4, 0.75, depth + 1.65)
   box(0xaca99e, x, roof + 0.44, z, width - 0.6, 0.2, depth - 0.55)
   const bays = Math.round((width - 4) / 6.8),
     spacing = (width - 4) / bays
   for (const j of [-1, 1]) {
     const face = z + (j * depth) / 2
+    const doorGaps = p.gaps(0, j)
+    const openings = p.gaps(1, j)
+    const across = (c, y, z, w, h, d, gaps) =>
+      ribbon(
+        c,
+        x - w / 2,
+        x + w / 2,
+        y,
+        z,
+        h,
+        d,
+        gaps.map(([X, r]) => [x + X, r]),
+      )
+    across(0x9c4832, 0.4, face, width + 0.22, 0.8, 0.55, doorGaps)
+    const inGap = (X, pad, gaps) => gaps.some(([a, r]) => Math.abs(a + x - X) < r + pad)
     for (let i = 0; i < 5; i++) {
       const y = i * level
-      box(i === 0 ? 0x204858 : pane, x, y + 2.07, face, width - 3.8, 2.42, 0.38)
-      box(0x72a1a3, x, y + 2.94, face + j * 0.2, width - 4, 0.41, 0.07)
-      box(porcelain, x, y + 0.78, face, width - 3.25, 0.22, 0.87)
-      if (main) {
-        for (let k = (i + top) % 4; k < bays; k += 4)
+      const gaps = i ? openings : doorGaps
+      across(terra, y + 1.96, face, width, 3.82, 0.42, gaps)
+      across(i === 0 ? 0x204858 : pane, y + 2.07, face + j * 0.18, width - 3.8, 2.42, 0.26, gaps)
+      across(0x72a1a3, y + 2.94, face + j * 0.32, width - 4, 0.41, 0.07, gaps)
+      across(porcelain, y + 0.78, face, width - 3.25, 0.22, 0.87, gaps)
+      for (let k = (i + top) % 4; k < bays; k += 4)
+        if (!inGap(x - width / 2 + 2 + spacing * (k + 0.5), spacing * 0.5, gaps))
           box(
             (i + k) % 3 === 1 ? 0xd2b68c : 0x497c8e,
             x - width / 2 + 2 + spacing * (k + 0.5),
             y + 2,
-            face + j * 0.22,
+            face + j * 0.37,
             spacing - 0.32,
             2.1,
             0.04,
           )
-      }
     }
     for (let i = 0; i <= bays; i++) {
       const X = x - width / 2 + 2 + i * spacing
-      box(porcelain, X, roof / 2, face, i % 3 === 0 ? 0.62 : 0.32, roof, 0.98)
-      if (i < bays) box(0xdec8af, X + spacing / 2, roof / 2, face + j * 0.25, 0.12, roof, 0.12)
+      for (const [X0, w] of [
+        [X, i % 3 === 0 ? 0.62 : 0.32],
+        [X + spacing / 2, 0.12],
+      ]) {
+        if (X0 > x + width / 2 || inGap(X0, 0.39, openings)) continue
+        const start = inGap(X0, 0.39, doorGaps) ? 3.68 : 0
+        box(
+          w === 0.12 ? 0xdec8af : porcelain,
+          X0,
+          (roof + start) / 2,
+          face + j * (w === 0.12 ? 0.35 : 0),
+          w,
+          roof - start,
+          w === 0.12 ? 0.12 : 0.98,
+        )
+      }
     }
     const end = x + (j * width) / 2
+    if (j === -1) box(terra, end, roof / 2, z, 0.3, roof, depth)
+    else {
+      for (const s of [-1, 1])
+        box(terra, end, roof / 2, z + s * (depth / 4 + 0.65), 0.26, roof, depth / 2 - 1.3)
+    }
     box(porcelain, end, roof - 0.3, z, 0.91, 1.25, depth + 0.72)
     // Slim vents in a cream T-shaped reveal on the solid brick ends.
     for (const k of [-1, 1]) {
@@ -96,7 +119,7 @@ function wing(left, top, right, bottom, main = false) {
     box(porcelain, end - j * 5.6, roof + 1.2, z, 8.7, 2.2, depth * 0.55)
     box(stone, end - j * 5.6, roof + 2.4, z, 9.3, 0.24, depth * 0.61)
   }
-  if (main) {
+  {
     for (let k = -2; k <= 2; k++) {
       const X = x + k * 7.6
       mesh(cube, 0x315772, X, roof + 1.08, z, 7.25, 0.19, 4.4, 0, 0.16)
@@ -106,6 +129,7 @@ function wing(left, top, right, bottom, main = false) {
 }
 
 function gallery(u, north, south, pass, west) {
+  galleryPlan(u, north, south, pass, west)
   const x = U(u),
     z = W((north + south) / 2),
     length = (south - north) * S + 0.18
@@ -117,9 +141,19 @@ function gallery(u, north, south, pass, west) {
     if (i < 5)
       for (const j of [-1, 1]) {
         const X = x + j * (width / 2 - 0.35)
-        for (const h of [0.61, 1.28]) box(steel, X, y + h, z, 0.12, 0.08, length)
+        const passDoor = west && j === -1 && i <= 2
+        for (const h of [0.61, 1.28]) {
+          if (!passDoor) box(steel, X, y + h, z, 0.12, 0.08, length)
+          else
+            for (const side of [-1, 1]) {
+              const Z = W(pass) + 1.28 * side
+              const edge = z + (length / 2) * side
+              box(steel, X, y + h, (Z + edge) / 2, 0.12, 0.08, Math.abs(Z - edge))
+            }
+        }
         for (let dz = 1; dz < length; dz += 2.4)
-          box(steel, X, y + 0.78, z - length / 2 + dz, 0.09, 1.03, 0.09)
+          if (!passDoor || Math.abs(z - length / 2 + dz - W(pass)) > 1.28)
+            box(steel, X, y + 0.78, z - length / 2 + dz, 0.09, 1.03, 0.09)
       }
   }
   for (let k = 0; k <= 4; k++) {
@@ -150,13 +184,13 @@ function gallery(u, north, south, pass, west) {
 }
 
 // Short entrance aprons on the north and south sides of each inner court.
-// The glass doors mark the limit of the playable exterior.
+// The two steps use the same run and rise as the apron in wingPlan.
 function classroomDoors(u, w, j) {
   const x = U(u),
     z = W(w)
-  box(0xeadbbf, x, 1.85, z + j * 0.47, 6.36, 3.69, 0.68)
-  box(0x253e42, x, 1.8, z + j * 0.84, 5.47, 3.02, 0.16)
-  for (let i = -2; i <= 2; i++) {
+  box(0xeadbbf, x, 3.28, z + j * 0.47, 6.36, 0.82, 0.68)
+  box(0x253e42, x, 2.99, z + j * 0.84, 5.47, 0.32, 0.16)
+  for (const i of [-2, 2]) {
     const X = x + i * 1.056
     box(i % 2 ? 0x3e6870 : 0x41636d, X, 1.7, z + j * 0.947, 0.96, 2.55, 0.1)
     box(0x94b3ac, X, 2.73, z + j * 1.01, 0.96, 0.36, 0.07)
@@ -180,7 +214,11 @@ function classroomDoors(u, w, j) {
       0.16,
       4.03 - 0.39 * k,
     )
-  block(x, z + j * 1.96, 7.12, 3.97, 3.4)
+  for (const side of [-1, 1]) {
+    block(x + side * 3.17, z + j * 2.97, 0.43, 0.45, 3.24)
+    block(x + side * 2.39, z + j * 0.52, 1.61, 1.18, 3.19)
+    box(cream, x + side * 2.96, 1.55, z + j * 0.48, 0.46, 3.1, 0.75)
+  }
   const X = x + 4.54
   box(0x1c574c, X, 1.91, z + j * 0.68, 1.85, 1.43, 0.18)
   for (const i of [-1, 0, 1])
@@ -191,7 +229,7 @@ function courtGarden(index) {
   const n = classrooms[index][2],
     s = classrooms[index + 1][1]
   gallery(805.5, n, s, west, true)
-  gallery(east, n, annexes[index][1], pass, false)
+  gallery(eastGallery(index), n, s, pass, false)
   classroomDoors(817, n, 1)
   classroomDoors(817, s, -1)
   for (const v of [n + 3.8, s - 3.8]) {
@@ -250,24 +288,43 @@ function administration() {
       z = W((n + s) / 2),
       w = (r - l) * S,
       d = (s - n) * S
-    block(x, z, w, d, top, '行政会议中心')
-    box(0xbc6648, x, top / 2, z, w, top, d)
+    const isB = n >= 432
+    if (isB) box(0xbc6648, x, (top + 9.11) / 2, z, w, top - 9.11, d)
     box(cream, x, top, z, w + 0.84, 0.56, d + 0.88)
     box(0xb3afa0, x, top + 0.31, z, w - 1.1, 0.17, d - 1.2)
     for (const j of [-1, 1]) {
+      const edgeX = j === 1 ? r === 674 : l === 632
+      const edgeZ = j === 1 ? s === 415 || s === 478 : n === 368 || n === 432
+      const openings = !edgeZ
+        ? []
+        : n === 432
+          ? [
+              [-15.65, 2.38],
+              [2.36, 2.78],
+            ]
+          : s === 478
+            ? []
+            : [[0, 2.85]]
+      const gaps = openings.map(([a, b]) => [U(653) + a, b])
       for (let i = 0; i < 5; i++) {
         const y = ((i + 0.52) * top) / 5
-        box(glass, x + (j * w) / 2, y, z, 0.26, 2.42, d - 4)
-        box(glass, x, y, z + (j * d) / 2, w - 4, 2.42, 0.23)
+        if (edgeX) box(glass, x + (j * w) / 2, y, z, 0.26, 2.42, d - 4)
+        if (edgeZ)
+          ribbon(glass, x - w / 2 + 2, x + w / 2 - 2, y, z + (j * d) / 2, 2.42, 0.23, i ? [] : gaps)
       }
-      for (let dz = 2; dz < d - 1.5; dz += 3.25)
-        box(0xc77b57, x + (j * w) / 2, top / 2, z - d / 2 + dz, 0.48, top, 0.38)
-      for (let dx = 2; dx < w - 1.5; dx += 3.25)
-        box(0xc77b57, x - w / 2 + dx, top / 2, z + (j * d) / 2, 0.47, top, 0.52)
+      if (edgeX)
+        for (let dz = 2; dz < d - 1.5; dz += 3.25)
+          box(0xc77b57, x + (j * w) / 2, top / 2, z - d / 2 + dz, 0.48, top, 0.38)
+      if (edgeZ)
+        for (let dx = 2; dx < w - 1.5; dx += 3.25)
+          if (!gaps.some(([a, b]) => Math.abs(x - w / 2 + dx - a) < b + 0.19))
+            box(0xc77b57, x - w / 2 + dx, top / 2, z + (j * d) / 2, 0.47, top, 0.52)
     }
   }
+  administrationA()
+  administrationB()
   wall(632, 368, 674, 382)
-  wall(632, 382, 645, 412, 18)
+  wall(632, 382, 645, 415)
   wall(645, 405, 674, 415)
   wall(661, 382, 674, 405)
   wall(632, 432, 674, 445)
@@ -309,13 +366,12 @@ function administration() {
   cyl(0x32606a, x - 9, h - 0.29, z + 8.1, 9.1, 6.35)
   for (let i = 0; i < 4; i++)
     cyl(i === 3 ? cream : steel, x - 9, h - 1.1 + i * 1.4, z + 8.1, 9.32, i === 3 ? 0.77 : 0.22)
-  // Solid floor plan with a stepped collision outline, never the enclosing square.
+  // Only the upper drum is opaque. Leave the restaurant open to the lake.
   for (let i = 0; i < 12; i++) {
     const d = r / 12,
       dist = (i + 0.5) * d,
       w = Math.sqrt(r * r - dist * dist)
-    box(0x344c4b, x - w / 2, 8.6, z + dist, w, 17.2, d + 0.03)
-    block(x - w / 2, z + dist, w, d, 17.2, '湖畔餐厅')
+    box(0x344c4b, x - w / 2, 13.16, z + dist, w, 8.08, d + 0.03)
   }
   const angle = pi / 2 / 26,
     slope = atan2(5.7, 13.72)
@@ -326,10 +382,10 @@ function administration() {
       dz = sin(t)
     const strip = (c, R, y, h, depth, tilt = 0) =>
       mesh(cube, c, x + R * dx, y, z + R * dz, angle * R + 0.13, h, depth, a, tilt)
-    strip(i % 3 ? 0x74a7a2 : 0x366c72, r + 0.25, 2, 4, 0.36)
+    if (i !== 12 && i !== 13) strip(0x366c72, r + 0.25, 0.28, 0.56, 0.36)
     strip(0xae6443, r + 0.77, 3.41, 1.1, 0.91)
     strip(0xf6d39f, r + 0.92, 3.99, 0.22, 1.1)
-    strip([0x38656b, 0x346572, 0x3c7179, 0x426f74][i % 4], r + 3, 10.92, 15.04, 0.38, slope)
+    strip([0x38656b, 0x346572, 0x3c7179, 0x426f74][i % 4], r + 4.01, 13.32, 9.66, 0.38, slope)
     for (let k = 0; k <= 10; k++) {
       const R = r + 0.55 + 0.57 * k
       strip(
@@ -342,7 +398,8 @@ function administration() {
     }
     const X = -cos(angle * i),
       D = sin(angle * i)
-    box(i % 3 ? 0x785140 : terra, x + (r + 0.58) * X, 1.93, z + (r + 0.58) * D, 0.27, 3.86, 0.36, a)
+    if (i !== 13)
+      box(i % 3 ? 0x785140 : terra, x + (r + 0.58) * X, 1.93, z + (r + 0.58) * D, 0.27, 3.86, 0.36, a)
     rod(
       0x203d41,
       [x + (r + 0.52) * X, 4, z + (r + 0.52) * D],
@@ -361,8 +418,9 @@ function administration() {
 }
 
 export function academic() {
-  classrooms.forEach(([right, north, south]) => wing(802, north, right, south, true))
-  for (const a of annexes) wing(...a)
+  classrooms.forEach(([right, north, south]) => wing(802, north, right, south))
+  annexes.forEach((_, i) => annexPlan(i))
+  classroomDoors(817, classrooms[4][2], 1)
   for (let i = 0; i < courts.length; i++) courtGarden(i)
   chargingShelter()
   administration()

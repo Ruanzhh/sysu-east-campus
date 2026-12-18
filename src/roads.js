@@ -3,6 +3,7 @@ import { courtPath } from './xiaoyuanPlan.js'
 import { westTrails, smallBridge, westShore } from './westBank.js'
 import { bridgePath, streetPath } from './bridge.js'
 import { tunnelLanes, tunnelPoint } from './tunnel.js'
+import { courts } from './campusSites.js'
 
 const roads = [],
   ponds = [],
@@ -147,13 +148,6 @@ road('行政会议中心', 7, 616, 422, 685, 422, 779, 422)
 road('中央草坪', 3.6, 709, 387, 752, 387)
 road('中央草坪', 3.1, 709, 375, 722, 375, 726, 369.5, 734, 369.5, 738, 375, 752, 375)
 road('公教楼西侧', 3.5, 786, 359, 786, 541)
-const courts = [
-  // west entrance, inner path, east gallery, road junction
-  [383, 379, 875, 932, 385],
-  [422, 418, 875, 921, 420],
-  [460, 455, 868, 910, 455],
-  [498, 493, 860, 897, 493],
-]
 for (const [west, inside, east, roadU, end] of courts)
   road('公教楼', 4, 779, west, 816, west, 820, inside, east, inside, roadU - 5, inside, roadU, end)
 road('公教楼南侧', 4, 786, 537, 800, 537, 824, 537, 883, 537)

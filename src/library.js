@@ -19,7 +19,6 @@ import {
   cyl,
   oval,
   rod,
-  sign,
   cream,
   stone,
   steel,
@@ -27,6 +26,7 @@ import {
   canvas,
 } from './engine.js'
 
+import { readingRooms } from './readingRooms.js'
 // North elevation. The campus plan fixes the footprint. Heights and the stair count
 // are proportional estimates from the frontal and reverse views, not survey data.
 const floorH = 4.96,
@@ -59,15 +59,15 @@ export function buildLibrary() {
     pane = 0x244450,
     alloy = 0xa9b5b5,
     lip = 0xe2c0a2
-  // Reserve the centre of the ground floor for a walkable south vestibule.
-  block(0, (southRear + 3) / 2, 94, southRear - 3, 37, '图书馆')
-  box(0x815044, 0, 14.9, (southRear + 5) / 2, 93.8, 40.6, southRear - 5)
+  readingRooms(rise + floorH)
+  box(0x815044, 0, 31.63, (southRear + 5) / 2, 93.8, 7.14, southRear - 5)
   for (const j of [-1, 1]) {
     block(30 * j, 1, 34, 7, 36)
     block(j * 28.1, (southRear + 91) / 2, 37.8, 91 - southRear, 37)
     box(0x815044, j * 28.05, 14.9, (southRear + 91) / 2, 37.7, 40.6, 91 - southRear)
   }
-  box(0x493637, 0, 17.2, 4.94, 87, 34.5, 0.3)
+  box(0x493637, 0, 21.15, 4.94, 87, 26.6, 0.3)
+  for (const j of [-1, 1]) box(0x493637, j * 26.88, 3.95, 4.94, 33.2, 7.9, 0.3)
   box(0x393738, 0, 2.24, 3.1, 86, 4.5, 0.9)
   box(sandstone, 0, 4.2, 0.8, 86, 1.45, 6)
   box(0xe0aa86, 0, 4.91, 0.85, 86, 0.1, 6.2)
@@ -92,8 +92,8 @@ export function buildLibrary() {
   }
   const skylight = mesh(new T.TorusGeometry(10, 0.18, 8, 64), alloy, 0, 34.58, 4.6, 1, 1, 1, 0, pi / 2)
   // Curtain wall with recessed floor bands and mullions
-  box(0x224754, 0, 17.48, 3.88, 22.4, 24.96, 0.52)
-  for (let k = 0; k < 5; k++) {
+  box(0x224754, 0, 18.93, 3.88, 22.4, 22.04, 0.52)
+  for (let k = 1; k < 5; k++) {
     let y = 5.5 + k * 4.23
     box(0x20404e, 0, y + 1.3, 3.39, 22, 2.96, 0.17)
     box(0x487c82, 0, y + 3.15, 3.33, 22, 1.06, 0.24)
@@ -103,11 +103,12 @@ export function buildLibrary() {
       box(0x91a7a6, 1.92 * i, y + 1.26, 3.19, 1.91, 0.039, 0.1)
     }
   }
-  for (let i = -11; i <= 11; i++) box(0x629090, i * 0.96, 17.5, 3.16, 0.041, 24.65, 0.13)
-  for (let j of [-1, 1]) box(0x86a7a6, j * 6.6, 17.5, 3.08, 0.41, 19, 0.23)
+  for (let i = -11; i <= 11; i++) box(0x629090, i * 0.96, 18.92, 3.16, 0.041, 21.81, 0.13)
+  for (let j of [-1, 1]) box(0x86a7a6, j * 6.6, 18.92, 3.08, 0.41, 21.81, 0.23)
   box(0x366e76, 0, 28.3, 3.03, 22.1, 3.35, 0.31)
   box(pearl, 0, 8.27, 2.84, 22.5, 1.1, 0.46)
-  for (let i = -4; i <= 4; i++) {
+  for (let i = -5; i <= 5; i++) {
+    if (i === 0 || abs(i) === 4) continue
     let X = i * 1.91
     box(0x26444d, X, 6.33, 2.82, 1.87, 2.69, 0.18)
     box(0x4c7075, X, 6.53, 2.69, 1.74, 1.85, 0.1)

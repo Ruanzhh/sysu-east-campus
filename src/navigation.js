@@ -42,14 +42,18 @@ export function createNavigator() {
         if (grid[i] && test(gx(i) - x, gz(i) - z)) grid[i] = 0
       }
   }
-  for (let o of blocks) {
-    if (o.overhead) continue
-    stamp(
-      o.x,
-      o.z,
-      hypot(o.w, o.d) + 2,
-      (x, z) => abs(x * o.c - z * o.s) < o.w + 1.65 && abs(x * o.s + z * o.c) < o.d + 1.65,
-    )
+  for (const o of blocks) {
+    if (o.overhead || o.elevated) continue
+    stamp(o.x, o.z, hypot(o.w, o.d) + 2, (x, z) => {
+      const X = x * o.c - z * o.s,
+        Z = x * o.s + z * o.c
+      return (
+        abs(X) < o.w + 1.65 &&
+        abs(Z) < o.d + 1.65 &&
+        !o.arcade?.(X, Z, 1.65) &&
+        (!o.contains || o.contains(X, Z, 1.65))
+      )
+    })
   }
   for (let o of trees) stamp(o.x, o.z, 2, (x, z) => x * x + z * z < 3.9)
   let cached = null,

@@ -29,6 +29,19 @@ try {
       const { roadCount, samples, errors: blocked, steps, stops, legs } = result
       assert.deepEqual(blocked, [])
       assert.deepEqual(result.school, { flights: 100, crossings: 40, entrances: 9, rooms: 72 })
+      assert.deepEqual(result.interiors.failures, [])
+      assert.deepEqual(result.interiors, {
+        doors: 77,
+        flights: 309,
+        classrooms: 112,
+        links: 32,
+        dorms: 24,
+        bedrooms: 3408,
+        facilities: 27,
+        collegeRooms: 638,
+        guestRooms: 231,
+        failures: [],
+      })
       assert.equal(result.car.checkpoints, 17)
       assert.ok(samples > 0 && stops >= 12 && legs >= 29)
       console.log({
@@ -40,6 +53,7 @@ try {
         southHeight: result.southHeight,
         ...result.surroundings,
         school: result.school,
+        interiors: result.interiors,
         ...result.living,
         movement: result.movement,
         car: result.car,
@@ -52,6 +66,8 @@ try {
         assert.equal(await page.locator('#tag').isVisible(), false)
       }
       await checkRoaming()
+      assert.equal(await page.locator('#scenery optgroup').first().getAttribute('label'), '楼内漫游')
+      assert.ok((await page.locator('#scenery optgroup[label="楼内漫游"] option').count()) >= 48)
       await page.keyboard.press('m')
       await page.locator('#panel').waitFor({ timeout: 5000 })
       assert.equal(await page.locator('#list .sel').count(), 0)
@@ -195,13 +211,34 @@ try {
       assert.equal(await page.locator('#mode').textContent(), '步行')
       assert.equal(await page.evaluate(() => 'testResults' in window), false)
 
+      await page.keyboard.press('m')
+      await page.locator('#scenery').selectOption({ label: '图书馆电梯' })
+      await page.locator('#liftCall').waitFor()
+      await page.keyboard.press('r')
+      assert.equal(await page.locator('#liftFloors button').count(), 6)
+      await page.locator('#liftFloors button').last().click()
+      await page.locator('#mapBtn[data-floor="6F · 电梯厅"]').waitFor({ timeout: 5000 })
+      await page.locator('#liftCall').click()
+      await page.locator('#liftFloors button').first().click()
+      await page.locator('#mapBtn[data-floor="1F · 电梯厅"]').waitFor({ timeout: 5000 })
+      for (const [label, place] of [
+        ['公教楼 A103', 'A103'],
+        ['明德园阳台', '4F · 阳台'],
+        ['体育馆看台', '看台'],
+      ]) {
+        await page.keyboard.press('m')
+        await page.locator('#scenery').selectOption({ label })
+        await page.locator('#place').filter({ hasText: place }).waitFor({ timeout: 5000 })
+        await page.keyboard.press('v')
+        assert.equal(await page.locator('#mode').textContent(), '步行')
+      }
       await page.goto(link + encodeURIComponent('筱园 B 座电梯'))
       await page.locator('#liftCall').waitFor({ timeout: 5000 })
       await page.keyboard.press('r')
-      await page.locator('#liftFloors button').last().click({ timeout: 5000 })
+      await page.locator('#liftFloors button').last().click()
       await page.locator('#mapBtn[data-floor="B 座 · 5F"]').waitFor({ timeout: 5000 })
       await page.locator('#liftCall').click({ timeout: 5000 })
-      await page.locator('#liftFloors button').first().click({ timeout: 5000 })
+      await page.locator('#liftFloors button').first().click()
       await page.locator('#mapBtn[data-floor="B 座 · 1F"]').waitFor({ timeout: 5000 })
       await page.goto(link + encodeURIComponent('筱园 A 座'))
       await page.locator('#mapBtn[data-floor="A 座 · 5F"]').waitFor({ timeout: 5000 })

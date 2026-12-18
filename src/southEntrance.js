@@ -206,7 +206,8 @@ function lobby() {
     rear = southRear
   // Local heights in this section are relative to the walkable lobby.
   placement.level = landing
-  box(0xe6e1cc, 0, 2.06, rear, 18.4, 4.22, 0.26)
+  box(0xe6e1cc, 0, 2.06, rear, 13.36, 4.22, 0.26)
+  box(0xe6e1cc, 0, 3.72, rear, 18.4, 0.74, 0.26)
   box(0xc9c2af, 0, 4.37, (rear + 87.4) / 2, 18.46, 0.49, 87.4 - rear)
   box(0x2c5149, 0, 1.51, rear + 0.26, 2.1, 3.1, 0.38)
   box(0x0c2731, 0, 1.55, rear + 0.48, 1.51, 1.02, 0.09)
@@ -220,12 +221,13 @@ function lobby() {
     shininess: 55,
   })
   for (let j of [-1, 1]) {
-    const X = 4.36 * j
-    box(0x233b41, X, 1.25, rear + 0.55, 5.93, 2.5, 0.66)
-    block(X, rear + 0.55, 5.93, 0.72, landing + 2.55)
+    const X = 3.92 * j
+    box(0x233b41, X, 1.25, rear + 0.55, 5.14, 2.5, 0.66)
+    block(X, rear + 0.55, 5.14, 0.72, landing + 2.55)
+    sign('入馆 ↑', j * 7.76, 3.73, rear + 0.16, 2.18, 0.46, 0)
     for (let r = 0; r < 5; r++)
-      for (let k = 0; k < 8; k++) {
-        let xx = X + (k - 3.5) * 0.716,
+      for (let k = 0; k < 7; k++) {
+        let xx = X + (k - 3) * 0.716,
           yy = 0.34 + r * 0.445
         box((r + k) % 3 ? 0xd1d4ca : 0xb8c8c4, xx, yy, rear + 0.91, 0.69, 0.427, 0.09)
         box(0x34625c, xx + 0.2, yy + 0.08, rear + 0.96, 0.134, 0.048, 0.019)

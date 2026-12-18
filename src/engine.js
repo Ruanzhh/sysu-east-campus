@@ -61,6 +61,8 @@ gl_FragColor=vec4(rgb+vec3(1.,.7,.37)*(.5*pow(s,16.)+.55*pow(s,240.)+1.1*smooths
 )
 scene.add(sky)
 const cube = new T.BoxGeometry(),
+  panelLight = new T.BoxGeometry(),
+  luminous = new T.MeshBasicMaterial(),
   ball = new T.IcosahedronGeometry(1, 0),
   orb = new T.IcosahedronGeometry(1, 1),
   tube = new T.CylinderGeometry(1, 1, 1, 12),
@@ -127,8 +129,21 @@ function mesh(geo, c, x, y, z, w, h, d, ry = 0, rx = 0, rz = 0, p = null) {
       (geo === cube || geo === tube || geo === round || geo === ball) &&
       max(w * h, w * d, h * d) < 1.14 &&
       max(w, h, d) < 3
-    const room = placement.interior ? level : null
-    batch.get(geo).push([dummy.matrix.clone(), new T.Color(c), y > 0.09 && room === null, detail, room])
+    const room = Array.isArray(placement.interior)
+      ? placement.interior
+      : placement.interior
+        ? level
+        : null
+    batch
+      .get(geo)
+      .push([
+        dummy.matrix.clone(),
+        new T.Color(c),
+        y > 0.09 && room === null,
+        detail,
+        room,
+        placement.interior === 'flight',
+      ])
     return
   }
   const m = new T.Mesh(geo, material(c))
@@ -157,13 +172,26 @@ function updateTiles(x, z) {
       (y === undefined || (cam.position.y > y - 0.5 && cam.position.y < y + 4.95)) &&
       (m.position.x - x) ** 2 + (m.position.z - z) ** 2 < 170 ** 2
   }
-  for (const { mesh, near, far, full, coarse, room } of tiles3d) {
+  for (const { mesh, near, far, full, coarse, room, flight } of tiles3d) {
     const { center, radius } = mesh.boundingSphere
     const d = hypot(x - center.x, z - center.z) - radius
     // Tables, diners and crockery behind a concrete floor share one batch.
     // Exterior walls and lights stay in the regular distance-based tiles.
-    mesh.visible =
-      room === null ? d < 190 : d < 47 && cam.position.y > room - 0.5 && cam.position.y < room + 4.95
+    // Repeated storeys share a furniture batch. Only the nearest storey is
+    // visible through a doorway, while the fixed stairs and slabs span levels.
+    if (Array.isArray(room)) {
+      mesh.visible = d < 17 && cam.position.y > room[0] - 0.22 && cam.position.y < room.at(-1) + 3.2
+      if (mesh.visible) {
+        let y = room[0]
+        for (const level of room) if (cam.position.y > level - 0.22) y = level
+        mesh.position.y = y - room[0]
+      }
+    } else if (flight) {
+      // Keep a complete flight in view from both adjacent landings.
+      mesh.visible = d < 34 && cam.position.y >= room - 0.4 && cam.position.y <= room + 8.8
+    } else
+      mesh.visible =
+        room === null ? d < 190 : d < 47 && cam.position.y > room - 0.5 && cam.position.y < room + 4.95
     if (!mesh.visible) continue
     if (d > 69) {
       mesh.count = coarse
@@ -178,8 +206,15 @@ function bake() {
   for (const [geo, all] of batch) {
     const tiles = new Map()
     for (let v of all) {
+      const size = Array.isArray(v[4]) ? 24 : 56
       let a = v[0].elements,
-        k = Math.floor((a[12] + 28) / 56) + ',' + Math.floor((a[14] + 28) / 56) + ',' + v[4]
+        k =
+          Math.floor(a[12] / size + 0.5) +
+          ',' +
+          Math.floor(a[14] / size + 0.5) +
+          ',' +
+          v[4] +
+          (v[5] ? ':stairs' : '')
       if (!tiles.has(k)) tiles.set(k, [])
       tiles.get(k).push(v)
     }
@@ -187,7 +222,7 @@ function bake() {
       for (const shadow of [true, false]) {
         const list = items.filter((i) => i[2] === shadow).sort((a, b) => a[3] - b[3])
         if (!list.length) continue
-        const m = new T.InstancedMesh(geo, base, list.length)
+        const m = new T.InstancedMesh(geo, geo === panelLight ? luminous : base, list.length)
         list.forEach(([a, b], i) => {
           m.setMatrixAt(i, a)
           m.setColorAt(i, b)
@@ -200,6 +235,7 @@ function bake() {
         tiles3d.push({
           mesh: m,
           room: list[0][4],
+          flight: list[0][5],
           near: geo,
           far: distant.get(geo),
           full: list.length,
@@ -246,6 +282,7 @@ function paintedTexture(width, height, paint) {
   tex.needsUpdate = true
   return tex
 }
+const signMaterials = new Map()
 function sign(
   s,
   x,
@@ -261,30 +298,23 @@ function sign(
 ) {
   const px = clamp(Math.ceil(w * 1.5) * 64, 320, 1024)
   const height = Math.round((px * h) / w)
-  const tex = paintedTexture(px, height, (ctx) => {
-    ctx.fillStyle = bg
-    ctx.fillRect(0, 0, px, height)
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    if (typeof s === 'function') return s(ctx)
-    ctx.font = 'bold ' + min((px * 0.835) / s.length, height * 0.67) + 'px ' + font
-    ctx.fillStyle = fg
-    ctx.fillText(s, px / 2, height * 0.53)
-  })
-  const panel = mesh(
-    new T.PlaneGeometry(w, h),
-    new T.MeshBasicMaterial({ map: tex }),
-    x,
-    y,
-    z,
-    1,
-    1,
-    1,
-    rot,
-    0,
-    0,
-    p,
-  )
+  const key = typeof s === 'string' && !p ? [s, px, height, bg, fg, font].join('|') : null
+  let mat = key && signMaterials.get(key)
+  if (!mat) {
+    const tex = paintedTexture(px, height, (ctx) => {
+      ctx.fillStyle = bg
+      ctx.fillRect(0, 0, px, height)
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      if (typeof s === 'function') return s(ctx)
+      ctx.font = 'bold ' + min((px * 0.835) / s.length, height * 0.67) + 'px ' + font
+      ctx.fillStyle = fg
+      ctx.fillText(s, px / 2, height * 0.53)
+    })
+    mat = new T.MeshBasicMaterial({ map: tex })
+    if (key) signMaterials.set(key, mat)
+  }
+  const panel = mesh(new T.PlaneGeometry(w, h), mat, x, y, z, 1, 1, 1, rot, 0, 0, p)
   if (placement.interior) panel.userData.room = placement.level
   if (!p) signs.push(panel)
   return panel
@@ -401,6 +431,7 @@ export {
   sun,
   sky,
   cube,
+  panelLight,
   ball,
   orb,
   tube,

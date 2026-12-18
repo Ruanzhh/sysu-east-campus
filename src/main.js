@@ -68,6 +68,16 @@ import {
 } from './tunnel.js'
 import { upperLane, upperHeight, upperBlocked } from './gates.js'
 import { buildCampus, gymHeight } from './buildings.js'
+import {
+  spatialIndex,
+  interiorAt,
+  interiorBlocked,
+  interiorViews,
+  indoorLabel,
+  indoorLift,
+  entrancesMap,
+  interiorMap,
+} from './indoorPlan.js'
 import { dining } from './dining.js'
 import { buildXiaoyuan } from './xiaoyuan.js'
 import {
@@ -119,6 +129,10 @@ buildCampus()
 const updateDiningDoors = dining()
 buildXiaoyuan()
 plantCampus()
+const nearbyBlocks = spatialIndex(blocks),
+  nearbyTrees = spatialIndex(trees)
+const roomLight = new T.PointLight(0xfff6e6, 0, 17, 1.7)
+scene.add(roomLight)
 placement.onGround = false
 const clouds = group()
 for (let i = 0; i < 25; i++) {
@@ -166,9 +180,13 @@ let onDeck = false
 let indoorY = 0
 const pathToGoal = () => findPath(x, z, aim, riding, onDeck)
 function indoorHeight(x, z, near, margin = 0) {
+  const inside = interiorAt(x, z, near, margin)
+  if (inside) return inside.y
   return z > W(840) ? diningHeight(x, z, margin, near) : schoolHeight(x, z, near, margin)
 }
 function inRoom(x, z, hint) {
+  const inside = interiorAt(x, z, hint)
+  if (inside) return !inside.outside && !inside.stairs
   if (z > W(840)) return inDiningRoom(x, z)
   const place = locateSchool(x, z, hint)
   return !!place && !place.door && !place.well
@@ -192,6 +210,8 @@ function roadHeight(x, z, upper = onDeck) {
   return max(grade(z, x), crossingHeight(x, z))
 }
 function floorAt(x, z, near = indoorY) {
+  const inside = interiorAt(x, z, near)
+  if (inside) return inside.y
   if (z > W(840)) return diningHeight(x, z, 0, near) || roadHeight(x, z)
   return (
     schoolHeight(x, z, near) ||
@@ -204,6 +224,8 @@ function region() {
   if (onDeck) return '隧道顶横路'
   if (onBridge(x, z)) return '跨路天桥'
   if (indoorY) {
+    const inside = interiorAt(x, z, indoorY)
+    if (inside) return indoorLabel(inside)
     const room = locateSchool(x, z, indoorY)
     if (room) return schoolName(room, x, z)
     if (z > W(840)) return diningRegion(x, z, indoorY)
@@ -510,15 +532,26 @@ function collision(a, b, camH = 0, extra = 0, foot = indoorY) {
     const wall = upperBlocked(a, b, extra)
     if (wall !== undefined) return wall
   }
-  if (!camH && terrain(mu(a), mw(b)) < 46) return true
-  for (const o of blocks)
+  // Several balconies project over unwalkable strips at the edge of a road.
+  // The ground mask still applies on the street and at closed worksites.
+  if (!camH && terrain(mu(a), mw(b)) < 46 && !(foot && interiorAt(a, b, foot)?.f.i > 0)) return true
+  for (const o of nearbyBlocks(a, b))
     if (camH ? o.h > camH && o.base < camH : o.base < foot + 1.72 && (!o.h || o.h > foot + 0.04)) {
       let dx = a - o.x,
         dz = b - o.z
-      if (abs(dx * o.c - dz * o.s) < o.w + 0.53 + extra && abs(dx * o.s + dz * o.c) < o.d + 0.53 + extra)
+      const X = dx * o.c - dz * o.s,
+        Z = dx * o.s + dz * o.c,
+        pad = 0.53 + extra
+      if (
+        abs(X) < o.w + pad &&
+        abs(Z) < o.d + pad &&
+        (!o.floors || interiorBlocked(o, X, Z, foot, camH, pad))
+      )
         return true
     }
-  if (!camH) for (const o of trees) if ((o.x - a) ** 2 + (o.z - b) ** 2 < (0.8 + extra) ** 2) return true
+  if (!camH)
+    for (const o of nearbyTrees(a, b))
+      if ((o.x - a) ** 2 + (o.z - b) ** 2 < (0.8 + extra) ** 2) return true
   return false
 }
 // A camera probe can look across a railing to a different level. Exclude
@@ -533,13 +566,15 @@ function pitch(a, b, h, upper) {
 }
 let leaveBike = true
 function mount(on, keepPeople = false, parked = null, showBike = true) {
-  if (on && isEntry(x, z, 1.01)) {
+  if (on && (interiorAt(x, z, indoorY, 1.01) || isEntry(x, z, 1.01))) {
     toast(
-      schoolHeight(x, z, indoorY, 1.01)
-        ? '走出筱园再骑车'
-        : diningHeight(x, z, 1.01)
-          ? '走出食堂再骑车'
-          : '走下台阶再骑车',
+      interiorAt(x, z, indoorY, 1.01)
+        ? '走到楼外再骑车'
+        : schoolHeight(x, z, indoorY, 1.01)
+          ? '走出筱园再骑车'
+          : diningHeight(x, z, 1.01)
+            ? '走出食堂再骑车'
+            : '走下台阶再骑车',
     )
     return
   }
@@ -625,7 +660,14 @@ function playTiles() {
 $('mjDoor').onclick = playTiles
 const liftPanel = $('liftPanel')
 function nearLift() {
-  return !map && !pause && !riding && !team?.match.active && race < 0 && atLift(x, z, indoorY)
+  return (
+    !map &&
+    !pause &&
+    !riding &&
+    !team?.match.active &&
+    race < 0 &&
+    (atLift(x, z, indoorY) || indoorLift(x, z, indoorY))
+  )
 }
 function openLift() {
   if (!nearLift()) return
@@ -633,18 +675,22 @@ function openLift() {
   v = 0
   street.release()
   $('liftFloors').replaceChildren()
-  for (let i = 0; i < liftFloors; i++) {
+  const p = indoorLift(x, z, indoorY)
+  const name = p?.name ?? '筱园 B 座'
+  $('liftTitle').textContent = name + ' · 请选择楼层'
+  liftPanel.setAttribute('aria-label', name + '电梯')
+  for (let i = 0; i < (p?.levels.length ?? liftFloors); i++) {
     const button = document.createElement('button')
-    const height = lift.base + i * pitchY
+    const height = p?.levels[i] ?? lift.base + i * pitchY
     button.textContent = i + 1 + 'F'
     button.disabled = abs(indoorY - height) < 0.1
     button.onclick = () => {
       liftPanel.close()
-      if (!nearLift()) return
+      if (!nearLift() || indoorLift(x, z, indoorY) !== p) return
       indoorY = height
       stairCamera = null
       team?.syncPosition()
-      toast('已到达筱园 B 座 · ' + (i + 1) + ' 楼')
+      toast('已到达' + name + ' · ' + (i + 1) + ' 楼')
     }
     $('liftFloors').append(button)
   }
@@ -774,31 +820,37 @@ function simulate(dt) {
       return false
     if (riding && isEntry(a, b, 0.83)) {
       if (t > stairHint) {
+        const entrance = interiorAt(a, b, 0, 0.83)
         toast(
-          (onBridge(a, b, 0.83)
-            ? '天桥'
-            : tunnelStep(a, b, 0.83)
-              ? '隧道'
-              : schoolHeight(a, b, 0, 0.83)
-                ? '筱园'
-                : diningHeight(a, b, 0.83)
-                  ? b > W(1243)
-                    ? '三饭'
-                    : '一饭'
-                  : standHeight(a, b, 0.83)
-                    ? '看台'
-                    : gymHeight(a, b, 0.83)
-                      ? '体育馆'
-                      : b > 4
-                        ? '南门'
-                        : '北门') + '台阶 · 按 V 下车步行',
+          entrance
+            ? entrance.p.name + ' · 按 V 下车步行'
+            : (onBridge(a, b, 0.83)
+                ? '天桥'
+                : tunnelStep(a, b, 0.83)
+                  ? '隧道'
+                  : schoolHeight(a, b, 0, 0.83)
+                    ? '筱园'
+                    : diningHeight(a, b, 0.83)
+                      ? b > W(1243)
+                        ? '三饭'
+                        : '一饭'
+                      : standHeight(a, b, 0.83)
+                        ? '看台'
+                        : gymHeight(a, b, 0.83)
+                          ? '体育馆'
+                          : b > 4
+                            ? '南门'
+                            : '北门') + '台阶 · 按 V 下车步行',
         )
         stairHint = t + 4
       }
       return false
     }
     const nextHeight = indoorHeight(a, b, indoorY)
-    if ((nextHeight || indoorY) && abs((nextHeight || roadHeight(a, b)) - (indoorY || roadHeight(x, z))) > 0.24)
+    if (
+      (nextHeight || indoorY) &&
+      abs((nextHeight || floorAt(a, b, 0)) - (indoorY || floorAt(x, z, 0))) > 0.24
+    )
       return false
     indoorY = nextHeight
     return true
@@ -919,7 +971,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
   const climbing =
     standY && standY < 4.59
       ? max(-dx, 0) * 0.27
-      : entry && z < 4
+      : entry && !indoorY && z < 4
         ? max(dz, 0) * 0.21
         : max(-dz, 0) * southPitch(x, z)
   const angle = clamp(0.18 - tilt - slope - climbing, -0.86, 0.86)
@@ -928,7 +980,8 @@ function draw(now = performance.now(), dt = 1 / 60) {
   // fall behind the construction fence when the player looks up at a facade.
   const lift = 0.14 + Math.tan(angle)
   const atSchool = nearXiaoyuan(x, z)
-  const eyeBase = atSchool ? groundY : standY + indoorY
+  const inside = indoorY && interiorAt(x, z, indoorY)
+  const eyeBase = atSchool || inside || libraryEntry(x, z) ? groundY : standY + indoorY
   let r = follow
   for (let i = 0.5; i <= follow; i += 0.25) {
     const height = max(0.54, 1.48 + eyeBase + i * min(0.36, lift))
@@ -939,9 +992,11 @@ function draw(now = performance.now(), dt = 1 / 60) {
       collision(bx, bz, height) ||
       (floor &&
         (height < floor + 0.29 ||
-          (atSchool
-            ? height > floor + pitchY - 0.44
-            : height > floor + 3.94 && (inDiningRoom(bx, bz) || abs(floor - indoorY) < 2))))
+          (inside
+            ? height > floor + inside.f.height - 0.4
+            : atSchool
+              ? height > floor + pitchY - 0.44
+              : height > floor + 3.94 && (inDiningRoom(bx, bz) || abs(floor - indoorY) < 2))))
     ) {
       r = i - 0.35
       break
@@ -959,9 +1014,12 @@ function draw(now = performance.now(), dt = 1 / 60) {
   const ceiling = min(
     libraryEntry(x, z) && z > 4 ? southCeiling : Infinity,
     rear && !rear.well && !rear.lecture ? rear.y + 2.13 : Infinity,
-    indoorY ? min(indoorY, groundY) + (atSchool ? pitchY - 0.51 : 3.67) : Infinity,
-    headroom(bx, bz),
-    headroom(x, z),
+    inside
+      ? min(indoorY, groundY) + inside.f.height - 0.46
+      : indoorY
+        ? min(indoorY, groundY) + (atSchool ? pitchY - 0.51 : 3.67)
+        : Infinity,
+    inside && (inside.f.i > 0 || inside.stairs) ? Infinity : min(headroom(bx, bz), headroom(x, z)),
     onDeck ? Infinity : tunnelCeiling(bx, bz),
     onDeck ? Infinity : tunnelCeiling(x, z),
   )
@@ -1048,6 +1106,12 @@ function draw(now = performance.now(), dt = 1 / 60) {
     Z = Math.round(z / 5) * 5
   sun.position.set(X - 46, 65, Z - 34)
   sun.target.position.set(X, 0, Z)
+  roomLight.intensity = inside && !team?.match.night ? min(9, inside.f.height * 1.35) : 0
+  roomLight.position.set(
+    x + dx * 1.35,
+    groundY + min(2.65, inside ? inside.f.height - 1.48 : 2.65),
+    z + dz * 1.35,
+  )
   jewel.position.y = 2.48 + 0.25 * sin(t * 3)
   jewel.rotation.y = t * 1.9
   cam.updateMatrixWorld()
@@ -1093,7 +1157,8 @@ function draw(now = performance.now(), dt = 1 / 60) {
   drawCampus(inCar && team?.connected)
   // The library's south lobby is a second check-in for the same landmark.
   const nearSouth = aim === poi[0] && abs(x) < 11 && z >= southRear && z < 110
-  const underRoof = indoorY > 0 && (nearXiaoyuan(x, z) || inDiningRoom(x, z))
+  const underRoof =
+    indoorY > 0 && (interiorAt(x, z, indoorY) || nearXiaoyuan(x, z) || inDiningRoom(x, z))
   const sideWindow = team?.car.inside && abs(lookOffset || orbit) > 0.72
   $('tag').hidden =
     team?.match.active ||
@@ -1133,7 +1198,14 @@ function draw(now = performance.now(), dt = 1 / 60) {
   $('speed').textContent = pad(Math.round(abs(v) * 3.6))
   $('fuel').style.width = 100 * fuel + '%'
   const table = nearTiles()
-  $('liftCall').hidden = !nearLift() || liftPanel.open
+  const liftHere = nearLift()
+  $('liftCall').hidden = !liftHere || liftPanel.open
+  if (!team?.match.active) {
+    const action = liftHere ? '乘梯' : '招呼'
+    if ($('eLabel').textContent !== action) {
+      $('eLabel').textContent = document.querySelector('[data-key="KeyR"]').textContent = action
+    }
+  }
   $('mjDoor').hidden = !team || !table
   if (table)
     $('mjDoor').textContent = clubs[table]
@@ -1148,16 +1220,22 @@ function draw(now = performance.now(), dt = 1 / 60) {
 }
 function chart(full) {
   const el = full ? $('chart') : $('mini')
-  const schoolDetail = !full && indoorY > 0 && locateSchool(x, z, indoorY)
+  const detail = !full && indoorY > 0 && interiorAt(x, z, indoorY)
+  const schoolDetail = !detail && !full && indoorY > 0 && locateSchool(x, z, indoorY)
   if (!full) {
     // Narrow screens have no place label under the mini-map.
     const button = $('mapBtn')
-    if (schoolDetail) {
+    if (detail) {
+      const title = indoorLabel(detail, true)
+      if (button.dataset.floor !== title) button.dataset.floor = title
+    } else if (schoolDetail) {
       const { w, floor, well, link } = schoolDetail
       const wing = link ? w.id + '–' + link.to.id : w.id + ' 座'
       const level = wing + ' · ' + (floor + 1) + (well ? '–' + (floor + 2) : '') + 'F'
       if (button.dataset.floor !== level) button.dataset.floor = level
-    } else if (button.hasAttribute('data-floor')) button.removeAttribute('data-floor')
+    } else if (button.hasAttribute('data-floor')) {
+      button.removeAttribute('data-floor')
+    }
   }
   if (full) {
     el.width = el.clientWidth * 2
@@ -1165,7 +1243,7 @@ function chart(full) {
   }
   const w = el.width,
     h = el.height,
-    s = full ? min(w / (mwid * S), h / (mhei * S)) : schoolDetail ? 3.36 : 1.44,
+    s = full ? min(w / (mwid * S), h / (mhei * S)) : detail ? 5.7 : schoolDetail ? 3.36 : 1.44,
     c = el.getContext('2d')
   c.save()
   c.fillStyle = '#53795f'
@@ -1193,10 +1271,16 @@ function chart(full) {
       c.translate(o.x, o.z)
       c.rotate(-o.a)
       c.fillStyle = full ? (mw(o.z) > 930 ? '#efbe67' : '#c27557') : '#315956'
-      c.fillRect(-o.w, -o.d, o.w * 2, o.d * 2)
+      if (o.outline) {
+        c.beginPath()
+        o.outline(c)
+        c.fill()
+      } else c.fillRect(-o.w, -o.d, o.w * 2, o.d * 2)
       c.restore()
     }
   if (full || (x < U(785) && x > U(350) && z > W(448) && z < W(818))) schoolMap(c, schoolDetail, full)
+  if (detail) interiorMap(c, detail)
+  else if (!full && !schoolDetail) entrancesMap(c, x, z)
   function dot(X, Z, r, color) {
     c.beginPath()
     c.arc(X, Z, r / s, 0, tau)
@@ -1208,7 +1292,7 @@ function chart(full) {
   }
   c.textAlign = 'center'
   c.textBaseline = 'middle'
-  if (aim && !team?.match.active && !schoolDetail) {
+  if (aim && !team?.match.active && !schoolDetail && !detail) {
     c.beginPath()
     c.moveTo(x, z)
     for (let p of pathToGoal()) c.lineTo(p.x, p.z)
@@ -1268,7 +1352,7 @@ function chart(full) {
         c.restore()
       }
     }
-  if (aim && !team?.match.active && !schoolDetail) {
+  if (aim && !team?.match.active && !schoolDetail && !detail) {
     let k = full ? 1 : min(1, 124 / max(0.01, dist(aim)))
     dot(x + (aim.x - x) * k, z + (aim.z - z) * k, 12, '#ffc529')
   }
@@ -1523,6 +1607,7 @@ const visits = [
     false,
     floor,
   ]),
+  ...interiorViews,
   ...meetups,
 ]
 function visit() {
@@ -1537,13 +1622,18 @@ function visit() {
     z = -90
     mount(true)
   }
-  let [n, A, B, h, Tilt, on, floor = 1] = visits[angleIndex]
+  const [n, A, B, h, Tilt, on, floor = 1, height] = visits[angleIndex]
   angleIndex = (angleIndex + 1) % visits.length
   x = A
   z = B
   onDeck = upperLane(x, z)
   const school = locateSchool(x, z)
-  indoorY = school ? school.y + (floor - 1) * pitchY : diningHeight(x, z, 0, storey(floor - 1))
+  const inside = interiorAt(x, z, height)
+  indoorY = inside
+    ? inside.y
+    : school
+      ? school.y + (floor - 1) * pitchY
+      : diningHeight(x, z, 0, storey(floor - 1))
   lookOffset = 0
   yaw = view = h
   tilt = Tilt
@@ -1603,6 +1693,7 @@ const districts = {
   一饭外梯: '一饭三层',
   三饭东门: '三饭和四饭',
   筱园: '筱园 2 号 · 南学院楼',
+  [interiorViews[0]?.[0]]: '楼内漫游',
   草坪互动: '人物互动',
 }
 let options
@@ -1610,7 +1701,8 @@ visits.forEach(([name], i) => {
   if (districts[name]) {
     options = document.createElement('optgroup')
     options.label = districts[name]
-    scenery.append(options)
+    if (name === interiorViews[0]?.[0]) scenery.insertBefore(options, scenery.querySelector('optgroup'))
+    else scenery.append(options)
   }
   options.append(new Option(name, String(i)))
 })
@@ -2376,7 +2468,7 @@ function start() {
       requestAnimationFrame(frame)
       return
     }
-    if (!map && !pause && !team?.match.paused && !gl.getContext().isContextLost()) {
+    if (!map && !pause && !liftPanel.open && !team?.match.paused && !gl.getContext().isContextLost()) {
       if (theatre.active && !theatre.needsFrame(now)) {
         requestAnimationFrame(frame)
         return
