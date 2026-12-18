@@ -36,7 +36,16 @@ export function nearCourt(u, w) {
 export function sportAt([x, z, , , ride, h]) {
   if (!h && ride !== 2) return nearCourt((x * 165) / 200 + 730, (z * 165) / 200 + 570)
 }
+// Ground-level lawn on the C side of the B–C courtyard. Same anchor for
+// the model, map, local prompt and server-side proximity check.
+export const poolSpot = { u: 547, w: 660.5 }
 export function tableAt([x, z, , , ride, h = 0]) {
+  if (
+    !ride &&
+    !h &&
+    Math.hypot(x - ((poolSpot.u - 730) * 200) / 165, z - ((poolSpot.w - 570) * 200) / 165) < 4.1
+  )
+    return 'pool'
   if (ride || Math.abs(h - 9.45) > 0.1) return
   const angle = (-85.35 * Math.PI) / 180
   const dx = x - ((671.65 - 730) * 200) / 165,

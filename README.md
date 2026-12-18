@@ -2,7 +2,7 @@
 
 一款以中山大学广州校区东校园为场景的非官方 3D 探索游戏。从中央草坪出发，想去哪就去哪。可以骑小电驴打卡 12 个地标，挑战环校计时赛，下车和路人互动，或者收下旧戏票，去三饭楼上的剧场调查《不存在的第七排》。
 
-[打开东校漫游](https://east-campus-ride.cloudybead131072.chatgpt.site)　·　[双人直升机](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E7%9B%B4%E5%8D%87%E6%9C%BA)　·　[东校飞车](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E9%A3%9E%E8%BD%A6)　·　[踢足球](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E8%B6%B3%E7%90%83)　·　[打篮球](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E7%AF%AE%E7%90%83)　·　[直接进擂台](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E6%93%82%E5%8F%B0)
+[打开东校漫游](https://east-campus-ride.cloudybead131072.chatgpt.site)　·　[双人直升机](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E7%9B%B4%E5%8D%87%E6%9C%BA)　·　[东校飞车](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E9%A3%9E%E8%BD%A6)　·　[踢足球](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E8%B6%B3%E7%90%83)　·　[打篮球](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E7%AF%AE%E7%90%83)　·　[直接进擂台](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E6%93%82%E5%8F%B0)　·　[筱园桌球（亚太）](https://sysu-east-campus-apac.sysu-east-campus.workers.dev/#view=%E6%A1%8C%E7%90%83)
 
 ![图书馆北立面实机画面](docs/campus.jpg)
 
@@ -165,6 +165,17 @@ npm run dev
 **扑击预警**　注意屏幕上的方向和距离。鬼怪需要在视野内累计出现 1.5 秒才会准备扑击，红边出现后还有至少 1.2 秒反应时间。与它拉开距离、躲到墙后或用相机驱散都能阻止这次伤害。
 
 **异象应对**　回头客怕注视，转身看住它。遇到晚归者就慢走。查寝时关灯、静止。模仿者会借用队友的名字，靠近真队友可以阻止它追击。按 **C** 用相机驱散当前异象，初始冷却 55 秒。完成任意两条线索后进入群影阶段，相机立即充满，此后冷却 32 秒。常规追逐每波三只，撤离阶段每波五只。同波鬼怪使用相同规则，拍照或受到一次扑击便会散去整群。定时查寝仍单独出现。查寝广播按房间时间触发，追逐人影和幻觉在本机生成，其他队友可能看不见。
+
+### 筱园庭院八球
+
+[直接到球桌](https://sysu-east-campus-apac.sysu-east-campus.workers.dev/#view=%E6%A1%8C%E7%90%83)，或按 **M** 选「筱园桌球」。球桌在筱园 2 号 B、C 座之间，靠心理学系一侧的连廊旁。步行到桌边按 **R** 或点「打桌球」。离线可挑战电脑或两人同屏轮流打。
+
+- 轻点球台定方向，按 **← →** 微调。白线表示目标球走向，青线提示白球分离方向，红线表示可能犯规。低杆让白球回旋，高杆让白球跟进。
+- 从白球向后拉，松开击球。也可以拖力度条或按 **↑ ↓** 调整，点「击球」或按空格出杆。拿到自由球时点台内空位，再点「放好白球」。
+- 开球不分色，开球打进黑八会重摆黑八。之后合法进的第一颗彩球决定全色或花色。进自己的球可连杆，清台后再合法打进黑八获胜。先碰错球、白球落袋或碰球后无进球也无碰库，都会给对手自由球。提前进黑八或进黑八时犯规判负。
+- 好友局先按 **J** 创建同游房间，分享邀请链接。两人进同一房间后，各自从地图到球桌，按 **R** 选「好友对战」并入座。两人坐齐自动开局，其他人可观战。双方确认再战后由上局负方开球。
+
+[实机画面、参考案例和规则取舍](docs/xiaoyuan.md#庭院桌球)
 
 ### 三饭三楼 · 竹影牌室
 
@@ -347,6 +358,7 @@ npm run dev
 | 公教楼、四座内院、行政会议中心及湖畔餐厅 | [academic.js](src/academic.js) |
 | 筱园 1 号和谷河沿岸护栏 | [waterside.js](src/waterside.js) |
 | 筱园 2 号的五层楼体、内院、连廊与模拟法庭 | [平面和高度](src/xiaoyuanPlan.js) · [楼体和楼梯](src/xiaoyuan.js) · [房间和阶梯席](src/xiaoyuanRooms.js) |
+| 筱园桌球 | [室外球桌](src/poolCourt.js) · [击球和判罚](src/poolGame.js) · [瞄准和电脑球手](src/poolAim.js) · [画面](src/poolSurface.js) · [交互](src/poolTable.js) · [联机](online/pool.js) |
 | 跑道、看台、球场和泳池 | [sports.js](src/sports.js) |
 | 北门牌坊、逸仙道双桥和中轴广场 | [northAxis.js](src/northAxis.js) |
 | 体育馆南北台阶、其余校园建筑 | [buildings.js](src/buildings.js) |
@@ -410,6 +422,7 @@ npm run test:sky
 npm run test:street
 npm run test:arena
 npm run test:sports
+npm run test:pool
 npm run test:theatre
 npm run test:yellow
 npm run build:online
@@ -446,6 +459,8 @@ npx wrangler deploy --dry-run --config dist/online/apac.toml
 `npm run test:arena` 在本机启动临时房间，用键盘和手机触控模拟验证婉拒、应战、断网恢复、认输、再约战与完整两局 KO。使用 `DUEL_LATENCY=1 npm run test:arena` 可为双方的擂台按键请求分别增加 600 和 260 毫秒往返延迟。
 
 `npm test` 还会验证球赛物理、攻防、计时和加时。`npm run test:sports` 检查校园入口、同屏双人、单人和练习，再用一个桌面端、一个触屏端测试两种球赛的约战、传球、换人、结算及返回同游房间。
+
+`npm run test:pool` 用桌面端和触屏端验证入座、自由球、微调、判罚同步和离桌。用 `POOL_FULL=1 npm run test:pool` 可让两个浏览器从开球打到结算并确认再战。
 
 ## 参考和局限
 

@@ -291,9 +291,24 @@
       z-index: 2;
     }
     body:has(#shade:not([hidden])) :is(#mission, #tag),
+    body:has(#shade:not([hidden]), #pause:not([hidden])) #mjDoor,
     [hidden] {
       display: none !important;
     }
+    #mjDoor {
+      position: fixed;
+      bottom: 29%;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #ffdc84;
+      color: #183a34;
+      border-radius: 18px;
+      padding: 12px 19px;
+      z-index: 2;
+      white-space: nowrap;
+    }
+    #mjDoor.pool-door {bottom: max(14%, 78px); box-shadow: 0 3px 16px #102f3066}
+    @media(pointer:coarse){#mjDoor.pool-door{bottom:26%}}
     #panel {
       display: flex;
       width: min(945px, 96vw);
@@ -990,6 +1005,7 @@
         <div id="sportMap">
           <button data-venue="真草体育场" data-sport="football">足球场</button>
           <button data-venue="篮球场" data-sport="basketball">篮球场</button>
+          <button data-venue="筱园桌球">⑧　筱园桌球</button>
           <button data-venue="麻将房">三楼麻将房</button>
           <button data-venue="德州扑克室">德州扑克室</button>
           <button data-venue="校园大富翁">校园大富翁</button>

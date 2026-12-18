@@ -8,7 +8,7 @@ import { yellowSync } from './yellow.js'
 import { places as yellowPlaces } from '../src/yellow/dossier.js'
 import { duelRequest, duelSummary } from './duel.js'
 import { looks, validOutfit } from '../src/looks.js'
-import { tableRequest } from './mahjong.js'
+import { tableRequest, tableOps } from './mahjong.js'
 import { survival, zoneAt } from './survival.js'
 import { scope } from '../src/seventhRules.js'
 import {
@@ -224,23 +224,12 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
   if (theatre !== scope(theatre)) return invalid()
   if (
     (!room && (op === 'create' || op === 'join')) ||
-    ![
-      'create',
-      'join',
-      'sync',
-      'leave',
-      'close',
-      'mahjong',
-      'poker',
-      'estate',
-      'council',
-      'duel',
-    ].includes(op)
+    !['create', 'join', 'sync', 'leave', 'close', ...tableOps, 'duel'].includes(op)
   )
     return invalid()
   const sql = (s, ...values) => db.prepare(s).bind(...values)
   if (op === 'duel') return response(await duelRequest(sql, id, member, msg, now, now - silence))
-  if (['mahjong', 'poker', 'estate', 'council'].includes(op))
+  if (tableOps.includes(op))
     return response(await tableRequest(sql, id, member, msg, now, now - silence, seats))
   // Choose exactly one live successor in the same transaction as departure
   // or expiry. Prefer current participants so the pause controls remain usable.

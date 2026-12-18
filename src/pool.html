@@ -1,0 +1,85 @@
+<header>
+  <div class="pool-brand">
+    <span aria-hidden="true">8</span>
+    <b>筱园桌球<small id="poolMode">B / C 座庭院</small></b>
+  </div>
+  <div class="pool-scores" hidden>
+    <div class="pool-seat"><strong></strong><small></small><div></div></div>
+    <b id="poolCount"></b>
+    <div class="pool-seat"><strong></strong><small></small><div></div></div>
+  </div>
+  <div class="pool-actions">
+    <button id="poolHelp">规则</button>
+    <button id="poolExit">离桌</button>
+  </div>
+</header>
+<div class="pool-stage">
+  <canvas id="poolCanvas" tabindex="0" aria-label="桌球台，点选瞄准或从白球向后拖动击球"></canvas>
+  <div id="poolWelcome" class="pool-cover">
+    <article>
+      <small class="pool-kicker">XIAOYUAN　/　EIGHT BALL</small>
+      <h2>来一局八球</h2>
+      <p>轻点球台瞄准，从白球往后拉，松手出杆。</p>
+      <button id="poolCPU" class="pool-gold">人机对战<span>单人</span></button>
+      <button id="poolLocal">同屏双人<span>轮流出杆</span></button>
+      <button id="poolOnline">好友对战<span></span></button>
+      <p id="poolInvite"></p>
+    </article>
+  </div>
+  <div id="poolLobby" class="pool-cover" hidden>
+    <article>
+      <small class="pool-kicker">FRIENDS　/　同游房间</small>
+      <h2>好友对战</h2>
+      <p></p>
+      <button id="poolSit" class="pool-gold">入座</button>
+      <button class="pool-back">返回选局</button>
+    </article>
+  </div>
+  <div id="poolResult" class="pool-cover" hidden>
+    <article>
+      <small class="pool-kicker">本局结束</small>
+      <h2></h2><p></p>
+      <button id="poolAgain" class="pool-gold">再来一局</button>
+      <button class="pool-back">返回选局</button>
+    </article>
+  </div>
+</div>
+<footer hidden>
+  <div class="pool-notes" role="status">
+    <b id="poolTurn"></b><span id="poolNote"></span><span id="poolHint"></span>
+  </div>
+  <div class="pool-controls">
+    <div class="pool-spin" aria-label="击球点">
+      <button data-spin="-1" title="低杆，击中目标后回旋">低杆</button>
+      <button data-spin="0" title="中杆，正面碰撞后定杆">中杆</button>
+      <button data-spin="1" title="高杆，击中目标后跟进">高杆</button>
+    </div>
+    <button id="poolReplace" hidden>重摆</button>
+    <div class="pool-fine">
+      <button id="poolCCW" aria-label="逆时针微调">−</button><small>微调</small><button id="poolCW" aria-label="顺时针微调">＋</button>
+    </div>
+    <label class="pool-power">力度<input id="poolPower" aria-label="力度" type="range" min="8" max="100" step="1" value="100"><output for="poolPower"></output></label>
+    <button id="poolShoot" class="pool-gold">击球</button>
+  </div>
+</footer>
+<div id="poolRules" class="pool-cover" hidden>
+  <article>
+    <small class="pool-kicker">筱园桌球　/　休闲八球</small>
+    <h2>怎么打</h2>
+    <p><b>瞄准</b>　点球台定方向，虚线末端是白球的碰撞位置。白线预测目标球走向，青线是白球分离方向，红线提醒先碰错球或白球落袋。</p>
+    <p><b>出杆</b>　从白球反向拉杆，松开击球。也可用力度条和击球键。低杆回旋，高杆跟进。键盘 ← → 微调，↑ ↓ 调力度，空格击球。</p>
+    <p><b>分色</b>　开球不分色，黑八进袋重摆。之后合法打进的第一颗彩球决定全色（1–7）和花色（9–15）。进自己的球可连杆。</p>
+    <p><b>犯规</b>　白球落袋、未先碰目标球，或接触后没有球碰库或落袋，对手可在台内自由摆白球。</p>
+    <p><b>决胜</b>　清完己方球，下一杆起合法打进黑八即胜，不用报袋。提前打进黑八或打进黑八时犯规就输。</p>
+    <button id="poolGot" class="pool-gold">回到球桌</button>
+  </article>
+</div>
+<div id="poolConfirm" class="pool-cover" hidden>
+  <article>
+    <h2>离开球桌？</h2>
+    <p>这局对战会结束。</p>
+    <button id="poolStay" class="pool-gold">继续打</button>
+    <button id="poolLeave">结束并离桌</button>
+  </article>
+</div>
+<div id="poolError" role="alert" hidden></div>

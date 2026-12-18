@@ -1006,6 +1006,11 @@ function runScenarios() {
       visit()
       simulate(0)
       if (collision(x, z)) throw Error('取景点不可达 ' + visits[i][0])
+      if (visits[i][0] === '筱园桌球') {
+        const a = U(poolSpot.u), b = W(poolSpot.w)
+        if (nearTiles() !== 'pool' || riding || !collision(a, b) || collision(a, W(654)))
+          throw Error('筱园球桌位置、碰撞或庭院通道异常')
+      }
       if (interiorViews.includes(visits[i])) {
         const [name, , , , , , floor] = visits[i]
         const level = (interiorAt(x, z, indoorY)?.f.i ?? 0) + 1

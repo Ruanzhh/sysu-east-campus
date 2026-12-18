@@ -1155,6 +1155,46 @@ test('超时由在线成员接任，空房间重进后仍可开局', async (t) =
   assert.ok(reopened.players[0].host)
 })
 
+test('筱园桌球校验房间、位置、轮次和重复出杆，旁观者只读，离席重置', async (t) => {
+  const send = await service(t)
+  const pose = [-223.394, 107.152, 0, 0, 0]
+  const host = participant()
+  const { room } = await send(host)
+  const guest = { ...participant(room), pose }
+  const visitor = { ...participant(room), pose }
+  await send(guest)
+  await send(visitor)
+  const act = (u, action, rev, input) =>
+    send({ op: 'pool', room, session: u.session, action, rev, ...input })
+  assert.equal((await act(host, 'sit', 0)).error, 'venue')
+  await send({ ...host, room, op: 'sync', sequence: 2, pose })
+  assert.equal((await act(host, 'sit', 0)).table.me, 0)
+  const joined = (await act(guest, 'sit', 1)).table
+  assert.equal(joined.phase, 'play')
+  assert.equal(joined.seats[0].id, undefined)
+  assert.equal((await act(visitor, 'sit', 2)).error, 'illegal')
+  const input = { angle: 0, power: 0.08, spin: 0, game: { winner: 1 }, balls: [], turn: 1 }
+  for (const u of [visitor, guest]) assert.equal((await act(u, 'shoot', 2, input)).error, 'illegal')
+  const a = (await act(host, 'shoot', 2, input)).table
+  assert.equal(a.game.winner, -1)
+  assert.equal(a.game.hand, true)
+  assert.equal(a.game.turn, 1)
+  assert.equal(a.game.balls.length, 16)
+  assert.equal((await act(host, 'shoot', 2, input)).error, 'stale')
+  assert.equal((await act(guest, 'shoot', 3, input)).error, 'illegal')
+  const shot = { ...input, cue: { x: 320, y: 250 }, power: 1 }
+  const b = (await act(guest, 'shoot', 3, shot)).table
+  assert.equal(b.game.shots, 2)
+  assert.deepEqual((await act(visitor)).table.game, b.game)
+  assert.equal((await act(visitor)).table.me, -1)
+  await send({ ...guest, op: 'sync', sequence: 2, pose: host.pose })
+  const left = (await act(host)).table
+  assert.equal(left.phase, 'lobby')
+  assert.equal(left.game, null)
+  assert.equal(left.seats.length, 1)
+  assert.equal((await act(host, 'leave', left.rev)).table.seats.length, 0)
+})
+
 test('场外禁止加入牌桌和发起球赛，德州响应只给玩家本人的底牌', async (t) => {
   const send = await service(t)
   const a = participant(),
