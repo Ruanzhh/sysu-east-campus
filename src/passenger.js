@@ -165,7 +165,10 @@ export function passengerSeat(
       }
       // Polls can return the same driver snapshot more than once. Do not
       // rewind our motion prediction until that driver actually moves on.
-      if ((driver?.motionAt ?? driver?.tick) !== (car.motionAt ?? car.tick)) {
+      if (
+        !driver ||
+        (car.motionSeq == null && (driver.motionAt ?? driver.tick) !== (car.motionAt ?? car.tick))
+      ) {
         driverAt = updated
         driverLag = snapshotLag(self.tick, car.motionAt ?? car.tick, oneWay)
       }

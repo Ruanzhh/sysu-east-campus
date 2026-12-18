@@ -11,20 +11,30 @@ export function sameBody(a, b) {
   return a[4] === b[4] && a[6] === b[6] && a[11] === b[11] && (a[4] !== 0 || a[7] === b[7])
 }
 
-// Keep the database tick for gameplay events and a separate clock for motion.
-// Older snapshots can still carry a new hit or passenger without rewinding a car.
-export function applyMotion(players, player, tick, pose) {
+// Allow a few seconds of outstanding snapshots at the 120 ms combat cadence.
+// A peer cannot reserve arbitrarily distant future updates.
+export function recentSequence(base, seq) {
+  return Number.isSafeInteger(base) && Number.isSafeInteger(seq) && seq >= base && seq - base <= 64
+}
+
+// WebSocket frames have a server tick. Direct frames instead reference the
+// sender's last submitted sync sequence, never another browser's wall clock.
+// A later committed sequence always supersedes the transient pose.
+export function applyMotion(players, player, tick, pose, seq) {
   if (
     !player ||
     player.driver ||
     player.ghost ||
     player.down ||
     !sameBody(player.pose, pose) ||
-    tick <= (player.motionAt ?? player.tick)
+    (seq == null
+      ? !Number.isFinite(tick) || tick <= (player.motionAt ?? player.tick)
+      : !recentSequence(player.seq, seq) || seq < player.motionSeq)
   )
     return false
   player.pose = pose
   player.motionAt = tick
+  player.motionSeq = seq
   const passenger =
     player.passenger && players.find((p) => p.id === player.passenger && p.driver === player.id)
   if (passenger) {

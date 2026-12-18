@@ -123,7 +123,31 @@ export function multiplayer({
     $('endRoom').textContent = '结束房间'
     ending = false
   }
+  function updateLinks() {
+    if (!client || !dialog.open) return
+    const rows = $('memberList').children
+    for (const [i, u] of roster.entries()) {
+      const node = rows[i]?.querySelector('.memberLink')
+      if (!node) continue
+      const { mode, rtt } = u.id === myId ? { mode: 'local' } : client.connection(u.id)
+      const latency = rtt == null ? '测量中' : rtt + ' ms'
+      const label =
+        mode === 'local'
+          ? '本机'
+          : mode === 'rtc'
+            ? 'RTC 直连 · ' + latency
+            : mode === 'ws'
+              ? 'WebSocket · ' + latency
+              : mode === 'legacy'
+                ? 'WebSocket · 暂无测量'
+                : 'HTTP 回退 · 暂无测量'
+      if (node.dataset.link !== mode) node.dataset.link = mode
+      if (node.textContent !== label) node.textContent = label
+    }
+  }
+  let listedAt = 0
   function updateList() {
+    listedAt = performance.now()
     const me = sample()
     const list = $('memberList')
     $('rideGuide').hidden = !roster.some((p) => p.trip)
@@ -140,8 +164,11 @@ export function multiplayer({
         title.className = 'playerName'
         title.style.setProperty('--player', colors[u.seat])
         title.textContent = u.name + (u.id === myId ? ' · 我' : '')
-        const note = document.createElement('small')
-        title.append(note)
+        const note = document.createElement('small'),
+          link = document.createElement('small')
+        link.className = 'memberLink'
+        link.title = u.id === myId ? '当前设备' : '你与这位好友之间的移动通道和往返延迟'
+        title.append(note, link)
         row.append(title)
         if (u.id !== myId && !match.active && !u.playing && !car.busy) {
           const b = document.createElement('button')
@@ -210,6 +237,7 @@ export function multiplayer({
       const node = list.children[i].querySelector('small')
       if (node.textContent !== detail) node.textContent = detail
     }
+    updateLinks()
   }
   function start(key) {
     if (client) client.stop()
@@ -251,10 +279,19 @@ export function multiplayer({
         }
       },
       theatre,
-      motion(id, tick, pose, ping) {
+      linksChanged: updateLinks,
+      visual(id, seq, form, aim) {
+        if (!armed || retrying || !available()) return
+        const u = roster.find((p) => p.id === id)
+        if (!u?.fight?.hp || seq <= u.seq || !peers.swing(id, seq, form)) return
+        const [x, z, , , , level = 0] = u.pose
+        const move = streetStrike(form)
+        attackFx(u.pose, ground.floorAt(x, z, level), u.fight.gear, move?.side, move?.move, aim)
+      },
+      motion(id, tick, pose, ping, seq) {
         if (id === myId || match.paused || retrying) return
         const u = roster.find((p) => p.id === id)
-        if (!applyMotion(roster, u, tick, pose)) return
+        if (!applyMotion(roster, u, tick, pose, seq)) return
         const oneWay = Math.min(180, (ping ?? 0) / 2)
         peers.motion(u, oneWay)
         if (u.trip)
@@ -264,6 +301,7 @@ export function multiplayer({
             u,
             oneWay,
           )
+        if (dialog.open && performance.now() - listedAt > 150) updateList()
         const target = nearby.find((p) => p.remote === id)
         if (target) {
           const [x, z, , , , level = 0] = pose
@@ -275,7 +313,7 @@ export function multiplayer({
           attackWindow = timing.attackWindow
           const transport =
             timing.transport === 'WebSocket'
-              ? 'WebSocket' + (timing.ping == null ? '' : ' 往返 ' + timing.ping + ' ms')
+              ? '服务器 WebSocket' + (timing.ping == null ? '' : ' 往返 ' + timing.ping + ' ms')
               : 'HTTP 回退'
           $('roomTiming').textContent =
             `${transport} · 同步往返 ${timing.rtt} ms · 近期平均 ${timing.mean} ms · 最高 ${timing.peak} ms · 服务端处理 ${reply.serverMs ?? '—'} ms`
@@ -292,8 +330,12 @@ export function multiplayer({
         ) {
           for (const u of others) {
             const recent = previous.find((p) => p.id === u.id)
-            if (recent?.motionAt && recent.trip === u.trip && recent.playing === u.playing)
-              applyMotion(roster, u, recent.motionAt, recent.pose)
+            if (
+              (recent?.motionAt || recent?.motionSeq) &&
+              recent.trip === u.trip &&
+              recent.playing === u.playing
+            )
+              applyMotion(roster, u, recent.motionAt, recent.pose, recent.motionSeq)
           }
         }
         lastRound = reply.match.round
@@ -330,7 +372,8 @@ export function multiplayer({
             if (!hit || previous.find((p) => p.id === u.id)?.strike?.at === hit.at) continue
             const [x, z, , , , level = 0] = hit.pose
             const move = streetStrike(hit.form)
-            attackFx(hit.pose, ground.floorAt(x, z, level), hit.gear, move?.side, move?.move, hit.aim)
+            if (!peers.previewed(u))
+              attackFx(hit.pose, ground.floorAt(x, z, level), hit.gear, move?.side, move?.move, hit.aim)
             if (hit.target && hit.target !== myId) continue
             const result = receive(hit.pose, hit.gear, hit.form, hit.aim)
             if (!result) continue
@@ -575,6 +618,7 @@ export function multiplayer({
           form: hero.form,
           target,
         }
+        client?.swing(hero.form, angles)
         client?.wake(true)
       }
     },

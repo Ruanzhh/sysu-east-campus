@@ -73,8 +73,8 @@ async function fixture(t, url) {
       send,
       receive,
       command,
-      async auth() {
-        send('auth', seat.room, seat.session)
+      async auth(link) {
+        send('auth', seat.room, seat.session, ...(link ? [link] : []))
         await receive('ready')
       },
       sync: (overrides) => command({ op: 'sync', sequence: n + 1, pose, ...overrides }),
@@ -222,4 +222,56 @@ test('延迟的快照不倒退位置，副驾跟随驾驶员，不能自行移�
   assert.ok(!applyMotion(players, guest, 31, guest.pose))
   assert.ok(!applyMotion(players, car, 32, pose))
   assert.ok(!applyMotion(players, { ...car, ghost: true }, 34, next))
+})
+
+test('RTC 协商和往返探测只送达同房指定成员，混合房移动不重复转发', async (t) => {
+  const f = await fixture(t, process.env.CAMPUS_URL)
+  const seats = [await f.enter(), await f.enter(), await f.enter(), await f.enter()]
+  const [a, b, c, old] = seats
+  const users = await Promise.all(seats.map((s) => f.connect(s)))
+  const [host, guest, observer] = users
+  await Promise.all(users.map((ws, i) => ws.auth(['rtc', 'rtc', 'ws'][i])))
+  const [view, , , legacy] = await Promise.all(users.map((ws) => ws.sync()))
+  assert.deepEqual(view.links, { [b.id]: 'rtc', [c.id]: 'ws', [old.id]: 'legacy' })
+  assert.equal(legacy.links, undefined)
+  const key = freshToken().slice(0, 16)
+  const sdp = 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=x:' + '0'.repeat(1300)
+  const kind = a.id < b.id ? 'offer' : 'answer'
+  for (const bad of [
+    ['offer', a.session, sdp],
+    ['not-a-signal', key, 'value'],
+    ['ice', key, 'candidate:x\r\nfoo'],
+    [kind, key, sdp + '\r\nm=audio 9 RTP/AVP 0'],
+    ['ping', 7, c.id],
+    ['move', pose],
+  ])
+    host.send('peer', b.id, bad)
+  const signal = [kind, key, sdp]
+  host.send('peer', b.id, signal)
+  assert.deepEqual(await guest.receive('peer'), ['peer', a.id, signal])
+  host.send('peer', c.id, [a.id < c.id ? 'offer' : 'answer', key, sdp])
+  host.send('peer', c.id, ['ping', 7])
+  assert.deepEqual(await observer.receive('peer'), ['peer', a.id, ['ping', 7]])
+  observer.send('peer', a.id, ['pong', 7])
+  assert.deepEqual(await host.receive('peer'), ['peer', c.id, ['pong', 7]])
+  host.send('move', pose, [b.id])
+  assert.equal((await observer.receive('move'))[1], a.id)
+  await Promise.all(users.map((ws) => ws.sync()))
+  assert.ok(!guest.inbox.some(([k]) => k === 'move'))
+  assert.ok(users.every((ws) => !ws.inbox.some(([k]) => k === 'peer')))
+})
+
+test('直连位置按发送者的本局序号合并，晚到的旧帧和未来序号不能钉住位置', () => {
+  const base = { tick: 1000, seq: 15, pose }
+  const p = { ...base }
+  const next = [17, -90, 0, 6, 0]
+  assert.ok(applyMotion([p], p, undefined, next, 16))
+  assert.ok(!applyMotion([p], p, undefined, pose, 15))
+  assert.ok(!applyMotion([p], p, undefined, pose, 1e12))
+  assert.equal(p.tick, 1000)
+  assert.deepEqual(p.pose, next)
+  const later = { ...base, seq: 17 }
+  assert.ok(!applyMotion([later], later, undefined, next, p.motionSeq))
+  assert.ok(applyMotion([p], p, 1100, pose))
+  assert.equal(p.motionSeq, undefined)
 })

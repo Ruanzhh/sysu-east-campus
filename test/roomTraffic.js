@@ -27,6 +27,7 @@ export function traffic(page) {
     ws.on('framereceived', ({ payload }) => {
       const [id, status, body, pose] = JSON.parse(payload)
       if (typeof id === 'number') reply(body, status)
+      if (id === 'move') events.emit('relay', status)
       if (id === 'move' && latest) {
         const u = latest.players.find((p) => p.id === status)
         if (applyMotion(latest.players, u, body, pose)) events.emit('motion', latest)

@@ -802,7 +802,7 @@ test('原地交手固定出招瞬间的位置和招式，格挡回执只携带�
   await sync(a, 3, { action: 'block', form: 5 }, 1500)
   const [other] = (await sync(b, 3, {}, 1860)).players
   assert.equal(other.fight.action, 'block')
-  assert.deepEqual(other.strike, { at: 1200, pose: atPose, form: 4, target, gear: 'hand' })
+  assert.deepEqual(other.strike, { at: 1200, seq: 2, pose: atPose, form: 4, target, gear: 'hand' })
   const receipt = { to, at: 1200, result: 'block' }
   const observed = await sync(b, 4, { receipt: { ...receipt, damage: 1000 } }, 1900)
   assert.deepEqual(observed.players[1].fight.receipt, receipt)
@@ -822,7 +822,7 @@ test('原地交手固定出招瞬间的位置和招式，格挡回执只携带�
       3800,
     )
   ).players
-  assert.deepEqual(again.strike, { at: 3800, pose, gear: 'hand' })
+  assert.deepEqual(again.strike, { at: 3800, seq: 4, pose, gear: 'hand' })
   assert.deepEqual(again.fight, { hp: 3, action: null })
 })
 

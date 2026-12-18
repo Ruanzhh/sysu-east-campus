@@ -1064,12 +1064,21 @@
       <button id="saveName" hidden>修改</button>
     </div>
     <div id="createBox">
-      <p>最多 6 人，房间有效期 6 小时。只有拿到完整邀请链接的人才能加入。</p>
+      <p>最多 6 人，房间有效期 6 小时。邀请链接仅发给信任的朋友，RTC 直连时对方可能看到你的公网 IP。</p>
       <button id="createRoom" class="primary wide">创建房间</button>
     </div>
     <div id="roomInfo" hidden>
       <strong id="roomOwner" role="status"></strong>
       <small id="roomTiming" style="display:block;color:#aed5ce;margin:6px 0;line-height:1.5"></small>
+      <div class="row field"><span id="rosterCount"></span>
+        <select id="duelChoice" aria-label="选择约战项目">
+          <option value="">擂台 1V1</option>
+          <option value="football">足球 3V3</option>
+          <option value="basketball">篮球 2V2</option>
+        </select>
+      </div>
+      <small class="linkHint">与好友的移动通道和往返延迟</small>
+      <div id="memberList"></div>
       <p id="rideGuide" hidden>等座驾停稳或直升机着陆，靠近后按 V 或点「坐副驾」。C 切换视角，V 离开座位。每辆座驾限一位乘客。</p>
       <p id="streetGuide">同房间步行时可直接交手。按住 F 连击，K 旋风腿，空格挡正面，S + K 扫堂腿破防，W + C 前滚。球赛和牌局请按 M 前往对应场地。</p>
       <button id="flightParty">东校飞车 · 好友竞速</button>
@@ -1086,7 +1095,7 @@
       <div class="row" id="battleCard"><button id="joinMatch">报名大逃杀</button><button class="primary" id="startMatch" hidden>房主开局</button></div>
       <small id="battleHelp">3 烟雾弹 · 4 手雷　按住预览，松开投掷。烟雾能遮挡视线，子弹仍可穿过。手雷也会伤到自己。防弹衣最多吸收 50 点伤害，圈外仍会扣血。</small>
       <button class="primary wide" id="pauseMatch" hidden>暂停比赛</button><p id="matchInfo"></p>
-      <label class="field" for="invite">邀请链接 · 请只发给同行的朋友</label>
+      <label class="field" for="invite">邀请链接 · 直连好友可能看到你的公网 IP</label>
       <div class="row">
         <input id="invite" readonly aria-label="邀请链接" />
         <button id="copyInvite" class="primary">复制链接</button>
@@ -1095,14 +1104,6 @@
     </div>
     <div id="notice" role="status"></div>
     <div id="roomPlayers" hidden>
-      <div class="row field"><span id="rosterCount"></span>
-        <select id="duelChoice" aria-label="选择约战项目">
-          <option value="">擂台 1V1</option>
-          <option value="football">足球 3V3</option>
-          <option value="basketball">篮球 2V2</option>
-        </select>
-      </div>
-      <div id="memberList"></div>
       <button id="backToGame" class="primary wide">继续漫游</button>
       <div class="bottom">
         <button id="leaveRoom">退出房间</button>

@@ -5,7 +5,7 @@ import { launchGameBrowser } from './browser.js'
 import { preview } from '../online/preview.js'
 import { control, traffic, waitPacket } from './roomTraffic.js'
 
-export async function withFriends(startKey, play, { intercept = false } = {}) {
+export async function withFriends(startKey, play, { intercept = false, prepare } = {}) {
   const server = process.env.CAMPUS_URL ? null : await preview()
   const origin = server?.origin ?? new URL(process.env.CAMPUS_URL).origin
   const browser = await launchGameBrowser()
@@ -31,6 +31,7 @@ export async function withFriends(startKey, play, { intercept = false } = {}) {
       if (/Context Lost|Shader Error/.test(m.text())) errors.push(side + ' ' + m.text().slice(0, 100))
     })
     traffic(p)
+    await prepare?.(p, touch)
     if (intercept && server) await control(p)
     if ((process.env.STREET_LATENCY || process.env.RIDE_LATENCY) && server) {
       const delay = touch ? 300 : 130

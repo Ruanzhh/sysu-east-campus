@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 import { WebSocketServer } from 'ws'
 import { offlineHtml } from '../scripts/bundle.js'
 import { gameApp } from './app.js'
-import { RoomHub, socketChannel } from './socket.js'
+import { RoomHub, socketChannel, signalLimit } from './socket.js'
 
 export async function memoryDB() {
   const sql = new DatabaseSync(':memory:')
@@ -74,7 +74,7 @@ export async function preview(port = 0, html) {
     }
   })
   const rooms = new Map()
-  const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024 })
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: signalLimit })
   server.on('upgrade', (req, socket, head) => {
     const request = new Request(origin + req.url, { method: req.method, headers: req.headers })
     const channel = socketChannel(request)

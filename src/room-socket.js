@@ -1,8 +1,9 @@
 import { socketProtocol } from './room-protocol.js'
+import { roomLinks } from './room-links.js'
 
 // RPC replies, private to the sender, can arrive in a different order from
 // motion, roster changes and other RPCs (for instance, a hand and a sync).
-export function roomSocket({ channel, room, session, wake, motion, stop }) {
+export function roomSocket({ channel, room, session, wake, motion, visual, changed, stop }) {
   const url = new URL('/api/room/ws', location.href)
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
   const pending = new Map()
@@ -14,6 +15,19 @@ export function roomSocket({ channel, room, session, wake, motion, stop }) {
     serial = 0
   let pingAt = 0,
     latency
+  const links = roomLinks({
+    motion,
+    visual,
+    changed,
+    signal(id, message) {
+      if (!ready || socket?.readyState !== 1 || socket.bufferedAmount > 32768) return
+      try {
+        socket.send(JSON.stringify(['peer', id, message]))
+      } catch {
+        // The normal close handler owns recovery. A failed probe is expendable.
+      }
+    },
+  })
   function disconnect(code) {
     clearTimeout(timer)
     const old = socket
@@ -22,6 +36,8 @@ export function roomSocket({ channel, room, session, wake, motion, stop }) {
     const online = ready
     ready = false
     latency = undefined
+    links.clear()
+    if (!ended && online) changed(true)
     for (const task of pending.values()) {
       clearTimeout(task.timer)
       task.reject(Error('socket'))
@@ -44,7 +60,7 @@ export function roomSocket({ channel, room, session, wake, motion, stop }) {
     }
     timer = setTimeout(disconnect, 5000)
     ws.onopen = () => {
-      if (socket === ws) ws.send(JSON.stringify(['auth', room, session]))
+      if (socket === ws) ws.send(JSON.stringify(['auth', room, session, links.capability]))
     }
     ws.onclose = (e) => {
       if (socket === ws) disconnect(e.code)
@@ -66,7 +82,8 @@ export function roomSocket({ channel, room, session, wake, motion, stop }) {
       }
       if (!ready) return
       if (key === 'refresh') return wake()
-      if (key === 'move') return motion(status, body, packet[3], latency)
+      if (key === 'peer') return links.receive(status, body)
+      if (key === 'move') return links.relay(status, body, packet[3], latency)
       if (key === 'pong') {
         latency = Math.round(performance.now() - pingAt)
         return
@@ -110,11 +127,15 @@ export function roomSocket({ channel, room, session, wake, motion, stop }) {
         }
       })
     },
-    move(pose) {
+    links,
+    move(pose, sequence) {
       // Drop a superseded transform under backpressure instead of queuing it.
-      if (!this.ready || socket.bufferedAmount > 4096) return false
+      if (!this.ready) return false
+      const direct = links.move(pose, sequence)
+      if (!direct) return true
+      if (socket.bufferedAmount > 4096) return false
       try {
-        socket.send(JSON.stringify(['move', pose]))
+        socket.send(JSON.stringify(direct.length ? ['move', pose, direct] : ['move', pose]))
         return true
       } catch {
         disconnect()

@@ -1,8 +1,29 @@
-import { identify, roomCommand, silence, validPose } from './room.js'
-import { speedLimit } from '../src/supplies.js'
-import { sameBody, socketProtocol } from '../src/room-protocol.js'
+import { identify, roomCommand, silence } from './room.js'
+import { canMove, movement } from '../src/room-motion.js'
+import { socketProtocol } from '../src/room-protocol.js'
 
 const encoder = new TextEncoder()
+export const signalLimit = 12288
+const peerId = (v) => typeof v === 'string' && /^[a-f0-9]{16}$/.test(v)
+
+// A peer can only negotiate one data stream or return a small latency probe.
+// Never forward an arbitrary envelope, credentials or a client-supplied sender.
+function validSignal(message, from, to) {
+  if (!Array.isArray(message)) return false
+  const [type, key, data] = message
+  if (type === 'ping' || type === 'pong')
+    return message.length === 2 && Number.isSafeInteger(key) && key > 0
+  if (!peerId(key)) return false
+  if (type === 'stop') return message.length === 2
+  if (message.length !== 3 || typeof data !== 'string') return false
+  if (type === 'ice') return data.startsWith('candidate:') && data.length <= 1200 && !/[\r\n]/.test(data)
+  return (
+    type === (from < to ? 'offer' : 'answer') &&
+    data.startsWith('v=0') &&
+    /^m=application /m.test(data) &&
+    data.match(/^m=/gm)?.length === 1
+  )
+}
 export function socketChannel(request) {
   const url = new URL(request.url)
   const protocol = request.headers.get('Sec-WebSocket-Protocol') || ''
@@ -48,23 +69,11 @@ function send(ws, packet) {
   }
 }
 
-// Only the transform is replaceable. Seats, outfits, vehicle changes, combat
-// and match results must first have been confirmed by the room transaction.
-function canMove(state, pose) {
-  const base = state.pose
-  if (!base || !validPose(pose) || !sameBody(base, pose)) return false
-  if (state.round && pose[4]) {
-    if (pose[11] || Math.abs(pose[3]) > speedLimit[pose[4] === 2 ? 'car' : 'bike']) return false
-  }
-  return true
-}
-
 function snapshot(state, reply) {
   const p = reply.players.find((u) => u.id === reply.self)
   const { round, paused } = reply.match
   state.until = p.tick + silence
-  state.round = p.playing ? round : 0
-  state.pose = p.driver || p.ghost || p.down || (p.playing && paused) ? null : p.pose
+  Object.assign(state, movement(p, reply.match))
   // A receiver pulls its own view on significant events. Never forward one
   // player's private loot, hand, clue or personalized match data to another.
   const changed = JSON.stringify([
@@ -100,6 +109,7 @@ export class RoomHub {
     this.db = db
     this.sockets = sockets
     this.lastMotion = new WeakMap()
+    this.signals = new WeakMap()
     this.pending = new WeakMap()
   }
   peers(sender, visit) {
@@ -113,13 +123,31 @@ export class RoomHub {
   refresh(sender) {
     this.peers(sender, (ws) => send(ws, ['refresh']))
   }
+  signal(ws, state, to, message, now) {
+    const from = state.member.slice(0, 16)
+    if (!state.link || !peerId(to) || from === to || !validSignal(message, from, to)) return
+    // Leave room for simultaneous trickle ICE from five peers at join time.
+    let bucket = this.signals.get(ws)
+    if (!bucket || now - bucket.at >= 5000) {
+      bucket = { at: now, count: 0 }
+      this.signals.set(ws, bucket)
+    }
+    if (++bucket.count > 120) return
+    this.peers(ws, (other, peer) => {
+      if (peer.id !== state.id || !peer.link || peer.member.slice(0, 16) !== to) return
+      if (!['ping', 'pong'].includes(message[0]) && (state.link !== 'rtc' || peer.link !== 'rtc')) return
+      send(other, ['peer', from, message])
+    })
+  }
   async message(ws, raw) {
-    if (typeof raw !== 'string' || raw.length > 1024 || encoder.encode(raw).length > 1024)
-      return ws.close(1009, 'size')
+    if (typeof raw !== 'string' || raw.length > signalLimit) return ws.close(1009, 'size')
+    const size = encoder.encode(raw).length
+    if (size > signalLimit) return ws.close(1009, 'size')
     let packet
     try {
       packet = JSON.parse(raw)
     } catch {}
+    if (packet?.[0] !== 'peer' && size > 1024) return ws.close(1009, 'size')
     if (!Array.isArray(packet)) return ws.close(1008, 'invalid')
     const [key, data] = packet
     const state = ws.deserializeAttachment()
@@ -130,6 +158,7 @@ export class RoomHub {
       if (!member) return ws.close(1008, 'auth')
       if (ws.readyState !== 1) return
       this.pending.delete(ws)
+      if (packet[3] === 'rtc' || packet[3] === 'ws') member.link = packet[3]
       ws.serializeAttachment(member)
       this.peers(ws, (other, peer) => {
         if (peer.member === member.member) other.close(4001, 'replaced')
@@ -139,12 +168,15 @@ export class RoomHub {
     }
     const now = Date.now()
     if (!live(state, now)) return ws.close(4002, 'expired')
+    if (key === 'peer') return this.signal(ws, state, data, packet[2], now)
     if (key === 'move') {
       if (!canMove(state, data) || now - (this.lastMotion.get(ws) || 0) < 35) return
       this.lastMotion.set(ws, now)
       const event = ['move', state.member.slice(0, 16), now, data]
+      const direct = Array.isArray(packet[2]) ? packet[2].slice(0, 5) : []
       this.peers(ws, (other, peer) => {
-        if (peer.round === state.round && !(other.bufferedAmount > 8192)) send(other, event)
+        if (peer.round !== state.round || other.bufferedAmount > 8192) return
+        if (!direct.includes(peer.member.slice(0, 16))) send(other, event)
       })
       return
     }
@@ -167,8 +199,11 @@ export class RoomHub {
         const notify = snapshot(state, body)
         ws.serializeAttachment(state)
         const connected = new Set([body.self])
+        if (state.link) body.links = {}
         this.peers(ws, (other, peer) => {
-          connected.add(peer.member.slice(0, 16))
+          const id = peer.member.slice(0, 16)
+          connected.add(id)
+          if (body.links) body.links[id] = peer.link || 'legacy'
           if (notify || data.yellow?.action) send(other, ['refresh'])
         })
         // A client without a socket still relies on frequent committed poses.

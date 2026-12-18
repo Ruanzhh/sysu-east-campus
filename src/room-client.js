@@ -39,6 +39,8 @@ export function connectRoom({
   theatre,
   ready,
   motion,
+  visual,
+  linksChanged,
   status,
   stopped,
 }) {
@@ -165,8 +167,21 @@ export function connectRoom({
       const players = reply.players
       group = players.length
       if (reply.channel && typeof WebSocket !== 'undefined' && !socket) {
-        socket = roomSocket({ channel: reply.channel, room, session, wake, motion, stop })
+        socket = roomSocket({
+          channel: reply.channel,
+          room,
+          session,
+          wake,
+          motion,
+          visual,
+          stop,
+          changed(reroute) {
+            if (reroute) lastPose = null
+            linksChanged()
+          },
+        })
       }
+      if (ws && socket.ready) socket.links.sync(reply)
       if (ws !== viaSocket) {
         viaSocket = ws
         lastPose = null
@@ -243,6 +258,12 @@ export function connectRoom({
   exchange()
   return {
     stop,
+    connection(id) {
+      return socket?.ready && viaSocket ? socket.links.info(id) : { mode: 'http' }
+    },
+    swing(form, aim) {
+      if (socket?.ready) socket.links.swing(sequence + 1, form, aim)
+    },
     suspend() {
       if (room && enrolled) {
         try {
@@ -276,7 +297,7 @@ export function connectRoom({
         lastMotion = now
         const p = sample()
         if (changed(p, lastPose)) {
-          if (socket.move(p)) lastPose = p
+          if (socket.move(p, sequence)) lastPose = p
         }
         // A new vehicle/outfit, dismount or case event needs a prompt
         // authoritative update before peers can apply subsequent poses.

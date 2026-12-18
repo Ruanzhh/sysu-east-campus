@@ -62,6 +62,18 @@ function avatar({ bike, brake }, user) {
 export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
   const peers = new Map()
   const projected = V()
+  function swing(id, seq, form) {
+    const p = peers.get(id)
+    const now = performance.now()
+    if (!p || seq <= (p.preview ?? 0) || now - p.punched < 150) return false
+    p.preview = seq
+    p.punched = now
+    p.strike = streetStrike(form)
+    return true
+  }
+  function previewed(u) {
+    return u.strike?.seq != null && u.strike.seq <= peers.get(u.id)?.preview
+  }
   function update(users, now, roster = users, self, oneWay = 0) {
     const tick = roster.find((u) => u.id === self)?.tick
     for (const [id, p] of peers)
@@ -89,7 +101,7 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
       ) {
         p.guest = guest
         p.carryingMe = !!guest && guest.id === self
-        if (u.strike && u.strike.at !== p.user?.strike?.at) {
+        if (u.strike && u.strike.at !== p.user?.strike?.at && !previewed(u)) {
           p.punched = now
           p.strike = streetStrike(u.strike.form ?? u.fight?.form)
         }
@@ -107,9 +119,12 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         decorate(p.walkRig, u.pose[4] ? 0 : (u.pose[7] ?? 0))
         p.user = u
         p.tick = u.tick
-        p.updated = now
-        // Both ticks were stamped by the room server. Ignore old or reversed samples.
-        p.lag = snapshotLag(tick, u.motionAt ?? u.tick, oneWay)
+        // A delayed room reply carrying the same direct pose must not replace
+        // its measured peer latency with a server round trip.
+        if (u.motionSeq == null) {
+          p.updated = now
+          p.lag = snapshotLag(tick, u.motionAt ?? u.tick, oneWay)
+        }
         const action = u.fight?.action
         const state = action === 'block' ? '格挡' : action === 'down' ? '倒地' : '体力'
         p.label.textContent =
@@ -290,5 +305,5 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
     }
     return people
   }
-  return { update, motion, draw, mark, bodies }
+  return { update, motion, swing, previewed, draw, mark, bodies }
 }

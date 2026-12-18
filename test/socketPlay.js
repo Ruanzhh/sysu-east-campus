@@ -58,5 +58,12 @@ await withFriends(
     assert.equal(resumed.players.find((u) => u.host).id, joined.self)
     console.log('单独切断 WebSocket 后自动回退 HTTP，恢复长连接时保留同一席位及房主权限')
   },
-  { intercept: true },
+  {
+    intercept: true,
+    // Isolate the relay path even on browsers with working WebRTC.
+    prepare: (p) =>
+      p.addInitScript(() => {
+        window.RTCPeerConnection = undefined
+      }),
+  },
 )

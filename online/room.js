@@ -1,13 +1,10 @@
-import { isForm } from '../src/egret.js'
-import { isHeli, ceiling } from '../src/flight.js'
+import { validPose, validAim } from '../src/room-motion.js'
 import { droppedItems, speedLimit } from '../src/supplies.js'
-import { upperFloorAllowed } from '../src/campusSites.js'
 import { activeThrows } from '../src/ordnance.js'
 import { circuitSync } from './skyRace.js'
 import { yellowSync } from './yellow.js'
 import { places as yellowPlaces } from '../src/yellow/dossier.js'
 import { duelRequest, duelSummary } from './duel.js'
-import { looks, validOutfit } from '../src/looks.js'
 import { tableRequest, tableOps } from './mahjong.js'
 import { survival, zoneAt } from './survival.js'
 import { scope } from '../src/seventhRules.js'
@@ -40,58 +37,6 @@ function response(body, status = 200) {
 // A room has one unlisted invitation. Members have independent write secrets.
 // Persist only digests, never put either secret in URLs, access logs or rosters.
 const validKey = (s) => typeof s === 'string' && inviteFormat.test(s)
-export function validPose(p) {
-  if (!Array.isArray(p) || !p.every(Number.isFinite)) return false
-  const [x, z, yaw, speed, vehicle, level, look, slip, effect, steer] = p
-  if (Math.abs(x) > 1000 || z < -800 || z > 1300 || Math.abs(yaw) > 3.142) return false
-  // Cars retain the shared floor and outfit fields, then add slide, boost and steering.
-  // Accept the retired ID from older clients. lookFor renders it as default.
-  const validLook = look === 1 || looks.some((item) => item.id === look)
-  if (isHeli(p)) {
-    return (
-      p.length === 14 &&
-      vehicle === 2 &&
-      validLook &&
-      level === 0 &&
-      speed >= -8 &&
-      speed <= 46 &&
-      Math.abs(slip) <= 0.55 &&
-      effect >= 0 &&
-      effect <= 1 &&
-      Math.abs(steer) <= 0.4 &&
-      p[10] === 0 &&
-      p[12] >= -10 &&
-      p[12] <= ceiling &&
-      // West Bank has a walkable 15.72 m summit. A parked craft must be still.
-      (p[13] === 1 || (p[13] === 0 && p[12] <= 16 && speed === 0))
-    )
-  }
-  if (vehicle === 2)
-    return (
-      (p.length === 10 ||
-        (p.length === 11 && p[10] === 1) ||
-        (p.length === 12 && (p[10] === 0 || p[10] === 1) && isForm(p[11]))) &&
-      validLook &&
-      level === 0 &&
-      speed >= -8 &&
-      speed <= 52 &&
-      Math.abs(slip) <= 0.7 &&
-      Number.isInteger(effect) &&
-      effect >= -1 &&
-      effect <= 3 &&
-      Math.abs(steer) <= 1
-    )
-  if (Math.abs(speed) > 35 || (vehicle !== 0 && vehicle !== 1)) return false
-  if (p.length === 5) return true
-  return (
-    ((p.length === 6 && vehicle === 0) ||
-      ((p.length === 7 || (vehicle === 0 && p.length === 8 && validOutfit(p[7]))) &&
-        validLook &&
-        (vehicle === 0 || level === 0))) &&
-    level >= 0 &&
-    (level <= 10 || upperFloorAllowed(x, z, level))
-  )
-}
 const invalid = () => response({ error: 'invalid' }, 400)
 const gone = () => response({ error: 'expired' }, 410)
 
@@ -141,7 +86,7 @@ function linkSeats(players, rows, cutoff) {
 
 // A roaming contact may wait behind a room sync. Preserve the position,
 // direction and move as a unit, even if the next sample is already a block.
-function streetContact(pose, f) {
+function streetContact(pose, f, seq) {
   const at = f.atPose
   const close =
     validPose(at) &&
@@ -149,6 +94,7 @@ function streetContact(pose, f) {
     Math.hypot(at[0] - pose[0], at[1] - pose[1]) <= 3 &&
     Math.abs((at[5] || 0) - (pose[5] || 0)) <= 0.54
   return JSON.stringify({
+    seq,
     pose: close ? at : pose,
     form: streetMove(f.form) ? f.form : undefined,
     target: isMember(f.target) ? f.target : undefined,
@@ -379,15 +325,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
         ? "?>strike_at+CASE WHEN gear='sniper' THEN 1200 ELSE 350 END"
         : '?>strike_at+350'
     const ranged = !!(strike && msg.match?.round)
-    const aim =
-      ranged &&
-      Array.isArray(f.aim) &&
-      f.aim.length === 2 &&
-      f.aim.every(Number.isFinite) &&
-      Math.abs(f.aim[0]) <= Math.PI &&
-      Math.abs(f.aim[1]) <= Math.PI / 2
-        ? f.aim
-        : null
+    const aim = ranged && validAim(f.aim) ? f.aim : null
     batch.push(
       sql(
         `UPDATE players SET pose=${
@@ -398,7 +336,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
         ) THEN pose ELSE ? END`
             : '?'
         },nickname=?,updated=?,sequence=?,reading=?,fight=?,trip=${riding ? claimSeat : '?'},
-        strike_pose=CASE WHEN ? IS NULL THEN NULL WHEN ${shot} THEN ${ranged ? "json_object('pose',json(?),'gear',gear,'aim',json(?))" : '?'} ELSE strike_pose END,
+        strike_pose=CASE WHEN ? IS NULL THEN NULL WHEN ${shot} THEN ${ranged ? "json_object('pose',json(?),'gear',gear,'aim',json(?),'seq',?)" : '?'} ELSE strike_pose END,
         ${
           ranged
             ? `ammo=CASE WHEN ${shot} THEN max(0,ammo-1) ELSE ammo END,
@@ -431,8 +369,8 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
           : [trip]),
         fight,
         strike,
-        strike && !msg.match?.round ? streetContact(pose, f) : data,
-        ...(ranged ? [JSON.stringify(aim), strike, strike] : []),
+        strike && !msg.match?.round ? streetContact(pose, f, sequence) : data,
+        ...(ranged ? [JSON.stringify(aim), sequence, strike, strike] : []),
         strike,
         strike,
         id,
@@ -516,6 +454,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
         ? strikeFor(p, participating(p))
         : null,
     tick: p.updated,
+    seq: p.sequence,
     host: !!p.host,
   }))
   linkSeats(players, rows, cutoff)

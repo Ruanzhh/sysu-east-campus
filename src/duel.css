@@ -15,6 +15,10 @@
   font-size: 12px;
   font-weight: 700;
 }
+#party .linkHint {
+  color: #aed5ce;
+  font-size: 12px;
+}
 #party .member small {
   display: block;
   margin: 1px 0 0;
@@ -24,6 +28,23 @@
 #party .member .playerName {
   flex: 1;
   overflow-wrap: anywhere;
+  padding: 5px 0;
+}
+#party .member .memberLink {
+  color: #c3d5d6;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.4;
+}
+#party .memberLink[data-link='rtc'] {
+  color: #64efc4;
+}
+#party .memberLink[data-link='ws'],
+#party .memberLink[data-link='legacy'] {
+  color: #9fcfff;
+}
+#party .memberLink[data-link='http'] {
+  color: #ffce86;
 }
 #party .member .duelChallenge,
 #duelYes,
