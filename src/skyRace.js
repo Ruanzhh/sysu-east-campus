@@ -44,10 +44,27 @@ function chime(ac, hz, duration = 0.12) {
   tone.stop(t + duration + 0.01)
 }
 
-export function createSkyRace({ room, allowed, release, restore, clouds, unlock, audio, style, toast }) {
+export function createSkyRace({
+  room,
+  allowed,
+  release,
+  restore,
+  clouds,
+  unlock,
+  audio,
+  style,
+  equipped,
+  toast,
+}) {
   const hud = skyHud()
-  const view = skyView(clouds, $('skyTags'))
-  const preview = { id: 'preview', seat: 0, name: '', car: gridCar(0) }
+  const view = skyView(clouds, $('skyTags'), $('skyMenu'), $('skyAtlas'), $('skyResults'))
+  const preview = { id: 'preview', seat: 0, name: '', car: gridCar(0), egret: false }
+  function selectCar(egret) {
+    preview.egret = egret
+    $('skyGT').setAttribute('aria-pressed', String(!egret))
+    $('skyX1').setAttribute('aria-pressed', String(egret))
+    if (phase === 'menu') view.reset()
+  }
   const held = new Map()
   let phase = '',
     run,
@@ -88,6 +105,7 @@ export function createSkyRace({ room, allowed, release, restore, clouds, unlock,
     }
   }
   function menu() {
+    preview.seat = 0
     run = null
     show('menu')
   }
@@ -95,7 +113,7 @@ export function createSkyRace({ room, allowed, release, restore, clouds, unlock,
     $(phase === 'result' ? 'skyRetry' : 'skyNote').textContent = text
   }
   function send(cmd, id = packet?.id) {
-    pending = cmd === 'join' ? { cmd } : { cmd, id }
+    pending = cmd === 'join' ? { cmd, egret: preview.egret } : { cmd, id }
     refresh()
     room()?.syncPosition()
   }
@@ -121,6 +139,7 @@ export function createSkyRace({ room, allowed, release, restore, clouds, unlock,
     unlock()
     release()
     view.show()
+    selectCar(equipped() ?? preview.egret)
     menu()
     room()?.syncPosition()
     if (friends) join()
@@ -158,12 +177,17 @@ export function createSkyRace({ room, allowed, release, restore, clouds, unlock,
   }
   function solo() {
     run = practice(performance.now())
+    run.mine.egret = preview.egret
     start()
   }
   function startRemote(s, oneWay) {
     const fresh = run?.id !== s.id
     run = reconcile(run, s, self, performance.now(), oneWay)
-    if (fresh) start()
+    if (fresh) {
+      preview.seat = run.mine.seat
+      selectCar(!!run.mine.egret)
+      start()
+    }
     if (run.done) results()
   }
   function results() {
@@ -205,6 +229,8 @@ export function createSkyRace({ room, allowed, release, restore, clouds, unlock,
       } else if (phase && cmd === 'join' && member) {
         if (s.phase === 'lobby') {
           run = null
+          preview.seat = member.seat
+          selectCar(!!member.egret)
           show('lobby')
         } else if (s.phase === 'race') return startRemote(s, oneWay)
       }
@@ -275,7 +301,8 @@ export function createSkyRace({ room, allowed, release, restore, clouds, unlock,
   function frame(now, dt) {
     if (gl.getContext().isContextLost()) return
     if (phase !== 'race') {
-      view.render([preview], preview, now / 1000, dt, true, null, style())
+      preview.celebrate = phase === 'result' && !!run.mine.car.finish
+      view.render([preview], preview, now / 1000, dt, null, null, style())
       return
     }
     const clock = run.id ? performance.now() : paused || now
@@ -297,7 +324,7 @@ export function createSkyRace({ room, allowed, release, restore, clouds, unlock,
     }
     hud.update(run, elapsed, focus, now)
     if (run.id && disconnected) $('skyGuide').textContent = '网络中断 · 正在重新连接'
-    view.render(run.drivers, focus, clock / 1000, dt, false, ac, style())
+    view.render(run.drivers, focus, clock / 1000, dt, elapsed, ac, style())
   }
   for (const b of $('skyControls').querySelectorAll('button')) {
     b.oncontextmenu = (e) => e.preventDefault()
@@ -318,6 +345,8 @@ export function createSkyRace({ room, allowed, release, restore, clouds, unlock,
   }
   $('flightOpen').onclick = () => open()
   $('flightParty').onclick = () => open(true)
+  $('skyGT').onclick = () => selectCar(false)
+  $('skyX1').onclick = () => selectCar(true)
   $('skySolo').onclick = $('skyRestart').onclick = solo
   $('skyFriends').onclick = join
   $('skyAgain').onclick = () => (run.id ? join() : solo())

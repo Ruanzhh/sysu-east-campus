@@ -71,6 +71,21 @@ export function position(c) {
   const d = localMetres(road, s)
   return { road, s, d, p: d < 0 ? deck(routes[0], lapLength + d) : deck(road, d) }
 }
+// All clients can reproduce the pose from the race clock and local road geometry.
+// This is cosmetic only. A low frame rate or a late snapshot cannot delay touchdown.
+export function raceJoints(c, elapsed, { road, d, p }, celebrate = false) {
+  if (elapsed === null || c.finish) return { rise: 1, wing: 0, dance: celebrate || c.finish ? 1 : 0 }
+  if (elapsed < 0) return { rise: min(1, -elapsed / 1100), wing: 0, dance: 0 }
+  let wing = 0
+  if (c.air) {
+    const above = c.y - (p.y + c.lane * p.bank)
+    wing = c.vy >= 0 ? 1 : clamp(above / 7, 0, 1)
+  } else if (!c.recovery) {
+    const ramp = road.jumps.find((j) => d <= j.s && d > j.s - j.run)
+    if (ramp) wing = 1 - (ramp.s - d) / ramp.run
+  }
+  return { rise: 0, wing, dance: 0 }
+}
 export function order(a, b) {
   const x = a.car,
     y = b.car

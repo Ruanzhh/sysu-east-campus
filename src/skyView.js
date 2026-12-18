@@ -1,17 +1,19 @@
 import { T, cam, gl, scene, sky, sun, updateTiles, resize } from './engine.js'
 import { makeGT } from './gtModel.js'
+import { makeEgret } from './egretModel.js'
+import { liftOf, smooth } from './egret.js'
 import { tyreEffects, engineSound } from './gtEffects.js'
-import { position } from './skyDrive.js'
+import { position, raceJoints } from './skyDrive.js'
 import { deck, offset, turn, clamp, mix, lapLength } from './skyTrack.js'
 import { buildSkyRoad } from './skyRoad.js'
 
 const { sin, cos, atan, abs, max, min, exp } = Math
 export const liveries = ['#ff552e', '#32cbff', '#ffbd22', '#61eb9b', '#b18bff', '#ff56ad']
-function vehicle(seat, tags, root) {
-  const model = makeGT()
+function vehicle({ seat, egret }, tags, root) {
+  const model = egret ? makeEgret(1, liveries[seat]) : makeGT()
   root.add(model.root)
   // Clone just the painted panels, leaving all glass, trim and tyres shared.
-  if (seat) {
+  if (seat && !egret) {
     const skin = model.root.getObjectByName('paint')
     skin.geometry = skin.geometry.clone()
     const colors = skin.geometry.attributes.color
@@ -25,10 +27,12 @@ function vehicle(seat, tags, root) {
   const tag = document.createElement('span')
   tags.append(tag)
   tag.style.setProperty('--car', liveries[seat])
-  return { model, tag }
+  return { model, tag, shadow: model.root.getObjectByName('shadow') }
 }
-function carPose(c) {
-  const { p, road, d } = position(c)
+function carPose({ car: c, egret, celebrate }, elapsed) {
+  const at = position(c)
+  const { p, road, d } = at
+  const joints = egret ? raceJoints(c, elapsed, at, celebrate) : null
   const [x, h, z] = offset(p, c.lane)
   const y = c.air ? c.y : h
   const prev = d <= 0.75 && !road.id ? deck(road, lapLength + d - 0.75) : deck(road, d - 0.75)
@@ -42,9 +46,9 @@ function carPose(c) {
   const bank = c.air ? 0 : atan(p.bank)
   const yaw = p.yaw + c.direction + c.gear.slip
   const pitch = -atan(slope)
-  return { p, x, y, z, yaw, pitch, bank, slope }
+  return { p, x, y, z, yaw, pitch, bank, slope, joints, lift: joints ? liftOf(joints) : 0 }
 }
-export function skyView(clouds, tags) {
+export function skyView(clouds, tags, menu, atlas, results) {
   const root = new T.Group()
   const cars = []
   scene.add(root)
@@ -68,6 +72,11 @@ export function skyView(clouds, tags) {
     if (root.visible && scaled) gl.setPixelRatio(Math.min(1, gl.getPixelRatio() * 0.74))
   }
   addEventListener('resize', viewportChanged)
+  const layout = new ResizeObserver(() => {
+    previewReady = false
+  })
+  layout.observe(menu)
+  layout.observe(results)
   gl.domElement.addEventListener('webglcontextrestored', () => {
     previewReady = false
   })
@@ -97,13 +106,14 @@ export function skyView(clouds, tags) {
     slowFrames = 0
     scaled = false
     scene.fog = fog
+    if (cam.view?.enabled) cam.clearViewOffset()
     cam.fov = originalFov
     cam.updateProjectionMatrix()
     tyre.clear()
     silence()
   }
   function follow(pos, c, t, dt, preview) {
-    const { x, y, z, p } = pos
+    const { x, y, z, p, lift } = pos
     const drift = c.gear.slip
     const target =
       p.yaw +
@@ -111,6 +121,9 @@ export function skyView(clouds, tags) {
         ? 0.235 + (reduced.matches ? 0 : 0.065 * sin(t * 0.35))
         : c.direction * 0.42 + drift * 0.17)
     const boost = !!(c.gear.nitro || c.gear.boost || c.rush)
+    const fov =
+      (preview ? 55 : 61 + (reduced.matches ? 3 : min(c.speed * 0.22, 11) + (boost ? 5 : 0))) +
+      (cam.aspect < 0.95 ? 11 : 0)
     const snap = heading == null || c.recovery > 0.98
     const easing = snap ? 1 : 1 - exp(-dt * 10)
     heading = snap ? target : heading + turn(target - heading) * easing
@@ -118,11 +131,34 @@ export function skyView(clouds, tags) {
     const grade = c.air ? clamp(pos.slope * 0.56, -0.34, 0.32) : ground
     slope = snap ? grade : mix(slope, grade, 1 - exp(-dt * 11))
     // Give the player a moment to see the landing as the nose leaves the ramp.
-    const back = (preview ? 7.6 : 6.82) + c.speed * 0.012
+    let back = (preview ? 7.6 : 6.82) + c.speed * 0.012 + lift * 1.05
+    // Keep a full swept wing (about 3.6 m on each side, behind the cabin)
+    // inside a portrait frustum. Only the camera moves, never the car.
+    if (pos.joints?.wing && cam.aspect < 0.95) {
+      const halfWidth = cam.aspect * Math.tan((min(cam.fov, fov) * Math.PI) / 360)
+      const fit = min(14, 2 + 4.05 / halfWidth)
+      back = mix(back, max(back, fit), smooth(pos.joints.wing))
+    }
+    // Centre the vehicle in the space left by the narrow lobby or the results.
+    // The number of drivers and invite prompts can change a panel's height.
+    const panel = preview && (menu.hidden ? pos.award && results : !atlas.offsetWidth && menu)
+    if (panel) {
+      const box = panel.getBoundingClientRect()
+      const margin = innerWidth - box.right
+      const dx = box.left < margin - 4 ? box.right : box.left > margin + 4 ? box.left - innerWidth : 0
+      const dy = box.top < innerHeight - box.bottom - 4 ? box.bottom : 0
+      cam.setViewOffset(innerWidth, innerHeight, -dx / 2, -dy / 2, innerWidth, innerHeight)
+      const focal = (0.5 * innerHeight) / Math.tan((fov * Math.PI) / 360)
+      back = max(
+        back,
+        (focal * (3.2 + 1.12 * lift)) / max(135, innerHeight - dy),
+        (focal * 5.2) / max(140, innerWidth - abs(dx)),
+      )
+    } else if (cam.view?.enabled) cam.clearViewOffset()
     const bounce = c.land ? (0.23 * sin(21 * c.land) * c.land) / 0.51 : 0
     shake = mix(shake, !reduced.matches && c.hit > 0.29 ? 0.097 : 0, easing)
     const height = preview ? 2.62 : 3.38 + min(1.1, c.air * 2) + bounce
-    const rise = height - slope * back
+    const rise = height + lift * 0.96 - slope * back
     const up = max(rise, c.air ? -0.25 : 1.48)
     const align = cos(heading),
       side = sin(heading)
@@ -131,20 +167,21 @@ export function skyView(clouds, tags) {
       y + up + shake * cos(t * 61),
       z - back * align,
     )
-    cam.lookAt(
-      x + side * 4.45,
-      y + (preview ? (cam.aspect < 0.84 ? 2.7 : 1.51) : 1.16) + slope * 3.65 - min(1, c.air),
-      z + align * 4.45,
-    )
+    const targetY = preview ? 1.51 : 1.16
+    if (panel) cam.lookAt(x, y + 0.76 + lift * 0.8, z)
+    else
+      cam.lookAt(
+        x + side * 4.45,
+        y + targetY + lift * 0.78 + slope * 3.65 - min(1, c.air),
+        z + align * 4.45,
+      )
     cam.rotateZ(pos.bank * -0.35 - drift * 0.036)
-    const fov =
-      (preview ? 55 : 61 + (reduced.matches ? 3 : min(c.speed * 0.22, 11) + (boost ? 5 : 0))) +
-      (cam.aspect < 0.95 ? 11 : 0)
     cam.fov = snap ? fov : mix(cam.fov, fov, 1 - exp(-dt * 6))
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()
   }
-  function render(drivers, focus, t, dt, preview, ac, look) {
+  function render(drivers, focus, t, dt, elapsed, ac, look) {
+    const preview = elapsed === null
     if (preview && previewReady && (scaled || reduced.matches)) return
     if (!scaled) {
       slowFrames = dt > 0.075 ? slowFrames + 1 : Math.max(0, slowFrames - 2)
@@ -155,7 +192,9 @@ export function skyView(clouds, tags) {
     }
     previewReady = preview
     const c = focus.car
-    const pose = carPose(c)
+    const pose = carPose(focus, elapsed)
+    pose.award = preview && focus.egret && focus.celebrate
+    if (pose.award) pose.yaw += Math.PI + 0.68
     follow(pose, c, t, dt, preview)
     const { x, y, z, yaw, p } = pose
     if (ac && !preview && !c.finish) {
@@ -184,7 +223,7 @@ export function skyView(clouds, tags) {
       if (!d.car || d.out) continue
       const self = d.id === focus.id,
         a = d.car
-      const q = self ? pose : carPose(a)
+      const q = self ? pose : carPose(d, elapsed)
       const dx = q.x - x,
         dz = q.z - z,
         dist = dx * dx + dz * dz
@@ -196,7 +235,9 @@ export function skyView(clouds, tags) {
         const ahead = dx * sin(heading) + dz * cos(heading)
         if (ahead < 3.9 && abs(across) < 2.19 && abs(q.y - y) < 4.1) continue
       }
-      const { model, tag } = (cars[d.seat] ??= vehicle(d.seat, tags, root))
+      const slot = d.seat + (d.egret ? liveries.length : 0)
+      const { model, tag, shadow } = (cars[slot] ??= vehicle(d, tags, root))
+      if (shadow) shadow.visible = !a.air
       const g = a.gear
       model.crew(self ? look : dist < 42 * 42 ? d.seat : null)
       model.root.visible = true
@@ -214,9 +255,10 @@ export function skyView(clouds, tags) {
         g.nitro ? 1.28 : g.boost || a.rush ? 0.82 : 0,
         t,
         dt,
+        q.joints,
       )
       if (self || preview || dist > 108 * 108) continue
-      labelPos.set(q.x, q.y + 1.94, q.z).project(cam)
+      labelPos.set(q.x, q.y + 1.94 + q.lift * 1.45, q.z).project(cam)
       if (labelPos.z > 1 || labelPos.z < 0 || abs(labelPos.x) > 0.94 || abs(labelPos.y) > 0.88) continue
       tag.hidden = false
       if (tag.textContent !== d.name) tag.textContent = d.name

@@ -21,10 +21,11 @@ function pack(s, now, me, error) {
     elapsed,
     limit,
     error,
-    drivers: s.drivers.map(({ id, name, seat, car, out }) => ({
+    drivers: s.drivers.map(({ id, name, seat, car, out, egret }) => ({
       id,
       name,
       seat,
+      egret: !!egret,
       retired: !!out,
       out: out || !!(done && !car.finish),
       car: inside && s.start ? car : undefined,
@@ -101,6 +102,8 @@ function apply(s, rows, self, cmd, now) {
         id: me,
         seat: self.seat,
         name: self.nickname || seats[self.seat],
+        // Lock cosmetics at registration, separate from the simulated gearbox.
+        egret: cmd.egret === true,
         car: gridCar(0),
         out: false,
       })

@@ -203,6 +203,25 @@ body.sky-mode #game canvas {
   min-height: 38px;
   padding: 7px 4px;
 }
+#circuit #skyCars button {
+  justify-content: center;
+  gap: 6px;
+  color: #bed4e9;
+  margin: 0;
+}
+#circuit #skyCars button[aria-pressed='true'] {
+  color: var(--sky-aqua);
+  background: #1cf7da1a;
+  border-color: #53f7dfba;
+}
+#skyCars svg {
+  width: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 #circuit #skyMenu .sky-back button {
   background: none;
   border: none;
@@ -231,12 +250,23 @@ body.sky-mode #game canvas {
   margin: 12px 0;
 }
 #skyRoster > div {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
   font-size: 13px;
+  border-left: 4px solid var(--car);
+  padding-left: 7px;
+}
+#skyRoster span {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  border-left: 4px solid var(--car);
-  padding-left: 7px;
+}
+#skyRoster small {
+  margin-left: auto;
+  color: var(--car);
+  font: 900 italic 12px Arial;
 }
 #skyReady {
   font-size: 14px;
@@ -590,6 +620,27 @@ body.sky-mode #game canvas {
   width: min(94vw, 684px);
   padding: clamp(18px, 3vw, 34px);
 }
+@media (min-width: 760px) and (orientation: landscape) {
+  #circuit.x1-finish {
+    background: linear-gradient(to left, #06132b85, transparent);
+  }
+  .x1-finish #skyResults {
+    left: auto;
+    right: var(--edge);
+    transform: translateY(-50%);
+    width: min(65vw, 684px);
+  }
+}
+@media (orientation: portrait) and (min-height: 610px) {
+  #circuit.x1-finish {
+    background: linear-gradient(#06132b85, transparent);
+  }
+  .x1-finish #skyResults {
+    top: 3vh;
+    transform: translateX(-50%);
+    max-height: 92vh;
+  }
+}
 #skyTitle {
   margin: 13px 0 3px;
   line-height: 1.13;
@@ -781,7 +832,7 @@ body.sky-mode #game canvas {
     gap: 9px;
   }
 }
-@media (max-width: 740px) {
+@media (max-width: 740px), (max-width: 960px) and (orientation: portrait) {
   #circuit:not(.big-map) #skyAtlas {
     display: none;
   }
@@ -789,10 +840,17 @@ body.sky-mode #game canvas {
     display: block;
   }
   #skyMenu {
-    width: min(91vw, 342px);
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
+    width: min(47vw, 310px);
+  }
+  @media (orientation: portrait) {
+    #skyMenu {
+      width: min(91vw, 342px);
+      top: clamp(10px, 3vh, 48px);
+      left: 50%;
+      transform: translateX(-50%);
+      max-height: calc(100% - 32px);
+      padding: 14px 16px;
+    }
   }
   #skyMenu .sky-back {
     margin-top: 8px;
@@ -840,6 +898,7 @@ body.sky-mode #game canvas {
     transform: none;
     min-width: 0;
     max-width: calc(100% - 231px);
+    padding-inline: 7px;
     font-size: 11px;
   }
   #skyProgress span {
@@ -851,7 +910,7 @@ body.sky-mode #game canvas {
     display: none !important;
   }
   #skyGuide {
-    top: 29%;
+    top: max(29%, 186px);
     font-size: 13px;
   }
   #skyLimit {
@@ -914,10 +973,8 @@ body.sky-mode #game canvas {
   #skyMenu .sky-spec strong {
     font-size: 18px;
   }
-  #skyMenu p {
-    font-size: 12px;
-    margin: 7px 0;
-    line-height: 1.55;
+  #skyChoice p {
+    display: none;
   }
   #circuit #skyMenu button {
     min-height: 34px;
@@ -1006,11 +1063,37 @@ body.sky-mode #game canvas {
   }
 }
 
-@media (max-width: 590px) and (min-height: 650px) {
-  #skyMenu {
-    top: clamp(35px, 8vh, 88px);
-    transform: translateX(-50%);
-    max-height: calc(100% - 105px);
+@media (orientation: portrait) and (max-width: 590px) and (max-height: 780px) {
+  #skySpeedo {
+    left: var(--edge);
+    bottom: calc(max(18px, env(safe-area-inset-bottom)) + clamp(58px, 15vw, 72px));
+    transform: none;
+  }
+  #skySpeed {
+    font-size: 32px;
+  }
+}
+
+@media (orientation: portrait) and (max-height: 680px) {
+  #skyMenu h1 {
+    display: inline-block;
+    font-size: 28px;
+    margin: 6px 8px 0 0;
+  }
+  #skyMenu .sky-sub {
+    display: inline-flex;
+  }
+  #skyMenu .sky-sub span,
+  #skyChoice p {
+    display: none;
+  }
+  #skyMenu .sky-spec {
+    padding: 4px 0;
+    margin: 8px 0;
+  }
+  #circuit #skyMenu button {
+    min-height: 36px;
+    padding: 6px;
   }
 }
 

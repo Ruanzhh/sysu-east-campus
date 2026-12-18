@@ -15,7 +15,17 @@ import {
   widthAt,
 } from '../src/skyTrack.js'
 import { practice, advance, reconcile, command } from '../src/skySession.js'
-import { gridCar, rival, buttons, stepCar, order, hz, raceLimit, position } from '../src/skyDrive.js'
+import {
+  gridCar,
+  rival,
+  buttons,
+  stepCar,
+  order,
+  hz,
+  raceLimit,
+  position,
+  raceJoints,
+} from '../src/skyDrive.js'
 
 test('飞车 · 连续主线、岔路等高并线和真实的路程差', () => {
   const r = routes[0]
@@ -43,6 +53,38 @@ test('飞车 · 连续主线、岔路等高并线和真实的路程差', () => {
     // Base grade excludes the separate, deliberately steeper jump lips.
     assert.ok(path.rows.slice(1).every((v, i) => Math.abs(v[2] - path.rows[i][2]) < 0.4))
   }
+})
+test('白鹭 · 按赛钟收腿，五处跳台展翼，触地前放下车轮，换车不改变比赛物理', () => {
+  const car = gridCar(0)
+  const sample = (ms) => raceJoints(car, ms, position(car))
+  assert.equal(sample(-1700).rise, 1)
+  assert.equal(sample(-550).rise, 0.5)
+  assert.equal(sample(0).rise, 0)
+  const twin = gridCar(0)
+  let launches = 0,
+    landings = 0
+  while (!car.finish && car.tick < (raceLimit * hz) / 1000) {
+    const input = rival(car, 0)
+    const air = car.air
+    const before = sample((1000 * car.tick) / hz)
+    stepCar(car, input)
+    stepCar(twin, input)
+    const now = sample((1000 * car.tick) / hz)
+    if (!air && car.air) {
+      assert.ok(before.wing > 0.94)
+      assert.equal(now.wing, 1)
+      launches++
+    }
+    if (air && !car.air) {
+      assert.ok(before.wing < 0.16)
+      assert.equal(now.wing, 0)
+      landings++
+    }
+  }
+  assert.equal(launches, 10)
+  assert.equal(landings, launches)
+  assert.equal(sample(car.finish).dance, 1)
+  assert.deepEqual(car, twin)
 })
 test('飞车 · 练习车逐帧跑完两圈，覆盖五个跳台、所有捷径和八个分段', () => {
   const cars = [0, 1, 2].map((i) => gridCar(i))

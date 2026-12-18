@@ -16,6 +16,7 @@ const pearl = 0xf3f9ff,
   red = 0xff314f,
   jade = 0x0fc9c5
 const { abs, min, max, atan2, hypot } = Math
+const wingAxis = new T.Vector3(0, 0, 1)
 const stage = (t, start, end) => smooth(clamp((t - start) / (end - start), 0, 1))
 
 // A chamfered shell lofted over parallel sections. Armour, car wings and
@@ -623,13 +624,30 @@ function parts(root) {
 }
 
 let template
-export function makeEgret(form = 1) {
+export function makeEgret(form = 1, livery) {
   template ??= build()
   const root = template.clone()
   scene.add(root)
   root.visible = false
   const { canopy: body, bonnet, visor, backpack, plume, stop, shadow, left, right } = parts(root)
   const sides = [parts(left), parts(right)]
+  // In a race, carry the driver's colour on the same panels from bonnet
+  // to shoulder and wing. Never tint the shared campus/garage template.
+  const painted = []
+  if (livery) {
+    const tint = new T.Color(livery)
+    const panel = new T.Color()
+    for (const section of [bonnet, backpack, ...sides.flatMap((o) => [o.wing, o.pauldron])]) {
+      const mesh = section.children[0]
+      mesh.geometry = mesh.geometry.clone()
+      painted.push(mesh.geometry)
+      const colors = mesh.geometry.attributes.color
+      for (let i = 0; i < colors.count; i++) {
+        if (panel.fromBufferAttribute(colors, i).getHex() === cobalt)
+          colors.setXYZ(i, tint.r, tint.g, tint.b)
+      }
+    }
+  }
   const crew = seatsFor(body)
   const j = joints(form)
   const brakeLight = stop.children[0]
@@ -637,13 +655,17 @@ export function makeEgret(form = 1) {
   let rolling = 0,
     crouch = 0,
     stride = 0
-  function pose(x, y, z, yaw, pitch, bank, speed, steer, slip, brake, power, t, dt) {
-    fold(j, form, dt)
+  function pose(x, y, z, yaw, pitch, bank, speed, steer, slip, brake, power, t, dt, scripted) {
+    if (scripted) Object.assign(j, scripted)
+    else fold(j, form, dt)
     const up = smooth(j.rise),
       arm = stage(j.rise, 0.14, 0.86),
       head = stage(j.rise, 0.52, 0.96)
     const wing = smooth(j.wing),
       fan = stage(j.wing, 0.26, 0.95)
+    // Sweep the racing feathers above the rotors. The campus hover form
+    // stays compact so it still fits under the tunnel and in the garage.
+    const spread = scripted ? wing : 0
     const pulse = smooth(j.dance),
       beat = t * 3.85,
       sway = sin(beat) * pulse
@@ -805,12 +827,13 @@ export function makeEgret(form = 1) {
       const extent = up + wing
       place(o.wing, 0.554, 0.992 + wing * 0.41, -1.826 + wing * 0.714, 0.58, 2.692 + heave, -0.913)
       o.wing.rotation.set(
-        -0.142 - wing * 1.218,
+        -0.142 - wing * 1.218 - spread * 0.61,
         -0.067 + wing * 0.34,
         0.051 + 0.842 * arm + 0.128 * wave + 0.073 * sin(t * 3) * wing - 0.38 * crouch,
         'YXZ',
       )
-      o.wing.scale.set(0.517 + extent * 0.652, 0.498 + 0.693 * extent, 1)
+      if (spread) o.wing.rotateOnWorldAxis(wingAxis, spread * 0.53)
+      o.wing.scale.set(0.517 + extent * 0.652 + spread * 0.94, 0.498 + extent * 0.693 + spread * 0.78, 1)
     }
   }
   return {
@@ -831,6 +854,7 @@ export function makeEgret(form = 1) {
     remove() {
       root.removeFromParent()
       crew.remove()
+      for (const geometry of painted) geometry.dispose()
       brakeLight.material.dispose()
     },
   }

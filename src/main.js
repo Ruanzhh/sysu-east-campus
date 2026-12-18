@@ -1839,6 +1839,7 @@ const hangar = createHangar({
 $('hangarOpen').onclick = hangar.show
 flight = createSkyRace({
   room: () => team,
+  equipped: () => (gt.active ? !!gt.form : undefined),
   allowed: () =>
     !hangar.open &&
     !arena.active &&
@@ -1860,7 +1861,8 @@ flight = createSkyRace({
     if (pause) paused(false)
     if ($('party').open) $('party').close()
     street.release()
-    gt.silence()
+    if (gt.active) gt.resetDrive()
+    else gt.silence()
     cancelSwitch()
     keys = {}
     drag = mouseTap = null

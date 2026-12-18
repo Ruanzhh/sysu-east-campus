@@ -1557,11 +1557,15 @@ test('飞车 · 同一房间异步输入、服务器计圈、冲线留档、再�
     const r = await send({ ...p, op: 'sync', room, sequence: ++p.sequence, circuit }, 200, now)
     return r.circuit
   }
-  const result = await sync(a, { cmd: 'join' }),
+  const result = await sync(a, { cmd: 'join', egret: true }),
     id = result.id
   assert.equal(result.drivers[0].id, first.self)
   assert.equal((await sync(a, { cmd: 'start', id })).error, 'alone')
-  assert.equal((await sync(b, { cmd: 'join' })).drivers.length, 2)
+  const grid = await sync(b, { cmd: 'join', egret: 'true' })
+  assert.deepEqual(
+    grid.drivers.map((d) => d.egret),
+    [true, false],
+  )
   assert.equal((await sync(b, { cmd: 'start', id })).error, 'leader')
   const start = await sync(a, { cmd: 'start', id }, 1500)
   assert.equal(start.phase, 'race')
@@ -1572,6 +1576,8 @@ test('飞车 · 同一房间异步输入、服务器计圈、冲线留档、再�
   assert.equal(early.drivers[1].car.tick, 0)
   assert.equal((await sync(b, cheat, green + 20)).error, 'input')
   assert.equal((await sync(c, { cmd: 'join' }, green + 25)).error, 'running')
+  const rejoin = await sync(a, { cmd: 'join', egret: false }, green + 35)
+  assert.equal(rejoin.drivers[0].egret, true)
   const cars = [gridCar(0), gridCar(1)]
   const pending = [[], []]
   let final,
@@ -1599,6 +1605,10 @@ test('飞车 · 同一房间异步输入、服务器计圈、冲线留档、再�
   }
   assert.equal(final.phase, 'result')
   assert.ok(waiting)
+  assert.deepEqual(
+    final.drivers.map((d) => d.egret),
+    [true, false],
+  )
   assert.deepEqual(
     final.drivers.map((d) => d.car.finish),
     cars.map((car) => car.finish),
