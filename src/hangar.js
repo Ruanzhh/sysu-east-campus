@@ -1,5 +1,6 @@
 import { T, gl, $, clamp, paintedTexture, pi, tau, cos, sin } from './engine.js'
 import { forms } from './egret.js'
+import { HELI } from './flight.js'
 import { vehicleFor } from './egretModel.js'
 import css from './hangar.css' with { type: 'text' }
 
@@ -112,6 +113,7 @@ function studio() {
   let model
   function select(n) {
     model = vehicleFor(model, n)
+    model.root.scale.setScalar(n === HELI ? 0.565 : 1)
     scene.add(model.root)
     model.root.visible = true
   }
@@ -120,6 +122,7 @@ function studio() {
     const rect = $('bayView').getBoundingClientRect()
     const w = innerWidth,
       h = innerHeight
+    const heli = model.form === HELI
     const lift = model.lift ?? 0
     const focal = (0.5 * h) / Math.tan((cam.fov * pi) / 360)
     const span = Math.max(
@@ -127,7 +130,7 @@ function studio() {
       (6.12 - lift * 0.69) / Math.max(180, rect.width),
     )
     const dist = clamp(span * focal * zoom, 6.3, 32)
-    const y = 0.71 + 0.64 * lift
+    const y = heli ? 0.91 : 0.71 + 0.64 * lift
     cam.setViewOffset(
       w,
       h,
@@ -140,7 +143,7 @@ function studio() {
     scene.fog.far = dist + 17
     cam.position.set(0, y + dist * sin(pitch), dist * cos(pitch))
     cam.lookAt(0, y, 0)
-    model.pose(0, 0, 0, angle, 0, 0, 0, 0, 0, false, 0, time, dt)
+    model.pose(0, 0, 0, angle, 0, 0, 0, 0, 0, false, heli ? 0.051 : 0, time, dt)
     scale.rotation.z = -angle * 0.32
     gl.render(scene, cam)
   }
@@ -177,7 +180,7 @@ export function createHangar({ sound, enter, check, leave }) {
     </div>
     <section>
       <div id="bayModels" role="group" aria-label="选择座驾">
-        <button id="bayX1">白鹭 X1</button><button id="bayGT">木棉 GT</button>
+        <button id="bayX1">白鹭 X1</button><button id="bayGT">木棉 GT</button><button id="bayHeli">直升机</button>
       </div>
       <div id="bayInfo"><small id="bayKind"></small>
       <h2 id="bayTitle"></h2></div>
@@ -213,30 +216,47 @@ export function createHangar({ sound, enter, check, leave }) {
     $('bayAuto').setAttribute('aria-pressed', String(on))
   }
   function select(n, quiet = false) {
-    if (n) last = n
+    const heli = n === HELI
+    if (n && !heli) last = n
     form = n
     stage.select(form)
-    $('bayX1').setAttribute('aria-pressed', String(!!form))
+    $('bayX1').setAttribute('aria-pressed', String(!!form && !heli))
     $('bayGT').setAttribute('aria-pressed', String(!form))
-    $('bayModes').hidden = !form
+    $('bayHeli').setAttribute('aria-pressed', String(heli))
+    $('bayModes').hidden = !form || heli
+    $('bayHint').textContent = heli
+      ? '方向键旋转　·　回车召唤　·　Shift + H 快捷登机'
+      : '方向键旋转　·　1 – 4 变形　·　回车召唤'
     modes.forEach((b, i) => b.setAttribute('aria-pressed', String(form === i + 1)))
-    $('bayKind').textContent = form ? '变形机甲   /   双人座舱' : '公路跑车   /   双人座舱'
-    $('bayTitle').innerHTML = form ? '白鹭 <em>X1</em>' : '木棉 <em>GT</em>'
-    $('bayDesc').textContent = forms[n].desc
+    $('bayKind').textContent = heli
+      ? '观光直升机   /   双人座舱'
+      : form
+        ? '变形机甲   /   双人座舱'
+        : '公路跑车   /   双人座舱'
+    $('bayTitle').innerHTML = heli ? '云雀 <em>H2</em>' : form ? '白鹭 <em>X1</em>' : '木棉 <em>GT</em>'
+    $('bayDesc').textContent = heli
+      ? matchMedia('(pointer: coarse)').matches
+        ? '按住上升起飞，松手悬停。找一片空地，轻点降落。'
+        : '空格上升，X 下降，松手悬停。W / S 前后飞，A / D 转向，V 自动降落。'
+      : forms[n].desc
     $('bayDesc').classList.remove('error')
-    $('bayDeploy').firstElementChild.textContent = form ? '召唤白鹭 · ' + forms[n].title : '召唤木棉 GT'
+    $('bayDeploy').firstElementChild.textContent = heli
+      ? '召唤云雀 H2'
+      : form
+        ? '召唤白鹭 · ' + forms[n].title
+        : '召唤木棉 GT'
     if (!quiet) shiftSound(sound(), form)
   }
-  function show() {
+  function show(preview) {
     if (panel.open) return
     state = enter()
     if (!state) return
     stage ??= studio()
-    angle = 0.585
+    angle = preview === HELI || state.form === HELI ? 1.07 : 0.585
     pitch = 0.226
     zoom = 1
     spin(!reduce.matches)
-    select(state.form, true)
+    select(preview === HELI ? HELI : state.form, true)
     document.body.classList.add('inHangar')
     panel.showModal()
     panel.focus()
@@ -282,6 +302,10 @@ export function createHangar({ sound, enter, check, leave }) {
   modes.forEach((b, i) => (b.onclick = () => select(i + 1)))
   $('bayX1').onclick = () => select(last)
   $('bayGT').onclick = () => select(0)
+  $('bayHeli').onclick = () => {
+    if (form !== HELI) angle = 1.07
+    select(HELI)
+  }
   $('bayLeft').onclick = () => rotate(-pi * 0.25)
   $('bayRight').onclick = () => rotate(pi * 0.25)
   $('bayAuto').onclick = () => spin(!auto)
@@ -298,10 +322,15 @@ export function createHangar({ sound, enter, check, leave }) {
     if (k === 'Enter' && e.target.tagName === 'BUTTON' && e.target !== $('bayDeploy')) return
     e.preventDefault()
     if (e.repeat && !k.startsWith('Arrow')) return
+    if (k === 'KeyH' && e.shiftKey) {
+      if (form !== HELI) select(HELI)
+      return close(true)
+    }
     if (k === 'Escape' || k === 'KeyU') close()
     if (k === 'Enter') close(true)
     if (k === 'ArrowLeft' || k === 'ArrowRight') rotate(k === 'ArrowLeft' ? -0.15 : 0.15)
     if (/^(Digit|Numpad)[1-4]$/.test(k)) select(Number(k.at(-1)))
+    if (k === 'Digit5' || k === 'Numpad5') $('bayHeli').click()
   }
   function draw(now, dt) {
     if (auto) angle = (angle + dt * 0.184) % tau

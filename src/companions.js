@@ -7,6 +7,7 @@ import { colors } from './room-protocol.js'
 import { seatRider } from './actors.js'
 import { makePerson, animatePerson, equipArmor } from './people.js'
 import { vehicleFor } from './egretModel.js'
+import { isHeli, readFlight } from './flight.js'
 import { streetStrike } from './streetMoves.js'
 import { bankAt, exhaust } from './gt.js'
 
@@ -125,7 +126,8 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
     if (car) car.cabin = null
     for (const p of peers.values()) {
       const [x, z, yaw, v, ride, level = 0, , extra = 0, effect = 0, steer = 0] = p.user.pose
-      const slip = ride === 2 ? extra : 0
+      const heli = isHeli(p.user.pose)
+      const slip = ride === 2 && !heli ? extra : 0
       const age = (now - p.updated) / 1000
       // Predict only a small part of the next network tick. Stop when stale
       // and snap large scene jumps instead of riding through buildings.
@@ -138,9 +140,10 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
       if (p.carryingMe && car?.driver) [p.x, p.z, p.yaw] = me
       const d = hypot(me[0] - p.x, me[1] - p.z)
       const upper = ride === 2 ? !!p.user.pose[10] : undefined
-      const y = ride ? 0.06 + roadHeight(p.x, p.z, upper) : floorAt(p.x, p.z, level)
+      p.flight = p.carryingMe && car?.flight ? car.flight : readFlight(p.flight, p.user.pose, dt)
+      const y = p.flight?.y ?? (ride ? 0.06 + roadHeight(p.x, p.z, upper) : floorAt(p.x, p.z, level))
       const visible =
-        (p.carryingMe || d > (p.user.fight && !ride ? 0.28 : 0.72)) &&
+        (p.carryingMe || (heli && p.flight.air) || d > (p.user.fight && !ride ? 0.28 : 0.72)) &&
         d < 165 &&
         age < 24 &&
         !throws?.obscured({ x: p.x, y, z: p.z })
@@ -166,16 +169,16 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         p.gt.crew(p.user.pose[6], omitSeat ? null : p.guest?.pose[6])
         p.gt.pose(
           p.x,
-          y - 0.06,
+          heli ? y : y - 0.06,
           p.z,
           p.yaw,
-          pitch(p.x, p.z, p.yaw, upper),
-          bankAt(roadHeight, p.x, p.z, p.yaw, upper),
+          heli ? p.flight.pitch : pitch(p.x, p.z, p.yaw, upper),
+          heli ? p.flight.bank : bankAt(roadHeight, p.x, p.z, p.yaw, upper),
           age > 0.65 ? 0 : v,
           steer,
           slip,
           effect < 0,
-          age > 0.65 ? 0 : exhaust(effect),
+          heli ? p.flight.rpm : age > 0.65 ? 0 : exhaust(effect),
           now / 1000,
           dt,
         )
@@ -202,7 +205,7 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         if (p.walkRig.rifle) p.walkRig.rifle.visible = !toss && p.user.fight?.gear === 'sniper'
         animatePerson(p.walkRig, p.phase, speed, action || toss, now / 1000)
       }
-      const labelY = p.user.fight?.action === 'down' ? 0.98 : 1.98
+      const labelY = heli ? 3.4 : p.user.fight?.action === 'down' ? 0.98 : 1.98
       projected
         .set(p.x, y + labelY + (ride === 2 ? (p.gt.lift || 0) * 1.24 : 0) + d * 0.015, p.z)
         .project(cam)

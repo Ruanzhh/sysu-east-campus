@@ -432,3 +432,151 @@ body.gt #mobile #gtTouch {
     display: none !important;
   }
 }
+
+#airHelp i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: #00bba3;
+  border: 1px solid #86f3cf;
+}
+#aside :is(button, select):disabled {
+  cursor: not-allowed;
+  opacity: 0.57;
+}
+#heliTouch,
+#flightKeys,
+body.helicopter :is(#gtKeys, #gtWind, #gtPanel),
+body.helicopter #mobile #gtTouch {
+  display: none;
+}
+body.helicopter #gauge {
+  --accent: #ffcd52;
+  min-width: 191px;
+  padding-left: 31px;
+}
+body.helicopter #flightKeys {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  position: absolute;
+  left: 50%;
+  bottom: var(--pad);
+  transform: translateX(-50%);
+  background: #092b2dea;
+  color: #ebfbfa;
+  border: 1px solid #ffffff30;
+  padding: 11px 15px;
+  border-radius: 14px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+#flightPanel {
+  font:
+    600 12px/1.52 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: #d1edeb;
+}
+#flightStatus {
+  color: #8bfff3;
+}
+#heliHeight {
+  font: bold 16px Arial;
+  color: white;
+}
+#heliClimb {
+  margin-left: 5px;
+}
+#landingZone {
+  color: #97f3be;
+  border-top: 1px solid #ffffff30;
+  margin-top: 4px;
+  padding-top: 3px;
+}
+#landingZone::before {
+  content: '●';
+  margin-right: 6px;
+}
+#flightPanel.caution :is(#flightStatus, #landingZone) {
+  color: #ffce64;
+}
+@media (max-width: 1040px) {
+  #flightKeys .dash {
+    display: none;
+  }
+}
+@media (max-width: 880px) {
+  #flightKeys span:first-child {
+    display: none;
+  }
+}
+@media (pointer: coarse), (max-width: 680px) {
+  body.helicopter #flightKeys {
+    display: none;
+  }
+  body.helicopter #mapBtn {
+    bottom: 160px;
+  }
+  body.helicopter #gauge {
+    padding: 7px 9px 7px 22px;
+    min-width: 141px;
+  }
+  body.helicopter #mode {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  #flightPanel {
+    font-size: 10px;
+    line-height: 1.27;
+  }
+  #heliHeight {
+    font-size: 13px;
+  }
+  body.helicopter #heliTouch {
+    display: block;
+  }
+  body.helicopter #mobile #heliTouch button {
+    bottom: calc(var(--bottom) + var(--step));
+  }
+  body.helicopter #mobile #heliUp {
+    right: 18px;
+    background: #63ede0;
+    color: #05332e;
+  }
+  body.helicopter #mobile #heliDown {
+    right: calc(18px + var(--step));
+    background: #135569;
+  }
+  body.helicopter #mobile #heliCam {
+    left: calc(16px + 2 * var(--step));
+    background: #154344;
+  }
+  body.helicopter #mobile [data-key='TouchBoost'] {
+    right: auto;
+    left: 16px;
+    background: #f6ae47;
+    color: #14332b;
+  }
+}
+@media (max-height: 500px) {
+  body.helicopter #mapBtn {
+    bottom: 134px;
+  }
+  body.helicopter #gauge {
+    bottom: 134px;
+    min-width: 112px;
+    padding: 5px 7px 4px 18px;
+  }
+  #flightPanel {
+    font-size: 10px;
+  }
+  #landingZone {
+    margin: 0;
+    padding: 0;
+  }
+  #heliClimb {
+    display: none;
+  }
+}

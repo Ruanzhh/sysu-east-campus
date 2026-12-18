@@ -442,6 +442,52 @@ test('白鹭 · 变形保留同一副驾与桥层，非法形态及比赛内伪�
   await send({ ...participant(), pose: car.pose, match: { round: 123 } }, 400)
 })
 
+test('云雀 · 只允许落地时登机，起飞后保持座位，同步高度和姿态', async (t) => {
+  const send = await service(t)
+  const parked = [0, -90, 0, 0, 2, 0, 3, 0, 0.58, 0, 0, 5, 5.2, 0]
+  const flying = [0, -90, 0, 0, 2, 0, 3, 0.14, 1, 0.08, 0, 5, 58, 1]
+  const pilot = { ...participant(), pose: flying, trip: 'a5'.repeat(8) }
+  const { room, players, self } = await send(pilot)
+  const visitor = participant(room)
+  await send(visitor)
+  const ride = players[0].trip
+  const board = (sequence) =>
+    send({ ...visitor, op: 'sync', sequence, ride, pose: [1.8, -90, 0, 0, 0, 0, 2] })
+  const move = (sequence, pose) => send({ ...pilot, room, op: 'sync', sequence, pose })
+  assert.equal((await board(2)).players[1].driver, undefined)
+  const hill = [-591.515, 481.212, ...parked.slice(2, 12), 15.72, 0]
+  assert.deepEqual((await send({ ...participant(), pose: hill })).players[0].pose, hill)
+  await move(2, parked)
+  assert.equal((await board(3)).players[1].driver, self)
+  await move(3, flying)
+  const {
+    players: [driver, guest],
+  } = await board(4)
+  assert.equal(guest.driver, self)
+  assert.equal(driver.trip, ride)
+  assert.equal(guest.pose[4], 3)
+  assert.equal(guest.pose[6], 2)
+  assert.deepEqual(guest.pose.slice(7), flying.slice(7))
+
+  for (const [i, value] of [
+    [3, 47],
+    [4, 0],
+    [7, -0.6],
+    [8, 1.01],
+    [9, 0.51],
+    [10, 1],
+    [12, 121],
+    [13, 0],
+    [13, 2],
+  ]) {
+    const pose = flying.slice()
+    pose[i] = value
+    await send({ ...participant(), pose }, 400)
+  }
+  await send({ ...participant(), pose: flying.slice(0, 13) }, 400)
+  await send({ ...participant(), pose: flying, match: { round: 123 } }, 400)
+})
+
 test('筱园五楼同步高度只允许步行且限制在楼群内', async (t) => {
   const send = await service(t)
   const a = participant()

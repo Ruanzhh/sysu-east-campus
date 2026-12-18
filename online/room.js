@@ -1,4 +1,5 @@
 import { isForm } from '../src/egret.js'
+import { isHeli, ceiling } from '../src/flight.js'
 import { droppedItems, speedLimit } from '../src/supplies.js'
 import { upperFloorAllowed } from '../src/campusSites.js'
 import { activeThrows } from '../src/ordnance.js'
@@ -44,6 +45,25 @@ function validPose(p) {
   // Cars retain the shared floor and outfit fields, then add slide, boost and steering.
   // Accept the retired ID from older clients. lookFor renders it as default.
   const validLook = look === 1 || looks.some((item) => item.id === look)
+  if (isHeli(p)) {
+    return (
+      p.length === 14 &&
+      vehicle === 2 &&
+      validLook &&
+      level === 0 &&
+      speed >= -8 &&
+      speed <= 46 &&
+      Math.abs(slip) <= 0.55 &&
+      effect >= 0 &&
+      effect <= 1 &&
+      Math.abs(steer) <= 0.4 &&
+      p[10] === 0 &&
+      p[12] >= -10 &&
+      p[12] <= ceiling &&
+      // West Bank has a walkable 15.72 m summit. A parked craft must be still.
+      (p[13] === 1 || (p[13] === 0 && p[12] <= 16 && speed === 0))
+    )
+  }
   if (vehicle === 2)
     return (
       (p.length === 10 ||
@@ -82,6 +102,7 @@ const claimSeat = `(SELECT d.trip FROM players d
       AND json_extract(d.pose,'$[4]')=2 AND d.ready=0
       AND ((players.trip=d.trip AND players.updated>?) OR (
         coalesce(json_extract(d.pose,'$[10]'),0)=? AND
+        coalesce(json_extract(d.pose,'$[13]'),0)=0 AND
         abs(json_extract(d.pose,'$[3]'))<=? AND
         (json_extract(d.pose,'$[0]')-?)*(json_extract(d.pose,'$[0]')-?)+
         (json_extract(d.pose,'$[1]')-?)*(json_extract(d.pose,'$[1]')-?)<=?))

@@ -1,3 +1,4 @@
+import { isHeli, airborne } from './flight.js'
 import { sportAt } from './venues.js'
 import { attackFx } from './attackFx.js'
 import { survival } from './survival.js'
@@ -148,6 +149,7 @@ export function multiplayer({
           b.onclick = () => {
             const p = roster.find((p) => p.id === u.id)
             if (!p || p.playing || match.active) return notice('比赛期间不能会合')
+            if (airborne(p.pose) || airborne(sample())) return notice('请等直升机降落后再会合')
             if (arrive(p, roster, true)) {
               dialog.close()
               client?.wake()
@@ -194,9 +196,13 @@ export function multiplayer({
           : u.driver
             ? '副驾 · ' + roster.find((p) => p.id === u.driver)?.name
             : u.pose[4] === 2
-              ? u.passenger
-                ? '木棉 GT · 满座'
-                : '木棉 GT'
+              ? (isHeli(u.pose)
+                  ? airborne(u.pose)
+                    ? '云雀 H2 · 飞行中'
+                    : '云雀 H2'
+                  : u.pose[11]
+                    ? '白鹭 X1'
+                    : '木棉 GT') + (u.passenger ? ' · 满座' : '')
               : u.pose[4]
                 ? '骑行'
                 : '步行') +

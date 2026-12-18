@@ -120,6 +120,8 @@ import { createSkyRace } from './skyRace.js'
 import { passengerView } from './gtModel.js'
 import { createHangar, shiftSound } from './hangar.js'
 import { forms, isForm } from './egret.js'
+import { HELI, airborne, chassis } from './flight.js'
+import { chaseHelicopter, inHelicopter } from './heliView.js'
 import { boardingSpeed } from './room-protocol.js'
 import { createArena } from './arena.js'
 
@@ -173,13 +175,15 @@ const gt = garage({
   toast,
   transform: (form) => shiftSound(state.sound ? ac : null, form),
   tap: press,
+  traffic: () => team?.car.traffic,
 })
 const findPath = createNavigator()
 let onDeck = false
 // A height hint distinguishes stacked floors and stairs at the same XZ.
 // Zero means outdoors, where the grade may itself be above sea level.
 let indoorY = 0
-const pathToGoal = () => findPath(x, z, aim, riding, onDeck)
+const flightHere = () => gt.flight || team?.car.flight
+const pathToGoal = () => (flightHere() && aim ? [aim] : findPath(x, z, aim, riding, onDeck))
 function indoorHeight(x, z, near, margin = 0) {
   const inside = interiorAt(x, z, near, margin)
   if (inside) return inside.y
@@ -416,13 +420,13 @@ function playerHere() {
   return {
     x,
     z,
-    y: floorAt(x, z),
+    y: flightHere()?.y ?? floorAt(x, z),
     yaw,
     riding,
     level: indoorY,
     speed: v,
-    car: gt.active || !!team?.car.driver,
-    slip: team?.car.driver?.pose[7] ?? gt.drive.slip,
+    car: !flightHere()?.air && (gt.active || !!team?.car.driver),
+    slip: flightHere() ? 0 : (team?.car.driver?.pose[7] ?? gt.drive.slip),
   }
 }
 function toast(s) {
@@ -604,23 +608,35 @@ function mount(on, keepPeople = false, parked = null, showBike = true) {
   $('switch').textContent = on ? '下车' : parked ? '上车' : '骑车'
   $('mode').textContent = on ? '小电驴' : '步行'
 }
+function vehicleSpot(form) {
+  const spot = gt.near(x, z) && !indoorY ? gt.parked : { x, z, h: yaw }
+  return form === HELI && !indoorY && !onDeck ? gt.sky.parking(spot) : spot
+}
+function vehicleError(form, spot) {
+  if (gt.flight?.air) return '请先将直升机降落'
+  if (team?.car.guest && chassis(form) !== chassis(gt.form)) return '请先让副驾下来再换乘'
+  if (form === HELI && (indoorY || onDeck || !gt.sky.approach(spot.x, spot.z)?.pad))
+    return '旋翼需要平坦空地 · 可在地图回到中央草坪'
+  if (indoorY || !gt.fits(spot.x, spot.z, spot.h)) return '车位不足 · 请到室外开阔路面召唤'
+}
 function summonGT(battle = false, form = 0, deploy = false) {
   if (team?.car.busy) return toast('请先从副驾下车')
   if (!battle && (race >= 0 || team?.match.active || team?.match.signed))
     return toast('比赛结束或取消报名后可以换车')
   if (street.hero.action?.kind === 'down') return
-  if (gt.active && !!form === !!gt.form) {
+  if (gt.flight?.air) return toast('请先将直升机降落')
+  if (gt.active && chassis(form) === chassis(gt.form)) {
     if (deploy) return gt.changeForm(form, v)
+    if (gt.flight && team?.car.guest) return toast('请先让副驾下机')
     v = 0
     mount(true, true)
     tilt = 0.115
     toast('已换回小电驴')
     return
   }
-  if (gt.active && team?.car.guest) return toast('请先让副驾下车再换车')
-  const spot = gt.near(x, z) && !indoorY ? gt.parked : { x, z, h: yaw }
-  if (indoorY || (battle && isEntry(x, z, 1.01)) || !gt.fits(spot.x, spot.z, spot.h))
-    return toast('车位不足 · 请到室外开阔路面召唤')
+  const spot = vehicleSpot(form)
+  const reason = vehicleError(form, spot)
+  if (reason) return toast(reason)
   x = spot.x
   z = spot.z
   lookOffset = 0
@@ -631,11 +647,27 @@ function summonGT(battle = false, form = 0, deploy = false) {
   gt.enter(x, z, yaw, form)
   rider.p.visible = bike.visible = false
   keys.ShiftLeft = keys.ShiftRight = false
+  if (form === HELI) {
+    keys = {}
+    toast(
+      matchMedia('(pointer: coarse)').matches
+        ? '云雀 H2 · 按住上升起飞'
+        : '云雀 H2 · 空格上升 · X 下降 · 松手悬停',
+    )
+    return
+  }
   if (form) return toast('白鹭 X1 · ' + forms[form].title + '　1–4 变形 · V 下车')
   toast(battle ? '木棉 GT · 限速 18 m/s · V 下车' : '木棉 GT　·　转向时按住漂移，出弯小喷')
 }
 function parkGT() {
   if (race >= 0) return toast('按 M 退出计时赛后可下车')
+  const heli = gt.flight
+  if (heli?.air) {
+    if (!heli.pad) return toast('下方无法降落 · 请飞往草坪或广场')
+    keys = {}
+    heli.landing = !heli.landing
+    return toast(heli.landing ? '自动降落 · 再按一次取消' : '已取消自动降落')
+  }
   const spot = gt.exitSpot(x, z, yaw)
   if (!spot) return toast('车门被挡住了 · 请移到开阔处')
   const parked = { x, z, h: yaw }
@@ -644,7 +676,13 @@ function parkGT() {
   tilt = 0.115
   mount(false, true, parked)
   bike.visible = false
-  toast(gt.form ? '已停放白鹭 X1 · 靠近按 V 重新登舱' : '已停车 · 靠近跑车可重新上车')
+  toast(
+    heli
+      ? '已停放云雀 H2 · 靠近按 V 登机'
+      : gt.form
+        ? '已停放白鹭 X1 · 靠近按 V 重新登舱'
+        : '已停车 · 靠近跑车可重新上车',
+  )
 }
 let team, tableGame, flight
 function nearTiles() {
@@ -876,17 +914,19 @@ function simulate(dt) {
     if (pass(x + dx, z)) x += dx
     if (pass(x, z + dz)) z += dz
   }
-  onDeck = upperLane(x, z, onDeck || !!driver?.pose[10])
+  onDeck = !flightHere() && upperLane(x, z, onDeck || !!driver?.pose[10])
   if (!driver && dt > 1e-8 && abs(v) > 1 && hypot(x - prevX, z - prevZ) < abs(v) * dt * 0.22) v *= 0.42
-  updateSouthDoors(x, z, dt)
-  updateDiningDoors(x, z, dt, indoorY)
+  if (!flightHere()?.air) {
+    updateSouthDoors(x, z, dt)
+    updateDiningDoors(x, z, dt, indoorY)
+  }
   walkPhase += clamp(v * 3, -14.7, 14.7) * dt
   walker.p.position.set(x, floorAt(x, z), z)
   walker.p.rotation.y = yaw
-  if (gt.active) street.runOver(me, { x, z, y: roadHeight(x, z), yaw })
+  if (gt.active && !gt.flight) street.runOver(me, { x, z, y: roadHeight(x, z), yaw })
   me.x = x
   me.z = z
-  me.y = walker.p.position.y
+  me.y = flightHere()?.y ?? walker.p.position.y
   me.level = indoorY
   street.resolve(dt, me, drag === null && t >= hold && Math.abs(orbit) < 0.12)
   if (!riding)
@@ -902,8 +942,8 @@ function simulate(dt) {
     seatRider(bike, rider.p)
   }
   if (drag === null && hold < t) orbit *= Math.exp(-5 * dt)
-  followHeading(yaw - (gt.active ? gt.drive.slip : (driver?.pose[7] ?? 0)) * 0.78, dt)
-  if (!team?.match.active && !team?.car.busy) check()
+  followHeading(yaw - (flightHere() ? 0 : gt.active ? gt.drive.slip : (driver?.pose[7] ?? 0)) * 0.78, dt)
+  if (!team?.match.active && !team?.car.busy && !gt.flight?.air) check()
 }
 let stairCamera
 let throwView = 0
@@ -929,6 +969,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
   const throwing = team?.match.throws.aiming
   throwView = lerp(throwView, throwing ? 1 : 0, 1 - Math.exp(-10 * dt))
   const inCar = gt.active || !!team?.car.driver
+  const flight = flightHere()
   const liftY = gt.active ? gt.lift : team?.car.driver?.pose[11] ? team.car.cabin?.lift || 0 : 0
   const shoulder = view + 1.06 * close - 0.25 * throwView
   const dx = sin(shoulder),
@@ -984,7 +1025,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
   const inside = indoorY && interiorAt(x, z, indoorY)
   const eyeBase = atSchool || inside || libraryEntry(x, z) ? groundY : standY + indoorY
   let r = follow
-  for (let i = 0.5; i <= follow; i += 0.25) {
+  for (let i = 0.5; !flight && i <= follow; i += 0.25) {
     const height = max(0.54, 1.48 + eyeBase + i * min(0.36, lift))
     const bx = x - dx * i,
       bz = z - dz * i
@@ -1040,7 +1081,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
   rider.p.visible = riding && !inCar && r > 2.45
   bike.visible = !gt.parked && (riding ? rider.p.visible : leaveBike)
   if (gt.parked) gt.model.root.visible = true
-  if (gt.active) gt.model.crew(closet.id, team?.car.guest?.pose[6])
+  if (gt.active) gt.model.crew(gt.flight?.inside ? null : closet.id, team?.car.guest?.pose[6])
   gt.draw(
     v,
     dt,
@@ -1048,6 +1089,8 @@ function draw(now = performance.now(), dt = 1 / 60) {
     state.sound && document.hasFocus() && !team?.showing && !theatre.active ? ac : null,
     team?.car.driver?.pose,
     t,
+    team?.car.flight,
+    yaw,
   )
   cam.position.set(bx, eyeY, bz)
   const nearTarget = 0.59 * close
@@ -1064,7 +1107,8 @@ function draw(now = performance.now(), dt = 1 / 60) {
     lerp(lensY + 0.14 * r - 4 * Math.tan(angle), groundY + 1.06, close) - chaseDrop,
     z + cos(shoulder + 0.36 * throwView) * ahead + cos(yaw) * nearTarget,
   )
-  if (team?.car.inside) {
+  if (flight) chaseHelicopter(flight, x, z, view, tilt, mobile, gt.sky, dt)
+  else if (team?.car.inside) {
     const glance = lookOffset ? lookOffset * 0.55 : orbit
     passengerView(
       cam,
@@ -1121,7 +1165,12 @@ function draw(now = performance.now(), dt = 1 / 60) {
   showInteraction(interaction)
   if (team?.match.ghost) $('vitals').hidden = true
   sharpen(x, z)
-  updateTiles(x, z)
+  updateTiles(
+    x,
+    z,
+    flight?.air && flight.y - flight.ground > 42,
+    flight?.air ? 190 + min(135, (flight.y - flight.ground) * 2.5) : 190,
+  )
   equipGloves(walker, team?.match.loot.gear === 'glove' && !throwing)
   equipThrowable(walker, throwing)
   const protectedPlayer = battle && street.hero.armor > 0
@@ -1132,7 +1181,13 @@ function draw(now = performance.now(), dt = 1 / 60) {
   team?.draw(now, dt)
   // Read the actual moving cabin after the remote pose has been interpolated.
   // Both passengers and the driver sit in the same physical shoulder assembly.
-  if (team?.car.inside && team.car.driver?.pose[11] && team.car.cabin?.form) {
+  if (flight && (flight.inside || team?.car.inside)) {
+    const model = gt.flight ? gt.model : team.car.cabin
+    if (model?.form === HELI)
+      inHelicopter(model, !!gt.flight, lookOffset ? lookOffset * 0.55 : orbit, tilt, flight, v)
+    sky.position.copy(cam.position)
+    clouds.position.copy(cam.position)
+  } else if (team?.car.inside && team.car.driver?.pose[11] && team.car.cabin?.form) {
     const body = team.car.cabin.body
     body.updateWorldMatrix(true, false)
     passengerView(cam, 0, 0, 0, 0, 0, 0, lookOffset ? lookOffset * 0.55 : orbit, tilt)
@@ -1156,9 +1211,13 @@ function draw(now = performance.now(), dt = 1 / 60) {
     if (gt.active || team.match.night || !team.match.loot.scooter || team.match.ghost)
       bike.visible = false
   }
+  const density = scene.fog?.density
+  if (flight?.air && density)
+    scene.fog.density = density * clamp(1 - (flight.y - flight.ground) * 0.006, 0.6, 1)
   drawCampus(inCar && team?.connected)
+  if (flight?.air && density) scene.fog.density = density
   // The library's south lobby is a second check-in for the same landmark.
-  const nearSouth = aim === poi[0] && abs(x) < 11 && z >= southRear && z < 110
+  const nearSouth = !flight && aim === poi[0] && abs(x) < 11 && z >= southRear && z < 110
   const underRoof =
     indoorY > 0 && (interiorAt(x, z, indoorY) || nearXiaoyuan(x, z) || inDiningRoom(x, z))
   const sideWindow = team?.car.inside && abs(lookOffset || orbit) > 0.72
@@ -1170,8 +1229,12 @@ function draw(now = performance.now(), dt = 1 / 60) {
     !!interaction.target ||
     close > 0.1 ||
     sideWindow
-  if (!team?.match.active && aim === poi[0])
-    $('detail').textContent = nearSouth ? '南门一楼预约书柜也可打卡' : '可在地图中取消导航'
+  if (!team?.match.active && aim && race < 0)
+    $('detail').textContent = flight
+      ? '直线航向 · 着陆后打卡'
+      : nearSouth
+        ? '南门一楼预约书柜也可打卡'
+        : '可在地图中取消导航'
   if (!team?.match.active && aim && !nearSouth && !underRoof) {
     const path = pathToGoal()
     let prev = { x, z },
@@ -1283,6 +1346,7 @@ function chart(full) {
   if (full || (x < U(785) && x > U(350) && z > W(448) && z < W(818))) schoolMap(c, schoolDetail, full)
   if (detail) interiorMap(c, detail)
   else if (!full && !schoolDetail) entrancesMap(c, x, z)
+  if (flightHere()) gt.sky.markPads(c)
   function dot(X, Z, r, color) {
     c.beginPath()
     c.arc(X, Z, r / s, 0, tau)
@@ -1409,9 +1473,18 @@ function showMap(on) {
   $('shade').hidden = !on
   if (!on) return
   for (const id of ['scenery', 'visit', 'reset', 'south', 'race'])
-    $(id).disabled = !!team?.match.active || !!team?.car.busy
+    $(id).disabled =
+      !!team?.match.active ||
+      !!team?.car.busy ||
+      (!!gt.flight?.air && (id !== 'reset' || !!team?.car.guest))
+  if (gt.flight) $('race').disabled = true
+  const helicopter = flightHere()
+  $('flightOpen').disabled = $('dojoOpen').disabled = !!helicopter?.air
+  $('groundHelp').hidden = !!helicopter
+  $('airHelp').hidden = !helicopter
   for (const b of document.querySelectorAll('[data-venue], #hangarOpen'))
-    b.disabled = !!team?.match.active || !!team?.car.busy || !!team?.match.signed || race >= 0
+    b.disabled =
+      !!team?.match.active || !!team?.car.busy || !!team?.match.signed || race >= 0 || !!gt.flight?.air
   chart(true)
   $('list').replaceChildren()
   for (let p of poi) {
@@ -1429,7 +1502,13 @@ function showMap(on) {
     poi.length +
     (state.best ? '　·　最佳 ' + state.best.toFixed(2) + ' 秒' : '') +
     (state.carBest ? '　·　跑车最佳 ' + state.carBest.toFixed(2) + ' 秒' : '')
-  $('race').textContent = race >= 0 ? '重新开始计时赛' : gt.active ? '跑车环校计时赛' : '环校计时赛'
+  $('race').textContent = gt.flight
+    ? '换乘后可参加环校赛'
+    : race >= 0
+      ? '重新开始计时赛'
+      : gt.active
+        ? '跑车环校计时赛'
+        : '环校计时赛'
   $('activeRoute').hidden = !aim || !!team?.match.active
   if (!$('activeRoute').hidden) {
     $('routeName').textContent = race >= 0 ? $('chapter').textContent : '前往 · ' + aim.name
@@ -1456,6 +1535,7 @@ $('chart').onclick = (e) => {
   if (d(p) * s < 33) select(p.id)
 }
 $('race').onclick = () => {
+  if (gt.flight) return toast('请换乘地面座驾再参赛')
   if (team?.match.signed) return toast('请先取消比赛报名')
   if (isEntry(x, z, 1.01)) home()
   race = 0
@@ -1613,7 +1693,7 @@ const visits = [
   ...meetups,
 ]
 function visit() {
-  if (team?.match.active || team?.car.busy) return
+  if (gt.flight?.air || team?.match.active || team?.car.busy) return
   if (race >= 0) {
     toast('结束计时赛后可切换取景点')
     showMap(false)
@@ -1729,6 +1809,7 @@ const theatre = createTheatre({
   canStart() {
     if (
       flight?.active ||
+      gt.flight?.air ||
       team?.car.busy ||
       tableGame?.active ||
       closet.open ||
@@ -1766,6 +1847,7 @@ const arena = createArena({
   canStart: () =>
     !flight?.active &&
     !team?.car.busy &&
+    !gt.flight?.air &&
     !theatre.active &&
     !tableGame?.active &&
     !closet.open &&
@@ -1806,6 +1888,7 @@ const hangar = createHangar({
       liftPanel.open
     )
       return
+    if (gt.flight?.air) return toast('请先将直升机降落')
     if (team?.car.busy || team?.match.active || team?.match.signed || race >= 0) {
       toast('请先结束比赛、离开副驾或取消报名')
       return
@@ -1822,14 +1905,12 @@ const hangar = createHangar({
   check(form) {
     if (team?.match.active || team?.match.signed || race >= 0 || team?.car.busy)
       return '请先结束活动或离开副驾'
-    if (team?.car.guest && !!form !== !!gt.form) return '请先让副驾下车再换车'
-    const spot = gt.near(x, z) ? gt.parked : { x, z, h: yaw }
-    if (indoorY || !gt.fits(spot.x, spot.z, spot.h)) return '车位不足，请到室外开阔路面召唤'
+    return vehicleError(form, vehicleSpot(form))
   },
   leave(back, form) {
     showMap(back)
     if (form === undefined) return
-    if (form) {
+    if (isForm(form)) {
       state.egret = form
       save()
     }
@@ -1839,9 +1920,10 @@ const hangar = createHangar({
 $('hangarOpen').onclick = hangar.show
 flight = createSkyRace({
   room: () => team,
-  equipped: () => (gt.active ? !!gt.form : undefined),
+  equipped: () => (gt.active && !gt.flight ? !!gt.form : undefined),
   allowed: () =>
     !hangar.open &&
+    !gt.flight?.air &&
     !arena.active &&
     !theatre.active &&
     !tableGame?.active &&
@@ -1883,6 +1965,7 @@ flight = createSkyRace({
 function goVenue(name) {
   if (
     flight.active ||
+    gt.flight?.air ||
     team?.match.active ||
     team?.car.busy ||
     team?.match.signed ||
@@ -1927,8 +2010,10 @@ function press(k) {
     if (k === 'KeyQ' || k === 'KeyE') keys[k] = true
     return
   }
-  if (k === 'KeyO' && !team?.match.active) return flight.open()
+  if (k === 'KeyO' && !team?.match.active)
+    return gt.flight?.air ? toast('请先将直升机降落') : flight.open()
   if (k === 'KeyB' && !team?.match.active) return arena.home()
+  if (k === 'SummonHeli') return summonGT(false, HELI)
   if (k === 'SummonX1') return summonGT(false, 2)
   if (k === 'SummonGT') return summonGT()
   if (gt.active) {
@@ -1938,6 +2023,17 @@ function press(k) {
       return
     }
     if (k === 'KeyV') return parkGT()
+    if (gt.flight) {
+      if (k === 'KeyC' || k === 'FlyView') {
+        gt.flight.inside = !gt.flight.inside
+        orbit = lookOffset = 0
+        tilt = 0.012
+        return
+      }
+      if (k === 'Escape' || k === 'KeyP') return paused(true)
+      keys[k] = true
+      return
+    }
     if (k === 'TouchBoost') k = 'TouchDrift'
     if (!team?.match.active && gt.form && /^(Digit|Numpad)[1-4]$/.test(k)) {
       if (race >= 0) return toast('环校计时赛锁定竞速形态')
@@ -2028,6 +2124,11 @@ addEventListener('keydown', (e) => {
     if (guide.open) return
   }
   if (theatre.active) return theatre.key(e)
+  if (e.code === 'KeyH' && e.shiftKey && !pause && !map && !arena.active) {
+    e.preventDefault()
+    if (!e.repeat) press('SummonHeli')
+    return
+  }
   if (e.code === 'KeyU' && e.shiftKey && !pause && !map && !arena.active) {
     e.preventDefault()
     if (!e.repeat) press('SummonX1')
@@ -2074,6 +2175,7 @@ for (let b of document.querySelectorAll('[data-key]')) {
       b.dataset.key === 'KeyV' &&
       e.pointerType === 'touch' &&
       !team?.match.active &&
+      !gt.flight &&
       !team?.car.busy
     ) {
       cancelSwitch()
@@ -2146,7 +2248,7 @@ gl.domElement.onpointermove = (e) => {
     if (mouseTap && hypot(e.clientX - mouseTap.x, e.clientY - mouseTap.y) < 5) return
     mouseTap = null
     const dx = (e.clientX - drag) * 0.009
-    orbit = team?.car.inside ? clamp(orbit - dx, -1.48, 1.77) : wrap(orbit + dx)
+    orbit = team?.car.inside || gt.flight?.inside ? clamp(orbit - dx, -1.48, 1.77) : wrap(orbit + dx)
     tilt = clamp(tilt + (e.clientY - dragY) * 0.004, -0.46, 1.02)
     dragY = e.clientY
     drag = e.clientX
@@ -2181,6 +2283,7 @@ home()
 function linkedView() {
   const label = new URLSearchParams(location.hash.slice(1)).get('view')
   if (arena.active || flight.active || hangar.open) return
+  if (label === '直升机') return hangar.show(HELI)
   if (label === '机甲' || label === '车库') return hangar.show()
   if (label === '飞车') return flight.open()
   if (label === '擂台') return arena.home()
@@ -2199,6 +2302,7 @@ linkedView()
 // player. Honor the local collision mesh and never interrupt a timed run.
 function meet(friend, roster, manual = false) {
   if (
+    gt.flight?.air ||
     arena.active ||
     flight.active ||
     race >= 0 ||
@@ -2209,6 +2313,7 @@ function meet(friend, roster, manual = false) {
   )
     return false
   if (friend.driver) friend = roster.find((u) => u.id === friend.driver) ?? friend
+  if (airborne(friend.pose)) return false
   if (theatre.nearFriend(friend.pose)) {
     // Don't copy a friend's pose behind a closed panel into street mode.
     angleIndex = visits.findIndex(([name]) => name === '三楼活动中心')
@@ -2276,7 +2381,20 @@ function samplePlayer() {
     pause || map || team?.car.driver ? 0 : round(v),
     gt.active ? 2 : riding && !team?.car.driver ? 1 : 0,
   ]
-  if (gt.active) {
+  if (gt.flight) {
+    const f = gt.flight
+    pose.push(
+      0,
+      closet.id,
+      round(f.bank),
+      round(f.rpm),
+      round(f.pitch),
+      0,
+      HELI,
+      round(f.y),
+      Number(f.air),
+    )
+  } else if (gt.active) {
     pose.push(0, closet.id, round(gt.drive.slip), pause || map ? 0 : gt.effect(), round(gt.drive.steer))
     // The surface crossing and the tunnel can share exactly the same X/Z.
     if (gt.form) pose.push(Number(!!onDeck), gt.form)
@@ -2360,6 +2478,7 @@ if (__ROOMS__) {
     duels: arena.link,
     canEnter: () =>
       !flight.active &&
+      !gt.flight &&
       !team?.car.busy &&
       !arena.active &&
       !tableGame.active &&

@@ -139,6 +139,7 @@ export function connectRoom({
         players.some(
           (p) =>
             Math.abs(p.pose[3]) > 0.08 ||
+            p.pose[13] === 1 ||
             p.strike ||
             (p.fight &&
               (p.playing ||

@@ -2,7 +2,7 @@
 
 一款以中山大学广州校区东校园为场景的非官方 3D 探索游戏。从中央草坪出发，想去哪就去哪。可以骑小电驴打卡 12 个地标，挑战环校计时赛，下车和路人互动，或者收下旧戏票，去三饭楼上的剧场调查《不存在的第七排》。
 
-[打开东校漫游](https://east-campus-ride.cloudybead131072.chatgpt.site)　·　[东校飞车](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E9%A3%9E%E8%BD%A6)　·　[踢足球](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E8%B6%B3%E7%90%83)　·　[打篮球](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E7%AF%AE%E7%90%83)　·　[直接进擂台](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E6%93%82%E5%8F%B0)
+[打开东校漫游](https://east-campus-ride.cloudybead131072.chatgpt.site)　·　[双人直升机](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E7%9B%B4%E5%8D%87%E6%9C%BA)　·　[东校飞车](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E9%A3%9E%E8%BD%A6)　·　[踢足球](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E8%B6%B3%E7%90%83)　·　[打篮球](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E7%AF%AE%E7%90%83)　·　[直接进擂台](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E6%93%82%E5%8F%B0)
 
 ![图书馆北立面实机画面](docs/campus.jpg)
 
@@ -28,6 +28,7 @@ npm run dev
 | 按住 Q / E | 从左 / 右绕到正面，按住停在 180°，松开原路回正，移动方向不变 |
 | R | 靠近电梯选楼层，向前方的路人打招呼，或在三楼礼堂右幕木门旁调查检票灯 |
 | H | 打开旧戏票，进入礼堂后翻阅证物 |
+| U / Shift + H | 打开座驾车库 / 在空地召唤云雀 H2 直升机 |
 | J | 联机版打开好友邀请面板，可在成员列表发起约战 |
 | O | 东校飞车，进入云上东环赛道大厅 |
 | B | 打开东校擂台，练习、挑战陪练或双人对战 |
@@ -62,6 +63,17 @@ npm run dev
 **切换形象**　按 **M** 打开地图，点击「形象库」，选择校园初见、谦、海、强、栋或鑫。左右拖动预览可以查看侧脸。选好头饰、颜色和跟随宠物后，点击「使用」保存到当前浏览器。联机时好友能看到你的装扮，宠物会在步行时跟随。
 
 **走进楼里**　按 **M** 打开「地图与取景」，在「选择取景点」的首组「楼内漫游」里选「图书馆中庭」「公教楼 A103」或「明德园四人间」。从街上走过去时，看小地图的金色三角，按 **V** 下车，沿入口进楼。进入后小地图显示当前楼层、房间和楼梯。靠近电梯按 **R** 选层，联机同游也可以从成员列表去同层会合。[室内路线、实机截图和实拍对照](docs/interiors.md)
+
+### 云雀 H2 · 双人直升机
+
+[打开直升机车库](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E7%9B%B4%E5%8D%87%E6%9C%BA)，点「召唤云雀 H2」。也可以在中央草坪按 **Shift + H** 直接登机。手机点小地图 → 车库 → 直升机。
+
+![云雀 H2 在中央草坪上空悬停](docs/helicopter.jpg)
+
+- **起飞**　按住空格或点住「上升」，松手后悬停。第一次飞可以先升到离地 50 米，直飞越过图书馆，再到体育馆前的空地降落。
+- **巡航**　W / S 前飞和倒飞，A / D 转向。按住 Shift + W 加速，松开方向键后减速悬停。按 C 在座舱与跟随视角之间切换，拖动可环视。
+- **降落**　小地图上的青绿色区域是候选落点。减速到悬停，看到「下方可降落」后按 V 自动降落，再按一次取消。也可以按住 X 手动下降。楼顶、树冠和水面不能停机。着陆后按 V 下机，靠近按 V 重新登机。
+- **同乘**　按 J 邀请朋友进入同一个房间。机长留在座位上，朋友靠近停稳的直升机按 V 或点「登机」。两个人可以各自切换视角。飞行中不能上下机，参加竞速或生存赛前请先降落并换乘。
 
 ### 座驾车库 · 白鹭 X1
 
@@ -355,6 +367,7 @@ npm run dev
 | 驾驶、碰撞、相机、存档与地图交互 | [main.js](src/main.js) |
 | 跑车换乘、车辆碰撞、漂移与集气 | [gt.js](src/gt.js)、[gtDrive.js](src/gtDrive.js) |
 | 座驾车库、白鹭机甲和机构动作 | [hangar.js](src/hangar.js)、[egret.js](src/egret.js)、[egretModel.js](src/egretModel.js) |
+| 双座直升机、飞行操作、净空判定与视角 | [heliModel.js](src/heliModel.js)、[flight.js](src/flight.js)、[airspace.js](src/airspace.js)、[heliView.js](src/heliView.js) |
 | 云上东环的三维路面、路线、过弯与跳跃 | [skyTrack.js](src/skyTrack.js)、[skyRoad.js](src/skyRoad.js)、[skyDrive.js](src/skyDrive.js) |
 | 飞车大厅、摄像机、路线图与竞速仪表 | [skyRace.js](src/skyRace.js)、[skyView.js](src/skyView.js)、[skyMap.js](src/skyMap.js)、[skyHud.js](src/skyHud.js) |
 | 飞车联机预测、服务端计圈与结算 | [skySession.js](src/skySession.js)、[online/skyRace.js](online/skyRace.js) |
@@ -385,6 +398,7 @@ npm run test:online
 npm run test:equipment
 npm run test:ride
 npm run test:mecha
+npm run test:heli
 npm run test:sky
 npm run test:street
 npm run test:arena
@@ -400,6 +414,8 @@ npm run online
 `npm run test:equipment` 检查投掷轨迹、烟幕视线和护甲，用电脑与模拟触屏客户端在本机同一房间测试。设置 `CAMPUS_URL` 时保留随机出生点，仅通过玩家正常操作检查公网同步。
 
 `npm run test:mecha` 用电脑和模拟手机完成白鹭变形、车内视角、原地转向、停车再上车、切换座驾和多种触控布局的联机验证。
+
+`npm run test:heli` 覆盖起降、悬停、限高、避障和姿态同步，用电脑和模拟手机验证同乘、空中座位锁定、双机出动和触屏布局。
 
 `npm run test:sky` 验证赛道几何和驾驶、单人完整两圈、双端报名发车与退赛。`SKY_FULL=1 node test/skyFriends.js` 让两个独立浏览器实际跑完比赛，核对两端成绩和重赛。`npm run test:online` 还会检查延迟、错误输入、领队交接、超时和跨局结算。
 

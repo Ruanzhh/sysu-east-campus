@@ -652,7 +652,62 @@ function runScenarios() {
     home()
     if (root.visible || !$('x1Dock').hidden) throw Error('返回校园后机甲或按键残留')
   }
+  function checkHelicopter() {
+    home()
+    keys = {}
+    press('SummonHeli')
+    const f = gt.flight
+    if (!f || samplePlayer()[11] !== HELI || f.air) throw Error('中央草坪无法召唤直升机')
+    const pilot = gt.model.root
+    const rotor = pilot.getObjectByName('rotor')
+    const old = rotor.rotation.y
+    const fly = (seconds, input = {}) => {
+      keys = input
+      advanceFrame(seconds)
+    }
+    fly(1, { Space: true })
+    fly(6, { KeyW: true })
+    if (!f.air || v || z >= 0 || !f.warning.includes('障碍') || rotor.rotation.y === old)
+      throw Error('低空未在图书馆前停住，或旋翼未转动')
+    const found = state.found.slice()
+    press('SummonGT')
+    press('KeyO')
+    if (!gt.flight || flight.active) throw Error('飞行中不应切换到地面载具或赛道')
+    fly(5.4, { Space: true })
+    fly(0.5)
+    const cruise = f.y
+    fly(2.5, { KeyW: true })
+    fly(1.4)
+    if (
+      x !== 0 ||
+      z < 42 ||
+      z > 62 ||
+      f.pad ||
+      Math.abs(f.y - cruise) > 0.01 ||
+      found.length !== state.found.length
+    )
+      throw Error('飞越图书馆时高度或地标状态有误')
+    press('KeyV')
+    fly(6, { KeyX: true })
+    if (!f.air || f.landing || f.y < 40 || f.y > 50) throw Error('不能降落在图书馆或穿过楼顶')
+    fly(2, { Space: true })
+    fly(3.45, { KeyW: true })
+    fly(1.5)
+    if (!f.pad) throw Error('体育馆前未找到开阔落点 ' + z)
+    press('KeyV')
+    fly(10)
+    if (f.air || Math.abs(f.y - roadHeight(x, z)) > 0.05) throw Error('降落未跟随草坪到体育馆的地势落差')
+    press('KeyV')
+    if (gt.active || riding || !gt.parked || !gt.near(x, z)) throw Error('下机落脚点异常')
+    press('KeyV')
+    if (!gt.flight || gt.model.root !== pilot) throw Error('无法重新登机')
+    home()
+    if (gt.flight || pilot.visible || document.body.classList.contains('helicopter'))
+      throw Error('回到校园后直升机残留')
+  }
+
   function gtTest() {
+    checkHelicopter()
     checkEgret()
     home()
     keys = {}

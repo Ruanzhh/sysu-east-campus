@@ -4,6 +4,8 @@ import { T, group, scene, clamp, lerp, combine, paintedTexture, pi, tau, sin, co
 import { panels, cabin, makeWheel, seatsFor, makeGT } from './gtModel.js'
 import { joints, fold, smooth, liftOf } from './egret.js'
 import { tunnelCeiling } from './tunnel.js'
+import { HELI, chassis } from './flight.js'
+import { makeHelicopter } from './heliModel.js'
 
 const pearl = 0xf3f9ff,
   silver = 0xb3cad3,
@@ -863,10 +865,11 @@ export function makeEgret(form = 1, livery) {
 // Reuse a rig while changing pose. Only switching the actual chassis replaces
 // the two skeletons. Cached geometry and shared materials live for the page.
 export function vehicleFor(old, form, deploy = false) {
-  if (!!old?.form !== !!form) {
+  if (chassis(old?.form) !== chassis(form)) {
     old?.remove()
     old = null
   }
+  if (form === HELI) return old ?? makeHelicopter()
   const model = old ?? (form ? makeEgret(deploy ? 1 : form) : makeGT())
   if (form) model.form = form
   return model

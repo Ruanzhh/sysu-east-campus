@@ -907,7 +907,7 @@
     <div id="rideKeys">
       <span><kbd>Q / E</kbd> 环视</span>
       <button id="rideCamera"><kbd>C</kbd> <span id="rideView">车内视角</span></button>
-      <button id="rideLeave"><kbd>V</kbd> 下车</button>
+      <button id="rideLeave"><kbd>V</kbd> <span id="rideAction">下车</span></button>
     </div>
     <div id="gauge">
       <div id="vitals" hidden>体力<div id="heroHP" class="hp"></div></div>
@@ -951,7 +951,8 @@
           <strong id="routeName"></strong>
           <button id="stopRoute">取消导航</button>
         </p>
-        <p>靠近地标自动打卡，点选地标开启导航。<br />选择取景点可直接前往。</p>
+        <p id="groundHelp">靠近地标自动打卡，点选地标开启导航。<br />选择取景点可直接前往。</p>
+        <p id="airHelp" hidden><i></i> 青绿色区域适合降落。<br />点选地标查看直线方向，落地后靠近打卡。</p>
         <strong>游戏地点 · 快速前往</strong>
         <div id="sportMap">
           <button data-venue="真草体育场" data-sport="football">足球场</button>
@@ -976,7 +977,7 @@
           <button id="sound">音效</button>
         </div>
         <p>
-          WASD / 方向键移动，拖动环顾、仰视<br />按住 Q / E 从左、右绕到正面，松开回正<br />V 骑车或步行，Shift 加速，空格刹车<br />M 地图，P
+          WASD / 方向键移动，拖动环顾、仰视<br />按住 Q / E 从左、右绕到正面，松开回正<br />V 骑车或步行，Shift 加速，空格刹车<br />U 车库与直升机，M 地图，P
           暂停，到球场按 T 开赛。进度保存在本机。
         </p>
         <p>2024 校图 · 生活区按 2026 年施工公告绕行<br />非官方游戏 · 请勿用于现实导航</p>
@@ -1016,7 +1017,7 @@
     <div id="roomInfo" hidden>
       <strong id="roomOwner" role="status"></strong>
       <small id="roomTiming" style="display:block;color:#aed5ce;margin:6px 0;line-height:1.5"></small>
-      <p id="rideGuide" hidden>跑车停稳后，去会合或靠近车门，按 V 或点「坐副驾」。C 切换车内视角，V 下车。每辆车限一位乘客。</p>
+      <p id="rideGuide" hidden>等座驾停稳或直升机着陆，靠近后按 V 或点「坐副驾」。C 切换视角，V 离开座位。每辆座驾限一位乘客。</p>
       <p id="streetGuide">同房间步行时可直接交手。按住 F 连击，K 旋风腿，空格挡正面，S + K 扫堂腿破防，W + C 前滚。球赛和牌局请按 M 前往对应场地。</p>
       <button id="flightParty">东校飞车 · 好友竞速</button>
       <label id="modePicker">房间玩法

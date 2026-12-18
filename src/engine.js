@@ -164,7 +164,7 @@ const distant = new Map([
   [cone, new T.CylinderGeometry(0.54, 1, 1, 5, 1, true)],
   [tube, new T.CylinderGeometry(1, 1, 1, 5)],
 ])
-function updateTiles(x, z, aerial = false) {
+function updateTiles(x, z, aerial = false, range = 190) {
   // Signs are textured planes, outside the instanced batches.
   for (const m of signs) {
     const y = m.userData.room
@@ -196,7 +196,7 @@ function updateTiles(x, z, aerial = false) {
       mesh.visible = d < 34 && cam.position.y >= room - 0.4 && cam.position.y <= room + 8.8
     } else
       mesh.visible =
-        room === null ? d < 190 : d < 47 && cam.position.y > room - 0.5 && cam.position.y < room + 4.95
+        room === null ? d < range : d < 47 && cam.position.y > room - 0.5 && cam.position.y < room + 4.95
     if (!mesh.visible) continue
     // Looking down from the race deck, tiny hardware is subpixel even in the nearest tile.
     if (aerial || d > 69) {
@@ -432,6 +432,7 @@ export {
   pick,
   updateTiles,
   resize,
+  tiles3d,
   scene,
   cam,
   gl,

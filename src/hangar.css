@@ -107,6 +107,7 @@ body.inHangar #liftCall {
 #bayModels button {
   flex: 1;
   padding: 12px 0;
+  white-space: nowrap;
   border-radius: 10px;
   font-size: 15px;
   color: #a7c6d6;
@@ -331,7 +332,7 @@ body.inHangar #liftCall {
     display: none;
   }
   #bayModels button {
-    padding: 7px;
+    padding: 7px 2px;
   }
   #bayModes:not([hidden]) {
     margin-top: 10px;

@@ -1,5 +1,8 @@
 import { sin, cos, abs, min, max, hypot, clamp, cam } from './engine.js'
 import { vehicleFor } from './egretModel.js'
+import { HELI, airborne, flightState, fly } from './flight.js'
+import { airspace } from './airspace.js'
+import { downwash, rotorSound } from './heliView.js'
 import { dancing, isForm, forms } from './egret.js'
 import { gearbox, driveGT, useNitro, spray, skidDistance, hitBarrier } from './gtDrive.js'
 import { tyreEffects, engineSound } from './gtEffects.js'
@@ -19,8 +22,10 @@ export function exhaust(effect) {
   return effect === 3 ? 1.26 : effect === 2 ? 1 : effect === 1 ? 0.63 : 0
 }
 
-export function garage({ roadHeight, pitch, collision, isEntry, toast, transform, tap }) {
+export function garage({ roadHeight, pitch, collision, isEntry, toast, transform, tap, traffic }) {
   const hud = cockpit(tap)
+  const sky = airspace(roadHeight, isEntry, collision, traffic)
+  let flight, wash
   let vehicle,
     trail,
     audio,
@@ -53,9 +58,12 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast, transform
   }
   function enter(x, z, h, form = 0) {
     vehicle = vehicleFor(vehicle, form, true)
-    if (form) transform(form)
+    if (form === HELI) {
+      flight = flightState(roadHeight(x, z, true))
+      wash ??= downwash()
+    } else if (form) transform(form)
     trip = freshToken().slice(0, 16)
-    trail ??= tyreEffects()
+    if (!flight) trail ??= tyreEffects()
     parked = null
     active = true
     hud.show(true, form)
@@ -72,6 +80,8 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast, transform
     hud.show(false)
     vehicle.root.visible = !!spot
     if (spot) pose(spot.x, spot.z, spot.h, 0, 0, 0)
+    flight = null
+    if (wash) wash.visible = false
     cam.fov = 65
     cam.updateProjectionMatrix()
   }
@@ -117,6 +127,7 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast, transform
     const [a, b, , speed, vehicle] = pose
     return (
       vehicle === 2 &&
+      !airborne(pose) &&
       abs(speed) <= boardingSpeed &&
       hypot(a - x, b - z) <= boardingRadius &&
       abs(roadHeight(a, b, !!pose[10]) - roadHeight(x, z)) < 0.56 &&
@@ -141,7 +152,7 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast, transform
   }
 
   function changeForm(n, v, quiet = false) {
-    if (!active || !vehicle.form || !isForm(n) || vehicle.form === n) return
+    if (!active || !isForm(vehicle.form) || !isForm(n) || vehicle.form === n) return
     if (n === 4 && (Math.abs(v) >= 0.15 || car.gas || car.nitro || car.boost))
       return toast('停稳后再按 4 进入律动')
     vehicle.form = n
@@ -161,6 +172,24 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast, transform
   }
   const effect = () => (car.brake ? -1 : (car.nitro > 0 ? 2 : 0) + (car.boost > 0 ? 1 : 0))
   function pose(x, z, h, v, t, dt) {
+    if (vehicle.form === HELI) {
+      vehicle.pose(
+        x,
+        flight?.y ?? roadHeight(x, z, true),
+        z,
+        h,
+        flight?.pitch || 0,
+        flight?.bank || 0,
+        v,
+        0,
+        0,
+        false,
+        active && flight ? flight.rpm : 0,
+        t,
+        dt,
+      )
+      return
+    }
     vehicle.pose(
       x,
       roadHeight(x, z),
@@ -179,6 +208,13 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast, transform
   }
 
   function move(x, z, yaw, v, dt, keys, steer, grass, t, limit = Infinity) {
+    if (flight) {
+      const wasFlying = flight.air
+      const next = fly(flight, x, z, yaw, v, dt, keys, steer, sky.approach)
+      if (wasFlying && !flight.air) toast('已着陆 · 可下机')
+      pose(next.x, next.z, next.yaw, next.v, t, dt)
+      return next
+    }
     const before = car.slip
     if (vehicle.form === 4 && !dancing(4, v, steer, keys, car)) changeForm(2, v, true)
     const next = driveGT(car, dt, v, keys, steer, grass, pitch(x, z, yaw), vehicle.form)
@@ -217,7 +253,22 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast, transform
     return { x: a, z: b, yaw: h, v: next.speed }
   }
 
-  function draw(v, dt, r, ac, driver, t) {
+  function draw(v, dt, r, ac, driver, t, passengerFlight, heading) {
+    const f = flight || passengerFlight
+    if (wash) wash.visible = false
+    if (f) {
+      if (flight) {
+        vehicle.root.visible = true
+        wash.update(vehicle.root.position, f, t)
+      }
+      if (ac) {
+        audio ??= rotorSound(ac)
+        audio.update(f.rpm, v, f.climb)
+      } else silence()
+      hud.flight(f, v, !!flight, heading)
+      return
+    }
+    hud.clearFlight()
     if (parked && vehicle.form) pose(parked.x, parked.z, parked.h, 0, t, dt)
     if (!active && !driver) return silence()
     if (ac) {
@@ -247,6 +298,10 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast, transform
     }
   }
   return {
+    sky,
+    get flight() {
+      return flight
+    },
     enter,
     leave,
     move,

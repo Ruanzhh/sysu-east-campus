@@ -1,5 +1,6 @@
 import { leadDistance, snapshotLag } from './roomTiming.js'
 import { $ } from './engine.js'
+import { isHeli, airborne, readFlight } from './flight.js'
 import { boardingRadius, rideTimeout } from './room-protocol.js'
 
 // One local player can drive, request the seat, or follow a confirmed driver.
@@ -19,6 +20,7 @@ export function passengerSeat(
     requested,
     target,
     driver,
+    flight,
     guest,
     inside = false,
     updated = 0,
@@ -46,17 +48,28 @@ export function passengerSeat(
   }
   function updateHud() {
     const other = driver || guest
-    const text = other ? (driver ? '司机 · ' : '副驾 · ') + other.name : ''
+    const text = other
+      ? (driver ? (isHeli(driver.pose) ? '机长 · ' : '司机 · ') : '副驾 · ') + other.name
+      : ''
     if (text !== seat.textContent) seat.textContent = text
     seat.hidden = !other
     document.body.classList.toggle('passenger', !!driver)
-    const label = driver ? '下车' : '换乘'
-    if (swap.textContent !== label) swap.textContent = label
-    if (driver && $('mode').textContent !== '副驾驶') $('mode').textContent = '副驾驶'
+    const heli = isHeli(driver?.pose)
+    const label = driver ? (heli ? (airborne(driver.pose) ? '飞行中' : '下机') : '下车') : '换乘'
+    if (driver) {
+      const action = $('rideAction')
+      if (action.textContent !== label) action.textContent = label
+      const view = heli ? (inside ? '机外视角' : '座舱视角') : inside ? '车外视角' : '车内视角'
+      if ($('rideView').textContent !== view) $('rideView').textContent = view
+    }
+    if (!gt.flight && swap.textContent !== label) swap.textContent = label
+    const mode = heli ? '云雀 · 副驾' : '副驾驶'
+    if (driver && $('mode').textContent !== mode) $('mode').textContent = mode
   }
   function leave(reason) {
     const seated = driver
     driver = requested = null
+    flight = null
     inside = false
     $('rideView').textContent = '车内视角'
     if (seated) exit(lastSafe, seated.pose[2])
@@ -65,7 +78,11 @@ export function passengerSeat(
   }
   function press() {
     if (requested) {
-      leave(driver ? '已从副驾下车' : '已取消上车')
+      if (airborne(driver?.pose)) {
+        toast('飞行中 · 请等待机长降落')
+        return true
+      }
+      leave(driver ? (isHeli(driver.pose) ? '已从副驾下机' : '已从副驾下车') : '已取消上车')
     } else {
       const car = nearby()
       if (!car) return false
@@ -85,17 +102,27 @@ export function passengerSeat(
   function camera() {
     if (!driver) return
     inside = !inside
-    $('rideView').textContent = inside ? '车外视角' : '车内视角'
+    updateHud()
   }
   $('rideCamera').onclick = camera
   function sync(players, self, sent, oneWay) {
     updated = performance.now()
     cars = players.filter((p) => p !== self && p.trip && !p.passenger)
     traffic = players
-      .filter((p) => p !== self && p.trip && !p.playing)
+      .filter((p) => p !== self && p.trip && !p.playing && !airborne(p.pose))
       .map((p) => {
         const [x, z, yaw, speed, , , , slip] = p.pose
-        return { x, z, yaw, h: yaw, speed, slip, car: true, y: roadHeight(x, z, !!p.pose[10]) }
+        return {
+          x,
+          z,
+          yaw,
+          h: yaw,
+          speed,
+          slip,
+          car: true,
+          heli: isHeli(p.pose),
+          y: roadHeight(x, z, !!p.pose[10]),
+        }
       })
     const rider = gt.active ? players.find((p) => p.id === self.passenger) : null
     if (guest?.id !== rider?.id) {
@@ -108,11 +135,19 @@ export function passengerSeat(
       const car = players.find((p) => p.id === self.driver && p.trip === requested)
       if (!car) {
         const full = players.some((p) => p.trip === requested && p.passenger)
-        return leave(driver ? '行程结束 · 已在路旁下车' : full ? '副驾已有人' : '请靠近停稳的跑车')
+        return leave(
+          driver
+            ? isHeli(driver.pose)
+              ? '飞行结束 · 已回到安全位置'
+              : '行程结束 · 已在路旁下车'
+            : full
+              ? '副驾已有人'
+              : '请靠近停稳的座驾',
+        )
       }
       const [x, z, h] = car.pose
       const upper = !!car.pose[10]
-      const spot = deck() === upper && gt.exitSpot(x, z, h, true)
+      const spot = !airborne(car.pose) && deck() === upper && gt.exitSpot(x, z, h, true)
       if (spot) lastSafe = { ...spot, deck: upper }
       if (!driver) {
         enter(x, z, h)
@@ -126,6 +161,7 @@ export function passengerSeat(
       }
       prompt.hidden = true
       driver = car
+      if (!flight && isHeli(car.pose)) flight = readFlight(null, car.pose, 0)
     }
     updateHud()
   }
@@ -145,12 +181,21 @@ export function passengerSeat(
     const hidden = !!driver || (!car && !requested)
     if (prompt.hidden !== hidden) prompt.hidden = hidden
     if (!prompt.hidden) {
-      const text = requested ? '正在上车 · 取消' : '坐副驾 · ' + car.name
+      const text = requested
+        ? '正在就座 · 取消'
+        : (isHeli(car.pose) ? '登机 · ' : '坐副驾 · ') + car.name
       if ($('boardName').textContent !== text) $('boardName').textContent = text
     }
   }
   function follow(x, z, yaw, dt) {
-    const [a, b, h, v, , , , slip] = driver.pose
+    const [a, b, h, v] = driver.pose
+    flight = readFlight(flight, driver.pose, dt)
+    if (flight) {
+      const spot = gt.sky.probe(a, b)
+      flight.ground = spot?.ground ?? roadHeight(a, b, true)
+      flight.pad = !!spot?.pad
+    }
+    const slip = flight ? 0 : driver.pose[7]
     const age = Math.max(0, (performance.now() - driverAt) / 1000)
     const lead = leadDistance(v, age, driverLag)
     const k = Math.hypot(x - a, z - b) > 12 ? 1 : 1 - Math.exp(-13 * dt)
@@ -162,6 +207,9 @@ export function passengerSeat(
     }
   }
   return {
+    get flight() {
+      return flight
+    },
     message,
     press,
     camera,
