@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  course,
   deck,
   gates,
   lapLength,
@@ -14,7 +15,7 @@ import {
   leftAt,
   widthAt,
 } from '../src/skyTrack.js'
-import { practice, advance, reconcile, command } from '../src/skySession.js'
+import { practice, advance, reconcile, command, queueTap } from '../src/skySession.js'
 import {
   gridCar,
   rival,
@@ -246,4 +247,190 @@ test('飞车 · 低帧率和长时间切到后台后，恢复时不重复按键�
   reconcile(run, snap(100000), 'a', 100000, 0)
   assert.equal(run.mine.car.tick, before)
   assert.equal(run.mine.car.mask, 0)
+})
+
+test('谷河回旋 · 单圈连续换向，螺旋上下层分离，两处岔口位置和坡度衔接', () => {
+  const race = course('river')
+  const [m, r] = race.routes
+  assert.equal(course().id, 'sky')
+  assert.equal(course('unknown'), course('sky'))
+  assert.equal(race.gates.length, 12)
+  assert.equal(m.bends.length, 35)
+  assert.equal(m.bends.filter((b) => Math.abs(b.degrees) === 180).length, 8)
+  assert.ok(m.length / m.bends.length < 100)
+  assert.ok(m.bends.filter((b, i) => i && b.start - m.bends[i - 1].end <= 30).length >= 20)
+  assert.ok(m.bends.every((b) => b.start < b.apex && b.apex < b.release && b.release < b.end))
+  assert.ok(sample(m, 0).every((v, i) => Math.abs(v - sample(m, m.length)[i]) < 1e-6))
+  assert.ok(Math.abs(turn(deck(m, 0).yaw - deck(m, m.length).yaw)) < 1e-6)
+  const upper = deck(m, m.overpass.end + 9)
+  const lower = deck(m, m.overpass.start - 54)
+  assert.ok(Math.hypot(upper.x - lower.x, upper.z - lower.z) < 2)
+  assert.ok(upper.y - lower.y > 20)
+  assert.ok(r.exit - r.entry - r.length > 40)
+  assert.ok(!race.gates.some((g) => g.s > r.entry && g.s < r.exit))
+  for (const [s, d] of [
+    [r.entry, 0],
+    [r.exit, r.length],
+  ]) {
+    assert.ok(sample(m, s, r.centre).every((v, i) => Math.abs(v - sample(r, d)[i]) < 0.01))
+    assert.ok(Math.abs(turn(deck(m, s).yaw - deck(r, d).yaw)) < 0.03)
+    assert.equal(leftAt(m, s), splitLane)
+    assert.equal(widthAt(r, d) + splitLane, r.centre)
+  }
+  for (const { s, side } of m.chutes) {
+    const left = leftAt(m, s),
+      right = widthAt(m, s)
+    assert.ok((side > 0 ? left : right) > 7 && (side > 0 ? right : left) < 1)
+  }
+})
+
+test('谷河回旋 · 相同电脑车策略需收放漂移才能显著提速，双路线均完成全部分段', () => {
+  function run(input) {
+    const c = gridCar(0, 'river')
+    while (!c.finish && c.tick < (raceLimit * hz) / 1000) stepCar(c, input(c))
+    assert.ok(c.finish && c.times.length === laps)
+    assert.equal(c.splits.length, course('river').gates.length * laps)
+    assert.equal(c.resets, 0)
+    return c
+  }
+  const fast = run((c) => rival(c, 0))
+  const grip = run((c) => rival(c, 0) & ~buttons.drift)
+  const held = run((c) => rival(c, 0) | buttons.drift)
+  const bridge = run((c) => rival(c, 1))
+  assert.ok(fast.finish < Math.min(grip.finish, held.finish) * 0.8)
+  assert.equal(grip.line.clean, 0)
+  assert.equal(held.line.clean, 0)
+  assert.ok(fast.line.longest >= 30 && fast.line.twins >= 40 && fast.line.perfect > 10)
+  assert.equal(fast.cuts, 0)
+  assert.equal(bridge.cuts, laps)
+  assert.equal(bridge.launches, 2 * laps)
+})
+
+test('谷河回旋 · 收漂时机和真实弯心决定双喷，直道、蹭墙和复位不能刷连漂', () => {
+  const { gas, left, right, drift, spray, recover } = buttons
+  const b = course('river').routes[0].bends[0]
+  const slide = gas | left | drift
+  const driveTo = (c, d, input) => {
+    while (c.tick < 1200 && c.distance < d) stepCar(c, input)
+    assert.ok(c.distance >= d)
+  }
+  const c = gridCar(0, 'river')
+  driveTo(c, b.start - 6, gas)
+  const straight = structuredClone(c)
+  driveTo(straight, b.start - 1, slide)
+  assert.equal(straight.gear.charge, 1)
+  driveTo(c, b.apex + 1, slide)
+  assert.equal(c.line.clip, 2)
+  const early = structuredClone(c)
+  stepCar(early, gas)
+  assert.equal(early.line.clean, 0)
+  assert.equal(early.gear.sprays, 1)
+  const retry = structuredClone(c)
+  stepCar(retry, recover)
+  assert.ok(retry.distance < b.apex)
+  driveTo(retry, b.release + 1, slide)
+  stepCar(retry, gas)
+  assert.equal(retry.line.clean, 0)
+  const hit = structuredClone(c)
+  hit.lane = 7.36
+  hit.direction = 0.45
+  stepCar(hit, slide)
+  assert.ok(hit.hit > 0)
+  assert.equal(hit.line.clip, 0)
+  driveTo(c, b.release + 1, slide)
+  stepCar(c, gas | right | drift)
+  assert.equal(c.gear.sprays, 2)
+  assert.equal(c.line.perfect, 1)
+  for (const k of [spray, spray, 0, spray, 0, spray]) stepCar(c, gas | k)
+  assert.equal(c.line.twins, 1)
+  assert.equal(c.line.chain, 1)
+  stepCar(c, recover)
+  assert.equal(c.line.chain, 0)
+  assert.equal(c.line.longest, 1)
+})
+
+test('谷河回旋 · 同速同位置选线，凌波桥对准落点能在并线后净省一秒以上', () => {
+  const {
+    routes: [, r],
+    gates,
+  } = course('river')
+  function pass(style) {
+    const c = gridCar(0, 'river')
+    c.distance = r.entry - 70
+    c.speed = 32
+    c.lane = 0
+    c.splits = gates
+      .slice(1)
+      .filter((g) => g.s < c.distance)
+      .map((g) => Math.floor(g.s * 32))
+    while (c.distance < r.exit + 30 && c.tick < hz * 15) stepCar(c, rival(c, style))
+    assert.ok(c.distance >= r.exit + 30)
+    assert.equal(c.resets, 0)
+    return c
+  }
+  const main = pass(0),
+    bridge = pass(1)
+  assert.equal(main.cuts, 0)
+  assert.equal(bridge.cuts, 1)
+  assert.equal(bridge.pads, 1)
+  assert.ok(main.tick - bridge.tick > hz)
+})
+
+test('谷河回旋 · 凌波桥要留氮气，错过起跳速度就退回分岔前，能改走主路', () => {
+  const {
+    routes: [, r],
+    gates,
+  } = course('river')
+  for (const nitro of [true, false]) {
+    const c = gridCar(0, 'river')
+    c.distance = r.entry - 70
+    c.splits = gates
+      .slice(1)
+      .filter((g) => g.s < c.distance)
+      .map((g) => Math.floor(g.s * 32))
+    const previous = c.splits.slice()
+    c.tick = 3000
+    c.speed = 32
+    c.lane = r.centre
+    while (!c.resets && c.distance < r.exit + 5 && c.tick < 4000) {
+      const { road, d } = position(c)
+      stepCar(c, buttons.gas | (nitro && road.id && d >= 40 ? buttons.nitro : 0))
+    }
+    assert.equal(c.launches, 1)
+    assert.equal(c.road, 0)
+    assert.deepEqual(c.splits, previous)
+    assert.equal(c.cuts, nitro ? 1 : 0)
+    if (nitro) assert.ok(c.distance > r.exit && !c.resets)
+    else {
+      assert.ok(c.distance < r.entry && c.resets === 1)
+      while (c.distance < r.exit + 5 && c.tick < 5000) stepCar(c, buttons.gas)
+      assert.ok(c.distance > r.exit)
+      assert.equal(c.resets, 1)
+      assert.deepEqual(c.splits, previous)
+    }
+  }
+})
+
+test('谷河回旋 · 低帧率时两次小喷按键逐次交给服务器，长按只喷一次', () => {
+  const { gas, spray } = buttons
+  for (const held of [false, true]) {
+    const mine = gridCar(0, 'river')
+    mine.gear.window = mine.line.flash = 1
+    mine.gear.sprays = 2
+    const packet = {
+      id: 'short',
+      phase: 'race',
+      limit: raceLimit,
+      elapsed: 0,
+      drivers: [{ id: 'a', seat: 0, car: mine }],
+    }
+    const run = reconcile(null, packet, 'a', 0, 0)
+    const taps = held ? spray : queueTap(spray, spray)
+    let queued = advance(run, 17, held ? gas | spray : gas, taps)
+    queued = advance(run, 34, held ? gas | spray : gas, queued)
+    advance(run, 67, held ? gas | spray : gas, queued)
+    const inputs = command(run).keys.map(([, mask]) => mask)
+    assert.deepEqual(inputs, held ? [gas | spray] : [gas | spray, gas, gas | spray, gas])
+    assert.equal(mine.line.twins, held ? 0 : 1)
+  }
 })

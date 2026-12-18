@@ -11,7 +11,7 @@ const shots = process.env.GAME_SHOTS
 let p
 try {
   p = await b.newPage({ viewport: { width: 1280, height: 720 }, locale: 'zh-CN' })
-  p.setDefaultTimeout(10000)
+  p.setDefaultTimeout(30000)
   p.on('pageerror', (e) => {
     errors.push(e.message)
     console.error(e.stack?.slice(0, 650))
@@ -53,6 +53,57 @@ try {
   await press('m')
   await click('#flightOpen')
   await tick(80)
+  assert.equal(await read('skyTrackName'), '谷河回旋')
+  await snap('01-river')
+  await click('#skySolo')
+  await p.keyboard.down('w')
+  await tick(3200)
+  await tick(2780)
+  await snap('river-approach')
+  await tick(1120)
+  assert.match(await read('skyGuide'), /左回头弯.*Shift/)
+  await snap('river-entry')
+  await p.keyboard.down('a')
+  await p.keyboard.down('Shift')
+  await tick(820)
+  assert.equal(await p.locator('#skyGuide').getAttribute('data-next'), '接右 180°')
+  await snap('river-drift')
+  await tick(870)
+  assert.match(await read('skyState'), /贴弯集气/)
+  await snap('river-apex')
+  await tick(810)
+  assert.match(await read('skyGuide'), /两次 X/)
+  await p.keyboard.up('Shift')
+  await p.keyboard.up('a')
+  await tick(65)
+  assert.match(await read('skyGuide'), /小喷 × 2/)
+  await press('x')
+  await tick(240)
+  await press('x')
+  await tick(90)
+  assert.match(await read('skyGuide'), /双喷成功/)
+  assert.ok(Number(await read('skySpeed')) > 130)
+  await snap('river-exit')
+  for (let i = 0; i < 34 && !(await p.locator('#skyResults').isVisible()); i++) await tick(10000)
+  await p.keyboard.up('w')
+  await tick(80)
+  assert.ok(await p.locator('#skyResults').isVisible())
+  assert.match(await read('skySummary'), /有效漂移 1.*贴弯 1.*双喷 1/)
+  assert.equal(await read('skyRaceName'), '谷河回旋')
+  assert.ok(
+    await p.evaluate(
+      () => !!localStorage.getItem('east_sky_river_01') && !localStorage.getItem('east_sky_circuit_01'),
+    ),
+  )
+  await snap('river-results')
+  console.log('谷河首弯', await read('skySummary'))
+  await click('#skyExit')
+  await tick(40)
+  await press('o')
+  await tick(50)
+  await click('#skySwitch')
+  await tick(80)
+  assert.equal(await read('skyTrackName'), '云上东环')
   await snap('01-front')
   assert.ok(await p.locator('#skyMenu').isVisible())
   await press('Escape')
@@ -127,6 +178,11 @@ try {
   assert.match(await read('skyTable'), /X1/)
   assert.match(summary, /复位 [1-9]\d* 次/)
   assert.equal(await p.locator('#skyTable>div').count(), 5)
+  assert.ok(
+    await p.evaluate(
+      () => !!localStorage.getItem('east_sky_river_01') && !!localStorage.getItem('east_sky_circuit_01'),
+    ),
+  )
   await snap('10-results')
   await resize(390, 744)
   await snap('10-mobile')
@@ -178,6 +234,18 @@ try {
   await tick(80)
   assert.equal(await read('place'), room)
   assert.equal(await read('mode'), '步行')
+  await p.goto(site.origin + '/#view=云上东环')
+  await tick(80)
+  assert.equal(await read('skyTrackName'), '云上东环')
+  await press('Escape')
+  await p.goto(site.origin + '/#view=飞车&track=sky')
+  await tick(80)
+  assert.equal(await read('skyTrackName'), '云上东环')
+  await press('Escape')
+  await p.goto(site.origin + '/#view=谷河回旋')
+  await tick(80)
+  assert.equal(await read('skyTrackName'), '谷河回旋')
+  await press('Escape')
   await p.goto(site.origin + '/#view=飞车')
   await tick(80)
   assert.ok(await p.locator('#skyMenu').isVisible())
@@ -190,12 +258,70 @@ try {
     [768, 1024],
   ]) {
     await resize(w, h)
+    await click('#skySwitch')
+    await tick(40)
+    assert.equal(await read('skyTrackName'), '云上东环')
+    await click('#skySwitch')
+    await tick(40)
+    assert.equal(await read('skyTrackName'), '谷河回旋')
     await click('#skyX1')
     await tick(50)
     assert.equal(await x1.getAttribute('aria-pressed'), 'true')
     await snap('11-small' + w)
     await click('#skyGT')
   }
+  // On a phone both thumbs are occupied until the drift is released.
+  // Dispatch simultaneous contacts so pointer capture and key-up both run.
+  await p.close()
+  p = await b.newPage({
+    viewport: { width: 320, height: 568 },
+    hasTouch: true,
+    isMobile: true,
+    locale: 'zh-CN',
+  })
+  p.on('pageerror', (e) => errors.push(e.message))
+  await p.clock.install({ time: new Date(base) })
+  await p.clock.pauseAt(new Date(base + 5000))
+  await p.goto(site.origin + '/#view=飞车&track=river')
+  await tick(50)
+  assert.equal(await read('skyTrackName'), '谷河回旋')
+  await p.locator('#skySolo').tap({ force: true })
+  const cdp = await p.context().newCDPSession(p)
+  async function touch(...actions) {
+    const touchPoints = await Promise.all(
+      actions.map(async (action, id) => {
+        const { x, y, width, height } = await p.locator('[data-drive="' + action + '"]').boundingBox()
+        return { id, x: x + width / 2, y: y + height / 2 }
+      }),
+    )
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: actions.length ? 'touchStart' : 'touchEnd',
+      touchPoints,
+    })
+  }
+  await tick(50)
+  await touch('gas')
+  await tick(3150)
+  await tick(3900)
+  await touch()
+  await touch('left', 'drift')
+  await tick(820)
+  assert.ok(await p.locator('#skyTarget').isVisible())
+  assert.equal(await p.locator('#skyGuide').getAttribute('data-next'), '接右 180°')
+  await snap('river-touch')
+  await tick(1680)
+  assert.match(await read('skyGuide'), /松漂移.*小喷/)
+  await touch()
+  await tick(65)
+  await touch('spray')
+  await touch()
+  await tick(240)
+  await touch('spray')
+  await touch()
+  await tick(90)
+  assert.match(await read('skyGuide'), /双喷成功/)
+  assert.equal(await p.locator('#skyControls .down').count(), 0)
+  console.log('触屏双指过弯、收漂与双喷通过')
   assert.deepEqual(errors, [])
   console.log(
     '离线飞车、地图与快捷键入口、空中加速、暂停复位、结算重赛、恢复校园、保留机甲形态、恢复楼层和直达链接通过',

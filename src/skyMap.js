@@ -1,16 +1,20 @@
-import { gates, deck, routes, offset } from './skyTrack.js'
+import { deck, offset } from './skyTrack.js'
 import { position } from './skyDrive.js'
 import { liveries } from './skyView.js'
 
 // One world projection for the lobby, enlarged route and in-race radar.
 // Cache the track artwork and only repaint the six moving dots each frame.
-export function raceMap(canvas, mini = false) {
+export function raceMap(canvas, { routes, gates }, mini = false) {
+  const river = routes[0].bends
   const base = document.createElement('canvas')
   const width = mini ? 376 : 514,
     height = 586,
     scale = mini ? 1 : 2
   const center = mini ? 193 : 248
-  const project = (x, z) => [center + (x + 64) * 0.438, 295 + (z - 136) * 0.438]
+  const zoom = mini ? 0.685 : 0.663
+  const project = river
+    ? (x, z) => [width * 0.5 + x * zoom, 292 + (z + 171) * zoom]
+    : (x, z) => [center + (x + 64) * 0.438, 295 + (z - 136) * 0.438]
   const point = (r, d) => {
     const p = deck(r, d)
     return project(p.x, p.z)
@@ -55,6 +59,17 @@ export function raceMap(canvas, mini = false) {
     ctx.lineWidth = mini ? 11 : 7.5
     ctx.strokeStyle = r.id ? '#ff65ac' : '#e8f5ff'
     ctx.stroke()
+    for (const b of r.bends || []) {
+      ctx.beginPath()
+      for (let d = b.start; d <= b.end; d += 1.5) ctx.lineTo(...point(r, d))
+      ctx.lineWidth = mini ? 10 : 7.8
+      ctx.strokeStyle = Math.abs(b.degrees) >= 180 ? '#ff784d' : '#ffce64'
+      ctx.stroke()
+      if (!mini) {
+        const [x, y] = point(r, b.apex)
+        circle(ctx, x, y, 4.1, '#fff5cb', '#e8822a', 1.4)
+      }
+    }
     for (const d of r.pads) {
       const [x, y] = point(r, d.s + 5)
       circle(ctx, x, y, mini ? 9 : 6.7, '#4adfff', '#00529a', 2.5)
@@ -79,27 +94,50 @@ export function raceMap(canvas, mini = false) {
     }
   }
   if (!mini) {
-    const labels = [
-      [-20, 7],
-      [17, 15],
-      [-17, -10],
-      [17, -1],
-      [17, 10],
-      [-14, -7],
-      [11, -23],
-      [-21, -3],
-    ]
+    const labels = river
+      ? [
+          [-19, 2],
+          [-60, 0],
+          [20, -13],
+          [-21, 22],
+          [0, -33],
+          [17, -1],
+          [18, 0],
+          [8, -39],
+          [0, 30],
+          [18, -1],
+          [-19, 0],
+          [-17, 8],
+        ]
+      : [
+          [-20, 7],
+          [17, 15],
+          [-17, -10],
+          [17, -1],
+          [17, 10],
+          [-14, -7],
+          [11, -23],
+          [-21, -3],
+        ]
     ctx.textBaseline = 'middle'
     gates.forEach((g, i) => {
       const [x, y] = point(routes[0], g.s)
       const [a, b] = labels[i]
+      if (river && [1, 4, 7].includes(i)) {
+        ctx.beginPath()
+        ctx.moveTo(x, y)
+        ctx.lineTo(x + a + (a < 0 ? 6 : 0), y + b + (b < 0 ? 10 : 0))
+        ctx.lineWidth = 1.5
+        ctx.strokeStyle = '#ecf6ff'
+        ctx.stroke()
+      }
       circle(ctx, x, y, 12, i ? '#1a3048' : '#ed4822', '#fff', 2.5)
       ctx.textAlign = 'center'
       ctx.fillStyle = '#fff'
       ctx.font = 'bold 17px Arial'
       ctx.fillText(i || 'S', x, y + 1)
-      ctx.font = 'bold 20px "PingFang SC",sans-serif'
-      ctx.textAlign = a < 0 ? 'right' : 'left'
+      ctx.font = 'bold ' + (river ? 19 : 20) + 'px "PingFang SC",sans-serif'
+      ctx.textAlign = a < 0 ? 'right' : a ? 'left' : 'center'
       ctx.lineWidth = 6
       ctx.strokeStyle = '#10253b'
       ctx.strokeText(g.name, x + a, y + b)
@@ -110,7 +148,11 @@ export function raceMap(canvas, mini = false) {
     ctx.font = 'bold 19px "PingFang SC",sans-serif'
     for (const r of routes.slice(1)) {
       const [x, y] = point(r, r.length * 0.5)
-      ctx.fillText(r.name, x + (r.id === 1 ? 0 : 126), y + (r.id === 1 ? -29 : -17))
+      ctx.fillText(
+        r.name,
+        x + (river ? 77 : r.id === 1 ? 0 : 126),
+        y + (river ? 26 : r.id === 1 ? -29 : -17),
+      )
     }
   }
   const g = canvas.getContext('2d')

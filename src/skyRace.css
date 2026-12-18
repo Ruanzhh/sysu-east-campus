@@ -125,7 +125,30 @@ body.sky-mode #game canvas {
   width: clamp(310px, 27vw, 376px);
   padding: clamp(21px, 2.4vw, 32px);
 }
+#skyMenu .sky-heading {
+  display: flex;
+  gap: 6px;
+  justify-content: space-between;
+  align-items: center;
+}
+#circuit #skyMenu #skySwitch {
+  flex: 0 0 auto;
+  width: auto;
+  font-size: 11px;
+  color: #b1d1e4;
+  min-height: 42px;
+  text-align: left;
+  padding: 5px 10px;
+  margin-top: 8px;
+  line-height: 1.32;
+}
+#skySwitch strong {
+  display: block;
+  font-size: 14px;
+  color: var(--sky-aqua);
+}
 #skyMenu h1 {
+  white-space: nowrap;
   font-size: clamp(40px, 3.5vw, 56px);
   font-weight: 1000;
   letter-spacing: -2px;
@@ -300,8 +323,12 @@ body.sky-mode #game canvas {
 #skyLegend :nth-child(2) {
   color: #ffdb55;
 }
-#skyLegend :last-child {
+#skyLegendTurn,
+#skyLegendCut {
   color: #ff76b6;
+}
+#circuit[data-track='river'] #skyLegendTurn {
+  color: #ff926a;
 }
 #skyCollapse {
   display: none;
@@ -497,9 +524,46 @@ body.sky-mode #game canvas {
 }
 #skyGuide {
   top: calc(var(--edge) + 73px);
+  width: max-content;
   padding: 8px 17px;
   color: #fff7bf;
   font-size: 16px;
+}
+#skyGuide.sliding {
+  color: #ffda83;
+  min-width: 12em;
+  text-align: center;
+  padding-bottom: 12px;
+}
+#skyGuide[data-next]:not([data-next=''])::before {
+  content: attr(data-next);
+  float: right;
+  margin-left: 12px;
+  padding-left: 10px;
+  border-left: 1px solid #aec9f05c;
+  color: #ecf7ff;
+  font-size: 0.9em;
+  line-height: 1.6;
+}
+#skyGuide.sliding::after {
+  content: '';
+  position: absolute;
+  inset: auto 12px 5px;
+  height: 3px;
+  transform: scaleX(var(--slide));
+  transform-origin: left;
+  background: currentColor;
+  border-radius: 3px;
+}
+#skyGuide.release {
+  background: #052d36ed;
+  color: var(--sky-aqua);
+  box-shadow: 0 0 0 1px currentColor;
+}
+#circuit.spray-ready #skyControls button[data-drive='spray'] {
+  background: var(--sky-aqua);
+  color: #082035;
+  box-shadow: 0 0 12px #37fff4ba;
 }
 #skyLimit {
   top: 26%;
@@ -796,6 +860,7 @@ body.sky-mode #game canvas {
     background: #07192bbb;
     pointer-events: auto;
     touch-action: none;
+    -webkit-tap-highlight-color: transparent;
     font-size: 14px;
     border-radius: 50%;
     width: var(--touch);
@@ -907,14 +972,27 @@ body.sky-mode #game canvas {
     text-overflow: ellipsis;
   }
   #skyTarget {
-    display: none !important;
+    display: none;
+  }
+  #circuit[data-track='river'] #skyProgress {
+    width: 114px;
+    padding-block: 4px;
+    line-height: 1.3;
+  }
+  #circuit[data-track='river'] #skyTarget {
+    display: block;
+    float: none;
+    margin-left: 0;
+  }
+  #circuit[data-track='river'] #skyProgress div {
+    margin-top: 4px;
   }
   #skyGuide {
-    top: max(29%, 186px);
+    top: max(24%, 186px);
     font-size: 13px;
   }
   #skyLimit {
-    top: 35%;
+    top: calc(max(24%, 186px) + 43px);
     font-size: 12px;
   }
   #skySpeedo {
@@ -960,8 +1038,12 @@ body.sky-mode #game canvas {
     margin: 5px 0;
   }
   #skyMenu .sky-sub {
-    display: inline-flex;
-    margin-left: 13px;
+    display: none;
+  }
+  #circuit #skyMenu #skySwitch {
+    margin-top: 0;
+    min-height: 34px;
+    padding: 3px 9px;
   }
   #skyMenu .sky-sub span {
     display: none;

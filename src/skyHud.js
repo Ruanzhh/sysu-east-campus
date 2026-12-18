@@ -1,5 +1,6 @@
 import { $ } from './engine.js'
-import { gates, laps, lapLength, routes, section, clamp, deck } from './skyTrack.js'
+import { doubleSpraySkid } from './gtDrive.js'
+import { course, upcoming, laps, section, clamp, deck } from './skyTrack.js'
 import { position, order } from './skyDrive.js'
 import { raceMap } from './skyMap.js'
 import { liveries } from './skyView.js'
@@ -36,12 +37,15 @@ export function skyHud() {
     <div id="skyTrails"></div><div id="skyTags"></div>
     <section id="skyMenu" class="sky-card">
       <div class="sky-brand"><em></em> EAST CAMPUS　/　SKY GP</div>
-      <h1>云上东环</h1>
-      <div class="sky-sub">东校飞车 <span>空中环形赛道</span></div>
-      <div class="sky-spec"><span><strong>${(lapLength / 1000).toFixed(2)}</strong> km / 圈</span>
-        <span><strong>${laps}</strong> 圈</span><span><strong>${gates.length}</strong> 分段</span></div>
+      <div class="sky-heading">
+        <h1 id="skyTrackName"></h1>
+        <button id="skySwitch">换赛道 ⇄<strong id="skyOther"></strong></button>
+      </div>
+      <div class="sky-sub">东校飞车 <span id="skyType"></span></div>
+      <div class="sky-spec"><span><strong id="skyLength"></strong> km / 圈</span>
+        <span><strong>${laps}</strong> 圈</span><span><strong id="skySplits"></strong> 分段</span></div>
       <div id="skyChoice">
-        <p>从中央草坪起步，飞越图书馆。走左侧粉色窄桥抄近道，落地按小喷抢回速度。</p>
+        <p id="skyTips"></p>
         <div class="sky-actions" id="skyCars" role="group" aria-label="参赛座驾">
           <button id="skyGT"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 15 2-6 4-1 4-4h5l3 5 2 2v5h-2M3 13h3m12 0h3M9 16h6"/><circle cx="6.5" cy="16" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>木棉 GT</button>
           <button id="skyX1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 4 6v6l5 5 5-5V9l4-6-9 4-9-4Zm4 7 5 2 5-2m-5 2v4M4 10v5m16-5v5"/></svg>白鹭 X1</button>
@@ -96,11 +100,11 @@ export function skyHud() {
     <button id="skyAtlas" class="sky-card" aria-label="全程路线，点击收起">
       <div class="sky-brand"><em></em> 全程路线 <small>COURSE MAP</small></div>
       <canvas id="skyChart"></canvas>
-      <div id="skyLegend"><span>● 加速</span><span>▲ 飞跃</span><span>━ 捷径</span></div>
+      <div id="skyLegend"><span>● 加速</span><span>▲ 飞跃</span><span id="skyLegendTurn">━ 捷径</span><span id="skyLegendCut">━ 近道</span></div>
       <div id="skyCollapse">点击收起</div>
     </button>
     <section id="skyResults" class="sky-card" hidden>
-      <div class="sky-brand"><em></em> 云上东环　/　FINAL RESULTS</div>
+      <div class="sky-brand"><em></em> <span id="skyRaceName"></span>　/　FINAL RESULTS</div>
       <h2 id="skyTitle"></h2><div id="skyBest"></div>
       <div id="skyTable"></div>
       <div id="skySummary"></div>
@@ -109,7 +113,9 @@ export function skyHud() {
     </section>
   `
   document.body.append(ui)
-  let full,
+  const touch = matchMedia('(pointer: coarse)')
+  let selected,
+    full,
     radar,
     lastMap = 0,
     listing,
@@ -122,6 +128,34 @@ export function skyHud() {
     $('skyLive').append(row)
     live.push(row)
   }
+  function select(track) {
+    if (selected?.id === track) return
+    selected = course(track)
+    const river = selected.id === 'river'
+    ui.dataset.track = selected.id
+    set('skyTrackName', selected.name)
+    set('skyRaceName', selected.name)
+    set('skyOther', course(river ? 'sky' : 'river').name)
+    set(
+      'skyType',
+      river ? '技术赛道 · ' + selected.routes[0].bends.length + ' 弯 · 双层回旋' : '空中环形赛道',
+    )
+    set('skyLength', (selected.lapLength / 1000).toFixed(2))
+    set('skySplits', selected.gates.length)
+    set(
+      'skyTips',
+      river
+        ? touch.matches
+          ? '橙线起漂，自带油门。急弯按住方向，宽弯松方向，青色箭头处收漂双喷。进粉色近道要留氮气。'
+          : '橙线起漂，贴金线过弯，青色箭头处收漂双喷。飞桥后留氮气走左侧近道，或走右侧三连弯。'
+        : '从中央草坪起步，飞越图书馆。走左侧粉色窄桥抄近道，落地按小喷抢回速度。',
+    )
+    set('skyLegendTurn', river ? '━ 发卡' : '━ 捷径')
+    $('skyLegendCut').hidden = !river
+    full = raceMap($('skyChart'), selected)
+    radar = raceMap($('skyRadar'), selected, true)
+    lastMap = 0
+  }
   function show(screen) {
     phase = screen
     ui.hidden = !phase
@@ -129,7 +163,7 @@ export function skyHud() {
     if (!phase) return
     ui.dataset.phase = phase
     $('skyMenu').hidden = phase !== 'menu' && phase !== 'lobby'
-    $('skyChoice').hidden = phase !== 'menu'
+    $('skySwitch').hidden = $('skyChoice').hidden = phase !== 'menu'
     $('skyLobby').hidden = phase !== 'lobby'
     $('skyBack').hidden = phase === 'lobby'
     $('skyDash').hidden = phase !== 'race'
@@ -141,10 +175,7 @@ export function skyHud() {
     set('skyNote', '')
     set('skyRetry', '')
     listing = gridKey = ''
-    if (!full) {
-      full = raceMap($('skyChart'))
-      radar = raceMap($('skyRadar'), true)
-    } else if (!$('skyMenu').hidden) full()
+    if (!$('skyMenu').hidden) full()
   }
   function map(enable) {
     ui.classList.toggle('big-map', enable)
@@ -158,7 +189,7 @@ export function skyHud() {
     set(
       'flightParty',
       waiting
-        ? '东校飞车 · ' + s.drivers.length + ' 人待发车'
+        ? course(s.track).name + ' · ' + s.drivers.length + ' 人待发车'
         : busy
           ? '东校飞车 · 竞速中'
           : '东校飞车 · 好友竞速',
@@ -171,14 +202,14 @@ export function skyHud() {
         : !connected
           ? '创建邀请房间'
           : waiting
-            ? s.drivers.length + ' 人已报名'
+            ? course(s.track).name + ' · ' + s.drivers.length + ' 人'
             : busy
               ? member
                 ? '返回比赛'
                 : '比赛进行中'
               : '2 – 6 人  /  报名',
     )
-    $('skyGT').disabled = $('skyX1').disabled = !!pending
+    $('skySwitch').disabled = $('skyGT').disabled = $('skyX1').disabled = !!pending
     $('skySolo').disabled = !!pending
     $('skyFriends').disabled = !!pending || !!(busy && !member)
     $('skyAgain').disabled = !!pending
@@ -214,21 +245,71 @@ export function skyHud() {
         ? finished
           ? '你已冲线，可以继续观看其他车手。'
           : '联机比赛仍在计时，退出将记为退赛。'
-        : '按住油门和方向键，入弯按 Shift 漂移，松开后按 X 小喷。落地也可小喷。',
+        : selected.id === 'river'
+          ? '急弯按住方向和漂移，宽弯起漂后松方向。贴金线过弯心，青色箭头处松漂移，连按两次小喷。螺旋弯先紧后松，下一处回头弯先松后紧。'
+          : '按住油门和方向键，入弯按 Shift 漂移，松开后按 X 小喷。落地也可小喷。',
     )
     $('skyRestart').hidden = online
     set('skyResume', finished ? '继续观赛' : '继续比赛')
     set('skyRetire', online && !finished ? '确认退赛' : '返回赛道大厅')
   }
-  function guide(c, elapsed, egret) {
+  function cornerGuide(c, b, d) {
+    const g = c.gear
+    const left = b.sign > 0
+    const name =
+      (left ? '左' : '右') +
+      (Math.abs(b.degrees) === 270
+        ? '螺旋'
+        : Math.abs(b.degrees) === 180
+          ? '回头弯'
+          : b.radius < 30
+            ? '急弯'
+            : '弯')
+    const gap = b.start - d
+    if (d < b.turnIn) return name + '　' + Math.ceil(gap) + ' m'
+    if (g.drift !== b.sign) {
+      if (d > b.apex) return ''
+      const key = touch.matches ? (left ? '◀' : '▶') + ' + 漂移' : (left ? 'A' : 'D') + ' + Shift'
+      return name + '　' + key
+    }
+    if (d >= b.release) return releaseHint(c)
+    if (b.radius !== b.exitRadius && d >= b.apex - 6) {
+      return b.radius < b.exitRadius ? '弯道变宽 · 松方向' : '弯道收紧 · 按住方向'
+    }
+    return b.radius < 30 ? '按住方向 · 贴金线' : '松方向 · 保持漂移'
+  }
+  function releaseHint(c) {
+    if (!c.line.clip || c.gear.skid < doubleSpraySkid || c.speed < 14)
+      return touch.matches ? '松漂移 · 回正车头' : '松 Shift · 回正车头'
+    return touch.matches ? '松漂移 · 连点小喷' : '松 Shift · 连按两次 X'
+  }
+  function guide(c, elapsed, egret, road, d, s, b) {
     if (c.recovery) return '正在复位　' + c.recovery.toFixed(1) + ' s'
     if (c.hit > 0.21) return '擦碰护栏　回正方向'
+    if (c.air && c.line && road.id) return '凌波桥 · 瞄准蓝色加速带'
     if (c.air) return (egret ? '掠翼飞行　' : '飞跃　') + c.air.toFixed(2) + ' s'
-    if (c.land || c.gear.sprays) return c.land ? '落地小喷  ·  X' : '小喷 × ' + c.gear.sprays + '  ·  X'
-    const { road, s, d } = position(c)
-    const fork = !road.id && routes.find((r) => r.id && r.entry > s && r.entry - s < 138)
-    if (fork) return '↖ 左侧捷径　' + Math.ceil(fork.entry - s) + ' m'
+    const key = touch.matches ? '' : '  ·  X'
+    if (c.land) return '落地小喷' + key
+    if (c.line?.clip && (!b || d < b.start)) return releaseHint(c)
+    if (b && d >= b.turnIn && (d < b.apex || c.gear.drift)) return cornerGuide(c, b, d)
+    if (c.gear.sprays) return '小喷 × ' + c.gear.sprays + key
+    if (c.line?.flash && c.line.twin && (!b || d < b.start))
+      return c.gear.nitro ? '氮气双喷' : '双喷成功'
+    const gate = road.chutes?.find((g) => d > g.s - 68 && d < g.s + 4)
+    if (gate) return gate.side > 0 ? '◀  靠左穿门' : '靠右穿门  ▶'
+    const fork = road.branches?.find((r) => r.entry > s && r.entry - s < 138)
+    if (fork) {
+      if (c.line) return c.gear.charge >= 1 ? '↖ 左桥用氮气 · 右路三连弯' : '氮气不足 · 走右侧主路'
+      return '↖ 左侧捷径　' + Math.ceil(fork.entry - s) + ' m'
+    }
+    if (c.line && road.id && d < road.jumps[0].s) {
+      if (d < 25) return '凌波桥 · 对准粉色箭头'
+      if (!c.gear.nitro) return touch.matches ? '开氮气 · 飞越断口' : '按 N 开氮气 · 飞越断口'
+      return '起跳目标 130 km/h'
+    }
+    if (b && b.start - d < 95) return cornerGuide(c, b, d)
     const jump = road.jumps.find((j) => j.s > d && j.s - d < 90)
+    if (jump && c.line) return '▲ 飞桥 · 左侧近道需留氮气'
     if (jump) return '▲ 断桥　' + Math.ceil(jump.s - d) + ' m　保持加速'
     if (c.times.length === 1 && elapsed - c.times[0] < 2260) return '最后一圈　' + duration(c.times[0])
     const bend = deck(road, d + Math.max(12, c.speed * 1.12)).curve
@@ -239,7 +320,8 @@ export function skyHud() {
   function update(run, elapsed, focus, now) {
     const me = run.mine.car
     const c = focus.car
-    const { s, road } = position(c)
+    const { s, road, d } = position(c)
+    const b = upcoming(road, d)
     const g = c.gear
     const sorted = run.drivers.slice().sort(order)
     const rank = sorted.indexOf(run.mine) + 1
@@ -248,11 +330,39 @@ export function skyHud() {
     set('skyLap', 'LAP　' + Math.min(me.times.length + 1, laps) + ' / ' + laps)
     set('skyTime', duration(me.finish || Math.min(run.limit, elapsed)))
     set('skySpeed', String(Math.round(c.speed * 3.6)).padStart(3, '0'))
-    const split = section(s)
+    const { gates, lapLength } = selected
+    const split = section(s, gates)
     const next = gates[(split + 1) % gates.length]
     set('skyStage', road.id ? road.name : pad(split + 1) + '　' + gates[split].name)
-    set('skyTarget', '▸　' + (next.s ? next.name : !c.times.length ? '下一圈' : '终点'))
+    set(
+      'skyTarget',
+      b && b.start - d < 90
+        ? '弯　' + pad(b.index + 1) + ' / ' + road.bends.length
+        : '▸　' + (next.s ? next.name : !c.times.length ? '下一圈' : '终点'),
+    )
     $('skyBar').style.width = (c.finish ? 100 : clamp((s / lapLength) * 100, 0, 100)) + '%'
+    const prompt = $('skyGuide')
+    // Show the handoff before the current bend ends. The shortest gap
+    // between two drift entries gives less than half a second to react.
+    const follow = b && (d < b.turnIn && (g.sprays || g.drift) ? b : road.bends[b.index + 1])
+    const preview =
+      follow &&
+      !me.finish &&
+      !c.recovery &&
+      !c.hit &&
+      (follow === b ? b.start - d < 52 : d >= b.turnIn && follow.start - b.end <= 64)
+    const cue = preview ? (follow.sign > 0 ? '接左' : '接右') + ' ' + Math.abs(follow.degrees) + '°' : ''
+    if (prompt.dataset.next !== cue) prompt.dataset.next = cue
+    const leaving = !!(c.line?.clip && (!b || d < b.start))
+    const sliding = !me.finish && !c.hit && (leaving || !!(b && d >= b.turnIn && b.sign === g.drift))
+    prompt.classList.toggle('sliding', sliding)
+    prompt.classList.toggle('release', sliding && (leaving || d >= b.release))
+    if (sliding)
+      prompt.style.setProperty(
+        '--slide',
+        leaving ? 1 : clamp((d - b.turnIn) / (b.release - b.turnIn), 0, 1),
+      )
+    ui.classList.toggle('spray-ready', !!g.sprays)
     set(
       'skyGuide',
       me.finish
@@ -261,7 +371,7 @@ export function skyHud() {
           : '已冲线 · 观赛 ' + focus.name
         : elapsed < 0
           ? (focus.egret ? '白鹭 X1' : '木棉 GT') + ' · 按住油门准备发车'
-          : guide(c, elapsed, focus.egret),
+          : guide(c, elapsed, focus.egret, road, d, s, b),
     )
     set('skyFlag', elapsed < 0 ? Math.min(3, Math.ceil(-elapsed / 1000)) : elapsed < 850 ? 'GO!' : '')
     const left = Math.max(0, Math.ceil((run.limit - elapsed) / 1000))
@@ -273,17 +383,21 @@ export function skyHud() {
     ui.classList.toggle('flying', !!c.air)
     set(
       'skyState',
-      g.nitro
-        ? '氮气 ' + g.nitro.toFixed(1) + ' s'
-        : c.rush
-          ? '加速带'
-          : g.boost
-            ? '小喷推进'
-            : g.drift
-              ? '漂移集气'
-              : g.charge >= 1
-                ? '氮气就绪'
-                : '',
+      c.line?.flash
+        ? (c.line.tight ? '贴弯' : '收漂') + (c.line.chain > 1 ? ' · ' + c.line.chain + ' 连漂' : '成功')
+        : c.line?.clip === 2
+          ? '贴弯集气'
+          : g.nitro
+            ? '氮气 ' + g.nitro.toFixed(1) + ' s'
+            : c.rush
+              ? '加速带'
+              : g.boost
+                ? '小喷推进'
+                : g.drift
+                  ? '漂移集气'
+                  : g.charge >= 1
+                    ? '氮气就绪'
+                    : '',
     )
     const key = sorted.map((d) => d.id + '.' + d.out).join(',')
     for (let i = 0; i < live.length; i++) {
@@ -325,7 +439,7 @@ export function skyHud() {
     let best = 0
     if (me.finish)
       try {
-        const key = 'east_sky_circuit_01'
+        const key = me.track === 'river' ? 'east_sky_river_01' : 'east_sky_circuit_01'
         best = Number(localStorage.getItem(key)) || 0
         if (!best || best > me.finish) localStorage.setItem(key, String(me.finish))
       } catch {}
@@ -369,16 +483,27 @@ export function skyHud() {
     })
     set(
       'skySummary',
-      '飞跃 ' +
-        me.launches +
-        ' 次　·　捷径 ' +
-        me.cuts +
-        ' 次　·　加速带 ' +
-        me.pads +
-        ' 次　·　复位 ' +
-        me.resets +
-        ' 次',
+      me.line
+        ? '有效漂移 ' +
+            me.line.clean +
+            '　·　贴弯 ' +
+            me.line.perfect +
+            '　·　双喷 ' +
+            me.line.twins +
+            '　·　最长连漂 ' +
+            me.line.longest +
+            ' 弯　·　近道 ' +
+            me.cuts
+        : '飞跃 ' +
+            me.launches +
+            ' 次　·　捷径 ' +
+            me.cuts +
+            ' 次　·　加速带 ' +
+            me.pads +
+            ' 次　·　复位 ' +
+            me.resets +
+            ' 次',
     )
   }
-  return { ui, show, map, room, prompt, update, results }
+  return { ui, select, show, map, room, prompt, update, results }
 }

@@ -1,16 +1,5 @@
 import { T, cube, sign, paintedTexture } from './engine.js'
-import {
-  routes,
-  deck,
-  offset,
-  gapAt,
-  widthAt,
-  leftAt,
-  halfWidth,
-  splitLane,
-  gates,
-  lapLength,
-} from './skyTrack.js'
+import { deck, offset, gapAt, widthAt, leftAt, splitLane, insideLine } from './skyTrack.js'
 
 const ink = 0x12253c,
   slate = 0x314566,
@@ -21,7 +10,6 @@ const ink = 0x12253c,
   ice = 0x43d7ff,
   pink = 0xff479a
 const { sin, cos, PI, abs, min, floor } = Math
-const main = routes[0]
 
 // Unlit lane markings keep their colour even when they pass under a gantry.
 // Bake a short run of triangles at a time for frustum culling along bends.
@@ -86,7 +74,9 @@ function at(p, x, h, z = 0) {
   a[2] += z * cos(p.yaw)
   return a
 }
-export function buildSkyRoad(root) {
+export function buildSkyRoad(root, { routes, gates, lapLength }) {
+  const main = routes[0]
+  const river = !!main.bends
   const paint = strip(root, new T.MeshBasicMaterial({ side: T.DoubleSide, vertexColors: true }))
   const surface = strip(root, tarmac())
   const { quad } = paint,
@@ -134,7 +124,7 @@ export function buildSkyRoad(root) {
       )
   }
   function road(r) {
-    const accent = r.id ? pink : mint
+    const accent = r.id ? pink : river ? 0xffb23d : mint
     const samples = [0, r.length]
     for (let i = 1; i * 1.5 < r.length; i++) samples.push(i * 1.5)
     for (const j of r.jumps) samples.push(j.s - j.run, j.s, j.s + j.gap)
@@ -153,8 +143,8 @@ export function buildSkyRoad(root) {
       const pad = r.pads.find((p) => m > p.s && m < p.s + p.length)
       const fork = !r.id && routes.some((v) => v.id && m >= v.entry && m < v.exit)
       // The left edge at the precise split has two one-sided limits.
-      const l = fork ? leftAt(r, d) : widthAt(r, d),
-        u = fork ? leftAt(r, e) : widthAt(r, e)
+      const l = leftAt(r, d, fork),
+        u = leftAt(r, e, fork)
       const w = widthAt(r, d),
         v = widthAt(r, e)
       surface.quad(
@@ -162,7 +152,7 @@ export function buildSkyRoad(root) {
         offset(b, -v),
         offset(b, u),
         offset(a, l),
-        ramp ? 0x626079 : r.id ? 0x795c84 : 0x576680,
+        ramp ? 0x626079 : r.id ? 0x795c84 : river ? 0x404361 : 0x576680,
         d / 15,
         e / 15,
       )
@@ -204,13 +194,21 @@ export function buildSkyRoad(root) {
             gold,
           )
         }
-        if (!r.id && !ramp && !pad && floor(m / 4.5) % 2 && abs(s) > 5.2 && abs(t) > 5.2)
+        if (
+          !r.id &&
+          !ramp &&
+          !pad &&
+          !(river && abs(a.curve) > 0.006) &&
+          floor(m / 4.5) % 2 &&
+          abs(s) > 5.2 &&
+          abs(t) > 5.2
+        )
           mark(3.6 * side, 3.6 * side, 3.74 * side, 3.74 * side, 0.024, 0xbccfe2)
         if (ramp) line(1.35, 1.69, 0.031, gold)
       }
       if (pad) {
         const { x, half } = pad
-        const span = min(half, w - 0.88)
+        const span = min(half, min(w + x, l - x) - 0.88)
         mark(x - span, x - span, x + span, x + span, 0.042, 0x008ad9)
         for (const side of [-1, 1])
           mark(
@@ -242,7 +240,8 @@ export function buildSkyRoad(root) {
           block(p, out + k * 0.24, 2.36, 0, 0.42, 0.11, 0.42, pearl)
         }
       }
-      if ((s - 2) % 48 === 0) {
+      // Leave the road beneath the upper deck clear of columns.
+      if ((s - 2) % 48 === 0 && (!r.overpass || abs(s - r.overpass.end - 9) > 26)) {
         const w = r.id ? 4.3 : 7.3
         block(p, 0, -p.y / 2 - 0.6, 0, 2.15, p.y, 2.5, 0x8997a8)
         for (const side of [-1, 1]) pole(at(p, 0, -10, 0), at(p, side * w, -1.7), 1.32, 0x9eb6c5)
@@ -251,7 +250,7 @@ export function buildSkyRoad(root) {
     }
     for (const pad of r.pads) {
       const { s, x, half } = pad,
-        w = min(half, widthAt(r, s) - 0.9)
+        w = min(half, min(widthAt(r, s) + x, leftAt(r, s) - x) - 0.9)
       const n = w > 6 ? 3 : 1
       for (let i = 0; i < n; i++) {
         const lane = x + ((i - (n - 1) / 2) * 2 * w) / n
@@ -321,13 +320,196 @@ export function buildSkyRoad(root) {
     }
   }
 
+  function driftCorner(b, i) {
+    const { start, turnIn, apex, release, end, sign, radius, degrees } = b
+    const w = main.width
+    const hairpin = abs(degrees) === 180,
+      spiral = abs(degrees) === 270
+    const dir = sign > 0 ? '左' : '右'
+    const approach = start - min(25, (start - (main.bends[i - 1]?.end || 0)) * 0.4)
+    const pre = deck(main, approach)
+    // Where the left edge splits into the bridge, keep the main-road
+    // instruction on the right so it cannot mask the bridge's launch cue.
+    const outside = (leftAt(main, approach) < w ? -1 : -sign) * (w + 0.23)
+    const label =
+      dir +
+      (spiral
+        ? '螺旋'
+        : b.exitRadius < radius
+          ? '收紧'
+          : hairpin
+            ? '回头'
+            : radius < 30
+              ? '急弯'
+              : '宽弯')
+    // Keep the sign clear of the preceding bend in a rapid chicane.
+    block(pre, outside, 2.4, 0, 0.39, 6.5, 0.36, ink)
+    block(pre, outside, 4.16, 0, 5.9, 2.94, 0.88, ink)
+    for (const h of [2.76, 5.56]) block(pre, outside, h, -0.45, 5.86, 0.14, 0.13, orange)
+    board(pre, outside, 4.16, 5.68, 2.57, (ctx) => {
+      const { width: u, height: v } = ctx.canvas
+      ctx.fillStyle = '#ff653f'
+      ctx.fillRect(0, 0, u * 0.34, v)
+      ctx.fillStyle = '#fff9e9'
+      ctx.font = 'italic 900 ' + floor(v * 0.49) + 'px sans-serif'
+      ctx.fillText(String(i + 1).padStart(2, '0'), u * 0.17, v * 0.54, u * 0.29)
+      ctx.font = '900 ' + floor(v * 0.34) + 'px sans-serif'
+      ctx.fillText(label, u * 0.67, v * 0.36, u * 0.6)
+      ctx.fillStyle = '#ffb556'
+      ctx.font = '900 ' + floor(v * 0.25) + 'px Arial'
+      ctx.fillText(
+        abs(degrees) + '° / ' + (spiral ? 'R' + radius + '→' + b.exitRadius : radius + ' m'),
+        u * 0.67,
+        v * 0.75,
+        u * 0.61,
+      )
+    })
+    for (const d of [turnIn, turnIn + 3.5, turnIn + 7]) {
+      // Staggered aprons point towards the apex, visible from all three lanes.
+      const p = deck(main, d)
+      for (let k = -3; k <= 3; k++) {
+        const x = k * 2.1
+        quad(
+          at(p, x - 0.76, 0.058, 0),
+          at(p, x - 0.76, 0.058, 0.58),
+          at(p, x + 0.76, 0.058, 0.58 + sign * 0.67),
+          at(p, x + 0.76, 0.058, sign * 0.67),
+          orange,
+        )
+      }
+    }
+    const edge = (d, x, y) => offset(deck(main, d), x, y)
+    const arc = (d, e, x, x1, h, c) =>
+      quad(edge(d, x, h), edge(e, x, h), edge(e, x1, h), edge(d, x1, h), c)
+    const out = -sign * (w + 0.02)
+    const count = Math.ceil((end - start) / 3.2)
+    const step = (end - start) / count
+    for (let n = 0; n < count; n++) {
+      const d = start + n * step,
+        e = d + step,
+        mid = d + step * 0.5
+      const hue = mid > release ? mint : orange
+      const wall = (h, k, c) =>
+        quad(edge(d, out, h), edge(e, out, h), edge(e, out, k), edge(d, out, k), c)
+      wall(1.15, 3.25, ink)
+      wall(3.25, 3.42, hue)
+      const face = out + sign * 0.06
+      for (const side of [1, -1]) {
+        const y = 2.2 + side * 0.85
+        quad(
+          edge(d, face, y),
+          edge(mid, face, y),
+          edge(e, face, 2.2),
+          edge(mid, face, 2.2),
+          n % 2 ? hue : pearl,
+        )
+      }
+      const p = deck(main, d)
+      if (n % 3 === 0) {
+        block(p, out - sign * 0.26, 2.12, 0, 0.38, 4.9, 0.52, slate)
+        block(p, out - sign * 0.26, 4.48, 0, 0.49, 0.32, 0.65, pearl)
+      }
+      if (abs(mid - apex) < 10) {
+        // An amber inner apron marks the scoring line. Slice through the
+        // banked road at the same density as the deck to avoid floating paint.
+        for (let k = 0; k < 3; k++) {
+          const from = d + (k * step) / 3,
+            to = from + step / 3
+          arc(from, to, sign * insideLine, sign * (insideLine + 0.24), 0.083, gold)
+          arc(from, to, sign * (w - 2.3), sign * (w - 1.27), 0.081, n % 2 ? gold : orange)
+        }
+      }
+      if (mid > release) {
+        arc(d, mid, -sign * (w - 1.28), -sign * (w - 1.76), 0.092, mint)
+        arc(mid, e, -sign * (w - 1.28), -sign * (w - 1.76), 0.092, mint)
+      }
+    }
+    for (const k of [-1, 1]) {
+      const q = deck(main, release)
+      block(q, k * (w + 0.32), 2.62, 0, 0.46, 6.55, 0.5, ink)
+      block(q, k * (w + 0.32), 3.68, -0.32, 0.3, 3.52, 0.24, mint)
+    }
+    for (let d = release; d < end - 2; d += 4.5) chevron(main, d, 0, 1.23, mint, 0.108, 1.1)
+    // An illuminated number tower occupies the island of each hairpin.
+    if (hairpin || spiral) {
+      const island = deck(main, apex)
+      island.bank = 0
+      for (let n = 0; n < 12; n++) {
+        const a = (n * PI) / 6
+        const [x, y, z] = at(island, sign * radius + 5 * sin(a), 0, 5 * cos(a))
+        const post = { x, y, z, yaw: island.yaw + a, bank: 0 }
+        const high = spiral ? 30 : 9.8
+        block(post, 0, (high - y) / 2, 0, 2.55, high + y, 0.61, n % 2 ? ink : slate)
+        if (spiral) block(post, 0, 14, 0.34, 0.41, 26, 0.3, n % 2 ? mint : pink)
+        for (const h of [high - 3.1, high - 1.5, high])
+          block(post, 0, h, 0, 2.83, 0.5, 0.97, h === high ? pearl : spiral ? pink : orange)
+      }
+      board(
+        island,
+        sign * (radius - 6),
+        4,
+        5.5,
+        3.6,
+        spiral ? '270°' : String(i + 1).padStart(2, '0'),
+        spiral ? '#cb286b' : '#ff5127',
+        '#fff',
+        (sign * PI) / 2,
+      )
+    }
+    paint.flush()
+  }
+  if (river) {
+    main.bends.forEach(driftCorner)
+    for (const { s, side } of main.chutes) {
+      const p = deck(main, s)
+      // The solid red half sits entirely behind the taper in the road mesh.
+      block(p, -side * 4.65, 1.64, 0, 8.36, 5.2, 0.88, ink)
+      for (const h of [0.38, 4.05]) block(p, -side * 4.65, h, -0.71, 8.4, 0.26, 0.34, orange)
+      board(p, -side * 4.65, 2.25, 7.98, 2.66, side > 0 ? '◀  靠左' : '靠右  ▶', '#b32c28')
+      for (let i = 0; i < 6; i++) {
+        const d = s - 31 + i * 5
+        chevron(main, d, side * 4.37, 2.42, i % 2 ? pearl : mint, 0.08)
+      }
+    }
+    // A descending covered gallery frames the last two lane changes.
+    for (let j = 0; j < 15; j++) {
+      const d = lapLength - 146 + j * 9.1
+      const p = deck(main, d),
+        q = deck(main, d + 9.1)
+      const hue = j < 8 ? 0xff7540 : 0x44eacc
+      for (const side of [-1, 1]) {
+        const x = side * 9.5
+        block(p, x, 3.9, 0, 0.7, 10.4, 0.96, slate)
+        pole(at(p, x, 6.1), at(p, x * 0.68, 9.25), 0.8, ink)
+        pole(at(p, x * 0.97, 1, -0.46), at(p, x * 0.97, 6.25, -0.46), 0.27, hue)
+        pole(at(p, x * 0.66, 9.15), at(q, x * 0.66, 9.15), 0.24, hue)
+        quad(at(p, x, 1), at(q, x, 1), at(q, x, 4.8), at(p, x, 4.8), ink)
+        if (j % 3 !== 1) quad(at(p, x, 9.6), at(q, x, 9.6), at(q, 0, 9.6), at(p, 0, 9.6), ink)
+      }
+      block(p, 0, 9.42, 0, 19.9, 0.55, 1.12, slate)
+      block(p, 0, 9.1, -0.36, 8.6, 0.16, 0.37, pearl)
+    }
+    paint.flush()
+    // The start straight passes through a line of cantilevered river lanterns.
+    for (let i = 0; i < 6; i++) {
+      const q = deck(main, 32 + i * 8)
+      for (const k of [-1, 1]) {
+        block(q, k * 9.5, 4, 0, 0.45, 10, 0.62, ink)
+        block(q, k * 8.26, 8.7, 0, 3.1, 0.42, 0.6, slate)
+        block(q, k * 7.08, 7.45, 0, 0.91, 1.99, 0.93, orange)
+        block(q, k * 7.08, 7.45, 0, 0.95, 1.5, 0.96, gold)
+        for (const h of [6.48, 8.47]) block(q, k * 7.08, h, 0, 1.09, 0.17, 1.08, ink)
+      }
+    }
+  }
+
   function arch(d, name, number, isStart) {
     const p = deck(main, d)
     p.bank = 0
     const top = isStart ? 7.8 : 8
     const color = isStart ? orange : mint
     for (const k of [-1, 1]) {
-      const x = k * 11.9
+      const x = k * (main.width + 1.1)
       block(p, x, top / 2 - 1, 0, 1.24, top + 4, 1.64, ink)
       pole(at(p, x, top - 4), at(p, k * 7.5, top), 0.74, slate)
       block(p, x, top * 0.44, -0.89, 0.61, top * 0.68, 0.18, color)
@@ -349,7 +531,11 @@ export function buildSkyRoad(root) {
       ctx.font = 'italic 900 ' + floor(h * 0.56) + 'px sans-serif'
       ctx.fillStyle = '#fff'
       ctx.fillText(
-        isStart ? '东 校 飞 车  /  SKY  GP' : '0' + number + '   /   ' + name,
+        isStart
+          ? river
+            ? '谷 河 回 旋  /  DRIFT'
+            : '东 校 飞 车  /  SKY  GP'
+          : String(number).padStart(2, '0') + '   /   ' + name,
         w / 2,
         h * 0.55,
         w * 0.65,
@@ -360,8 +546,16 @@ export function buildSkyRoad(root) {
   gates.forEach((g, i) => arch(i ? g.s : 22, g.name, i, i === 0))
   for (let row = 0; row < 3; row++)
     for (let i = 0; i < 24; i++) {
-      const x = (i - 12) * 0.9
-      band(main, row * 0.92, row * 0.92 + 0.92, x, x + 0.9, 0.044, (row + i) % 2 ? ink : pearl)
+      const x = ((i - 12) * main.width) / 12
+      band(
+        main,
+        row * 0.92,
+        row * 0.92 + 0.92,
+        x,
+        x + main.width / 12,
+        0.044,
+        (row + i) % 2 ? ink : pearl,
+      )
     }
   for (const lane of [-4.4, 0, 4.4])
     for (const d of [lapLength - 2.5, lapLength - 8.5]) {
@@ -380,11 +574,11 @@ export function buildSkyRoad(root) {
   paint.flush()
   for (const r of routes.slice(1)) {
     // Long painted lead-in and goalposts make the branch a driving choice.
-    const x = (splitLane + halfWidth) / 2
+    const x = (splitLane + main.width) / 2
     for (let i = 0; i < 20; i++) {
       const d = r.entry - 60 + i * 3
       band(main, d, d + 3, splitLane, splitLane + 0.17, 0.05, pink)
-      if (i % 2 === 1) chevron(main, d, x, 2.85, pink, 0.075)
+      if (i % 2 === 1) chevron(main, d, x, river ? 2.38 : 2.85, pink, 0.075)
     }
     const p = deck(main, r.entry)
     for (const side of [-1, 1]) {
@@ -392,9 +586,28 @@ export function buildSkyRoad(root) {
       block(p, u, 3, 0, 0.43, 6.6, 0.64, ink)
       block(p, u, 3, -0.35, 0.19, 6.2, 0.07, pink)
     }
-    block(p, x, 6.6, 0, 9.3, 2.12, 0.88, ink)
-    board(p, x, 6.6, 9.1, 1.84, '↖  ' + r.name + ' · 捷径', '#ce236d')
-    board(p, -4.7, 5.7, 8, 1.56, '↑  东校环线', '#12304a')
+    const span = main.width - splitLane + 0.6
+    block(p, x, 6.6, 0, span, 2.12, 0.88, ink)
+    board(
+      p,
+      x,
+      6.6,
+      span - 0.2,
+      1.84,
+      river ? '↖ 凌波桥 · 留氮气' : '↖  ' + r.name + ' · 捷径',
+      '#ce236d',
+    )
+    board(p, -4.7, 5.7, 8, 1.56, river ? '↑ 连环弯' : '↑  东校环线', '#12304a')
+    if (river) {
+      const q = deck(r, 40)
+      for (const k of [-1, 1]) {
+        block(q, k * 4.53, 2.6, 0, 0.35, 7.6, 0.5, ink)
+        block(q, k * 4.53, 2.6, -0.32, 0.19, 6, 0.15, pink)
+      }
+      block(q, 0, 6.3, 0, 9.44, 2.12, 0.92, ink)
+      board(q, 0, 6.3, 9, 1.85, '开氮气  /  断口 50 m', '#af2365')
+      for (let d = 34; d < 53; d += 4.5) chevron(r, d, 0, 2.58, pink, 0.08)
+    }
     for (const u of [-8.48, -0.9]) block(p, u, 6.9, 0, 0.15, 2.52, 0.18, slate)
     // Tie the right sign to the left gate.
     block(p, -3.5, 8.15, 0, 11.92, 0.28, 0.4, slate)
@@ -403,7 +616,10 @@ export function buildSkyRoad(root) {
 
   // Cable pylons frame the long climbs. Keep the cross beams outside the
   // flight paths, and leave the centre clear for an unobstructed chase view.
-  for (const d of [46, main.marks[5], main.marks[11], main.marks[20], main.marks[24]]) {
+  const pylons = river
+    ? [main.jumps[0].s - 37]
+    : [46, main.marks[5], main.marks[11], main.marks[20], main.marks[24]]
+  for (const d of pylons) {
     const p = deck(main, d)
     p.bank = 0
     for (const k of [-1, 1]) {

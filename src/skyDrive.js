@@ -1,9 +1,8 @@
 import { gearbox, driveGT, useNitro, spray, skidDistance, hitBarrier } from './gtDrive.js'
 import {
-  routes,
-  gates,
-  finishDistance,
-  lapLength,
+  course,
+  upcoming,
+  insideLine,
   localMetres,
   courseDistance,
   deck,
@@ -35,10 +34,26 @@ export const raceLimit = 330000
 export const finishWindow = 35000
 const dt = 1 / hz
 const { abs, cos, sin, exp, max, min, atan, floor } = Math
-export function gridCar(index) {
+export function gridCar(index, track = 'sky') {
   // A three-wide staggered grid, clear of the finish line and first pad.
   return {
     tick: 0,
+    track,
+    line:
+      track === 'river'
+        ? {
+            last: -1,
+            clip: 0,
+            clean: 0,
+            perfect: 0,
+            chain: 0,
+            longest: 0,
+            twins: 0,
+            twin: false,
+            flash: 0,
+            tight: false,
+          }
+        : null,
     distance: -6 * floor(index / 3),
     lane: [0, 4.4, -4.4][index % 3],
     direction: 0,
@@ -63,9 +78,10 @@ export function gridCar(index) {
   }
 }
 export function along(c) {
-  return c.distance < 0 ? c.distance : c.distance % lapLength
+  return c.distance < 0 ? c.distance : c.distance % course(c.track).lapLength
 }
 export function position(c) {
+  const { routes, lapLength } = course(c.track)
   const road = routes[c.road],
     s = along(c)
   const d = localMetres(road, s)
@@ -96,16 +112,85 @@ export function order(a, b) {
 // A reset never grants progress. Failed jumps return far enough back to
 // accelerate and use the pad again. Recovery consumes race time.
 function reset(c, road, jump) {
-  const checkpoint = section(along(c))
+  const { gates, lapLength } = course(c.track)
+  const checkpoint = section(along(c), gates)
+  spoil(c)
   const lap = max(0, floor(c.distance / lapLength))
-  const back = jump ? courseDistance(road, jump.s - 94) : along(c) - 9
-  const limit = road.id ? road.entry + 0.1 : gates[checkpoint].s
+  const retryFork = road.id && c.line
+  if (retryFork) c.road = 0
+  const back = retryFork ? road.entry - 51 : jump ? courseDistance(road, jump.s - 94) : along(c) - 9
+  const limit = road.id && !retryFork ? road.entry + 0.1 : gates[checkpoint].s
   c.distance = min(c.distance, lap * lapLength + max(limit, back))
   c.recovery = 1.35
   c.speed = c.direction = c.lane = c.land = c.air = c.vy = c.rush = c.hit = 0
   hitBarrier(c.gear)
   c.resets++
 }
+// The river course has no automatic apex steering. Grip is limited by
+// lateral acceleration, a slide trades top speed for a tighter turning circle.
+// Feathering the steering while holding Shift opens the radius again.
+function riverMotion(c, steer, gas, grade, speed) {
+  const g = c.gear
+  if (g.drift && gas && !c.rush) {
+    const cruise = 29 + (g.nitro ? 5 : 0) + (g.boost ? 3 : 0) - grade * 20
+    speed = c.speed + clamp(cruise - c.speed, -15 * dt, 10 * dt)
+  }
+  const grip = min(speed / 16.5, 20 / max(1, speed))
+  const spin = g.drift ? g.drift * min(1.76, speed / 20.5) * (steer ? 1 : 0.5) : g.steer * grip
+  const yaw = spin * dt
+  return { speed, yaw }
+}
+
+function spoil(c) {
+  if (!c.line) return
+  const l = c.line
+  l.chain = l.clip = l.flash = 0
+}
+
+// One judgement per physical apex, even after a reset. Require a sustained
+// slide in the correct direction through the apex, followed by a release.
+function scoreCorner(c, road, d, nextD, oldDir, wall) {
+  const line = c.line
+  const g = c.gear
+  if (wall) spoil(c)
+  if (c.air || road.id) return
+  const index = road.bends.findIndex((b) => d >= b.start - 1 && d < b.end + 14)
+  if (index < 0) {
+    if (line.clip) spoil(c)
+    return
+  }
+  const b = road.bends[index]
+  const serial = index + floor(max(0, c.distance) / road.length) * road.bends.length
+  if (wall) {
+    if (d >= b.start) line.last = max(line.last, serial)
+    return
+  }
+  if (d < b.apex && nextD >= b.apex && serial > line.last) {
+    if (line.last !== serial - 1 || line.clip) spoil(c)
+    line.last = serial
+    if (g.drift === b.sign && g.skid > 3.5 && c.speed >= 15 && c.hit <= 0) {
+      line.clip = c.lane * b.sign >= insideLine ? 2 : 1
+    } else spoil(c)
+  }
+  if (!line.clip || line.last !== serial || !oldDir || g.drift) return
+  if (g.brake || d < b.apex + (b.end - b.apex) * 0.27 || c.speed < 14 || (!g.sprays && !g.boost)) {
+    spoil(c)
+    return
+  }
+  line.clean++
+  line.chain++
+  line.longest = max(line.longest, line.chain)
+  line.flash = 1.4
+  line.twin = false
+  line.tight = line.clip === 2
+  line.clip = 0
+  if (line.tight) {
+    line.perfect++
+    g.charge = min(2, g.charge + 0.46)
+    if (g.sprays === 2) g.window = 1.5
+  }
+}
+
 function nextTick(c, mask) {
   const edge = mask & ~c.mask
   c.mask = mask
@@ -113,6 +198,7 @@ function nextTick(c, mask) {
     c.recovery = max(0, c.recovery - dt)
     return
   }
+  const { routes, gates, lapLength, finishDistance } = course(c.track)
   const { road, s, d, p } = position(c)
   if (edge & buttons.recover) {
     reset(
@@ -129,12 +215,21 @@ function nextTick(c, mask) {
   c.rush = brake ? 0 : max(0, c.rush - dt)
   c.land = max(0, c.land - dt)
   c.hit = max(0, c.hit - dt)
+  const oldDir = g.drift
+  if (c.line) c.line.flash = max(0, c.line.flash - dt)
   if (edge & buttons.nitro) useNitro(g, c.speed)
-  if (edge & (buttons.spray | buttons.gas)) spray(g)
+  if (edge & (buttons.spray | buttons.gas)) {
+    const second = g.sprays === 1 && g.boost > 0
+    if (spray(g) && second && c.line?.flash && !c.line.twin) {
+      c.line.twins++
+      c.line.twin = true
+      if (c.line.tight) c.speed = min(52, c.speed + 4)
+    }
+  }
   const before = g.slip
   const lip = road.jumps.find((j) => d <= j.s && d > j.s - 1)
   const grade = c.air || d < 0 ? 0 : lip ? p.y - deck(road, d - 1).y : deck(road, d + 1).y - p.y
-  const { speed, yaw } = driveGT(
+  let { speed, yaw } = driveGT(
     g,
     dt,
     c.speed,
@@ -143,6 +238,11 @@ function nextTick(c, mask) {
     false,
     -atan(grade),
   )
+  if (c.line && !c.air) {
+    const motion = riverMotion(c, steer, gas, grade, speed)
+    speed = motion.speed
+    yaw = motion.yaw
+  }
   if (!c.air) {
     c.speed = c.rush ? min(g.nitro ? 59 : 52, max(speed, c.speed + dt * 16)) : speed
   } else {
@@ -151,22 +251,23 @@ function nextTick(c, mask) {
     c.speed = max(0, c.speed + (g.nitro ? 5 : -0.7) * dt)
   }
   const travel = c.speed * dt
-  const steerYaw = yaw - (g.slip - before)
+  const steerYaw = c.line && !c.air ? yaw : yaw - (g.slip - before)
   c.direction = clamp(
     c.direction * exp(-dt * (c.air ? 1.75 : 3.45)) +
       steerYaw * (c.air ? 0.35 : 1) -
-      p.curve * travel * (c.air ? 0.56 : 0.69),
+      p.curve * travel * (c.air ? 0.56 : c.line ? 0.96 / clamp(1 - p.curve * c.lane, 0.76, 1.24) : 0.69),
     -0.86,
     0.86,
   )
   const forward = max(0, (cos(c.direction) * travel) / clamp(1 - p.curve * c.lane, 0.78, 1.24))
   const nextD = d + forward
   let lane = c.lane + sin(c.direction) * travel
-  const left = leftAt(road, d)
-  const limit = (lane > 0 ? left : widthAt(road, nextD)) - 1.18
-  if (!c.air && abs(lane) > limit) {
-    const j = Math.sign(lane)
-    lane = limit * j
+  const left = leftAt(road, d) - 1.18
+  const right = 1.18 - widthAt(road, nextD)
+  const wall = !c.air && (lane > left || lane < right)
+  if (wall) {
+    const j = lane > left ? 1 : -1
+    lane = clamp(lane, right, left)
     if (c.hit <= 0 && j * c.direction > 0.092) {
       c.speed *= 0.67
       c.rush = 0
@@ -174,9 +275,9 @@ function nextTick(c, mask) {
       hitBarrier(g)
     }
     if (j * c.direction > 0) c.direction = 0
-    c.speed *= exp(-dt * 1.13)
-  } else if (!c.air) {
-    skidDistance(g, travel)
+    c.speed *= exp(-dt * (c.line ? 1.87 : 1.13))
+  } else if (!c.air && (!c.line || g.drift * p.curve > 0)) {
+    skidDistance(g, travel, c.line ? 44 : undefined)
   }
   const next = nextD < 0 ? deck(road, lapLength + nextD) : deck(road, nextD)
   const ground = next.y + lane * next.bank
@@ -201,7 +302,10 @@ function nextTick(c, mask) {
     c.vy -= 26 * dt
     c.y += c.vy * dt
     const gap = gapAt(road, nextD)
-    if (c.y < ground - 1.4 || (c.vy < 0 && c.y <= ground && !gap && abs(lane) > limit + 1.8)) {
+    if (
+      c.y < ground - 1.4 ||
+      (c.vy < 0 && c.y <= ground && !gap && (lane > left + 1.8 || lane < right - 1.8))
+    ) {
       reset(
         c,
         road,
@@ -212,12 +316,20 @@ function nextTick(c, mask) {
     if (c.vy < 0 && !gap && c.y <= ground) {
       c.land = 0.51
       c.air = c.vy = 0
-      lane = clamp(lane, -limit, limit)
+      lane = clamp(lane, right, left)
       g.window = 1.12
       g.sprays = max(g.sprays, 1)
     }
   }
   c.lane = lane
+  if (c.line) {
+    const clean = c.line.clean
+    scoreCorner(c, road, d, nextD, oldDir, wall)
+    // A partial slide still earns the normal recovery boost. Linking
+    // two requires a clean release, including a tap queued on that frame.
+    if (oldDir && !g.drift && clean === c.line.clean && !c.land)
+      g.sprays = min(g.sprays, g.boost ? 0 : 1)
+  }
   const previous = c.distance
   c.distance += forward / road.scale
   const nextS = s + forward / road.scale
@@ -225,13 +337,14 @@ function nextTick(c, mask) {
     for (const r of routes.slice(1)) {
       if (s < r.entry && nextS >= r.entry && lane >= splitLane) {
         c.road = r.id
-        c.lane -= branchCentre
-        c.cuts++
+        c.lane -= r.centre ?? branchCentre
+        if (!c.line) c.cuts++
       }
     }
   } else if (nextS >= road.exit) {
     c.road = 0
-    c.lane += branchCentre
+    c.lane += road.centre ?? branchCentre
+    if (c.line) c.cuts++
   }
   // A finish or a gate can only be reached by traversing its preceding
   // ribbon. Both paths reunite before the next mandatory split.
@@ -261,7 +374,38 @@ export function stepCar(c, mask) {
 
 // The practice rivals use the same accelerator, steering and drift inputs
 // as a human. They never receive a distance or grip advantage.
+function riverRival(c, style) {
+  const { road, d } = position(c)
+  // Leave an observable gap between decisions rather than steering on every frame.
+  if (c.tick % 6) return c.mask
+  const b = upcoming(road, d)
+  let input = buttons.gas
+  const v = c.speed
+  const turn = b && d >= b.start - Math.max(4, v * (b.radius <= 21 ? 0.26 : 0.19))
+  const want = turn && style < 2 && (style === 0 || b.radius < 31)
+  const bend = deck(road, d + clamp(v * 0.16, 1, 7))
+  const anticipate = b && b.start - d < 70
+  const q = b ? (d - b.start) / (b.end - b.start) : 0
+  let target = turn ? b.sign * (1.65 + 1.6 * Math.sin(q * Math.PI)) : anticipate ? -b.sign * 2.1 : 0
+  const gate = road.chutes?.find((g) => d > g.s - 69 && d < g.s + 5)
+  if (gate && !turn) target = gate.side * 4.45
+  const cut = road.branches?.[0]
+  if (cut && d > cut.entry - 240 && d <= cut.entry)
+    target = style === 1 && c.gear.charge >= 1 ? cut.centre : -2.5
+  if (road.id && d > 35 && d < 75) input |= buttons.nitro
+  const delta = (target - c.lane) * 0.072 - c.direction + (bend.curve * v * 0.96) / 3.45
+  if (want && q < 0.94 && (!c.gear.locked || c.gear.drift)) {
+    input |= buttons.drift
+    if (!c.gear.drift || delta * b.sign > 0.23) input |= b.sign > 0 ? buttons.left : buttons.right
+  } else if (Math.abs(delta) > 0.04) input |= delta > 0 ? buttons.left : buttons.right
+  if (c.gear.sprays && (!c.gear.boost || c.gear.boost < 0.33)) input |= buttons.spray
+  if (style === 0 && v > 17 && c.gear.charge >= 1 && !c.rush && b && b.start - d > 58)
+    input |= buttons.nitro
+  return input
+}
 export function rival(car, style) {
+  if (car.line) return riverRival(car, style)
+  const { routes } = course(car.track)
   const { road, d, s } = position(car)
   const aiming = routes.find((r) => r.id && r.entry > s && r.entry - s < 105)
   const cut = aiming && ((style === 1 && aiming.id === 1) || style === 0)

@@ -6,6 +6,7 @@ const approach = (value, target, step) => value + max(-step, min(step, target - 
 export const nitroTime = 2.25
 export const boostTime = 0.58
 export const sprayWindow = 1.15
+export const doubleSpraySkid = 7.2
 const minSlide = 1.45
 export function gearbox(charge = 1) {
   return {
@@ -65,7 +66,7 @@ export function driveGT(car, dt, speed, keys, steer, grass, incline, form = 0) {
   if (car.drift && (!shift || counter || speed < 5 || car.brake)) {
     if (car.skid >= minSlide && !car.brake && speed >= 5) {
       car.window = sprayWindow
-      car.sprays = car.skid >= 7.2 ? 2 : 1
+      car.sprays = car.skid >= doubleSpraySkid ? 2 : 1
     }
     car.drift = 0
     car.locked = !!shift
@@ -131,11 +132,11 @@ export function driveGT(car, dt, speed, keys, steer, grass, incline, form = 0) {
 
 // Charge for real lateral displacement only. A wall, a parked car, or a
 // keyboard tap without movement cannot earn a boost.
-export function skidDistance(car, distance) {
+export function skidDistance(car, distance, perTank = 9.4) {
   if (!car.drift) return
   const slip = distance * abs(sin(car.slip))
   car.skid += slip
-  car.charge = min(2, car.charge + slip / 9.4)
+  car.charge = min(2, car.charge + slip / perTank)
 }
 
 export function hitBarrier(car) {

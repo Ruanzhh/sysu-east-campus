@@ -3,6 +3,8 @@ import { withFriends } from './friends.js'
 import { traffic } from './roomTraffic.js'
 
 await withFriends('F8', async ({ host, guest, photo }) => {
+  const river = process.env.SKY_TRACK !== 'sky'
+  const trackName = river ? '谷河回旋' : '云上东环'
   const both = async (fn) => Promise.all([host, guest].map(fn))
   const stats = [0, 0],
     snapshots = [0, 0],
@@ -17,6 +19,7 @@ await withFriends('F8', async ({ host, guest, photo }) => {
       const s = reply?.circuit
       if (!s) return
       if (s.error) issues.push(s.error)
+      if (s.id && s.track !== (river ? 'river' : 'sky')) issues.push('赛道不一致')
       const own = s.drivers?.find((d) => d.car && d.id === reply.self)
       if (own) {
         stats[i] = Math.max(stats[i], own.car.tick)
@@ -52,7 +55,15 @@ await withFriends('F8', async ({ host, guest, photo }) => {
       }
     })
   })
+  // Enter with different courses selected. The first registration decides for both.
+  if (river) {
+    await guest.keyboard.press('o')
+    await guest.locator('#skySwitch').tap()
+    assert.equal(await guest.locator('#skyTrackName').textContent(), '云上东环')
+    await guest.locator('#skyBack').tap()
+  }
   await host.keyboard.press('o')
+  if (!river) await host.locator('#skySwitch').click()
   await host.locator('#skyX1').click()
   await host.locator('#skyFriends').click()
   await host.locator('#skyReady').filter({ hasText: '1 / 6' }).waitFor()
@@ -62,6 +73,8 @@ await withFriends('F8', async ({ host, guest, photo }) => {
   await both(async (p) => p.locator('#skyReady').filter({ hasText: '2 / 6' }).waitFor())
   await both(async (p) => {
     assert.deepEqual(await p.locator('#skyRoster small').allTextContents(), ['X1', 'GT'])
+    assert.equal(await p.locator('#skyTrackName').textContent(), trackName)
+    assert.ok(await p.locator('#skySwitch').isHidden())
   })
   assert.ok(await guest.locator('#skyStart').isDisabled())
   console.log('主机和手机均已报名，准备发车')
@@ -85,6 +98,23 @@ await withFriends('F8', async ({ host, guest, photo }) => {
   await host.locator('#skyAtlas').waitFor()
   await host.keyboard.press('m')
   if (process.env.SKY_FULL) {
+    if (river) {
+      const cue = (word) =>
+        host.waitForFunction((s) => document.querySelector('#skyGuide').textContent.includes(s), word, {
+          timeout: 9500,
+        })
+      await cue('A + Shift')
+      await host.keyboard.down('a')
+      await host.keyboard.down('Shift')
+      await cue('松 Shift')
+      await host.keyboard.up('a')
+      await host.keyboard.up('Shift')
+      await host.keyboard.press('x')
+      await cue('小喷 × 1')
+      await host.keyboard.press('x')
+      await cue('双喷成功')
+      await photo(host, 'friends-spray')
+    }
     for (let i = 0; i < 6; i++) {
       const done = await Promise.all(
         [host, guest].map(async (p) =>
@@ -108,6 +138,12 @@ await withFriends('F8', async ({ host, guest, photo }) => {
     })
     assert.equal(tables[0], tables[1])
     assert.match(tables[0], /X1/)
+    if (river) {
+      const score = await host.locator('#skySummary').textContent()
+      assert.match(score, /有效漂移 1.*双喷 1/)
+      assert.match(await guest.locator('#skySummary').textContent(), /有效漂移 0/)
+      console.log('联机首弯', score)
+    }
     assert.doesNotMatch(tables[0], /退赛|超时/)
     console.log('双端两圈用时与排名一致', tables[0].replaceAll('\n', ' '))
     await photo(host, 'friends-ranking')

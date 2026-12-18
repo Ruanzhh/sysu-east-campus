@@ -1,11 +1,11 @@
-import { gridCar, hz, historyTicks, raceLimit, rival, stepCar } from './skyDrive.js'
+import { buttons, gridCar, hz, historyTicks, raceLimit, rival, stepCar } from './skyDrive.js'
 
-export function practice(now) {
+export function practice(now, track = 'sky') {
   const drivers = ['你', '赤道风', '榕叶', '飞鱼'].map((name, seat) => ({
     id: String(seat),
     name,
     seat,
-    car: gridCar(seat),
+    car: gridCar(seat, track),
     out: false,
   }))
   return {
@@ -57,6 +57,13 @@ export function command(run) {
 function botTo(d, tick) {
   while (d.car.tick < tick && !d.car.finish) stepCar(d.car, rival(d.car, d.seat - 1))
 }
+// Two real taps can arrive between adjacent render frames. Keep one extra
+// spray locally and replay a key-up between them. Only 8-bit masks go on
+// the wire, so holding X can never manufacture a second input.
+const extraSpray = 1 << 8
+export function queueTap(taps, pressed) {
+  return taps | pressed | (taps & pressed & buttons.spray ? extraSpray : 0)
+}
 export function advance(run, now, mask, tap = 0) {
   if (run.done) return
   const end = ticks(Math.min(run.limit, now - run.start))
@@ -69,11 +76,12 @@ export function advance(run, now, mask, tap = 0) {
       run.edges = run.edges.filter(([at]) => at >= mine.tick)
     }
     while (mine.tick < end && !mine.finish) {
-      const input = mask | tap
+      const release = tap & mine.mask & buttons.spray
+      const input = (mask | (tap & 255)) & ~release
       if (run.id && (resuming || input !== mine.mask)) run.edges.push([mine.tick, input])
       resuming = false
       stepCar(mine, input)
-      tap = 0
+      tap = release ? tap & (buttons.spray | extraSpray) : tap & extraSpray ? buttons.spray : 0
     }
   }
   for (const d of run.drivers) {

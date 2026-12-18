@@ -4,7 +4,7 @@ import { makeEgret } from './egretModel.js'
 import { liftOf, smooth } from './egret.js'
 import { tyreEffects, engineSound } from './gtEffects.js'
 import { position, raceJoints } from './skyDrive.js'
-import { deck, offset, turn, clamp, mix, lapLength } from './skyTrack.js'
+import { deck, offset, turn, clamp, mix, course } from './skyTrack.js'
 import { buildSkyRoad } from './skyRoad.js'
 
 const { sin, cos, atan, abs, max, min, exp } = Math
@@ -32,6 +32,7 @@ function vehicle({ seat, egret }, tags, root) {
 function carPose({ car: c, egret, celebrate }, elapsed) {
   const at = position(c)
   const { p, road, d } = at
+  const lapLength = course(c.track).lapLength
   const joints = egret ? raceJoints(c, elapsed, at, celebrate) : null
   const [x, h, z] = offset(p, c.lane)
   const y = c.air ? c.y : h
@@ -46,14 +47,16 @@ function carPose({ car: c, egret, celebrate }, elapsed) {
   const bank = c.air ? 0 : atan(p.bank)
   const yaw = p.yaw + c.direction + c.gear.slip
   const pitch = -atan(slope)
-  return { p, x, y, z, yaw, pitch, bank, slope, joints, lift: joints ? liftOf(joints) : 0 }
+  const peek = road.bends && !c.air ? turn(deck(road, d + min(11, c.speed * 0.32)).yaw - p.yaw) : 0
+  return { p, x, y, z, yaw, pitch, bank, slope, peek, joints, lift: joints ? liftOf(joints) : 0 }
 }
 export function skyView(clouds, tags, menu, atlas, results) {
   const root = new T.Group()
   const cars = []
   scene.add(root)
   root.visible = false
-  const fog = scene.fog
+  const decks = new Map()
+  let original, dusk, active
   const reduced = matchMedia('(prefers-reduced-motion:reduce)')
   let tyre,
     heading,
@@ -81,13 +84,50 @@ export function skyView(clouds, tags, menu, atlas, results) {
     previewReady = false
   })
   function show() {
-    if (!tyre) {
-      buildSkyRoad(root)
-      tyre = tyreEffects()
-    }
+    tyre ??= tyreEffects()
     root.visible = true
     originalFov = cam.fov
-    scene.fog = new T.FogExp2(0xc2ebff, 0.0041)
+    original = { sky: sky.material, fog: scene.fog, clouds: clouds.visible, sun: sun.color.clone() }
+    reset()
+  }
+  function route(track) {
+    const race = course(track)
+    if (active === race) return
+    if (!decks.has(race)) {
+      const group = new T.Group()
+      buildSkyRoad(group, race)
+      root.add(group)
+      decks.set(race, group)
+    }
+    for (const [key, group] of decks) group.visible = key === race
+    active = race
+    if (race.id === 'river') {
+      if (!dusk) {
+        dusk = original.sky.clone()
+        dusk.fragmentShader = `varying vec3 d;
+        void main(){
+          vec3 v=normalize(d);
+          float y=v.y;
+          float s=max(dot(v,normalize(vec3(-.37,.145,.91))),0.);
+          vec3 rgb=mix(vec3(1.,.49,.28),vec3(.42,.15,.29),smoothstep(-.07,.22,y));
+          rgb=mix(rgb,vec3(.048,.056,.205),smoothstep(.12,.55,y));
+          rgb=mix(rgb,vec3(.01,.02,.08),smoothstep(.46,.97,y));
+          float streak=sin(y*138.+v.x*3.2+v.z*5.7+sin(v.x*7.));
+          rgb+=vec3(.13,.07,.04)*smoothstep(.67,1.,streak)*(1.-smoothstep(.13,.43,abs(y-.08)));
+          gl_FragColor=vec4(rgb+vec3(1.,.52,.14)*(.69*pow(s,26.)+1.19*pow(s,260.)+2.2*smoothstep(.9977,.9982,s)),1.);
+          #include <colorspace_fragment>
+        }`
+      }
+      sky.material = dusk
+      clouds.visible = false
+      sun.color.setHex(0xffbc95)
+      scene.fog = new T.FogExp2(0xffb298, 0.0053)
+    } else {
+      sky.material = original.sky
+      clouds.visible = original.clouds
+      sun.color.copy(original.sun)
+      scene.fog = new T.FogExp2(0xc2ebff, 0.0041)
+    }
     reset()
   }
   function reset() {
@@ -105,7 +145,11 @@ export function skyView(clouds, tags, menu, atlas, results) {
     if (scaled) resize()
     slowFrames = 0
     scaled = false
-    scene.fog = fog
+    active = null
+    scene.fog = original.fog
+    sky.material = original.sky
+    clouds.visible = original.clouds
+    sun.color.copy(original.sun)
     if (cam.view?.enabled) cam.clearViewOffset()
     cam.fov = originalFov
     cam.updateProjectionMatrix()
@@ -119,7 +163,7 @@ export function skyView(clouds, tags, menu, atlas, results) {
       p.yaw +
       (preview
         ? 0.235 + (reduced.matches ? 0 : 0.065 * sin(t * 0.35))
-        : c.direction * 0.42 + drift * 0.17)
+        : c.direction * 0.42 + drift * 0.17 + pos.peek * 0.44)
     const boost = !!(c.gear.nitro || c.gear.boost || c.rush)
     const fov =
       (preview ? 55 : 61 + (reduced.matches ? 3 : min(c.speed * 0.22, 11) + (boost ? 5 : 0))) +
@@ -157,7 +201,7 @@ export function skyView(clouds, tags, menu, atlas, results) {
     } else if (cam.view?.enabled) cam.clearViewOffset()
     const bounce = c.land ? (0.23 * sin(21 * c.land) * c.land) / 0.51 : 0
     shake = mix(shake, !reduced.matches && c.hit > 0.29 ? 0.097 : 0, easing)
-    const height = preview ? 2.62 : 3.38 + min(1.1, c.air * 2) + bounce
+    const height = preview ? 2.62 : 3.38 + min(1.1, c.air * 2) + bounce + (c.line ? 0.74 : 0)
     const rise = height + lift * 0.96 - slope * back
     const up = max(rise, c.air ? -0.25 : 1.48)
     const align = cos(heading),
@@ -181,6 +225,7 @@ export function skyView(clouds, tags, menu, atlas, results) {
     cam.updateMatrixWorld()
   }
   function render(drivers, focus, t, dt, elapsed, ac, look) {
+    route(focus.car.track)
     const preview = elapsed === null
     if (preview && previewReady && (scaled || reduced.matches)) return
     if (!scaled) {
@@ -275,7 +320,8 @@ export function skyView(clouds, tags, menu, atlas, results) {
     }
     sky.position.copy(cam.position)
     clouds.position.copy(cam.position)
-    sun.position.set(x - 46, y + 65, z - 34)
+    if (c.line) sun.position.set(x - 31, y + 45, z + 69)
+    else sun.position.set(x - 46, y + 65, z - 34)
     sun.target.position.set(x, y, z)
     updateTiles(x, z, true)
     gl.render(scene, cam)

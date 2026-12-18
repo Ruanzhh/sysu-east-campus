@@ -1,6 +1,7 @@
 import { $, gl } from './engine.js'
+import { course } from './skyTrack.js'
 import { buttons, gridCar, order } from './skyDrive.js'
-import { advance, command, practice, reconcile } from './skySession.js'
+import { advance, command, practice, reconcile, queueTap } from './skySession.js'
 import { skyView } from './skyView.js'
 import { skyHud } from './skyHud.js'
 
@@ -59,6 +60,12 @@ export function createSkyRace({
   const hud = skyHud()
   const view = skyView(clouds, $('skyTags'), $('skyMenu'), $('skyAtlas'), $('skyResults'))
   const preview = { id: 'preview', seat: 0, name: '', car: gridCar(0), egret: false }
+  let preferred = 'river'
+  function selectTrack(track) {
+    const id = course(track).id
+    preview.car = gridCar(0, id)
+    hud.select(id)
+  }
   function selectCar(egret) {
     preview.egret = egret
     $('skyGT').setAttribute('aria-pressed', String(!egret))
@@ -84,11 +91,15 @@ export function createSkyRace({
     for (const el of $('skyControls').querySelectorAll('.down')) el.classList.remove('down')
   }
   function controls(code, action, down) {
-    if (down) held.set(code, buttons[action])
-    else held.delete(code)
+    if (down) {
+      // A touch driver has one thumb on the steering pad. The other can
+      // transfer from throttle to drift without needing a third finger.
+      const pedal = typeof code === 'number' && action === 'drift' && run?.mine.car.line
+      held.set(code, buttons[action] | (pedal ? buttons.gas : 0))
+    } else held.delete(code)
     let next = 0
     for (const button of held.values()) next |= button
-    taps |= next & ~mask
+    taps = queueTap(taps, next & ~mask)
     mask = next
   }
   function refresh() {
@@ -113,7 +124,7 @@ export function createSkyRace({
     $(phase === 'result' ? 'skyRetry' : 'skyNote').textContent = text
   }
   function send(cmd, id = packet?.id) {
-    pending = cmd === 'join' ? { cmd, egret: preview.egret } : { cmd, id }
+    pending = cmd === 'join' ? { cmd, egret: preview.egret, track: preview.car.track } : { cmd, id }
     refresh()
     room()?.syncPosition()
   }
@@ -133,12 +144,14 @@ export function createSkyRace({
     restore()
     room()?.syncPosition()
   }
-  function open(friends = false) {
+  function open(friends = false, track = preferred) {
     if (phase) return
     if (!allowed()) return toast('请先结束当前活动、离开副驾或取消报名')
     unlock()
     release()
     view.show()
+    preferred = track
+    selectTrack(track)
     selectCar(equipped() ?? preview.egret)
     menu()
     room()?.syncPosition()
@@ -148,7 +161,8 @@ export function createSkyRace({
     unlock()
     if (!__ROOMS__) {
       window.open(
-        'https://east-campus-ride.cloudybead131072.chatgpt.site/#view=飞车',
+        'https://sysu-east-campus-apac.sysu-east-campus.workers.dev/#view=飞车&track=' +
+          preview.car.track,
         '_blank',
         'noopener',
       )
@@ -176,7 +190,7 @@ export function createSkyRace({
     show('race')
   }
   function solo() {
-    run = practice(performance.now())
+    run = practice(performance.now(), preview.car.track)
     run.mine.egret = preview.egret
     start()
   }
@@ -184,6 +198,7 @@ export function createSkyRace({
     const fresh = run?.id !== s.id
     run = reconcile(run, s, self, performance.now(), oneWay)
     if (fresh) {
+      selectTrack(s.track)
       preview.seat = run.mine.seat
       selectCar(!!run.mine.egret)
       start()
@@ -229,6 +244,7 @@ export function createSkyRace({
       } else if (phase && cmd === 'join' && member) {
         if (s.phase === 'lobby') {
           run = null
+          selectTrack(s.track)
           preview.seat = member.seat
           selectCar(!!member.egret)
           show('lobby')
@@ -318,9 +334,10 @@ export function createSkyRace({
       lastTone = count
       chime(ac, count ? 492 : 987, count ? 0.17 : 0.43)
     }
-    if (mine.pads > bestSeen) {
-      bestSeen = mine.pads
-      chime(ac, 780, 0.19)
+    const points = mine.pads + (mine.line?.clean || 0)
+    if (points > bestSeen) {
+      bestSeen = points
+      chime(ac, mine.line?.flash ? (mine.line.tight ? 1320 : 990) : 780, 0.19)
     }
     hud.update(run, elapsed, focus, now)
     if (run.id && disconnected) $('skyGuide').textContent = '网络中断 · 正在重新连接'
@@ -345,6 +362,11 @@ export function createSkyRace({
   }
   $('flightOpen').onclick = () => open()
   $('flightParty').onclick = () => open(true)
+  $('skySwitch').onclick = () => {
+    preferred = preview.car.track === 'river' ? 'sky' : 'river'
+    selectTrack(preferred)
+    view.reset()
+  }
   $('skyGT').onclick = () => selectCar(false)
   $('skyX1').onclick = () => selectCar(true)
   $('skySolo').onclick = $('skyRestart').onclick = solo

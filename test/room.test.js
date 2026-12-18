@@ -1762,7 +1762,12 @@ test('校园卡片私有，遥控骰限定步数，校车到站后可经营', (t
   assert.equal(g.seats[0].hand.length, 2)
 })
 
-test('飞车 · 同一房间异步输入、服务器计圈、冲线留档、再来一局', async (t) => {
+test('飞车 · 同一房间异步输入、服务器计圈、冲线留档、再来一局', (t) => raceRoom(t, 'sky'))
+test('谷河回旋 · 首位报名选图、服务器核算双喷和连漂、换图保留上一场成绩', (t) => raceRoom(t, 'river'))
+
+async function raceRoom(t, track) {
+  const river = track === 'river'
+  const other = river ? 'sky' : 'river'
   const send = await service(t)
   const a = participant(),
     first = await send(a),
@@ -1775,11 +1780,12 @@ test('飞车 · 同一房间异步输入、服务器计圈、冲线留档、再�
     const r = await send({ ...p, op: 'sync', room, sequence: ++p.sequence, circuit }, 200, now)
     return r.circuit
   }
-  const result = await sync(a, { cmd: 'join', egret: true }),
+  const result = await sync(a, { cmd: 'join', egret: true, track: river ? track : undefined }),
     id = result.id
   assert.equal(result.drivers[0].id, first.self)
   assert.equal((await sync(a, { cmd: 'start', id })).error, 'alone')
-  const grid = await sync(b, { cmd: 'join', egret: 'true' })
+  const grid = await sync(b, { cmd: 'join', egret: 'true', track: other })
+  assert.equal(grid.track, track)
   assert.deepEqual(
     grid.drivers.map((d) => d.egret),
     [true, false],
@@ -1796,21 +1802,23 @@ test('飞车 · 同一房间异步输入、服务器计圈、冲线留档、再�
   assert.equal((await sync(c, { cmd: 'join' }, green + 25)).error, 'running')
   const rejoin = await sync(a, { cmd: 'join', egret: false }, green + 35)
   assert.equal(rejoin.drivers[0].egret, true)
-  const cars = [gridCar(0), gridCar(1)]
+  assert.equal(start.track, track)
+  assert.ok(start.drivers.every((d) => d.car.track === track))
+  const cars = [gridCar(0, track), gridCar(1, track)]
   const pending = [[], []]
   let final,
     waiting = false
-  for (let clock = 1; clock < 13000; clock++) {
+  for (let clock = 1; clock < 60 * 330; clock++) {
     for (const [i, p] of [a, b].entries()) {
       const car = cars[i],
-        input = rival(car, i === 0 ? 2 : 0)
+        input = rival(car, i === 0 ? (river ? 1 : 2) : 0)
       if (car.mask !== input && !car.finish) pending[i].push([car.tick, input])
       stepCar(car, input)
       const cycle = i === 0 ? 17 : 11
       if (clock % cycle) continue
       final = await sync(
         p,
-        { cmd: 'drive', id, through: car.tick, keys: pending[i] },
+        { cmd: 'drive', id, through: car.tick, keys: pending[i], track: other, line: { clean: 99 } },
         green + Math.ceil((clock * 1000) / 60) + i * 9,
       )
       pending[i] = []
@@ -1832,17 +1840,27 @@ test('飞车 · 同一房间异步输入、服务器计圈、冲线留档、再�
     cars.map((car) => car.finish),
   )
   assert.equal(final.drivers.slice().sort(order)[0].id, second.self)
+  assert.equal(final.track, track)
+  if (river) {
+    assert.ok(final.drivers[1].car.line.twins > 10)
+    assert.deepEqual(
+      final.drivers.map((d) => d.car.line),
+      cars.map((car) => car.line),
+    )
+  }
   const at = green + final.elapsed + 100
   assert.deepEqual((await sync(b, null, at)).drivers, final.drivers)
-  const rematch = await sync(b, { cmd: 'join' }, at + 200)
+  const rematch = await sync(b, { cmd: 'join', track: other }, at + 200)
+  assert.equal(rematch.track, other)
   assert.notEqual(rematch.id, id)
   assert.equal(rematch.drivers.length, 1)
   const late = await sync(a, { cmd: 'drive', id, through: 10, keys: [] }, at + 400)
   assert.equal(late.phase, 'result')
+  assert.equal(late.track, track)
   assert.deepEqual(late.drivers, final.drivers)
   assert.equal((await sync(a, { cmd: 'start', id }, at + 600)).error, 'stale')
   assert.equal((await sync(a, null, at + 800)).id, rematch.id)
-})
+}
 test('飞车 · 六个席位、领队交接、掉线退赛和限时结算', async (t) => {
   const send = await service(t)
   const a = participant(),

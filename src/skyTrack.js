@@ -6,6 +6,7 @@ export const mix = (a, b, t) => a + (b - a) * t
 export const turn = (angle) => atan2(sin(angle), cos(angle))
 export const laps = 2
 export const halfWidth = 10.8
+export const insideLine = 2.25
 
 // X, Z, bridge elevation in the existing campus coordinate system.
 const anchors = [
@@ -130,6 +131,7 @@ routes.push(
     [201, -365, 52],
   ]),
 )
+main.branches = routes.slice(1)
 export const gates = [0, 3, 6, 8, 14, 16, 23, 25].map((i, k) => ({
   s: m[i],
   name: ['中央草坪', '图书馆', '谷河', '中环东路', '体育馆', '真草体育场', '北门', '公教楼'][k],
@@ -159,24 +161,282 @@ pad(main, m[23] + 32, -3.4, 4.8)
 pad(main, m[26] - 9)
 for (const r of routes.slice(1)) pad(r, r.jumps[0].s - 55, 0, 3.95)
 
+// 谷河回旋. Each corner is an arc in metres. Its entry, apex and release
+// lines are shared by the road paint, radar, driving model and room referee.
+function riverCircuit() {
+  const pieces = [],
+    bends = []
+  let x = 0,
+    z = 0,
+    yaw = 0,
+    length = 0
+  function add(metres, curve = 0) {
+    const a = x,
+      b = z,
+      h = yaw
+    const at = (d) => {
+      const t = h + curve * d
+      return curve
+        ? [a + (cos(h) - cos(t)) / curve, b + (sin(t) - sin(h)) / curve, t]
+        : [a + sin(h) * d, b + cos(h) * d, h]
+    }
+    pieces.push({ at, start: length, end: length + metres, curve })
+    length += metres
+    const end = at(metres)
+    x = end[0]
+    z = end[1]
+    yaw = end[2]
+  }
+  function corner(degrees, radius, exitRadius = radius) {
+    const start = length,
+      sign = Math.sign(degrees)
+    const half = (Math.abs(degrees) * Math.PI) / 360
+    add(half * radius, sign / radius)
+    const apex = length
+    add(half * exitRadius, sign / exitRadius)
+    // Start each cue one reaction time before the ideal steering input.
+    // Use metres, so the road markings and in-car guide agree at any speed.
+    const b = {
+      index: bends.length,
+      start,
+      turnIn: start - 12,
+      apex,
+      exitRadius,
+      release: length - min(12, (length - apex) * 0.57),
+      end: length,
+      degrees,
+      sign,
+      radius,
+    }
+    bends.push(b)
+    return b
+  }
+  // Entry hairpins, three quick reversals, then two angled sets
+  // bracketing the tighter downhill pair.
+  add(101)
+  const first = corner(180, 27)
+  add(60)
+  const second = corner(-180, 21)
+  add(24)
+  corner(62, 24)
+  add(16)
+  corner(-124, 20)
+  add(16)
+  corner(62, 24)
+  add(24)
+  const climb = corner(90, 40)
+  add(27)
+  corner(-58, 26)
+  add(19)
+  corner(58, 24)
+  add(25)
+  const high = corner(180, 25)
+  add(36)
+  const low = corner(-180, 19)
+  add(22)
+  corner(55, 25)
+  add(16)
+  corner(-55, 23)
+  add(29)
+  corner(90, 41)
+  const bridge = length
+  add(252)
+  const entry = length
+  add(57)
+  corner(-66, 30)
+  add(18)
+  corner(132, 22)
+  add(18)
+  corner(-66, 30)
+  add(57)
+  const exit = length
+  add(38)
+  corner(90, 35)
+  add(96)
+  // The upper deck of the 270° right hander crosses above its approach.
+  const spiral = corner(-270, 22, 41)
+  add(35)
+  corner(-58, 24)
+  add(15)
+  corner(58, 22)
+  add(26)
+  corner(90, 26)
+  add(23)
+  const pinch = corner(-180, 32, 18)
+  add(48)
+  corner(70, 33)
+  add(16)
+  const downhill = corner(-70, 21)
+  add(60)
+  const bank = corner(-105, 25)
+  add(96)
+  const west = corner(105, 30)
+  add(16)
+  corner(-60, 24)
+  add(14)
+  corner(120, 18)
+  add(14)
+  corner(-60, 24)
+  add(17)
+  const gallery = corner(90, 32)
+  add(23)
+  corner(90, 22)
+  add(54)
+  corner(-180, 21)
+  add(44)
+  corner(180, 18)
+  add(72)
+  corner(-180, 18)
+  add(x - 23)
+  const last = corner(90, 23)
+  add(-z)
+
+  const profile = [
+    [0, 49],
+    [second.apex, 55],
+    [high.apex, 64],
+    [low.apex, 49],
+    [bridge, 51],
+    [entry - 32, 46],
+    [exit, 46],
+    [spiral.start - 78, 50],
+    [spiral.end + 55, 82],
+    [pinch.apex, 76],
+    [downhill.end, 54],
+    [west.end, 52],
+    [gallery.end, 64],
+    [last.end, 66],
+    [length - 28, 49],
+    [length, 49],
+  ]
+  const n = Math.ceil(length),
+    rows = []
+  let i = 0
+  for (let j = 0; j <= n; j++) {
+    const d = (j / n) * length
+    while (d > pieces[i].end && i + 1 < pieces.length) i++
+    const piece = pieces[i],
+      [u, v, h] = piece.at(d - piece.start)
+    const k = profile.findIndex(([s], i) => i > 0 && d <= s)
+    const [from, y] = profile[k - 1],
+      [to, top] = profile[k]
+    const t = (d - from) / (to - from)
+    const height = mix(y, top, t * t * (3 - 2 * t))
+    rows.push([u - 176, v - 41, height, h, piece.curve])
+  }
+  const road = {
+    id: 0,
+    name: '谷河回旋',
+    entry: 0,
+    exit: length,
+    scale: 1,
+    width: 8.6,
+    length,
+    n,
+    rows,
+    bends,
+    overpass: spiral,
+    // Side is the safe half of each gate. Taper the walls to avoid a hard stop.
+    chutes: [
+      { s: length - 116, side: -1 },
+      { s: length - 43, side: 1 },
+    ],
+    pads: [],
+    jumps: [],
+  }
+  // A high-speed line across a gap. A missed jump returns to the fork,
+  // so a driver without a spare tank can always take the three-turn detour.
+  const centre = (road.width + splitLane) / 2
+  const start = deck(road, entry),
+    end = deck(road, exit)
+  const edge = (p, d, side) => [p.x - centre - side, p.z + d, p.y]
+  const line = ribbon(
+    [edge(start, 0, 0), edge(start, -55, 11), edge(end, 55, 11), edge(end, 0, 0)],
+    [0, -48, 0],
+    [0, -48, 0],
+  )
+  const shortcut = Object.assign(line, {
+    id: 1,
+    name: '凌波桥',
+    entry,
+    exit,
+    scale: line.length / (exit - entry),
+    width: 4,
+    centre,
+    mouth: centre - splitLane,
+  })
+  road.branches = [shortcut]
+  jump(shortcut, 96, 50, 6.25, 31)
+  pad(shortcut, 161, 0, 2.3)
+  pad(road, bridge + 26, 0, road.width)
+  pad(road, length - 35, 4.52, 3.0)
+  jump(road, bridge + 78, 27, 8.5, 35)
+  const checkpoints = [
+    [0, '榕湾'],
+    [first.end + 27, '回廊'],
+    [second.end + 11, '三折岭'],
+    [climb.end + 13, '谷河'],
+    [low.end + 13, '临水弯'],
+    [bridge + 11, '飞桥'],
+    [exit + 23, '云匝道'],
+    [spiral.end + 18, '塔顶'],
+    [pinch.end + 25, '折柳'],
+    [bank.end + 44, '望江'],
+    [gallery.end + 11, '回峰'],
+    [last.end + 12, '归途'],
+  ]
+  return {
+    id: 'river',
+    name: road.name,
+    routes: [road, shortcut],
+    lapLength: length,
+    finishDistance: length * laps,
+    gates: checkpoints.map(([s, name]) => ({ s, name })),
+  }
+}
+
+const east = { id: 'sky', name: '云上东环', routes, lapLength, finishDistance, gates }
+const river = riverCircuit()
+// Old saved rooms did not include a track field. Never switch a global course
+// as several rooms with different tracks can share a Worker.
+export function course(track) {
+  return track === 'river' ? river : east
+}
+export function upcoming(road, d) {
+  return road.bends?.find((b) => d < b.end)
+}
+
 export function localMetres(road, s) {
   return (s - road.entry) * road.scale
 }
 export function courseDistance(road, d) {
   return road.entry + d / road.scale
 }
-export function widthAt(road, d) {
-  if (!road.id) return halfWidth
-  return mix(halfWidth - branchCentre, road.width, clamp(min(d, road.length - d) / 48, 0, 1) ** 2)
-}
-export function leftAt(road, d) {
-  if (road.id) return widthAt(road, d)
-  for (let i = 1; i < routes.length; i++) {
-    const r = routes[i]
-    const from = min(d - r.entry, r.exit - d)
-    if (from >= 0 && from < 48) return mix(splitLane, halfWidth, (from / 48) ** 2)
+function edgeAt(road, d, side) {
+  if (!road.chutes) return road.width
+  for (const g of road.chutes) {
+    if (g.side === side || d < g.s - 34 || d > g.s + 22) continue
+    const t = clamp(Math.min((d - g.s + 34) / 29, (g.s + 22 - d) / 17), 0, 1)
+    return mix(road.width, 0.32, t * t * (3 - 2 * t))
   }
-  return halfWidth
+  return road.width
+}
+export function widthAt(road, d) {
+  if (!road.id) return edgeAt(road, d, -1)
+  return mix(
+    road.mouth ?? halfWidth - branchCentre,
+    road.width,
+    clamp(min(d, road.length - d) / 48, 0, 1) ** 2,
+  )
+}
+export function leftAt(road, d, split = true) {
+  if (road.id) return widthAt(road, d)
+  if (split)
+    for (const r of road.branches) {
+      const from = min(d - r.entry, r.exit - d)
+      if (from >= 0 && from < 48) return mix(splitLane, road.width, (from / 48) ** 2)
+    }
+  return edgeAt(road, d, 1)
 }
 export function gapAt(road, d) {
   return road.jumps.find((j) => d > j.s && d < j.s + j.gap)
@@ -191,8 +451,11 @@ export function deck(road, d) {
   let y = mix(a[2], b[2], f)
   const curve = mix(a[4], b[4], f)
   // Ease the banking out before a branch so the split and seam share a plane.
-  let blend = road.id ? min(d, road.length - d) : min(d, lapLength - d)
-  if (!road.id)
+  let blend = min(d, road.length - d)
+  if (road.bends) {
+    const bend = upcoming(road, d)
+    blend = bend ? min(d - bend.start, bend.end - d) * 2.6 : 0
+  } else if (!road.id)
     for (let i = 1; i < routes.length; i++) {
       const r = routes[i]
       blend = min(blend, Math.abs(d - r.entry), Math.abs(d - r.exit))
@@ -211,8 +474,8 @@ export function offset(p, x = 0, h = 0) {
 export function sample(road, d, x = 0, h = 0) {
   return offset(deck(road, d), x, h)
 }
-export function section(s) {
+export function section(s, checkpoints = gates) {
   let k = 0
-  while (k + 1 < gates.length && s >= gates[k + 1].s) k++
+  while (k + 1 < checkpoints.length && s >= checkpoints[k + 1].s) k++
   return k
 }

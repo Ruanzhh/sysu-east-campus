@@ -17,6 +17,7 @@ function pack(s, now, me, error) {
   const inside = s.drivers.some((d) => d.id === me)
   return {
     id: s.id,
+    track: s.track || 'sky',
     phase: done ? 'result' : s.start ? 'race' : 'lobby',
     elapsed,
     limit,
@@ -93,8 +94,11 @@ function apply(s, rows, self, cmd, now) {
       return result('busy')
     if (s?.start && !standings(s, now).done) return result(old && !old.out ? undefined : 'running')
     if (!s || s.start) {
-      const last = s ? { id: s.id, start: s.start, drivers: s.drivers } : undefined
-      s = { id: freshToken().slice(0, 16), start: 0, drivers: [], last }
+      const last = s ? { id: s.id, start: s.start, track: s.track, drivers: s.drivers } : undefined
+      // The first registration locks the whole grid to a single course.
+      // Input packets carry no geometry or scoring state.
+      const track = cmd.track === 'river' ? 'river' : 'sky'
+      s = { id: freshToken().slice(0, 16), start: 0, track, drivers: [], last }
     }
     if (!s.drivers.some((d) => d.id === me)) {
       if (s.drivers.length >= seats.length) return result('full')
@@ -104,7 +108,7 @@ function apply(s, rows, self, cmd, now) {
         name: self.nickname || seats[self.seat],
         // Lock cosmetics at registration, separate from the simulated gearbox.
         egret: cmd.egret === true,
-        car: gridCar(0),
+        car: gridCar(0, s.track),
         out: false,
       })
       dirty = true
@@ -127,7 +131,7 @@ function apply(s, rows, self, cmd, now) {
     if (s.start) return result()
     if (s.drivers.length < 2) return result('alone')
     s.start = now + waiting
-    s.drivers.forEach((d, i) => (d.car = gridCar(i)))
+    s.drivers.forEach((d, i) => (d.car = gridCar(i, s.track)))
     dirty = true
     return result()
   }

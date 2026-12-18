@@ -2339,11 +2339,14 @@ addEventListener('resize', () => {
 home()
 // A name is stable when collaborators add or reorder camera positions.
 function linkedView() {
-  const label = new URLSearchParams(location.hash.slice(1)).get('view')
+  const link = new URLSearchParams(location.hash.slice(1))
+  const label = link.get('view')
   if (arena.active || flight.active || hangar.open) return
   if (label === '直升机') return hangar.show(HELI)
   if (label === '机甲' || label === '车库') return hangar.show()
-  if (label === '飞车') return flight.open()
+  if (label === '飞车') return flight.open(false, link.get('track') || undefined)
+  if (label === '谷河回旋') return flight.open(false, 'river')
+  if (label === '云上东环') return flight.open(false, 'sky')
   if (label === '擂台') return arena.home()
   if (label === '桌球' || label === '筱园桌球') return goVenue('筱园桌球')
   if (label === '篮球' || label === '足球') return goVenue(label === '篮球' ? '篮球场' : '真草体育场')
