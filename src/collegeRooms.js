@@ -318,7 +318,7 @@ function lectureRoom(p, f, x, w, name) {
   }
   if (name === '230 阶梯课室') {
     viewpoint(p, '管院 230 阶梯课室', aisles[1], 12.69, -162, 2, 0.101)
-    viewpoint(p, '管院 230 讲台', x, 5.89, 0, 2, 0.04)
+    viewpoint(p, '管院 230 讲台', x, 6.02, 0, 2, -0.095)
   }
 }
 

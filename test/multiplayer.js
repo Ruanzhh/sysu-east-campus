@@ -485,32 +485,35 @@ try {
   if (!prod) {
     // Above the old 10 m cap, a dropped height silently strands the other
     // client on the ground. Check the remote packet and the actual HUD.
-    const upstairs = (p) => !p[4] && Math.abs(p[5] - 19.82) < 0.01
-    await play(a)
-    await a.keyboard.press('m')
-    await a.locator('#scenery').selectOption({ label: '筱园 A 座' })
-    await waitPose(b, upstairs)
-    await play(b)
-    await b.locator('#onlineBtn').click()
-    await b.locator('#memberList button').first().click()
-    await b.locator('#party').waitFor({ state: 'hidden' })
-    await b.locator('#place').filter({ hasText: 'A 座 · 5 楼' }).waitFor({ state: 'attached' })
-    await waitPose(a, upstairs)
-    log('筱园五楼高度同步与同层会合通过')
-    await play(a)
-    await a.keyboard.press('m')
-    await a.locator('#scenery').selectOption({ label: '图书馆电梯' })
-    await a.locator('#liftCall').click()
-    await a.locator('#liftFloors button').last().click()
-    const libraryTop = (p) => !p[4] && Math.abs(p[5] - 28.4) < 0.01
-    await waitPose(b, libraryTop)
-    await play(b)
-    await b.locator('#onlineBtn').click()
-    await b.locator('#memberList button').first().click()
-    await b.locator('#party').waitFor({ state: 'hidden' })
-    await b.locator('#place').filter({ hasText: '图书馆 · 6F' }).waitFor({ state: 'attached' })
-    await waitPose(a, libraryTop)
-    log('图书馆电梯六层同步及会合通过')
+    for (const [label, place, height, tolerance = 0.01] of [
+      ['筱园 A 座', 'A 座 · 5 楼', 19.82],
+      ['图书馆电梯', '图书馆 · 6F', 28.4],
+      ['管院 602 会议室', '602 会议室', 24.64],
+      // Either direction along the aisle is safe. The visitor is one or two
+      // steps above or below their friend, not on the same horizontal slab.
+      ['管院 230 阶梯课室', '230 阶梯课室', 9.6, 0.17],
+      ['管院 106 讲学厅', '106 讲学厅', 5.34],
+      ['公教楼 E501', 'E501 教室', 20.665],
+      ['至善园七楼', '7F · 宿舍走廊', 18.58],
+      ['明德园四人间', '四人间', 3.58],
+    ]) {
+      const atHeight = (pose) => !pose[4] && Math.abs(pose[5] - height) < tolerance
+      await play(a)
+      await a.keyboard.press('m')
+      await a.locator('#scenery').selectOption({ label })
+      if (label === '图书馆电梯') {
+        await a.locator('#liftCall').click()
+        await a.locator('#liftFloors button').last().click()
+      }
+      await waitPose(b, atHeight)
+      await play(b)
+      await b.locator('#onlineBtn').click()
+      await b.locator('#memberList button').first().click()
+      await b.locator('#party').waitFor({ state: 'hidden' })
+      await b.locator('#place').filter({ hasText: place }).waitFor({ state: 'attached' })
+      await waitPose(a, atHeight)
+      log(label, '楼层同步与会合通过')
+    }
     const click = (p, name) => p.locator('#mj').getByRole('button', { name, exact: true }).click()
     const status = (p, hasText) => p.locator('#mj .status').filter({ hasText }).waitFor()
     for (const [i, p] of [a, b].entries()) {

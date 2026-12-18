@@ -2224,13 +2224,20 @@ function meet(friend, roster, manual = false) {
     : faceFriend
       ? [1.78, 2.2, 3.6, 5.5]
       : [3.6, 2.2, 5.5, 1.55]
+  const offsets = byDoor ? [-pi / 2, pi / 2, -1.15, 1.15] : [0.6, -0.6, 1.5, -1.5, 0, 2.4, -2.4, pi]
+  // Someone looking across a narrow aisle can have a clear path along it
+  // even when every heading relative to their gaze points into furniture.
+  const inside = !bikeMode && level && interiorAt(a, b, level)
+  if (inside) {
+    const axis = inside.p.a - h
+    offsets.push(axis, axis + pi, axis + pi / 2, axis - pi / 2)
+  }
   for (const distance of distances) {
-    for (const offset of byDoor
-      ? [-pi / 2, pi / 2, -1.15, 1.15]
-      : [0.6, -0.6, 1.5, -1.5, 0, 2.4, -2.4, pi]) {
+    for (const offset of offsets) {
       const X = a + distance * sin(h + offset)
       const Z = b + distance * cos(h + offset)
       if (X < U(0) || X > U(mwid) || Z < W(0) || Z > W(mhei)) continue
+      if (inside && !inside.outside && interiorAt(X, Z, level)?.f !== inside.f) continue
       if (collision(X, Z, 0, 0.2, level) || (bikeMode && isEntry(X, Z, 1.02))) continue
       if (abs(floorAt(X, Z, level) - floorAt(a, b, level)) > 1.25) continue
       if (roster.some(({ pose }) => hypot(pose[0] - X, pose[1] - Z) < 1.55)) continue
