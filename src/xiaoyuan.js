@@ -306,20 +306,19 @@ function facade(w, face) {
 // The two end towers turn to follow the river. The gallery meets an open
 // landing on either side of the stair, not a wall through the intersection.
 function buildLift(w) {
-  const { front: x, z } = lift
-  set(w.bend, w.base)
-  wall(x - 1.25, z, 2.5, 2.56)
+  set(lift.door, w.base)
+  wall(0, -1.28, 2.5, 2.56)
   for (let i = 0; i < storeys; i++) {
-    set(w.bend, w.base + i * pitchY, true)
-    box(0x415457, x - 1.25, pitchY / 2, z, 2.5, pitchY, 2.56)
+    set(lift.door, w.base + i * pitchY, true)
+    box(0x415457, 0, pitchY / 2, -1.28, 2.5, pitchY, 2.56)
     for (const s of [-1, 1]) {
-      box(0xb8c6c8, x, 1.18, z + s * 0.43, 0.08, 2.36, 0.84)
-      box(0xe4c494, x, 1.2, z + s * 0.91, 0.12, 2.4, 0.08)
+      box(0xb8c6c8, s * 0.43, 1.18, 0, 0.84, 2.36, 0.08)
+      box(0xe4c494, s * 0.91, 1.2, 0, 0.08, 2.4, 0.12)
     }
-    box(0xe4c494, x, 2.4, z, 0.12, 0.08, 1.9)
-    box(0x172b32, x, 1.21, z + 1.11, 0.1, 0.46, 0.19)
-    box(0x8affdc, x + 0.06, 1.21, z + 1.11, 0.03, 0.09, 0.09)
-    sign('电梯  ·  ' + (i + 1) + 'F', x + 0.02, 2.8, z, 1.72, 0.43, pi / 2)
+    box(0xe4c494, 0, 2.4, 0, 1.9, 0.08, 0.12)
+    box(0x172b32, 1.11, 1.21, 0, 0.19, 0.46, 0.1)
+    box(0x8affdc, 1.11, 1.21, 0.06, 0.09, 0.09, 0.03)
+    sign('电梯  ·  ' + (i + 1) + 'F', 0, 2.8, 0.02, 1.72, 0.43, 0)
   }
 }
 function riverside(w) {
@@ -364,6 +363,35 @@ function riverside(w) {
     }
   }
 }
+function riverCrossing(l) {
+  const { t, half, rise, run } = l.ramp
+  const h = l.half
+  set(l.t, 0)
+  for (const side of [-1, 1]) {
+    const z = side * (h - 0.12)
+    for (const [a, b] of [[0, l.crossing - half], [l.crossing + half, l.length]]) {
+      const x = (a + b) / 2
+      const width = b - a
+      const ceiling = l.from.base + pitchY
+      block(x, z, width, 0.26, ceiling)
+      box(brick, x, 0.56, z, width, 1.12, 0.26)
+      box(stone, x, 1.12, z, width, 0.1, 0.34)
+      box(0x3f6470, x, 2.04, z, width, 1.8, 0.16)
+      box(stone, x, 2.44, z, width, 0.08, 0.22)
+      const bays = Math.ceil(width / 2.8)
+      for (let i = 0; i <= bays; i++)
+        box(brick, a + (i * width) / bays, 2.04, z, 0.32, 1.86, 0.27)
+      box(brick, x, (ceiling + 2.93) / 2, z, width, ceiling - 2.93, 0.26)
+    }
+  }
+  box(tile, l.length / 2, rise / 2, 0, l.length, rise, 2 * h)
+  for (const side of [-1, 1]) {
+    set(frame(t, 0, 0, side * pi / 2), 0)
+    beam(h, rise / 2, h + run, -rise / 2, 0, rise, 2 * half, tile)
+    for (const j of [-1, 1])
+      beam(h, rise, h + run, 0, j * (half - 0.09), 0.02, 0.16, cream)
+  }
+}
 function bridge(l) {
   const { length: L, half: h, t, slope, from, bank } = l
   function strip(c, z, y, d, height, a = 0, b = L) {
@@ -371,15 +399,32 @@ function bridge(l) {
   }
   set(t, from.base)
   for (const j of [-1, 1]) {
-    wall(L / 2, j * (h - 0.09), L, 0.19)
+    const z = j * (h - 0.09)
+    if (l.crossing) {
+      const barrier = block(L / 2, z, L, 0.19, top, '', from.base + pitchY - 0.28)
+      barrier.overhead = true
+    } else wall(L / 2, z, L, 0.19)
     for (let i = 0; i <= 6; i++) {
-      const q = 0.18 + ((L - 0.36) * i) / 6
-      box(bank ? brick : stone, q, top / 2 + q * slope, j * (h - 0.14), 0.34, top, 0.36)
+      // Keep the ground-level opening clear across the full paved width.
+      let q = 0.18 + ((L - 0.36) * i) / 6
+      if (l.crossing && Math.abs(q - l.crossing) < 2.95)
+        q = l.crossing + Math.sign(q - l.crossing) * 2.95
+      const side = j * (h - 0.14)
+      const base = l.crossing ? -from.base : q * slope
+      const height = top + q * slope - base
+      box(bank ? brick : stone, q, base + height / 2, side, 0.34, height, 0.36)
+      if (l.crossing) block(q, side, 0.34, 0.36, from.base + pitchY)
     }
   }
-  // The low storey spans the slope; the opaque skirt is below the floor.
-  strip(0xa97d64, 0, -l.to.base / 2 - 0.1, h * 2, l.to.base + 0.14)
-  for (let i = 0; i <= storeys; i++) {
+  if (l.crossing) {
+    for (let k = 0; k < 6; k++) {
+      const q = (L * (k + 0.5)) / 6
+      box(0xfff4cd, q, 3.46 + q * slope, 0, 1.46, 0.086, 0.24)
+    }
+    for (const door of l.steps ?? []) entrySteps(door)
+    if (l.ramp) riverCrossing(l)
+  } else strip(0xa97d64, 0, -l.to.base / 2 - 0.1, h * 2, l.to.base + 0.14)
+  for (let i = l.crossing ? 1 : 0; i <= storeys; i++) {
     set(t, from.base + i * pitchY)
     strip(i === storeys ? sill : tile, 0, -0.12, h * 2, 0.24)
     for (const j of [-1, 1]) {
@@ -538,16 +583,15 @@ function forecourt(w, { t, length, halfWidth: r }) {
     for (const s of [-1, 1]) box(stone, x + s * 1.82, 0.14, z + 0.92, 0.31, 0.36, 0.44)
     block(x, z + 0.16, 5.5, 1.95, ground + 1.24)
     // Stone wayfinding blade, visible above the shrubs on approach.
-    if (j === 1) {
+    if (j === 1 && w.id !== 'B') {
       box(0x8d8074, x, 1.46, z - 0.13, 4.08, 2.81, 0.33)
       sign('筱园 2 号  ·  ' + w.id + ' 座', x, 2.29, z + 0.046, 3.93, 0.9, 0, ink)
-      sign('西梯  ←    1–6 F    →  东梯', x, 1.59, z + 0.046, 3.93, 0.48, 0, '#e6d8ba', ink)
+      sign(`西梯  ←    1–${storeys} F    →  东梯`, x, 1.59, z + 0.046, 3.93, 0.48, 0, '#e6d8ba', ink)
     }
   }
 }
-function portico(w, door, i) {
+function entrySteps(door) {
   const { t, base, steps, rise, halfWidth: r, landing, length, tread } = door
-  const ink = palette[w.id].sign
   set(t, base)
   box(0xc4b198, 0, -base / 2, landing / 2, 2 * r, base, landing)
   for (let j = 1; j < steps; j++) {
@@ -568,10 +612,18 @@ function portico(w, door, i) {
       rod(iron, [x, 1.06, landing], [x, 1.06 - (steps - 1) * rise, length], 0.055)
       rod(steel, [x, 0.58, landing], [x, 0.58 - (steps - 1) * rise, length], 0.033)
     }
+    block(x, length / 2, 0.12, length, base + 1.1)
+  }
+}
+function portico(w, door, i) {
+  entrySteps(door)
+  const r = door.halfWidth
+  const ink = palette[w.id].sign
+  for (const j of [-1, 1]) {
+    const x = j * (r - 0.107)
     box(0x914934, x, 1.68, 0.05, 0.48, 3.36, 0.62)
     box(stone, x, 0.39, 0.05, 0.64, 0.78, 0.76)
     wall(x, 0.05, 0.42, 0.56)
-    block(x, length / 2, 0.12, length, base + 1.1)
   }
   box(stone, 0, 3.26, 1.01, 2 * r + 1.4, 0.25, 2.98)
   box(cream, 0, 3.92, 1.01, 2 * r + 1.64, 0.135, 3.24)

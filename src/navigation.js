@@ -43,13 +43,15 @@ export function createNavigator() {
         if (grid[i] && test(gx(i) - x, gz(i) - z)) grid[i] = 0
       }
   }
-  for (let o of blocks)
+  for (let o of blocks) {
+    if (o.overhead) continue
     stamp(
       o.x,
       o.z,
       hypot(o.w, o.d) + 2,
       (x, z) => abs(x * o.c - z * o.s) < o.w + 1.65 && abs(x * o.s + z * o.c) < o.d + 1.65,
     )
+  }
   for (let o of trees) stamp(o.x, o.z, 2, (x, z) => x * x + z * z < 3.9)
   let cached = null,
     lastUnderpass = false,

@@ -248,7 +248,7 @@ npm run dev
 
 ### 校园路线
 
-**走进筱园 2 号**　按 M 选「筱园」，从心理学系入口进 C 座，右转沿外廊到东梯。上半层后左转折返，到二楼找 C202，或经跨院连廊走到 B 座的管理学院旧址展示区，再到 A 座看 A101 模拟法庭。三座主楼的六层都能步行探索。入口位置、室内布局和逐层互通是游戏近似。[楼层走法、实机画面和航拍依据](docs/xiaoyuan.md)。
+**走进筱园 2 号**　按 M 选「筱园」，从心理学系入口进 C 座，右转沿外廊到东梯。上半层后左转折返，到二楼找 C202，或经跨院连廊走到 B 座的管理学院旧址展示区，再到 A 座看 A101 模拟法庭。三座主楼的五层都能步行探索。入口位置、室内布局和逐层互通是游戏近似。[楼层走法、实机画面和航拍依据](docs/xiaoyuan.md)。
 
 [从谷河西岸到生活区](docs/living.md) · [道路与地形影像索引](docs/road-video.md) · [图书馆周边建模对照与实拍索引](docs/surroundings.md) · [校园路网](docs/map.jpg) · [北门楼梯](docs/stairs.jpg) · [东侧下坡](docs/slope.jpg) · [南门全景](docs/south-wide.jpg) · [南门近景](docs/south.jpg) · [回望体育馆](docs/south-reverse.jpg) · [图书馆实拍索引](docs/library-video.md)
 
@@ -282,7 +282,7 @@ npm run dev
 | 南门台阶、柱廊、滑动门和预约书柜 | [southEntrance.js](src/southEntrance.js) |
 | 公教楼、四座内院、行政会议中心及湖畔餐厅 | [academic.js](src/academic.js) |
 | 筱园 1 号和谷河沿岸护栏 | [waterside.js](src/waterside.js) |
-| 筱园 2 号的六层楼体、内院、连廊与模拟法庭 | [平面和高度](src/xiaoyuanPlan.js) · [楼体和楼梯](src/xiaoyuan.js) · [房间和阶梯席](src/xiaoyuanRooms.js) |
+| 筱园 2 号的五层楼体、内院、连廊与模拟法庭 | [平面和高度](src/xiaoyuanPlan.js) · [楼体和楼梯](src/xiaoyuan.js) · [房间和阶梯席](src/xiaoyuanRooms.js) |
 | 跑道、看台、球场和泳池 | [sports.js](src/sports.js) |
 | 北门牌坊、逸仙道双桥和中轴广场 | [northAxis.js](src/northAxis.js) |
 | 体育馆南北台阶、其余校园建筑 | [buildings.js](src/buildings.js) |

@@ -406,15 +406,15 @@ test('跑车的速度、漂移、喷气和方向独立同步，不能套用到�
   await send({ ...participant(), pose: pose.slice(0, 5) }, 400)
   await send({ ...participant(), pose, match: { round: 123 } }, 400)
 })
-test('筱园六楼同步高度只允许步行且限制在楼群内', async (t) => {
+test('筱园五楼同步高度只允许步行且限制在楼群内', async (t) => {
   const send = await service(t)
   const a = participant()
-  const first = await send({ ...a, pose: [-161, 47, 0, 0, 0, 23.66] })
-  assert.equal(first.players[0].pose[5], 23.66)
+  const first = await send({ ...a, pose: [-161, 47, 0, 0, 0, 19.82] })
+  assert.equal(first.players[0].pose[5], 19.82)
   for (const pose of [
-    [-161, 47, 0, 0, 1, 23.66],
-    [-161, 47, 0, 0, 0, 25],
-    [0, -90, 0, 0, 0, 23.66],
+    [-161, 47, 0, 0, 1, 19.82],
+    [-161, 47, 0, 0, 0, 23.66],
+    [0, -90, 0, 0, 0, 19.82],
   ])
     await send({ ...participant(), pose }, 400)
 })

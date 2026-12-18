@@ -491,7 +491,7 @@ try {
   if (!prod) {
     // Above the old 10 m cap, a dropped height silently strands the other
     // client five storeys below. Check the remote packet and the actual HUD.
-    const upstairs = (p) => !p[4] && Math.abs(p[5] - 23.66) < 0.01
+    const upstairs = (p) => !p[4] && Math.abs(p[5] - 19.82) < 0.01
     await play(a)
     await a.keyboard.press('m')
     await a.locator('#scenery').selectOption({ label: '筱园 A 座' })
@@ -500,9 +500,9 @@ try {
     await b.locator('#onlineBtn').click()
     await b.locator('#memberList button').first().click()
     await b.locator('#party').waitFor({ state: 'hidden' })
-    await b.locator('#place').filter({ hasText: 'A 座 · 6 楼' }).waitFor({ state: 'attached' })
+    await b.locator('#place').filter({ hasText: 'A 座 · 5 楼' }).waitFor({ state: 'attached' })
     await waitPose(a, upstairs)
-    log('筱园六楼高度同步与同层会合通过')
+    log('筱园五楼高度同步与同层会合通过')
     const click = (p, name) => p.locator('#mj').getByRole('button', { name, exact: true }).click()
     const status = (p, hasText) => p.locator('#mj .status').filter({ hasText }).waitFor()
     for (const [i, p] of [a, b].entries()) {

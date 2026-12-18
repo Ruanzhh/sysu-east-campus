@@ -47,7 +47,7 @@ function isEntry(a, b, margin = 0) {
 }
 function floorAt(a, b) {
   if (inSouthEntry(a, b)) return southHeight(b)
-  return grade(b) + (isEntry(a, b) ? stairs(b) : 0)
+  return grade(b, a) + (isEntry(a, b) ? stairs(b) : 0)
 }
 export function buildLibrary() {
   placement.level = rise

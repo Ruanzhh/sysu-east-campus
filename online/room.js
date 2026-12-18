@@ -56,14 +56,14 @@ function validPose(p) {
     )
   if (Math.abs(speed) > 35 || (vehicle !== 0 && vehicle !== 1)) return false
   if (p.length === 5) return true
-  // Only the six-storey south college wings rise above the dining floors.
+  // Only the five-storey south college wings rise above the dining floors.
   return (
     ((p.length === 6 && vehicle === 0) ||
       ((p.length === 7 || (vehicle === 0 && p.length === 8 && validOutfit(p[7]))) &&
         validLook &&
         (vehicle === 0 || level === 0))) &&
     level >= 0 &&
-    (level <= 10 || (x >= -316 && x <= -89 && z >= 14 && z <= 142 && level <= 24))
+    (level <= 10 || (x >= -316 && x <= -89 && z >= 14 && z <= 142 && level <= 19.82))
   )
 }
 const invalid = () => response({ error: 'invalid' }, 400)

@@ -4,7 +4,7 @@
 import { U, W, mu, mw, S, pi, abs, sin, cos, hypot, clamp, grade } from './engine.js'
 import { frame } from './diningPlan.js'
 
-export const storeys = 6,
+export const storeys = 5,
   pitchY = 3.84,
   hall = 40 * S,
   depth = 6
@@ -55,7 +55,10 @@ export function corners(t, x0, z0, x1, z1) {
 function approach(t, base, halfWidth, pathLength, landing = 1.65) {
   const tread = 0.4
   let steps = 1
-  const ground = (n, q = 0) => grade(frame(t, q, landing + (n - 1) * tread).z)
+  const ground = (n, q = 0) => {
+    const p = frame(t, q, landing + (n - 1) * tread)
+    return grade(p.z, p.x)
+  }
   // The river doors cut diagonally across the slope. Keep the lowest
   // corner of their last riser low enough to step onto by either rail.
   while (
@@ -82,7 +85,7 @@ function approach(t, base, halfWidth, pathLength, landing = 1.65) {
 
 export const wings = [
   ['C', 0.48, 94, '心理学系'],
-  ['B', 1.74, 94, '筱园 2 号 · B 座'],
+  ['B', 0.48, 94, '筱园 2 号 · B 座'],
   ['A', 4.46, 77.2, '法学院'],
 ].map(([id, base, length, title], i) => {
   const t = { x: U(496) + hall * i, z: W(672) - offset * i, a: 0, k: 1, y: 1 }
@@ -137,6 +140,30 @@ export const links = wings.slice(0, 2).flatMap((from, i) => {
     make(frame(from.bend, depth, river), hypot(hall, offset) - 2 * depth, 3.35, true),
   ]
 })
+// The open courtyard is at grade. The river gallery stays level with both wings.
+const [court, riverside] = links
+for (const l of [court, riverside]) l.crossing = (l.length * 7) / 12
+court.steps = [
+  approach(frame(court.t, 0, 0, pi / 2), court.from.base, court.half, court.length, 0.7),
+  approach(frame(court.t, court.length, 0, -pi / 2), court.to.base, court.half, court.length, 0.7),
+]
+court.paving = corners(court.t, 0, -court.half, court.length, court.half).flatMap(([x, z]) => [mu(x), mw(z)])
+// The raised crossing is part of the road, not a stair or an indoor floor.
+const inner = frame(court.t, court.crossing, 0)
+const outer = frame(riverside.t, riverside.crossing, 0)
+const turn = frame(outer, 0, 13)
+const bankRoad = frame(outer, 0, -13)
+export const courtPath = [
+  640, mw(inner.z), 525, mw(inner.z), mu(turn.x), mw(turn.z), mu(bankRoad.x), mw(bankRoad.z),
+]
+riverside.ramp = { t: outer, half: 2.8, rise: riverside.from.base, run: 4.5 }
+export function crossingHeight(x, z) {
+  if (abs(x - outer.x) > 9 || abs(z - outer.z) > 9) return 0
+  const [q, d] = local(outer, x, z)
+  const { half, rise, run } = riverside.ramp
+  if (abs(q) > half) return 0
+  return rise * clamp(1 - (abs(d) - riverside.half) / run, 0, 1)
+}
 export const nearXiaoyuan = (x, z) => x > U(470) && x < U(656) && z > W(582) && z < W(694)
 
 // Only the rooms whose numbers can be traced to a university notice
@@ -150,6 +177,10 @@ export function roomNumber(id, i, n) {
 }
 
 const levelOf = (base, hint, n = storeys) => clamp(Math.round((hint - base) / pitchY), 0, n - 1)
+function stepHeight(door, d) {
+  const k = clamp(Math.ceil((d - door.landing) / door.tread), 0, door.steps - 1)
+  return door.base - k * door.rise
+}
 export function locateSchool(x, z, hint = 0, margin = 0) {
   if (!nearXiaoyuan(x, z)) return
   for (const w of wings) {
@@ -164,8 +195,7 @@ export function locateSchool(x, z, hint = 0, margin = 0) {
         hint > w.base + pitchY / 2
       )
         continue
-      const k = clamp(Math.ceil((s - door.landing) / door.tread), 0, door.steps - 1)
-      return { w, y: w.base - k * door.rise, floor: 0, door }
+      return { w, y: stepHeight(door, s), floor: 0, door }
     }
     const [a, b] = local(w.bend, x, z)
     const inside =
@@ -185,7 +215,7 @@ export function locateSchool(x, z, hint = 0, margin = 0) {
       const [s, v] = local(well, x, z)
       if (s < 0 || s > stair.length || abs(v) > stair.half) continue
       // The inner and outer flights share a landing, not a floor change
-      // trigger. Find the nearest instance of this tread on the six floors.
+      // trigger. Find the nearest instance of this tread on the stairs.
       const n = clamp(Math.ceil((s * stair.steps) / stair.run), 0, stair.steps)
       const h = (v > 0 ? n : 2 * stair.steps - n) * riser
       const floor = levelOf(w.base + h, hint, storeys - 1)
@@ -202,6 +232,16 @@ export function locateSchool(x, z, hint = 0, margin = 0) {
     if (s < -margin || s > link.length + margin || abs(v) > link.half + margin) continue
     const base = link.from.base + s * link.slope,
       floor = levelOf(base, hint)
+    // The transverse lane remains rideable across the level gallery.
+    if (!floor && link.ramp && abs(s - link.crossing) <= link.ramp.half) return
+    if (!floor && link.steps) {
+      for (const door of link.steps) {
+        const d = door === link.steps[0] ? s : link.length - s
+        if (d > door.length + margin) continue
+        return { w: link.from, y: stepHeight(door, d), floor, link, door }
+      }
+      return
+    }
     return { w: link.from, y: base + floor * pitchY, floor, link }
   }
 }
@@ -234,11 +274,11 @@ export function schoolName({ w, floor, link, well, door, lecture }, x, z) {
 }
 
 const [C, B, A] = wings
-export const lift = { front: -3.25, z: bankEnd + 1.46, base: B.base }
+export const lift = { door: frame(B.bend, -4.5, bankEnd + 2.74), base: B.base }
 export function atLift(x, z, y) {
   if (!y || !nearXiaoyuan(x, z)) return false
-  const [q, d] = local(B.bend, x, z)
-  return q > lift.front && q < lift.front + 3 && abs(d - lift.z) < 1.32
+  const [q, d] = local(lift.door, x, z)
+  return abs(q) < 1.25 && d > 0 && d < 3
 }
 function view(name, t, q, d, yaw, tilt, floor = 1) {
   const p = frame(t, q, d)
@@ -251,9 +291,9 @@ export const schoolViews = [
   view('筱园东梯', C.east, -3.45, 1.48, 90, 0.23),
   view('筱园连廊', links[0].t, 1.2, 0, 90, 0.14, 3),
   view('管理学院旧址', B.t, 58.7, 4.54, 134, 0.16, 2),
-  view('筱园 B 座电梯', B.bend, lift.front + 2.4, lift.z, -90, 0.12),
+  view('筱园 B 座电梯', lift.door, 0, 2.4, 180, 0.12),
   view('谷河回廊', links[1].t, 20, -0.6, 106, 0.14, 4),
-  view('筱园 A 座', A.t, 27, 4.1, 88, 0.14, 6),
+  view('筱园 A 座', A.t, 27, 4.1, 88, 0.14, storeys),
   view('法学院报告厅', A.t, 67, annex.middle - annex.aisle, 92, 0.13),
 ]
 export function schoolMap(c, inside, full) {
@@ -276,7 +316,18 @@ export function schoolMap(c, inside, full) {
     if (w === A && (!inside || inside.floor < 2))
       rect(w.t, annex.left, annex.back, inside?.floor === 1 ? annex.lobby : annex.right, -depth)
   }
-  for (const l of links) rect(l.t, 0, -l.half, l.length, l.half)
+  for (const l of links) {
+    if (l.crossing && !inside?.floor) {
+      for (const door of l.steps ?? []) rect(door.t, -l.half, 0, l.half, door.length)
+      if (l.ramp) {
+        for (const side of [-1, 1]) {
+          const z = side * (l.half - 0.12)
+          rect(l.t, 0, z - 0.16, l.crossing - l.ramp.half, z + 0.16)
+          rect(l.t, l.crossing + l.ramp.half, z - 0.16, l.length, z + 0.16)
+        }
+      }
+    } else rect(l.t, 0, -l.half, l.length, l.half)
+  }
   if (inside) {
     for (const w of wings) {
       c.fillStyle = '#82ad96'

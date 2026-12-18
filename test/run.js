@@ -28,7 +28,7 @@ try {
       assert.ok(result)
       const { roadCount, samples, errors: blocked, steps, stops, legs } = result
       assert.deepEqual(blocked, [])
-      assert.deepEqual(result.school, { flights: 124, crossings: 48, entrances: 7, rooms: 86 })
+      assert.deepEqual(result.school, { flights: 100, crossings: 40, entrances: 9, rooms: 72 })
       assert.equal(result.car.checkpoints, 17)
       assert.ok(samples > 0 && stops >= 12 && legs >= 29)
       console.log({
@@ -99,7 +99,7 @@ try {
         ['C202 教室', 'C202'],
         ['筱园连廊', '跨院连廊 3 楼'],
         ['管理学院旧址', 'B 座 · 2 楼'],
-        ['筱园 A 座', 'A 座 · 6 楼'],
+        ['筱园 A 座', 'A 座 · 5 楼'],
         ['法学院报告厅', '模拟法庭'],
         ['天桥上看明德园', '跨路天桥'],
         ['教学区侧梯', '教学区侧梯'],
@@ -147,12 +147,12 @@ try {
       await page.locator('#liftCall').waitFor({ timeout: 5000 })
       await page.keyboard.press('r')
       await page.locator('#liftFloors button').last().click({ timeout: 5000 })
-      await page.locator('#mapBtn[data-floor="B 座 · 6F"]').waitFor({ timeout: 5000 })
+      await page.locator('#mapBtn[data-floor="B 座 · 5F"]').waitFor({ timeout: 5000 })
       await page.locator('#liftCall').click({ timeout: 5000 })
       await page.locator('#liftFloors button').first().click({ timeout: 5000 })
       await page.locator('#mapBtn[data-floor="B 座 · 1F"]').waitFor({ timeout: 5000 })
       await page.goto(link + encodeURIComponent('筱园 A 座'))
-      await page.locator('#mapBtn[data-floor="A 座 · 6F"]').waitFor({ timeout: 5000 })
+      await page.locator('#mapBtn[data-floor="A 座 · 5F"]').waitFor({ timeout: 5000 })
       await page.keyboard.press('Shift+g')
       assert.equal(await page.locator('#mode').textContent(), '步行')
       for (const [width, height] of [
@@ -166,7 +166,7 @@ try {
         const floor = await page
           .locator('#mapBtn')
           .evaluate((el) => getComputedStyle(el, '::after').content)
-        assert.match(floor, /6F/, '窄屏应显示筱园楼层')
+        assert.match(floor, /5F/, '窄屏应显示筱园楼层')
         const overlaps = await page.evaluate(() => {
           const items = [...document.querySelectorAll('#mobile button,#mapBtn,#gauge')].filter(
             (el) => el.getClientRects().length,

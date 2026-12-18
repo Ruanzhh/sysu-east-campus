@@ -1,4 +1,5 @@
 import { pi, sin, cos } from './engine.js'
+import { courtPath } from './xiaoyuanPlan.js'
 import { westTrails, smallBridge, westShore } from './westBank.js'
 import { bridgePath, streetPath } from './bridge.js'
 import { tunnelLanes, tunnelPoint } from './tunnel.js'
@@ -223,6 +224,7 @@ road('筱园', 5, 932, 386, 1001, 407, 975, 510, 958, 573, 936, 640)
 road('筱园 1 号', 4, 851, 636, 882, 609, 932, 623)
 road('筱园 1 号', 4, 917, 432, 930, 392, 1001, 411)
 // Library, valley and west perimeter
+road('筱园西路', 3.8, ...courtPath)
 const southBank = road('谷河南路', 10, 449, 676, 496, 639, 540, 605, 584, 571, 623, 541, 672, 541)
 road('图书馆广场', 12, 672, 541, 786, 541)
 road(

@@ -1,4 +1,4 @@
-import { T, pi, tau, rnd, pick, lay, mesh, box, S, U, W, mu, mw, canvas, gl } from './engine.js'
+import { T, pi, tau, rnd, pick, lay, mesh, box, S, U, W, mu, mw, canvas, gl, terrace } from './engine.js'
 import {
   roads,
   ponds,
@@ -18,7 +18,7 @@ import { paintConstruction } from './construction.js'
 import { paintGates } from './gates.js'
 import { paintCrossing } from './bridge.js'
 import { paintTunnel } from './tunnel.js'
-import { wings } from './xiaoyuanPlan.js'
+import { wings, links } from './xiaoyuanPlan.js'
 
 function trace(c, p) {
   c.beginPath()
@@ -234,6 +234,8 @@ function land(c, mask = false, mini = false) {
     if (!mask) line(c, p, 2.5, '#93b96f')
   }
   for (let p of paths) fill(c, p, mask ? '#ddd' : '#e1c5a0')
+  for (const l of links)
+    if (l.paving) fill(c, l.paving, mask ? '#ddd' : mini ? '#ffebcd' : '#dec9ab')
   for (const w of wings)
     for (const { path, halfWidth } of w.doors) {
       const width = (2 * halfWidth) / S
@@ -390,8 +392,16 @@ land(tc)
 const groundTex = new T.CanvasTexture(texCan)
 groundTex.colorSpace = T.SRGBColorSpace
 groundTex.anisotropy = 8
+// Only split the main terrain where the terrace changes the cross-slope.
+const columns = [0, ...terrace, mwid]
+const ground = new T.PlaneGeometry(mwid * S, mhei * S, columns.length - 1, 1250)
+for (let i = 0; i < ground.attributes.position.count; i++) {
+  const u = columns[i % columns.length]
+  ground.attributes.position.setX(i, (u - mwid / 2) * S)
+  ground.attributes.uv.setX(i, u / mwid)
+}
 mesh(
-  lay(new T.PlaneGeometry(mwid * S, mhei * S, 1, 1250), W(mhei / 2)),
+  lay(ground, W(mhei / 2), U(mwid / 2)),
   new T.MeshLambertMaterial({ map: groundTex, alphaTest: 0.45 }),
   U(mwid / 2),
   0,
@@ -447,9 +457,11 @@ function sharpen(X, Z) {
     p.needsUpdate = true
     ridgePatch.computeVertexNormals()
     ridgePatch.computeBoundingSphere()
+  } else if (a + 80 > terrace[0] && a - 80 < terrace[3] && b + 80 > 590 && b - 80 < 640) {
+    streetPatch.geometry = lay(ridgePatch, W(b), U(a))
   } else {
     streetPatch.geometry = flatPatch
-    lay(flatPatch, W(b))
+    lay(flatPatch, W(b), U(a))
   }
   streetPatch.position.set(U(a), 0.015, W(b))
   nearTex.needsUpdate = true

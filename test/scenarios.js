@@ -6,7 +6,7 @@ import { companions } from './companions.js'
 import { tunnelLocal } from './tunnel.js'
 import { bridgePath, streetPath } from './bridge.js'
 import { frame as localFrame, stairs3, porches } from './diningPlan.js'
-import { wings, links, hall, depth, river, roomNumber, storeys, annex, riser } from './xiaoyuanPlan.js'
+import { wings, links, courtPath, hall, depth, river, roomNumber, storeys, annex, riser } from './xiaoyuanPlan.js'
 function runScenarios() {
   function scan() {
     for (const p of supplies)
@@ -854,7 +854,8 @@ function runScenarios() {
         const n = Math.floor(ctx.drawingBufferHeight / 10)
         const cx = Math.floor(ctx.drawingBufferWidth / 2)
         const pixels = new Uint8Array(4 * n * 2 * n)
-        ctx.readPixels(cx - n, 5 * n, 2 * n, n, ctx.RGBA, ctx.UNSIGNED_BYTE, pixels)
+        // The level C–B gallery frames the sign 30–40% down from the top.
+        ctx.readPixels(cx - n, 6 * n, 2 * n, n, ctx.RGBA, ctx.UNSIGNED_BYTE, pixels)
         let blue = 0,
           letters = 0
         for (let k = 0; k < pixels.length; k += 4) {
@@ -1719,7 +1720,7 @@ function runScenarios() {
         startAt(well, -2.35, 1.44, w.base)
         if (!collision(guard.x, guard.z)) throw Error('筱园楼梯中线缺失')
         stairs(w, well, 0, storeys - 1)
-        if (!region().includes('6 楼')) throw Error('筱园楼层标记丢失')
+        if (!region().includes(storeys + ' 楼')) throw Error('筱园楼层标记丢失')
         stairs(w, well, storeys - 1, 0)
       }
     }
@@ -1734,7 +1735,39 @@ function runScenarios() {
       }
     }
     const [c, b, a] = wings
-    // The B stair tower must not interrupt the riverside route on 6F.
+    // Stay outdoors through both crossings, in both directions.
+    const path = []
+    for (let i = 0; i < courtPath.length; i += 2)
+      path.push({ x: U(courtPath[i]), z: W(courtPath[i + 1]), a: 0 })
+    startAt(path[0], 0, 0)
+    for (const p of path.slice(1)) walk(p, 0, 0, 0)
+    for (const p of path.reverse().slice(1)) walk(p, 0, 0, 0)
+    for (const link of links.slice(0, 2)) {
+      entrances += link.steps?.length ?? 0
+      for (const side of [-1, 1]) {
+        const edge = localFrame(link.t, link.crossing, side * link.half)
+        if (collision(edge.x, edge.z, 0, 0, 0)) throw Error('架空层开口受阻')
+        if (link.ramp) {
+          const wall = localFrame(link.t, link.crossing - 5, side * link.half)
+          if (!collision(wall.x, wall.z, 0, 0, 0)) throw Error('谷河廊缺少侧墙')
+          const mid = localFrame(link.t, link.crossing, side * (link.half + link.ramp.run / 2))
+          for (const height of [roadHeight, floorAt]) {
+            if (abs(height(edge.x, edge.z) - link.ramp.rise) > 0.01 ||
+                abs(height(mid.x, mid.z) - link.ramp.rise / 2) > 0.01)
+              throw Error('谷河廊过路坡道高度错误')
+          }
+        }
+        for (let floor = 1; floor < storeys; floor++)
+          if (!collision(edge.x, edge.z, 0, 0, c.base + floor * pitchY))
+            throw Error('跨院连廊上层缺少护栏')
+      }
+    }
+    if (links[0].steps.some((door) => door.steps !== 3)) throw Error('内院入口应为三级台阶')
+    for (let q = 0; q <= links[1].length; q += 0.25) {
+      const p = localFrame(links[1].t, q, 0)
+      if (abs(floorAt(p.x, p.z, 0) - b.base) > 0.01) throw Error('谷河廊地面不平')
+    }
+    // The B stair tower must not interrupt the riverside route on the top floor.
     const high = (storeys - 1) * pitchY
     startAt(a.bend, 0, river, a.base + high)
     walk(b.bend, 0, river, b.base + high)

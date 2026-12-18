@@ -72,6 +72,7 @@ import { dining } from './dining.js'
 import { buildXiaoyuan } from './xiaoyuan.js'
 import {
   locateSchool,
+  crossingHeight,
   lift,
   atLift,
   storeys as liftFloors,
@@ -186,11 +187,16 @@ function roadHeight(x, z, upper = onDeck) {
   if (z > W(899) && x < U(510)) return tunnelHeight(x, z) || hillHeight(x, z)
   if (z > W(995)) return hillHeight(x, z)
   if (z > W(840) && z < W(950)) return bridgeHeight(x, z)
-  return grade(z)
+  return max(grade(z, x), crossingHeight(x, z))
 }
 function floorAt(x, z, near = indoorY) {
   if (z > W(840)) return diningHeight(x, z, 0, near) || roadHeight(x, z)
-  return schoolHeight(x, z, near) || standHeight(x, z) || gymHeight(x, z) || libraryFloor(x, z)
+  return (
+    schoolHeight(x, z, near) ||
+    standHeight(x, z) ||
+    gymHeight(x, z) ||
+    max(libraryFloor(x, z), crossingHeight(x, z))
+  )
 }
 function region() {
   if (onDeck) return '隧道顶横路'
@@ -804,7 +810,7 @@ function simulate(dt) {
       return false
     }
     const nextHeight = indoorHeight(a, b, indoorY)
-    if ((nextHeight || indoorY) && abs((nextHeight || grade(b)) - (indoorY || grade(z))) > 0.24)
+    if ((nextHeight || indoorY) && abs((nextHeight || roadHeight(a, b)) - (indoorY || roadHeight(x, z))) > 0.24)
       return false
     indoorY = nextHeight
     return true
@@ -1167,7 +1173,7 @@ function chart(full) {
   c.fillStyle = full ? '#efbe67' : '#315956'
   diningMap(c)
   for (let o of blocks)
-    if (o.h - o.base >= 7) {
+    if (o.h - o.base >= 7 && (!o.overhead || schoolDetail?.floor)) {
       c.save()
       c.translate(o.x, o.z)
       c.rotate(-o.a)

@@ -107,8 +107,8 @@ function balustrade(u, w, v, t, offset, modern = false) {
     box(modern ? 0xb8a48e : cream, X, 1.14, Z, 0.44, 0.13, 0.46, a)
     if (i === n) continue
     const [xx, zz] = at(i + 1),
-      s = grade(Z) - grade(zz)
-    const adj = (grade(Z) + grade(zz)) / 2 - grade((Z + zz) / 2)
+      s = grade(Z, X) - grade(zz, xx)
+    const adj = (grade(Z, X) + grade(zz, xx)) / 2 - grade((Z + zz) / 2, (X + xx) / 2)
     for (const [y, h, depth, col] of [
       [0.097, 0.23, 0.49, 0xb1a692],
       [0.51, 0.087, 0.08, steel],
