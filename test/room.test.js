@@ -406,6 +406,41 @@ test('跑车的速度、漂移、喷气和方向独立同步，不能套用到�
   await send({ ...participant(), pose: pose.slice(0, 5) }, 400)
   await send({ ...participant(), pose, match: { round: 123 } }, 400)
 })
+
+test('白鹭 · 变形保留同一副驾与桥层，非法形态及比赛内伪造被拒绝', async (t) => {
+  const send = await service(t)
+  const base = [0, -90, 0, 0, 2, 0, 3, 0, 0, 0]
+  const car = { ...participant(), trip: 'a2'.repeat(8), pose: [...base, 0, 1] }
+  const { room, players, self } = await send(car)
+  const guest = participant(room)
+  await send(guest)
+  const ride = players[0].trip
+  const seat = await send({ ...guest, op: 'sync', sequence: 2, ride, pose: [1.8, -90, 0, 0, 0, 0, 2] })
+  assert.equal(seat.players[1].driver, self)
+  for (const n of [1, 2, 3, 4]) {
+    const pose = [...base, n % 2, n]
+    const {
+      players: [driver, passenger],
+    } = await send({ ...car, room, op: 'sync', sequence: n + 1, pose })
+    assert.equal(driver.trip, ride)
+    assert.deepEqual(driver.pose, pose)
+    assert.equal(passenger.driver, self)
+    assert.deepEqual(passenger.pose.slice(10), pose.slice(10))
+    assert.equal(passenger.pose[6], 2)
+  }
+  for (const extra of [
+    [0, 0],
+    [1, 5],
+    [0, 1.5],
+    [0, -1],
+    [2, 2],
+    [0, 2, 0],
+  ]) {
+    await send({ ...participant(), pose: [...base, ...extra] }, 400)
+  }
+  await send({ ...participant(), pose: car.pose, match: { round: 123 } }, 400)
+})
+
 test('筱园五楼同步高度只允许步行且限制在楼群内', async (t) => {
   const send = await service(t)
   const a = participant()

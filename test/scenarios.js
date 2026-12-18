@@ -569,7 +569,79 @@ function runScenarios() {
       brake: Number(stop.toFixed(2)),
     }
   }
+
+  function checkEgret() {
+    home()
+    keys = {}
+    press('SummonX1')
+    const { root, body } = gt.model,
+      trip = gt.trip
+    const part = (name) => root.getObjectByName(name)
+    gt.model.crew(0, 2)
+    const rider = part('passenger')
+    const front = part('front')
+    const boot = part('boot')
+    const world = (object) => object.getWorldPosition(V())
+    const y = roadHeight(x, z)
+    const checkPose = () => {
+      if (gt.trip !== trip || gt.model.root !== root || rider.parent !== body || !rider.visible)
+        throw Error('变形过程中替换了车架或副驾')
+      root.updateMatrixWorld(true)
+      root.traverseVisible((part) => {
+        if (!part.matrixWorld.elements.every(Number.isFinite))
+          throw Error('白鹭关节或乘员姿态异常 ' + part.name)
+      })
+      if (characterBounds(part('shin')).min.y < y - 0.01) throw Error('变形时护甲穿地')
+      if (samplePlayer()[11] !== gt.form || samplePlayer()[10] !== 0) throw Error('白鹭形态与桥面串位')
+      if (!Number.isFinite(world(front).y) || world(boot).y < y - 0.04) throw Error('轮毂或足部姿态无效')
+    }
+    advanceFrame(1.2)
+    checkPose()
+    if (gt.form !== 2 || world(front).y - y < 2.6 || world(rider).y - y < 1.5)
+      throw Error('轮轴和副驾没有展开')
+    press('Digit1')
+    advanceFrame(0.43)
+    checkPose()
+    if (gt.lift <= 0.2 || gt.lift >= 1.5) throw Error('车舱在变形中过早跳到终点')
+    press('Digit3')
+    advanceFrame(1.6)
+    checkPose()
+    if (!part('frontFan').visible || world(front).y - y < 0.6) throw Error('轮毂没有转为升力风扇')
+    press('Digit1')
+    advanceFrame(0.9)
+    checkPose()
+    if (part('frontFan').visible || abs(world(front).y - y - 0.36) > 0.05) throw Error('轮胎未着地')
+    press('Digit4')
+    advanceFrame(1.6)
+    checkPose()
+    if (gt.model.joints.dance < 0.99) throw Error('律动没有启动')
+    keys = { KeyA: true }
+    advanceFrame(0.39)
+    if (gt.form !== 2 || abs(yaw) < 0.4 || v !== 0) throw Error('未能转身退出律动')
+    keys = {}
+    press('KeyV')
+    if (rider.visible || !gt.parked) throw Error('离开座舱后乘员残留')
+    press('KeyV')
+    if (gt.form !== 2 || !gt.active || gt.trip === trip) throw Error('重新登舱丢失机甲状态')
+    // The signs at the portals hang lower than the tunnel roof.
+    const clearance = (s) => {
+      const [a, b, h] = tunnelWorld(s, -4.2)
+      const floor = roadHeight(a, b, false)
+      gt.model.pose(a, floor, b, h, 0, 0, 3.5, 0, 0, false, 0, 2, 1 / 60)
+      root.updateMatrixWorld(true)
+      if (characterBounds(part('shin')).min.y < floor - 0.01) throw Error('隧道内护甲穿地')
+      return Math.max(characterBounds(part('wing')).max.y, characterBounds(part('visor')).max.y) - floor
+    }
+    if (clearance(-26) > 3.55 || clearance(36) > 3.55 || clearance(48) < 3.9)
+      throw Error('白鹭未在隧道招牌前收翼或驶出后未站直')
+    $('race').click()
+    press('Digit3')
+    if (!gt.active || gt.form !== 1) throw Error('计时赛未锁定竞速形态')
+    home()
+    if (root.visible || !$('x1Dock').hidden) throw Error('返回校园后机甲或按键残留')
+  }
   function gtTest() {
+    checkEgret()
     home()
     keys = {}
     summonGT()

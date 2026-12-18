@@ -47,7 +47,7 @@ export function spray(car) {
   return true
 }
 
-export function driveGT(car, dt, speed, keys, steer, grass, incline) {
+export function driveGT(car, dt, speed, keys, steer, grass, incline, form = 0) {
   const shift = keys.ShiftLeft || keys.ShiftRight || keys.TouchDrift
   const gas = keys.KeyW || keys.ArrowUp || keys.TouchDrift
   const reverse = keys.KeyS || keys.ArrowDown
@@ -88,7 +88,12 @@ export function driveGT(car, dt, speed, keys, steer, grass, incline) {
   // contributes to speed but the soft terrain and corner limits still apply.
   const boosted = car.nitro > 0 || car.boost > 0
   const extra = (car.nitro ? 15 : 0) + (car.boost ? 8 : 0)
-  const top = min(52, (grass ? 18 + extra * 0.55 : 32 + extra) + incline * 28)
+  // A folded X1 has GT gearing. The upright gait trades outright speed
+  // for a pivot at rest, while the wing skims rough ground but turns wide.
+  const walk = form === 2 || form === 4
+  const wing = form === 3
+  const cruise = walk ? 25 : wing ? 30 : 32
+  const top = min(52, (grass && !wing ? 18 + extra * 0.55 : cruise + extra) + incline * 28)
   const turn = dir ? (steer ? 1 : 0.42) : abs(car.steer)
   const cap = dir ? 18 : 21
   const target = brake
@@ -117,7 +122,11 @@ export function driveGT(car, dt, speed, keys, steer, grass, incline) {
   // Apply part of the change in body angle to the velocity vector on exit.
   // A countersteer straightens the car faster than just letting go of Shift.
   const yaw = bend * dt + (car.slip - oldSlip) * (dir || counter ? 1 : 0.78)
-  return { speed, yaw }
+  if (walk && !dir) {
+    const pivot = max(0, 1 - magnitude / 6)
+    return { speed, yaw: yaw * (1 - pivot) + car.steer * dt * 2.45 * pivot }
+  }
+  return { speed, yaw: wing ? yaw * 0.86 : yaw }
 }
 
 // Charge for real lateral displacement only. A wall, a parked car, or a

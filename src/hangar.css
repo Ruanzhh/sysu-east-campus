@@ -1,0 +1,479 @@
+#hangarOpen {
+  padding: 8px 13px;
+  border-radius: 14px;
+  background: #8bf3da;
+  color: #0c383a;
+  margin-left: auto;
+  font-size: 14px;
+}
+@media (max-width: 1020px) {
+  #hangarOpen,
+  #looksBtn {
+    padding: 8px 9px;
+    font-size: 13px;
+  }
+  #aside h2 {
+    font-size: clamp(15px, 2vw, 21px);
+  }
+}
+body.inHangar main,
+body.inHangar #shade,
+body.inHangar #mjDoor,
+body.inHangar #liftCall {
+  visibility: hidden;
+}
+#hangar {
+  outline: none;
+  --mint: #82ffdf;
+  --padX: clamp(26px, 5.1vw, 98px);
+  --rail: clamp(283px, 28vw, 435px);
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  inset: 0;
+  box-sizing: border-box;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  background: linear-gradient(90deg, #041522fb 0%, #071c30dc 27%, transparent 55%);
+  color: #f6fcff;
+  overflow: hidden;
+  font: inherit;
+}
+#hangar::backdrop {
+  background: none;
+}
+#hangar header {
+  position: absolute;
+  top: clamp(16px, 5vh, 52px);
+  left: var(--padX);
+  right: var(--padX);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 2;
+  pointer-events: none;
+}
+#hangar header > span {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 18px;
+  letter-spacing: 3px;
+  font-weight: 800;
+}
+#hangar header svg {
+  width: 32px;
+  height: 32px;
+  color: var(--mint);
+}
+#hangar button {
+  touch-action: manipulation;
+  transition:
+    background-color 0.2s,
+    color 0.2s;
+}
+#hangar button:focus-visible {
+  outline: 2px solid #ffce7c;
+  outline-offset: 4px;
+}
+#bayClose,
+#bayOrbit button {
+  border: 1px solid #a5dcec4f;
+  background: #102f40ba;
+  height: 42px;
+  border-radius: 24px;
+  color: #dff8ff;
+  min-width: 42px;
+  font: 500 26px/1 Arial;
+}
+#hangar section {
+  position: absolute;
+  left: var(--padX);
+  top: 52%;
+  width: var(--rail);
+  transform: translateY(-50%);
+}
+#bayModels {
+  display: flex;
+  padding: 4px;
+  background: #071625ce;
+  border: 1px solid #8cb8d83a;
+  border-radius: 14px;
+  gap: 6px;
+  width: 100%;
+}
+#bayModels button {
+  flex: 1;
+  padding: 12px 0;
+  border-radius: 10px;
+  font-size: 15px;
+  color: #a7c6d6;
+}
+#bayModels button[aria-pressed='true'] {
+  background: #224657;
+  color: var(--mint);
+  box-shadow: inset 0 0 0 1px #a9e9ff1f;
+}
+#bayKind {
+  display: block;
+  letter-spacing: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #94c7df;
+  margin-bottom: 6px;
+  white-space: pre;
+}
+#bayInfo {
+  margin: clamp(20px, 4.5vh, 60px) 0 clamp(20px, 3.7vh, 42px);
+}
+#bayTitle {
+  font-size: clamp(42px, 4.7vw, 84px);
+  line-height: 1.12;
+  font-weight: 900;
+  letter-spacing: 0.035em;
+}
+#bayTitle em {
+  color: var(--mint);
+  font: italic 900 1.08em/1 Arial;
+  letter-spacing: -0.065em;
+}
+#bayModes:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+#bayModes button {
+  position: relative;
+  padding: 17px 0 10px;
+  font-size: 14px;
+  letter-spacing: 1px;
+  border: 1px solid #a4cfeb40;
+  border-radius: 14px;
+  color: #c4deef;
+  background: #1535459c;
+}
+#bayModes span {
+  position: absolute;
+  left: 8px;
+  top: 6px;
+  font: italic 700 10px Arial;
+  opacity: 0.75;
+}
+#bayModes svg {
+  display: block;
+  width: 28px;
+  height: 28px;
+  margin: 0 auto 6px;
+}
+#bayModes button[aria-pressed='true'] {
+  border-color: var(--mint);
+  background: #1b4e52;
+  color: var(--mint);
+  box-shadow: inset 0 0 20px #1adcb324;
+}
+#bayDesc {
+  color: #cce3f0;
+  font-size: 16px;
+  line-height: 1.76;
+  font-weight: 500;
+  margin: 22px 0 26px;
+  min-height: 3.52em;
+}
+#bayDesc.error {
+  color: #ffcb85;
+}
+#bayDeploy {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 17px 22px;
+  border-radius: 13px;
+  font-size: 17px;
+  background: var(--mint);
+  color: #082230;
+  font-weight: 850;
+  box-shadow: 0 6px 32px #12edc01c;
+}
+#bayDeploy svg {
+  width: 24px;
+  height: 24px;
+}
+#bayHint {
+  margin-top: 16px;
+  color: #8eaebe;
+  font-size: 12px;
+  text-align: center;
+}
+#bayView {
+  position: absolute;
+  inset: 9% 2% 12% calc(var(--padX) + var(--rail) + 2vw);
+  cursor: grab;
+  touch-action: none;
+}
+#bayView:active {
+  cursor: grabbing;
+}
+#bayOrbit {
+  position: absolute;
+  display: flex;
+  gap: 9px;
+  justify-content: center;
+  bottom: 5%;
+  left: calc(var(--padX) + var(--rail));
+  right: 0;
+}
+#bayOrbit button {
+  font:
+    600 14px 'PingFang SC',
+    sans-serif;
+  padding: 0 14px;
+}
+#bayOrbit #bayAuto {
+  padding: 0 17px;
+}
+#x1Dock:not([hidden]) {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  gap: 4px;
+  padding: 5px;
+  left: 50%;
+  bottom: calc(var(--pad) + 58px);
+  transform: translateX(-50%);
+  border: 1px solid #9fcaca52;
+  border-radius: 14px;
+  background: #061e2be8;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+#x1Dock button {
+  padding: 8px 10px;
+  color: #e3f9ff;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  border-radius: 9px;
+}
+#x1Dock b {
+  font: italic 800 12px Arial;
+  opacity: 0.74;
+}
+#x1Dock [aria-pressed='true'] {
+  background: #82ffdf;
+  color: #072331;
+}
+@media (max-height: 690px) {
+  #hangar header {
+    top: 13px;
+  }
+  #hangar section {
+    top: 54%;
+  }
+  #bayInfo {
+    margin: 17px 0;
+  }
+  #bayTitle {
+    font-size: 41px;
+  }
+  #bayDesc {
+    margin: 14px 0;
+    line-height: 1.5;
+    font-size: 14px;
+    min-height: 3em;
+  }
+  #bayDeploy {
+    padding: 12px 19px;
+  }
+  #bayHint {
+    display: none;
+  }
+}
+@media (pointer: coarse), (max-width: 680px) {
+  #bayHint,
+  #bayModes span {
+    display: none;
+  }
+  #x1Dock:not([hidden]) {
+    bottom: 17px;
+  }
+  #x1Dock button {
+    padding: 10px;
+    min-height: 38px;
+  }
+  #x1Dock b {
+    display: none;
+  }
+}
+@media (max-height: 535px) and (orientation: landscape) {
+  #hangar {
+    --padX: 3.5vw;
+    --rail: min(40vw, 300px);
+  }
+  #hangar header {
+    top: 7px;
+  }
+  #hangar header > span {
+    font-size: 14px;
+  }
+  #hangar header svg {
+    width: 23px;
+  }
+  #hangar section {
+    top: 55%;
+  }
+  #bayInfo,
+  #bayModes span {
+    display: none;
+  }
+  #bayModels button {
+    padding: 7px;
+  }
+  #bayModes:not([hidden]) {
+    margin-top: 10px;
+    gap: 5px;
+  }
+  #bayModes button {
+    padding: 6px 0;
+    font-size: 12px;
+  }
+  #bayModes svg {
+    width: 23px;
+    height: 23px;
+    margin-bottom: 3px;
+  }
+  #bayDesc {
+    margin: 9px 0;
+    font-size: 12px;
+  }
+  #bayDeploy {
+    padding: 9px 14px;
+    font-size: 14px;
+  }
+  #bayOrbit {
+    bottom: 3%;
+  }
+  #bayClose,
+  #bayOrbit button {
+    height: 34px;
+    min-width: 34px;
+  }
+  #bayView {
+    top: 2%;
+    bottom: 12%;
+  }
+  #x1Dock:not([hidden]) {
+    bottom: calc(var(--pad) + 50px);
+    padding: 2px;
+  }
+  @media (pointer: coarse) {
+    #x1Dock:not([hidden]) {
+      bottom: 12px;
+    }
+  }
+  #x1Dock button {
+    padding: 6px 8px;
+    font-size: 11px;
+    min-height: 34px;
+  }
+}
+@media (max-width: 745px) and (orientation: portrait), (max-width: 570px) {
+  #hangar {
+    --panelH: clamp(234px, 35vh, 304px);
+    --padX: 6vw;
+    background: linear-gradient(0deg, #041522 0%, #051a2bf2 30%, transparent 55%);
+  }
+  #hangar header {
+    top: 15px;
+  }
+  #hangar section {
+    width: auto;
+    left: var(--padX);
+    right: var(--padX);
+    top: auto;
+    transform: none;
+    bottom: 0;
+    height: var(--panelH);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-evenly;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  #bayInfo,
+  #bayHint {
+    display: none;
+  }
+  #bayModels {
+    width: auto;
+  }
+  #bayModels button {
+    padding: 7px 0;
+    font-size: 14px;
+  }
+  #bayView {
+    inset: 52px 0 calc(var(--panelH) + 38px);
+  }
+  #bayOrbit {
+    bottom: calc(var(--panelH) + 2px);
+    left: 0;
+  }
+  #bayOrbit button {
+    height: 36px;
+    min-width: 36px;
+  }
+  #bayModes button {
+    padding: 9px 0 7px;
+    font-size: 13px;
+  }
+  #bayModes svg {
+    width: 23px;
+    height: 23px;
+    margin-bottom: 4px;
+  }
+  #bayDesc {
+    font-size: 13px;
+    line-height: 1.55;
+    margin: 0;
+    min-height: 3.1em;
+  }
+  #bayDeploy {
+    padding: 12px 16px;
+    font-size: 16px;
+  }
+  #x1Dock:not([hidden]) {
+    bottom: 12px;
+  }
+}
+@media (pointer: coarse) and (max-width: 660px) and (orientation: landscape),
+  (max-width: 680px) and (orientation: landscape) {
+  #x1Dock:not([hidden]) {
+    bottom: 74px;
+  }
+}
+@media (max-width: 745px) and (orientation: portrait) {
+  #x1Dock:not([hidden]) {
+    bottom: auto;
+    left: 12px;
+    top: 46%;
+    transform: translateY(-50%);
+    padding: 4px;
+    flex-direction: column;
+    gap: 2px;
+  }
+  #x1Dock button {
+    padding: 7px 9px;
+    min-height: 40px;
+  }
+}
+@media (max-width: 745px) and (orientation: portrait) and (max-height: 665px) {
+  #x1Dock:not([hidden]) {
+    top: 42%;
+  }
+  #x1Dock button {
+    min-height: 34px;
+  }
+}

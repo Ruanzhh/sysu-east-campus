@@ -1,3 +1,4 @@
+import { fold, joints, liftOf, dancing } from '../src/egret.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { driveGT, gearbox, hitBarrier, skidDistance, spray, useNitro } from '../src/gtDrive.js'
@@ -149,4 +150,53 @@ test('跑车扫过路人，包括倒车，排除静止、擦边未碰和不同�
   assert.ok(!carContact(a, a, a))
   assert.ok(!carContact(a, b, { ...n, x: 1.4 }))
   assert.ok(!carContact(a, b, { ...n, y: 4 }))
+})
+
+test('白鹭 · 连续折叠允许半程反向，双腿和风扇不能同时展开', () => {
+  for (const rate of [20, 60, 120]) {
+    const pose = joints()
+    for (const [target, time] of [
+      [2, 0.48],
+      [1, 0.26],
+      [3, 2],
+      [4, 2.4],
+      [1, 1.4],
+      [2, 1.3],
+      [3, 2.2],
+    ]) {
+      for (let i = 0; i < rate * time; i++) {
+        const before = liftOf(pose)
+        fold(pose, target, 1 / rate)
+        for (const n of Object.values(pose)) assert.ok(n >= 0 && n <= 1)
+        assert.ok(Math.min(pose.wing, pose.rise) < 0.2)
+        assert.ok(Math.abs(liftOf(pose) - before) < 2.6 / rate)
+      }
+      if (time >= 1.3) assert.deepEqual(pose, joints(target))
+    }
+  }
+})
+test('白鹭 · 竞速同 GT，机甲能原地调头，掠翼掠过草坪，律动由驾驶打断', () => {
+  function advance(form, keys, steer = 0, grass = false) {
+    const car = gearbox()
+    let speed = 0,
+      yaw = 0
+    for (let i = 0; i < 180; i++) {
+      const step = driveGT(car, 1 / 60, speed, keys, steer, grass, 0, form)
+      yaw += step.yaw
+      speed = step.speed
+    }
+    return { speed, yaw }
+  }
+  assert.deepEqual(advance(1, { KeyW: true }, 0.45), advance(undefined, { KeyW: true }, 0.45))
+  assert.ok(advance(2, {}, 1).yaw > 6)
+  assert.equal(advance(1, {}, 1).yaw, 0)
+  assert.equal(advance(2, { KeyW: true }).speed, 25)
+  assert.equal(advance(3, { KeyW: true }, 0, true).speed, 30)
+  assert.equal(advance(1, { KeyW: true }, 0, true).speed, 18)
+  assert.ok(advance(3, { KeyW: true }, 1).yaw < advance(1, { KeyW: true }, 1).yaw)
+  assert.ok(dancing(4, 0, 0, {}, gearbox()))
+  for (const k of ['KeyW', 'ArrowDown', 'TouchDrift'])
+    assert.ok(!dancing(4, 0, 0, { [k]: true }, gearbox()))
+  assert.ok(!dancing(4, 0, 1, {}, gearbox()))
+  assert.ok(!dancing(4, 4, 0, {}, gearbox()))
 })

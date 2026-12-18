@@ -6,7 +6,7 @@ import { lookFor, outfitParts } from './looks.js'
 import { colors } from './room-protocol.js'
 import { seatRider } from './actors.js'
 import { makePerson, animatePerson, equipArmor } from './people.js'
-import { makeGT } from './gtModel.js'
+import { vehicleFor } from './egretModel.js'
 import { streetStrike } from './streetMoves.js'
 import { bankAt, exhaust } from './gt.js'
 
@@ -122,6 +122,7 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
     }
   }
   function draw(now, dt, me, car, throws) {
+    if (car) car.cabin = null
     for (const p of peers.values()) {
       const [x, z, yaw, v, ride, level = 0, , extra = 0, effect = 0, steer = 0] = p.user.pose
       const slip = ride === 2 ? extra : 0
@@ -144,7 +145,7 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         age < 24 &&
         !throws?.obscured({ x: p.x, y, z: p.z })
       p.scooter.visible = p.seated.visible = visible && ride === 1
-      if (visible && ride === 2) p.gt ??= makeGT()
+      if (visible && ride === 2) p.gt = vehicleFor(p.gt, p.user.pose[11] ?? 0)
       if (p.gt) p.gt.root.visible = visible && ride === 2
       p.walking.visible = visible && !ride
       p.pet.step(
@@ -160,6 +161,7 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         continue
       }
       if (ride === 2) {
+        if (p.carryingMe && car) car.cabin = p.gt
         const omitSeat = p.carryingMe && (!car?.driver || car.inside)
         p.gt.crew(p.user.pose[6], omitSeat ? null : p.guest?.pose[6])
         p.gt.pose(
@@ -201,7 +203,9 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         animatePerson(p.walkRig, p.phase, speed, action || toss, now / 1000)
       }
       const labelY = p.user.fight?.action === 'down' ? 0.98 : 1.98
-      projected.set(p.x, y + labelY + d * 0.015, p.z).project(cam)
+      projected
+        .set(p.x, y + labelY + (ride === 2 ? (p.gt.lift || 0) * 1.24 : 0) + d * 0.015, p.z)
+        .project(cam)
       const on =
         !p.carryingMe &&
         p.user.id !== car?.target &&

@@ -107,6 +107,8 @@ import { poi, route } from './destinations.js'
 import { createNavigator } from './navigation.js'
 import { garage, bankAt } from './gt.js'
 import { passengerView } from './gtModel.js'
+import { createHangar, shiftSound } from './hangar.js'
+import { forms, isForm } from './egret.js'
 import { boardingSpeed } from './room-protocol.js'
 import { createArena } from './arena.js'
 
@@ -148,7 +150,15 @@ bake()
 const { bike, brake, rider, walker, npcs } = createActors()
 const closet = wardrobe(walker, rider)
 const petFollower = follower(scene)
-const gt = garage({ roadHeight, pitch, collision, isEntry, toast })
+const gt = garage({
+  roadHeight,
+  pitch,
+  collision,
+  isEntry,
+  toast,
+  transform: (form) => shiftSound(state.sound ? ac : null, form),
+  tap: press,
+})
 const findPath = createNavigator()
 let onDeck = false
 // A height hint distinguishes stacked floors and stairs at the same XZ.
@@ -558,18 +568,20 @@ function mount(on, keepPeople = false, parked = null, showBike = true) {
   $('switch').textContent = on ? '下车' : parked ? '上车' : '骑车'
   $('mode').textContent = on ? '小电驴' : '步行'
 }
-function summonGT(battle = false) {
+function summonGT(battle = false, form = 0, deploy = false) {
   if (team?.car.busy) return toast('请先从副驾下车')
   if (!battle && (race >= 0 || team?.match.active || team?.match.signed))
     return toast('比赛结束或取消报名后可以换车')
   if (street.hero.action?.kind === 'down') return
-  if (gt.active) {
+  if (gt.active && !!form === !!gt.form) {
+    if (deploy) return gt.changeForm(form, v)
     v = 0
     mount(true, true)
     tilt = 0.115
     toast('已换回小电驴')
     return
   }
+  if (gt.active && team?.car.guest) return toast('请先让副驾下车再换车')
   const spot = gt.near(x, z) && !indoorY ? gt.parked : { x, z, h: yaw }
   if (indoorY || (battle && isEntry(x, z, 1.01)) || !gt.fits(spot.x, spot.z, spot.h))
     return toast('车位不足 · 请到室外开阔路面召唤')
@@ -580,9 +592,10 @@ function summonGT(battle = false) {
   v = orbit = hold = 0
   tilt = 0.012
   mount(true, true)
-  gt.enter(x, z, yaw)
+  gt.enter(x, z, yaw, form)
   rider.p.visible = bike.visible = false
   keys.ShiftLeft = keys.ShiftRight = false
+  if (form) return toast('白鹭 X1 · ' + forms[form].title + '　1–4 变形 · V 下车')
   toast(battle ? '木棉 GT · 限速 18 m/s · V 下车' : '木棉 GT　·　转向时按住漂移，出弯小喷')
 }
 function parkGT() {
@@ -595,7 +608,7 @@ function parkGT() {
   tilt = 0.115
   mount(false, true, parked)
   bike.visible = false
-  toast('已停车 · 靠近跑车可重新上车')
+  toast(gt.form ? '已停放白鹭 X1 · 靠近按 V 重新登舱' : '已停车 · 靠近跑车可重新上车')
 }
 let team, tableGame
 function nearTiles() {
@@ -841,17 +854,35 @@ function simulate(dt) {
 }
 let stairCamera
 let throwView = 0
+// Don't fill the WebGL queue with stale camera frames on a slow GPU.
+// A blocked renderer can otherwise starve the driver's room heartbeats.
+// Keep simulation, input and the HUD running while the last frame finishes.
+let rideFrame
+gl.domElement.addEventListener('webglcontextlost', () => {
+  rideFrame = null
+})
+function drawCampus(ride) {
+  const ctx = gl.getContext()
+  if (rideFrame) {
+    if (ride && ctx.clientWaitSync(rideFrame, 0, 0) === ctx.TIMEOUT_EXPIRED) return
+    ctx.deleteSync(rideFrame)
+    rideFrame = null
+  }
+  gl.render(scene, cam)
+  if (ride) rideFrame = ctx.fenceSync(ctx.SYNC_GPU_COMMANDS_COMPLETE, 0)
+}
 function draw(now = performance.now(), dt = 1 / 60) {
   const close = street.hero.close
   const throwing = team?.match.throws.aiming
   throwView = lerp(throwView, throwing ? 1 : 0, 1 - Math.exp(-10 * dt))
   const inCar = gt.active || !!team?.car.driver
+  const liftY = gt.active ? gt.lift : team?.car.driver?.pose[11] ? team.car.cabin?.lift || 0 : 0
   const shoulder = view + 1.06 * close - 0.25 * throwView
   const dx = sin(shoulder),
     dz = cos(shoulder),
     mobile = cam.aspect < 0.85,
     follow = inCar
-      ? 6.52 + (mobile ? (innerWidth <= 370 ? 2.8 : 2.2) : 0) + abs(v) * 0.025
+      ? 6.52 + 1.12 * liftY + (mobile ? (innerWidth <= 370 ? 2.8 : 2.2) : 0) + abs(v) * 0.025
       : (riding ? 5.8 : 4.65) + (mobile ? 1.9 : 0) + abs(v) * 0.068 - close * (mobile ? 2.87 : 1.65)
   const standY = standHeight(x, z)
   const entry = isEntry(x, z)
@@ -892,7 +923,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
         ? max(dz, 0) * 0.21
         : max(-dz, 0) * southPitch(x, z)
   const angle = clamp(0.18 - tilt - slope - climbing, -0.86, 0.86)
-  const lensY = groundY + (inCar ? 1.18 : 1.59)
+  const lensY = groundY + (inCar ? 1.18 + 1.05 * liftY : 1.59)
   // Trace the actual view slope. A fixed upward ray lets the following camera
   // fall behind the construction fence when the player looks up at a facade.
   const lift = 0.14 + Math.tan(angle)
@@ -956,6 +987,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
     r,
     state.sound && document.hasFocus() && !team?.showing && !theatre.active ? ac : null,
     team?.car.driver?.pose,
+    t,
   )
   cam.position.set(bx, eyeY, bz)
   const nearTarget = 0.59 * close
@@ -1032,6 +1064,15 @@ function draw(now = performance.now(), dt = 1 / 60) {
   equipRifle(walker, team?.match.loot.gear === 'sniper' && !team.match.throws.action())
   petFollower.step(!riding && !team?.match.active ? closet.pet : 0, x, z, yaw, floorAt, dt)
   team?.draw(now, dt)
+  // Read the actual moving cabin after the remote pose has been interpolated.
+  // Both passengers and the driver sit in the same physical shoulder assembly.
+  if (team?.car.inside && team.car.driver?.pose[11] && team.car.cabin?.form) {
+    const body = team.car.cabin.body
+    body.updateWorldMatrix(true, false)
+    passengerView(cam, 0, 0, 0, 0, 0, 0, lookOffset ? lookOffset * 0.55 : orbit, tilt)
+    cam.applyMatrix4(body.matrixWorld)
+    cam.updateMatrixWorld()
+  }
   drawAttacks(now)
   if (team?.match.active) {
     marker.visible = false
@@ -1049,7 +1090,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
     if (gt.active || team.match.night || !team.match.loot.scooter || team.match.ghost)
       bike.visible = false
   }
-  gl.render(scene, cam)
+  drawCampus(inCar && team?.connected)
   // The library's south lobby is a second check-in for the same landmark.
   const nearSouth = aim === poi[0] && abs(x) < 11 && z >= southRear && z < 110
   const underRoof = indoorY > 0 && (nearXiaoyuan(x, z) || inDiningRoom(x, z))
@@ -1283,7 +1324,7 @@ function showMap(on) {
   if (!on) return
   for (const id of ['scenery', 'visit', 'reset', 'south', 'race'])
     $(id).disabled = !!team?.match.active || !!team?.car.busy
-  for (const b of document.querySelectorAll('[data-venue]'))
+  for (const b of document.querySelectorAll('[data-venue], #hangarOpen'))
     b.disabled = !!team?.match.active || !!team?.car.busy || !!team?.match.signed || race >= 0
   chart(true)
   $('list').replaceChildren()
@@ -1336,6 +1377,7 @@ $('race').onclick = () => {
   nav = -1
   if (gt.active) {
     gt.resetDrive()
+    if (gt.form) gt.changeForm(1, 0, true)
     gt.drive.charge = 1
     v = 0
   } else mount(true)
@@ -1636,6 +1678,53 @@ const arena = createArena({
     v = 0
   },
 })
+const hangar = createHangar({
+  sound: () => {
+    sound()
+    return state.sound ? ac : null
+  },
+  enter() {
+    if (
+      pause ||
+      arena.active ||
+      theatre.active ||
+      tableGame?.active ||
+      team?.showing ||
+      closet.open ||
+      liftPanel.open
+    )
+      return
+    if (team?.car.busy || team?.match.active || team?.match.signed || race >= 0) {
+      toast('请先结束比赛、离开副驾或取消报名')
+      return
+    }
+    if (street.hero.action?.kind === 'down') return
+    const back = map
+    if (gt.active) gt.resetDrive()
+    v = 0
+    drag = mouseTap = null
+    cancelSwitch()
+    showMap(true)
+    return { back, form: gt.active || gt.parked ? gt.form : isForm(state.egret) ? state.egret : 2 }
+  },
+  check(form) {
+    if (team?.match.active || team?.match.signed || race >= 0 || team?.car.busy)
+      return '请先结束活动或离开副驾'
+    if (team?.car.guest && !!form !== !!gt.form) return '请先让副驾下车再换车'
+    const spot = gt.near(x, z) ? gt.parked : { x, z, h: yaw }
+    if (indoorY || !gt.fits(spot.x, spot.z, spot.h)) return '车位不足，请到室外开阔路面召唤'
+  },
+  leave(back, form) {
+    showMap(back)
+    if (form === undefined) return
+    if (form) {
+      state.egret = form
+      save()
+    }
+    summonGT(false, form, true)
+  },
+})
+$('hangarOpen').onclick = hangar.show
 function goVenue(name) {
   if (
     team?.match.active ||
@@ -1664,6 +1753,7 @@ function press(k) {
     paused(false)
     return
   }
+  if (k === 'KeyU' && !team?.match.active) return hangar.show()
   if (k === 'KeyM' || (map && k === 'Escape')) {
     showMap(!map)
     return
@@ -1682,6 +1772,7 @@ function press(k) {
     return
   }
   if (k === 'KeyB' && !team?.match.active) return arena.home()
+  if (k === 'SummonX1') return summonGT(false, 2)
   if (k === 'SummonGT') return summonGT()
   if (gt.active) {
     if (team?.match.active && k === 'KeyV') {
@@ -1691,8 +1782,13 @@ function press(k) {
     }
     if (k === 'KeyV') return parkGT()
     if (k === 'TouchBoost') k = 'TouchDrift'
+    if (!team?.match.active && gt.form && /^(Digit|Numpad)[1-4]$/.test(k)) {
+      if (race >= 0) return toast('环校计时赛锁定竞速形态')
+      gt.changeForm(Number(k.at(-1)), v)
+      return
+    }
     if (!team?.match.active) gt.input(k, v)
-  } else if (k === 'KeyV' && !riding && !indoorY && gt.near(x, z)) return summonGT()
+  } else if (k === 'KeyV' && !riding && !indoorY && gt.near(x, z)) return summonGT(false, gt.form)
   if (k === 'Escape' || k === 'KeyP') paused(true)
   if (k === 'KeyQ' || k === 'KeyE') {
     keys[k] = true
@@ -1746,6 +1842,7 @@ function press(k) {
   keys[k] = true
 }
 addEventListener('keydown', (e) => {
+  if (hangar.open) return hangar.key(e)
   if (liftPanel.open) return
   if (closet.open || tableGame?.active || e.metaKey || e.altKey || team?.showing) return
   if (
@@ -1772,6 +1869,11 @@ addEventListener('keydown', (e) => {
     if (guide.open) return
   }
   if (theatre.active) return theatre.key(e)
+  if (e.code === 'KeyU' && e.shiftKey && !pause && !map && !arena.active) {
+    e.preventDefault()
+    if (!e.repeat) press('SummonX1')
+    return
+  }
   if (e.code === 'KeyG' && e.shiftKey && !pause && !map) {
     e.preventDefault()
     if (!e.repeat) press('SummonGT')
@@ -1918,6 +2020,8 @@ home()
 function linkedView() {
   const label = new URLSearchParams(location.hash.slice(1)).get('view')
   if (arena.active) return
+  if (hangar.open) return
+  if (label === '机甲' || label === '车库') return hangar.show()
   if (label === '擂台') return arena.home()
   if (label === '篮球' || label === '足球') return goVenue(label === '篮球' ? '篮球场' : '真草体育场')
   if (label === '第七排') return theatre.open()
@@ -2005,7 +2109,8 @@ function samplePlayer() {
   if (gt.active) {
     pose.push(0, closet.id, round(gt.drive.slip), pause || map ? 0 : gt.effect(), round(gt.drive.steer))
     // The surface crossing and the tunnel can share exactly the same X/Z.
-    if (onDeck) pose.push(1)
+    if (gt.form) pose.push(Number(!!onDeck), gt.form)
+    else if (onDeck) pose.push(1)
   }
   if (indoorY && !riding) pose.push(round(indoorY))
   return pose
@@ -2105,7 +2210,7 @@ if (__ROOMS__) {
       $('reticle').style.left = $('reticle').style.top = '50%'
       $('scope').style.setProperty('--x', '50%')
       $('scope').style.setProperty('--y', '50%')
-      saved = { x, z, yaw, riding, indoorY, onDeck, tilt, fuel, driving: gt.active }
+      saved = { x, z, yaw, riding, indoorY, onDeck, tilt, fuel, driving: gt.active, form: gt.form }
       $('mission').hidden = false
       document.body.classList.add('inMatch')
       document.body.classList.toggle('inBattle', !night)
@@ -2165,7 +2270,7 @@ if (__ROOMS__) {
       v = orbit = 0
       keys = {}
       mount(saved.riding)
-      if (saved.driving) gt.enter(x, z, yaw)
+      if (saved.driving) gt.enter(x, z, yaw, saved.form)
       saved = null
       updateRoute()
       if (map) showMap(true)
@@ -2224,6 +2329,11 @@ function start() {
     const frameTime = clamp((now - last) / 1000, 0, 0.25)
     last = now
     team?.step(now)
+    if (hangar.open) {
+      if (!gl.getContext().isContextLost()) hangar.draw(now, frameTime)
+      requestAnimationFrame(frame)
+      return
+    }
     if (arena.active) {
       if (!gl.getContext().isContextLost()) arena.draw(now, frameTime)
       requestAnimationFrame(frame)

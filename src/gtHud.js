@@ -1,8 +1,9 @@
 import { $, clamp } from './engine.js'
+import { forms } from './egret.js'
 import { nitroTime, sprayWindow } from './gtDrive.js'
 import skin from './gt.css' with { type: 'text' }
 
-export function cockpit() {
+export function cockpit(tap) {
   const style = document.createElement('style')
   style.textContent = skin
   document.head.append(style)
@@ -36,12 +37,25 @@ export function cockpit() {
     'beforebegin',
     '<div class="gt-only" id="gtWind" aria-hidden="true"></div>',
   )
+  $('gtKeys').insertAdjacentHTML(
+    'beforebegin',
+    '<div id="x1Dock" aria-label="切换白鹭形态" hidden>' +
+      forms
+        .slice(1)
+        .map(({ title }, i) => '<button type="button"><b>' + (i + 1) + '</b>' + title + '</button>')
+        .join('') +
+      '</div>',
+  )
+  const switches = [...$('x1Dock').children]
+  switches.forEach((b, i) => (b.onclick = () => tap('Digit' + (i + 1))))
   const bars = document.querySelectorAll('#gtPanel i')
   const drift = document.querySelector('[data-key="TouchBoost"]')
-  function show(on) {
+  function show(on, form = 0) {
     classes.toggle('gt', on)
     drift.textContent = on ? '漂移' : '加速'
-    if (on) $('mode').textContent = '木棉 GT'
+    $('x1Dock').hidden = !on || !form
+    if (on && form) switches.forEach((b, i) => b.setAttribute('aria-pressed', String(i + 1 === form)))
+    if (on) $('mode').textContent = form ? '白鹭 · ' + forms[form].title : '木棉 GT'
     else {
       classes.remove('sliding', 'boosting', 'spraying')
       delete $('mode').dataset.gear

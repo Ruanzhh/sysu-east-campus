@@ -543,17 +543,7 @@ function build() {
   return root
 }
 
-let template
-export function makeGT() {
-  template ??= build()
-  const root = template.clone(),
-    body = root.children[0]
-  const tail = root.getObjectByName('tail'),
-    jets = root.getObjectByName('jets')
-  const wheels = root.getObjectByName('wheels').children
-  tail.material = tail.material.clone()
-  root.visible = false
-  scene.add(root)
+export function seatsFor(body) {
   // Template geometry is shared, but each occupied seat owns its skeleton.
   const occupants = []
   function seat(i, look) {
@@ -569,19 +559,47 @@ export function makeGT() {
       rig.look = look
     }
   }
+  return {
+    seat(driver, passenger) {
+      seat(0, driver)
+      seat(1, passenger)
+    },
+    remove() {
+      for (const rig of occupants) rig?.skeleton.dispose()
+    },
+    steer(steer, slip, speed) {
+      for (const [i, rig] of occupants.entries()) {
+        if (!rig?.p.visible) continue
+        rig.head.rotation.y = i ? -0.075 : 0.26 * steer - 0.5 * slip
+        rig.body.rotation.z = clamp((steer + slip) * speed * 0.002, -0.075, 0.075)
+      }
+    },
+  }
+}
+export { panels, cabin, makeWheel }
+
+let template
+export function makeGT() {
+  template ??= build()
+  const root = template.clone(),
+    body = root.children[0]
+  const tail = root.getObjectByName('tail'),
+    jets = root.getObjectByName('jets')
+  const wheels = root.getObjectByName('wheels').children
+  tail.material = tail.material.clone()
+  root.visible = false
+  scene.add(root)
+  const crew = seatsFor(body)
   let wheelAngle = 0
   return {
     root,
     body,
     wheels,
     jets,
-    crew(driver, passenger) {
-      seat(0, driver)
-      seat(1, passenger)
-    },
+    crew: crew.seat,
     remove() {
       root.removeFromParent()
-      for (const rig of occupants) rig?.skeleton.dispose()
+      crew.remove()
       tail.material.dispose()
     },
     pose(x, y, z, yaw, pitch, bank, speed, steer, slip, brake, power, time, dt) {
@@ -594,11 +612,7 @@ export function makeGT() {
       }
       body.rotation.z = -clamp((steer + slip) * speed * 0.0019, -0.057, 0.057)
       body.rotation.x = clamp(brake ? speed * 0.002 : power ? -0.026 : 0, -0.038, 0.046)
-      for (const [i, rig] of occupants.entries()) {
-        if (!rig?.p.visible) continue
-        rig.head.rotation.y = i ? -0.075 : 0.26 * steer - 0.5 * slip
-        rig.body.rotation.z = clamp((steer + slip) * speed * 0.002, -0.075, 0.075)
-      }
+      crew.steer(steer, slip, speed)
       tail.material.color.setRGB(brake ? 3.3 : 1, brake ? 6.8 : 0.74, brake ? 3.7 : 0.71)
       jets.visible = power > 0
       if (jets.visible)

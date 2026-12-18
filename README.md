@@ -43,10 +43,23 @@ npm run dev
 
 切换窗口只松开移动和攻击等输入，游戏不会自动暂停。需要暂停时按 P。为防止误触，R、L、G、I 不再直接传送。按 M 打开地图，选择取景点或点击「回到中央草坪」。
 
-<details>
-<summary>隐藏载具 · 木棉 GT 的召唤与驾驶</summary>
+### 座驾车库 · 白鹭 X1
 
-在室外开阔处按 **Shift + G** 召唤跑车并上车。手机长按「换乘」约 1 秒。驾驶中用同样的组合键或长按手势换回小电驴。平时的界面会隐藏这套操作。
+按 **U** 或在 **M → 车库** 预览座驾。拖动模型可环视，滚轮调远近。点选形态，再点召唤。室外也可用 **Shift + U** 直接登上机甲，再按一次换回小电驴。手机用屏幕上的四个形态键。
+
+| 按键 | 形态 | 操作 |
+| --- | --- | --- |
+| 1 | 竞速 | 车轮落地。Shift 配合转向漂移，出弯点 X 小喷，N 使用氮气。 |
+| 2 | 机甲 | 按 A 或 D 原地转身，慢速踏步，高速滑行。通过教学区隧道时自动屈膝收翼。 |
+| 3 | 掠翼 | 翼面展开，轮毂转为风扇。草坪巡航更快，过弯要提前。贴地悬浮，仍受围墙和建筑阻挡。 |
+| 4 | 律动 | 停稳后起舞。转向、起步或喷气回到机甲驾驶。 |
+
+按 **V** 在路边停车，靠近后再次按 **V** 登舱。朋友可以坐副驾，在车内用 **C** 切换视角。司机变形时乘客跟随座舱一起升降。环校计时赛锁定竞速形态，大逃杀保留原有载具和装备快捷键。
+
+<details>
+<summary>木棉 GT · 召唤与两款座驾的驾驶操作</summary>
+
+在室外开阔处按 **Shift + G** 召唤跑车并上车。手机长按「换乘」约 1 秒。驾驶木棉 GT 时用同样的组合键或长按手势换回小电驴。
 
 | 操作 | 键盘 | 触屏 |
 | --- | --- | --- |
@@ -58,7 +71,7 @@ npm run dev
 | 氮气 | 点按 Ctrl 或 N | 点「氮气」 |
 | 停车、重新上车 | V 下车，靠近停放的跑车再按 V | 短按「换乘」 |
 
-**双人同乘**　用同一邀请链接进房，司机召唤木棉 GT 后在路边停稳，留在驾驶座。朋友可以走到车门旁，也可以按 **J** 在司机旁点「去会合」。
+**双人同乘**　用同一邀请链接进房，司机召唤木棉 GT 或白鹭 X1 后在路边停稳，留在驾驶座。朋友可以走到车门旁，也可以按 **J** 在司机旁点「去会合」。
 
 - 靠近后按 **V** 或点「坐副驾」。车速不超过 1.5 米/秒、距离不超过 3.8 米且中间没有障碍才能上车。每车限一名乘客，房间服务按到达顺序确认座位。
 - 司机控制方向、漂移与氮气。副驾驶按 **C** 或点「车内视角」切换镜头，按住 **Q / E** 或拖动画面环视，按 **V** 或点「下车」离开。
@@ -307,6 +320,7 @@ npm run dev
 | 场景、坐标转换、坡度、几何工具 | [engine.js](src/engine.js) |
 | 驾驶、碰撞、相机、存档与地图交互 | [main.js](src/main.js) |
 | 跑车换乘、车辆碰撞、漂移与集气 | [gt.js](src/gt.js)、[gtDrive.js](src/gtDrive.js) |
+| 座驾车库、白鹭机甲和机构动作 | [hangar.js](src/hangar.js)、[egret.js](src/egret.js)、[egretModel.js](src/egretModel.js) |
 | 跑车座舱和联机副驾 | [gtModel.js](src/gtModel.js)、[passenger.js](src/passenger.js) |
 | 跑车车身、轮胎、特效、音效与仪表 | [gtModel.js](src/gtModel.js)、[gtEffects.js](src/gtEffects.js)、[gtHud.js](src/gtHud.js)、[gt.css](src/gt.css) |
 | 界面和样式 | [index.html](src/index.html) |
@@ -333,6 +347,7 @@ npm run build
 npm run test:online
 npm run test:equipment
 npm run test:ride
+npm run test:mecha
 npm run test:street
 npm run test:arena
 npm run test:sports
@@ -344,6 +359,8 @@ npm run online
 打开[本机联机预览](http://127.0.0.1:5174)，可以在第二个窗口验证邀请。构建生成 Worker 和数据库迁移文件，不会自动部署。升级已有联机服务时先按顺序应用未执行的迁移，直至 [0013_equipment.sql](online/drizzle/0013_equipment.sql)，再更新 Worker 和网页。
 
 `npm run test:equipment` 检查投掷轨迹、烟幕视线和护甲，用电脑与模拟触屏客户端在本机同一房间测试。设置 `CAMPUS_URL` 时保留随机出生点，仅通过玩家正常操作检查公网同步。
+
+`npm run test:mecha` 用电脑和模拟手机完成白鹭变形、车内视角、原地转向、停车再上车、切换座驾和多种触控布局的联机验证。
 
 `npm run test:ride` 用两名玩家检查换装、搭乘、视角切换、驾驶权限、加速、刹车和上下车。`RIDE_LATENCY=1 npm run test:ride` 可以在本机模拟两端不同的网络延迟。
 

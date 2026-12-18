@@ -1,3 +1,4 @@
+import { isForm } from '../src/egret.js'
 import { droppedItems, speedLimit } from '../src/supplies.js'
 import { activeThrows } from '../src/ordnance.js'
 import { duelRequest, duelSummary } from './duel.js'
@@ -43,7 +44,9 @@ function validPose(p) {
   const validLook = look === 1 || looks.some((item) => item.id === look)
   if (vehicle === 2)
     return (
-      (p.length === 10 || (p.length === 11 && p[10] === 1)) &&
+      (p.length === 10 ||
+        (p.length === 11 && p[10] === 1) ||
+        (p.length === 12 && (p[10] === 0 || p[10] === 1) && isForm(p[11]))) &&
       validLook &&
       level === 0 &&
       speed >= -8 &&
@@ -228,7 +231,9 @@ export async function roomAPI(request, db, now = Date.now()) {
   if (
     !validName(nickname) ||
     !validPose(pose) ||
-    (msg.match?.round && pose[4] && Math.abs(pose[3]) > speedLimit[pose[4] === 2 ? 'car' : 'bike']) ||
+    (msg.match?.round &&
+      pose[4] &&
+      (pose[11] || Math.abs(pose[3]) > speedLimit[pose[4] === 2 ? 'car' : 'bike'])) ||
     !Number.isSafeInteger(sequence) ||
     sequence < 1
   )

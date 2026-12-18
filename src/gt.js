@@ -1,5 +1,6 @@
 import { sin, cos, abs, min, max, hypot, clamp, cam } from './engine.js'
-import { makeGT } from './gtModel.js'
+import { vehicleFor } from './egretModel.js'
+import { dancing, isForm, forms } from './egret.js'
 import { gearbox, driveGT, useNitro, spray, skidDistance, hitBarrier } from './gtDrive.js'
 import { tyreEffects, engineSound } from './gtEffects.js'
 import { cockpit } from './gtHud.js'
@@ -18,8 +19,8 @@ export function exhaust(effect) {
   return effect === 3 ? 1.26 : effect === 2 ? 1 : effect === 1 ? 0.63 : 0
 }
 
-export function garage({ roadHeight, pitch, collision, isEntry, toast }) {
-  const hud = cockpit()
+export function garage({ roadHeight, pitch, collision, isEntry, toast, transform, tap }) {
+  const hud = cockpit(tap)
   let vehicle,
     trail,
     audio,
@@ -50,13 +51,14 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast }) {
     }
     return true
   }
-  function enter(x, z, h) {
-    vehicle ??= makeGT()
+  function enter(x, z, h, form = 0) {
+    vehicle = vehicleFor(vehicle, form, true)
+    if (form) transform(form)
     trip = freshToken().slice(0, 16)
     trail ??= tyreEffects()
     parked = null
     active = true
-    hud.show(true)
+    hud.show(true, form)
     vehicle.root.visible = true
     pose(x, z, h, 0, 0, 0)
   }
@@ -138,6 +140,17 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast }) {
     return abs(dx * c - dz * s) < 1.25 && abs(dx * s + dz * c) < 2.48
   }
 
+  function changeForm(n, v, quiet = false) {
+    if (!active || !vehicle.form || !isForm(n) || vehicle.form === n) return
+    if (n === 4 && (Math.abs(v) >= 0.15 || car.gas || car.nitro || car.boost))
+      return toast('停稳后再按 4 进入律动')
+    vehicle.form = n
+    hud.show(true, n)
+    if (!quiet) {
+      transform(n)
+      toast('白鹭 X1 · ' + forms[n].title)
+    }
+  }
   function input(k, v) {
     if (k === 'ControlLeft' || k === 'ControlRight' || k === 'KeyN') {
       if (!useNitro(car, v) && !car.nitro)
@@ -167,7 +180,8 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast }) {
 
   function move(x, z, yaw, v, dt, keys, steer, grass, t, limit = Infinity) {
     const before = car.slip
-    const next = driveGT(car, dt, v, keys, steer, grass, pitch(x, z, yaw))
+    if (vehicle.form === 4 && !dancing(4, v, steer, keys, car)) changeForm(2, v, true)
+    const next = driveGT(car, dt, v, keys, steer, grass, pitch(x, z, yaw), vehicle.form)
     next.speed = min(limit, next.speed)
     let h = yaw + next.yaw
     const heading = h - car.slip
@@ -197,12 +211,14 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast }) {
       }
     } else skidDistance(car, hypot(dx, dz))
     pose(a, b, h, next.speed, t, dt)
-    const skid = !impact && ((car.drift && abs(car.slip) > 0.12) || (car.brake && v > 12))
+    const skid =
+      !impact && vehicle.form !== 3 && ((car.drift && abs(car.slip) > 0.12) || (car.brake && v > 12))
     trail.step(a, b, h, t, dt, skid, roadHeight)
     return { x: a, z: b, yaw: h, v: next.speed }
   }
 
-  function draw(v, dt, r, ac, driver) {
+  function draw(v, dt, r, ac, driver, t) {
+    if (parked && vehicle.form) pose(parked.x, parked.z, parked.h, 0, t, dt)
     if (!active && !driver) return silence()
     if (ac) {
       audio ??= engineSound(ac)
@@ -244,6 +260,13 @@ export function garage({ roadHeight, pitch, collision, isEntry, toast }) {
     silence,
     resetDrive,
     effect,
+    changeForm,
+    get form() {
+      return vehicle?.form || 0
+    },
+    get lift() {
+      return active ? vehicle?.lift || 0 : 0
+    },
     get trip() {
       return trip
     },

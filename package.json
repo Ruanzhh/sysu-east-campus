@@ -16,6 +16,7 @@
     "test:arena": "node test/arena.js",
     "test:street": "node test/street.js",
     "test:ride": "node test/ride.js",
+    "test:mecha": "node test/egret.js",
     "test:theatre": "node test/theatre.js",
     "format": "prettier --write src scripts test"
   },
