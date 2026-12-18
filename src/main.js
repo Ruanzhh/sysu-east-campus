@@ -1614,7 +1614,16 @@ visits.forEach(([name], i) => {
   }
   options.append(new Option(name, String(i)))
 })
+const exhibits = document.createElement('optgroup')
+exhibits.label = '推理夜展'
+exhibits.append(new Option('黄屋奇案 · 第二声', 'yellow'))
+scenery.append(exhibits)
 scenery.onchange = () => {
+  if (scenery.value === 'yellow') {
+    scenery.value = ''
+    if (map) showMap(false)
+    return theatre.yellow.open()
+  }
   if (scenery.value === '') return
   if (race < 0) angleIndex = Number(scenery.value)
   scenery.value = ''
@@ -1624,7 +1633,8 @@ scenery.onchange = () => {
 // Park the ordinary ride in place so closing the ticket restores the trip.
 const theatre = createTheatre({
   canStart() {
-    if (team?.car.busy) return false
+    if (team?.car.busy || tableGame?.active || closet.open || team?.showing || liftPanel.open)
+      return false
     if (team?.match.active || team?.match.signed) return false
     if (race >= 0) {
       toast('计时赛结束后可看戏票')
@@ -1815,6 +1825,7 @@ function press(k) {
   }
   if (k === 'KeyR' && nearLift()) return openLift()
   if (k === 'KeyR' && nearTiles()) return playTiles()
+  if (k === 'KeyY') return theatre.yellow.open()
   if (k === 'KeyH' || (k === 'KeyR' && !riding && theatre.atPanel(x, z, indoorY))) return theatre.open()
   if (k === 'KeyF' || k === 'KeyC' || k === 'KeyR' || (k === 'KeyK' && !team?.match.active)) {
     if (riding) {
@@ -2025,6 +2036,7 @@ function linkedView() {
   if (label === '擂台') return arena.home()
   if (label === '篮球' || label === '足球') return goVenue(label === '篮球' ? '篮球场' : '真草体育场')
   if (label === '第七排') return theatre.open()
+  if (label === '黄屋' || label === '黄屋奇案') return theatre.yellow.open()
   if (tableGame?.active || theatre.active) return
   const i = visits.findIndex(([name]) => name === label)
   if (i < 0 || race >= 0) return
@@ -2369,7 +2381,9 @@ function start() {
         requestAnimationFrame(frame)
         return
       }
-      if (theatre.playing) {
+      if (theatre.yellow.active) {
+        theatre.yellow.frame(frameTime)
+      } else if (theatre.playing) {
         theatre.frame(frameTime)
         if (gt.model) gt.model.root.visible = false
         rider.p.visible = walker.p.visible = bike.visible = marker.visible = false

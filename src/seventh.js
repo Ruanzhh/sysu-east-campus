@@ -1,3 +1,4 @@
+import { createYellow } from './yellow/index.js'
 import { sideView } from './sideView.js'
 import dawn from './theatre/dawn.webp'
 import backdrop from './theatre/rain.webp'
@@ -81,6 +82,7 @@ function init() {
 export function createTheatre(host) {
   const [layer, entry] = init(),
     get = (sel) => layer.querySelector('.act-' + sel)
+  const yellow = createYellow({ ...host, canStart: () => layer.hidden && host.canStart() })
   const top = get('top'),
     bottom = get('bottom'),
     board = get('float'),
@@ -207,7 +209,7 @@ export function createTheatre(host) {
       }, duration)
   }
   function open() {
-    if (!layer.hidden || !host.canStart()) return
+    if (yellow.active || !layer.hidden || !host.canStart()) return
     host.release()
     sfx.configure(state, false)
     flipped = !!state.done
@@ -338,7 +340,8 @@ export function createTheatre(host) {
     const task = screen === 'intro'
     const extra = ['hint', 'book', 'menu'].includes(screen)
     top.innerHTML = task
-      ? button('leave', icon('close'), '', 'aria-label="返回校园"')
+      ? button('yellow', '黄屋奇案 · 第二声', '', 'title="推理夜展 (Y)"') +
+        button('leave', icon('close'), '', 'aria-label="返回校园"')
       : `<div class="act-head">${player.q < 26.33 ? (state.done & END ? '排练室' : '排演室') : '学生活动中心'}</div>` +
         (extra
           ? ''
@@ -573,6 +576,10 @@ export function createTheatre(host) {
   }
   function action(k) {
     if (!k) return
+    if (k === 'yellow') {
+      leave()
+      return yellow.open()
+    }
     if (k === 'leave') return leave()
     if (k === 'cancelRestart') return show('menu')
     if (k === 'restart' && !solo) return show('restart')
@@ -765,6 +772,7 @@ export function createTheatre(host) {
     if (!screen && !route.length) project()
   }
   function key(e) {
+    if (yellow.active) return yellow.key(e)
     if (e.target.id === 'actOffset' && e.code.startsWith('Arrow')) return
     if (
       e.code === 'Tab' ||
@@ -805,6 +813,7 @@ export function createTheatre(host) {
     }
   })
   function pointer(e) {
+    if (yellow.active) return
     if (screen || route.length || !playing) return
     if (e.type === 'pointerdown') {
       drag = { x: e.clientX, y: e.clientY, id: e.pointerId }
@@ -817,6 +826,7 @@ export function createTheatre(host) {
     } else if (e.pointerId === drag?.id) drag = null
   }
   function blur() {
+    if (yellow.active) return yellow.blur()
     clearHand()
     drag = null
     keys = {}
@@ -830,6 +840,7 @@ export function createTheatre(host) {
     lastPaint = -Infinity
   })
   function needsFrame(now) {
+    if (yellow.active) return yellow.needsFrame(now)
     if (
       screen &&
       screen !== 'cue' &&
@@ -855,6 +866,7 @@ export function createTheatre(host) {
     return q < 26.95 && q > 19.61 && d > 20.03 && d < 28.27
   }
   return {
+    yellow,
     atPanel,
     nearFriend,
     sync,
@@ -871,7 +883,7 @@ export function createTheatre(host) {
       keys[k] = false
     },
     get active() {
-      return !layer.hidden
+      return yellow.active || !layer.hidden
     },
     get playing() {
       return playing

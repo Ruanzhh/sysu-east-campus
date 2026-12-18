@@ -37,6 +37,7 @@ npm run dev
 | Shift / 空格 | 按住前进键时加速 / 车辆刹车，步行漫游时按住空格格挡 |
 | 鼠标拖动 | 环视、仰视 |
 | M | 打开地图，可选取景点、复位、开启或取消导航、参加环校计时赛 |
+| Y | 自由漫游时进入推理夜展《黄屋奇案 · 第二声》 |
 | P | 普通漫游暂停，大逃杀由房主暂停或继续 |
 
 平路起步约 0.9 秒达到巡航速度。骑行平路最高 17 米/秒，加速可达 24 米/秒。草地上也可以加速。短按方向键微调时保持车速，持续转弯会减速。步行和跑步分别为 5 和 8.5 米/秒，上下台阶会自动放慢。
@@ -190,6 +191,14 @@ npm run dev
 | 蓝色 | 小电驴 | 每局 7 辆，拾取后按 V 骑车或下车，骑行时可受击，需下车攻击 |
 | 金色 | 木棉 GT | 每局 4 辆，按 V 驾驶，同时持有小电驴时按 Shift + V 骑车 |
 
+### 图书馆推理夜展《黄屋奇案 · 第二声》
+
+半夜十二点半，黄屋里传来呼救。卧室只有一门一窗。门从里面锁住，窗上有铁栏。等众人撞开房门，留下手印的那个人去了哪里？
+
+在自由漫游时按 **Y**，或点「旧戏票」中的「黄屋奇案 · 第二声」。手机也可以从地图的「推理夜展」进入。直达取景链接为 `#view=黄屋`。
+
+拖动画面环视，点物件走近。先看门上的《晨报》。手记收录拿到的纸页、法文出处和可放大的原书插图。单人进度保存在当前浏览器中，离线和联机网页都可玩。[操作和原著资料](docs/yellow.md)
+
 ### 剧场密室《不存在的第七排》
 
 车筐里有一张十年前的湿戏票，写着今晚九点十七分，七排 01 座。上楼一看，礼堂里只有六排椅子。
@@ -305,6 +314,7 @@ npm run dev
 | 两栋食堂的轮廓、楼层、楼梯高度和小地图 | [diningPlan.js](src/diningPlan.js) |
 | 一饭外立面、入口、外梯与通用餐桌、档口 | [dining.js](src/dining.js)、[diningRooms.js](src/diningRooms.js) |
 | 三饭、四饭和三楼活动中心 | [thirdHall.js](src/thirdHall.js)、[thirdRooms.js](src/thirdRooms.js) |
+| 黄屋奇案、原书图版与机关 | [yellow](src/yellow)、[夜展文档](docs/yellow.md) |
 | 剧场密室、道具、线索和谜题 | [seventh.js](src/seventh.js)、[seventhSet.js](src/seventhSet.js)、[seventhRules.js](src/seventhRules.js)、[剧场文档](docs/seventh.md) |
 | 擂台动作、场地、输入与界面 | [duelPose.js](src/duelPose.js)、[duelStage.js](src/duelStage.js)、[duelControls.js](src/duelControls.js)、[arena.js](src/arena.js) |
 | 擂台判定、约战和服务端裁判 | [duel.js](src/duel.js)、[duelLink.js](src/duelLink.js)、[duelTimeline.js](src/duelTimeline.js)、[online/duel.js](online/duel.js) |
@@ -352,6 +362,7 @@ npm run test:street
 npm run test:arena
 npm run test:sports
 npm run test:theatre
+npm run test:yellow
 npm run build:online
 npm run online
 ```
@@ -382,4 +393,4 @@ npm run online
 - 隧道参考[校方转载的历史照片](https://www.sysu.edu.cn/news/info/2171/640991.htm)和[改造公告](https://zwc.sysu.edu.cn/article/675)。两条引坡参考[航拍分流位置](https://www.bilibili.com/video/BV1DQ4y1Z762/?t=60)和[骑行视角](https://www.bilibili.com/video/BV1xa4y1u7Ad/?t=14)。路面比地面低约 4.9 米，教学区、生活区的模型最大纵坡分别约为 3.5% 和 4.7%。高差、纵坡、侧梯级数、柱距、顶板长度和天桥高度均为游戏估算。
 - 生活区按[研究生公寓施工公告](https://zwc.sysu.edu.cn/article/943)和[至善园 10 号改造公告](https://zwc.sysu.edu.cn/article/960)调整。贝岗村大街西段封闭，围挡位置以示意图估算。宿舍和食堂参照[东校园指南](https://ischool.sysu.edu.cn/zh-hans/article/541)。一饭与三饭两栋楼的三层均可步行，入口和内装参照[分段影像](docs/road-video.md)，首层保留装修前的就餐场景。
 
-游戏模型由代码生成。仓库内的预览图均为实机截图。Three.js 的 MIT 许可随构建产物保留。
+游戏模型由代码生成。《黄屋奇案》使用的原书平面图与章节出处见[夜展文档](docs/yellow.md)。仓库内的预览图均为实机截图。Three.js 的 MIT 许可随构建产物保留。
