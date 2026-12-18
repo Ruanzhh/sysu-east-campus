@@ -1,7 +1,7 @@
 import { makeGT } from './gtModel.js'
-import { rifleModel } from './attackFx.js'
+import { rifleModel, throwableModel } from './attackFx.js'
 import { $, T, scene } from './engine.js'
-import { supplies, kindAt, names } from './supplies.js'
+import { supplies, kindAt, names, capacity, dropSlots } from './supplies.js'
 
 const colors = {
   car: 0xffd240,
@@ -9,6 +9,9 @@ const colors = {
   glove: 0xffad34,
   spark: 0x9d77ff,
   kit: 0x33ddae,
+  smoke: 0x91dcff,
+  frag: 0xff7350,
+  armor: 0x568fff,
   bike: 0x37caff,
 }
 function model(kind, bike) {
@@ -39,6 +42,19 @@ function model(kind, bike) {
     copy.position.set(0, 0.06, 0)
     copy.rotation.set(0, 0, 0)
     root.add(copy)
+  } else if (kind === 'armor') {
+    add(new T.BoxGeometry(0.78, 0.69, 0.38), paint, 0, 0.53, 0)
+    for (const x of [-0.26, 0.26]) {
+      add(new T.BoxGeometry(0.19, 0.21, 0.31), paint, x, 0.94, 0)
+      add(new T.BoxGeometry(0.15, 0.055, 0.4), white, x, 0.82, 0)
+    }
+    for (const z of [-0.2, 0.2]) {
+      for (const y of [0.39, 0.51]) add(new T.BoxGeometry(0.66, 0.055, 0.04), white, 0, y, z)
+    }
+  } else if (kind === 'smoke' || kind === 'frag') {
+    const shell = throwableModel(kind)
+    shell.position.y = 0.53
+    root.add(shell)
   } else if (kind === 'kit') {
     add(new T.BoxGeometry(0.86, 0.62, 0.55), paint, 0, 0.42, 0)
     for (const z of [-0.28, 0.28]) {
@@ -63,7 +79,7 @@ function model(kind, bike) {
   return root
 }
 
-export function drops({ bike, ground, sample, wake, toast }) {
+export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
   const templates = Object.fromEntries(Object.keys(colors).map((k) => [k, model(k, bike)]))
   const group = new T.Group()
   scene.add(group)
@@ -74,14 +90,34 @@ export function drops({ bike, ground, sample, wake, toast }) {
     request = {},
     state
   let nextShot = 0
+  const map = $('lootMap'),
+    direction = $('lootDirection')
+  let filter = ''
+  const filters = new Map()
+  function track(kind) {
+    filter = kind === filter ? '' : kind
+    refreshMap()
+  }
+  $('allLoot').onclick = () => track('')
+  for (const kind of ['smoke', 'frag', 'armor', 'kit', 'sniper', 'spark', 'glove', 'bike', 'car']) {
+    const b = document.createElement('button')
+    b.dataset.supply = kind
+    b.style.setProperty('--dot', '#' + colors[kind].toString(16))
+    b.append(names[kind], document.createElement('small'))
+    b.onclick = () => track(kind)
+    $('lootKinds').append(b)
+    filters.set(kind, b)
+  }
   const reset = () => {
+    filter = ''
+    map.hidden = true
     nextShot = 0
     group.clear()
     items = []
     state = near = null
     request = {}
-    $('weapons').hidden = $('reticle').hidden = $('scope').hidden = $('zoom').hidden = true
-    pickup.hidden = heal.hidden = true
+    $('battleBelt').hidden = $('reticle').hidden = $('scope').hidden = $('zoom').hidden = true
+    pickup.hidden = true
   }
   function take() {
     if (!near) return toast('步行靠近物资后按 R 拾取')
@@ -137,15 +173,21 @@ export function drops({ bike, ground, sample, wake, toast }) {
       else if (m.gear !== state.gear) toast('已装备' + names[m.gear] + ' · F 使用')
       else if (m.kits > state.kits) toast('获得医疗包 · B 恢复生命')
       else if (m.kits < state.kits) toast('已使用医疗包')
-      $('weapons').hidden = m.gear === 'hand'
+      else if (m.armor > state.armor) toast('穿上防弹衣 · 护甲 ' + m.armor)
+      else if (m.smoke > state.smoke) toast('获得烟雾弹 · 3 投掷')
+      else if (m.frag > state.frag) toast('获得手雷 · 4 投掷')
+      $('battleBelt').hidden = false
+      map.hidden = false
       buttons.forEach((b, i) => {
         const active = m.slot === i + 1
         const gear = active ? m.gear : m.spare,
           ammo = active ? m.ammo : m.spareAmmo
         b.disabled = gear === 'hand'
         b.setAttribute('aria-pressed', String(active))
-        const text = i + 1 + '  ' + (b.disabled ? '空位' : names[gear]) + (ammo ? ' ×' + ammo : '')
-        if (b.textContent !== text) b.textContent = text
+        const title = b.disabled && !active ? '空位' : names[gear]
+        const content =
+          '<kbd>' + (i + 1) + '</kbd><span>' + title + '</span><b>' + (ammo ? '×' + ammo : '') + '</b>'
+        if (b.innerHTML !== content) b.innerHTML = content
       })
       state = m
       const bags = new Map(m.drops?.map((p) => [p.id, p]))
@@ -157,7 +199,7 @@ export function drops({ bike, ground, sample, wake, toast }) {
       })
       for (const p of bags.values()) {
         const mesh = templates[p.kind].clone()
-        const angle = ('abksv'.indexOf(p.id[2]) * Math.PI * 2) / 5
+        const angle = (dropSlots.indexOf(p.id[2]) * Math.PI * 2) / dropSlots.length
         const x = p.x + Math.sin(angle) * 0.95,
           z = p.z + Math.cos(angle) * 0.95
         mesh.position.set(x, p.level || ground.floorAt(x, z, 0), z)
@@ -167,8 +209,8 @@ export function drops({ bike, ground, sample, wake, toast }) {
       }
       const taken = new Set(m.taken)
       for (const p of items) p.taken = taken.has(p.id)
-      heal.hidden = !m.kits
-      heal.textContent = 'B 医疗包 ×' + m.kits
+      heal.disabled = !m.kits || m.health >= 100
+      heal.querySelector('b').textContent = '×' + m.kits
     },
     fire() {
       const now = performance.now()
@@ -195,6 +237,7 @@ export function drops({ bike, ground, sample, wake, toast }) {
           d < best &&
           (!p.origin || Math.hypot(x - p.origin.x, z - p.origin.z) <= 3) &&
           !(p.kind === 'car' && state.carFuel) &&
+          !(p.kind === 'armor' && state.armor >= (p.amount ?? capacity.armor)) &&
           !(p.kind === 'bike' && state.scooter)
         ) {
           best = d
@@ -206,26 +249,84 @@ export function drops({ bike, ground, sample, wake, toast }) {
         pickup.textContent =
           'R 拾取' +
           names[near.kind] +
-          (near.amount && !['car', 'bike'].includes(near.kind) ? ' ×' + near.amount : '') +
-          (state.spare !== 'hand' && near.kind !== 'car' && near.kind !== 'bike' && near.kind !== 'kit'
+          (near.kind === 'armor'
+            ? ' · 护甲 ' + (near.amount ?? capacity.armor)
+            : near.amount && !['car', 'bike'].includes(near.kind)
+              ? ' ×' + near.amount
+              : '') +
+          (state.spare !== 'hand' && ['glove', 'spark', 'sniper'].includes(near.kind)
             ? ' · 替换 ' + state.slot + ' 号位'
             : '')
     },
     mark(c, s, full) {
-      for (const p of items)
-        if (!p.taken) {
-          c.fillStyle = '#' + colors[p.kind].toString(16)
-          c.beginPath()
-          c.arc(p.x, p.z, (full ? 4 : 3) / s, 0, Math.PI * 2)
-          c.fill()
-          if (full && ['car', 'sniper'].includes(p.kind)) {
-            c.save()
-            c.scale(1 / s, 1 / s)
-            c.font = 'bold 13px sans-serif'
-            c.fillText(names[p.kind], p.x * s + 6, p.z * s - 6)
-            c.restore()
+      if (!state) return
+      const [x, z] = sample(),
+        counts = {}
+      let nearest,
+        distance = Infinity
+      c.save()
+      for (const p of items) {
+        if (p.taken) continue
+        if (full) counts[p.kind] = (counts[p.kind] || 0) + 1
+        if (filter && p.kind !== filter) continue
+        c.fillStyle = '#' + colors[p.kind].toString(16)
+        c.beginPath()
+        c.arc(p.x, p.z, (filter ? 10 : full ? 4 : 3) / s, 0, Math.PI * 2)
+        c.fill()
+        if (filter) {
+          c.lineWidth = 3 / s
+          c.strokeStyle = '#112933'
+          c.stroke()
+          const d = Math.hypot(p.x - x, p.z - z)
+          if (d < distance) {
+            distance = d
+            nearest = p
           }
         }
+      }
+      if (nearest) {
+        const k = full ? 1 : Math.min(1, 178 / (s * distance))
+        const tx = x + (nearest.x - x) * k,
+          tz = z + (nearest.z - z) * k
+        c.strokeStyle = '#16373b'
+        c.lineWidth = 7 / s
+        c.beginPath()
+        c.moveTo(x, z)
+        c.lineTo(tx, tz)
+        c.stroke()
+        c.strokeStyle = '#ffdd71'
+        c.lineWidth = 4 / s
+        c.setLineDash([9 / s, 6 / s])
+        c.stroke()
+        c.setLineDash([])
+        c.beginPath()
+        c.arc(tx, tz, 16 / s, 0, Math.PI * 2)
+        c.stroke()
+      }
+      c.restore()
+      if (!full) return
+      for (const [kind, b] of filters) {
+        const count = String(counts[kind] || 0)
+        if (b.lastChild.textContent !== count) b.lastChild.textContent = count
+        b.setAttribute('aria-pressed', String(filter === kind))
+      }
+      $('allLoot').disabled = !filter
+      let message = filter
+        ? names[filter] + '已被捡完'
+        : '选择一种物资，查看最近的点位。数字为剩余点位数。'
+      if (nearest) {
+        const angle = Math.atan2(nearest.x - x, z - nearest.z)
+        const bearing = ['北', '东北', '东', '东南', '南', '西南', '西', '西北'][
+          (8 + Math.round((angle * 4) / Math.PI)) % 8
+        ]
+        message =
+          names[filter] +
+          ' · ' +
+          (distance < 3 ? '附近' : bearing + ' · 直线 ' + Math.ceil(distance) + ' 米') +
+          (nearest.level ? ' · 楼内' : '') +
+          '。小地图黄线指向最近的物资。'
+      }
+      if (direction.textContent !== message) direction.textContent = message
     },
   }
 }

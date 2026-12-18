@@ -1,5 +1,6 @@
 import { escapePath } from './nightPath.js'
 import { supplies } from './supplies.js'
+import { trajectory, behindCover } from './ordnance.js'
 import { wingDoor } from './thirdRooms.js'
 import { companions } from './companions.js'
 import { tunnelLocal } from './tunnel.js'
@@ -213,6 +214,16 @@ function runScenarios() {
     equipRifle(walker, true)
     expect(walker.rifle.visible, '狙击枪模型')
     equipRifle(walker, false)
+    equipArmor(walker, true)
+    expect(walker.vest.visible && walker.vest.parent === walker.body, '护甲跟随躯干')
+    equipArmor(walker, false)
+    expect(!walker.vest.visible, '破甲后恢复原有服装')
+    equipThrowable(walker, 'frag')
+    expect(walker.frag.visible && walker.frag.parent === walker.sides[1].fore, '手雷跟随前臂')
+    equipThrowable(walker, 'smoke')
+    expect(!walker.frag.visible && walker.smoke.visible, '切换手中投掷物')
+    equipThrowable(walker, null)
+    expect(!walker.smoke.visible, '取消投掷后收起模型')
     street.setSurvival(false)
     choose()
     // Exercise remote animation and map pins locally, without joining a room.
@@ -228,6 +239,16 @@ function runScenarios() {
       models.length === 2 &&
         models.every((m) => m.skeleton !== walker.skeleton && m.skeleton !== rider.skeleton),
       '联机角色各用独立骨架',
+    )
+    peers.draw(101, 1 / 60, [0, -90], null, { obscured: () => true })
+    expect(
+      models.every((m) => !m.parent.visible) && $('names').firstChild.hidden,
+      '烟幕同时遮住对手模型和名牌',
+    )
+    peers.draw(102, 1 / 60, [0, -90])
+    expect(
+      models.some((m) => m.parent.visible),
+      '烟幕消散后角色恢复可见',
     )
     const ctx = document.createElement('canvas').getContext('2d')
     peers.mark(ctx, 1, true, [0, -90])
@@ -408,8 +429,12 @@ function runScenarios() {
     expect(target.hp === 3, '远处挥空')
     choose()
     const wall = { x, z: z + 0.65, c: 1, s: 0, w: 2, d: 0.05, base: 0, h: 10 }
+    const ground = { floorAt, collision, roadHeight }
     blocks.push(wall)
     try {
+      const landing = trajectory([x, z, 0, 0, 0], 'frag', 1, ground)
+      expect(landing.z < wall.z, '投掷物落在墙前')
+      expect(behindCover(landing, [x, z + 2, 0, 0, 0], ground), '墙后不会受到爆炸伤害')
       tap('KeyF')
       advanceFrame(0.5)
       expect(target.hp === 3 && z < wall.z - 0.53, '不能穿墙命中')
@@ -427,6 +452,7 @@ function runScenarios() {
     indoorY = storey(0)
     simulate(0)
     expect(floorAt(x, z) + 3 < upper.y && !collision(x, z), '上下层测试位置')
+    expect(behindCover(upper, [x, z, 0, 0, 0, indoorY], ground), '四饭的手雷不会炸到楼下的三饭')
     tap('KeyF')
     advanceFrame(0.51)
     expect(upper.hp === 3, '不能隔层攻击四饭路人')

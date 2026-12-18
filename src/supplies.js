@@ -115,15 +115,27 @@ const points = [
   [62.2, -174.6],
 ]
 export const kinds = ['glove', 'spark', 'kit', 'bike', 'sniper']
-export const capacity = { spark: 12, sniper: 5 }
+export const capacity = { spark: 12, sniper: 5, armor: 50, smoke: 1, frag: 1 }
 export const supplies = points.map(([x, z], id) => ({ id, x, z }))
 const rifles = new Set([11, 35, 67])
 const cars = new Set([3, 23, 31, 79])
+const bonus = supplies
+  .filter(
+    ({ id }) =>
+      id % 4 === 3 &&
+      !rifles.has(id) &&
+      !cars.has(id) &&
+      ![1, 4, 9, 13, 17, 21, 25].includes(Math.floor(id / 4)),
+  )
+  .map(({ id }) => id)
 export function kindAt(id, round) {
   const group = Math.floor(id / 4)
   if (rifles.has(id)) return 'sniper'
   if (cars.has(id)) return 'car'
-  if (id % 4 === 3) return [1, 4, 9, 13, 17, 21, 25].includes(group) ? 'bike' : 'kit'
+  if (id % 4 === 3) {
+    const index = bonus.indexOf(id)
+    return index < 0 ? 'bike' : ['smoke', 'armor', 'frag'][(index + round) % 3]
+  }
   const slot = ((id % 4) + group + round) % 3
   return kinds[slot]
 }
@@ -136,17 +148,21 @@ export const names = {
   glove: '星能拳套',
   spark: '流光球',
   kit: '医疗包',
+  smoke: '烟雾弹',
+  frag: '手雷',
+  armor: '防弹衣',
   bike: '小电驴',
   car: '木棉 GT',
 }
 
 export const tank = { car: 45000, bike: 60000 }
 export const speedLimit = { car: 18, bike: 11 }
+export const dropSlots = 'abkvsmgp'
 export function droppedItems(loot) {
   const items = []
   for (const [key, bag] of Object.entries(loot)) {
     if (!/^d[0-5]$/.test(key)) continue
-    for (const slot of 'abkvs') {
+    for (const slot of dropSlots) {
       const [kind, amount] = bag[slot] ?? []
       if (!kind || kind === 'hand' || (!amount && kind !== 'glove')) continue
       items.push({ id: key + slot, x: bag.x, z: bag.z, level: bag.level, kind, amount })

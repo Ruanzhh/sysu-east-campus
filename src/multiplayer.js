@@ -53,6 +53,7 @@ export function multiplayer({
   const car = passengerSeat(transport, sample, () => client?.wake(true), toast)
   const match = survival({
     openRoom: open,
+    refreshMap,
     nightScene,
     bike: models.bike,
     ground,
@@ -63,7 +64,7 @@ export function multiplayer({
     leave,
     canEnter,
     toast,
-    wake: () => client?.wake(),
+    wake: (immediate) => client?.wake(immediate),
   })
   const available = () =>
     !car.busy &&
@@ -95,6 +96,7 @@ export function multiplayer({
       if (option.value) option.disabled = option.hidden = option.value !== local
     choice.hidden = !local
     choice.value = sport && sport === local ? sport : ''
+    match.throws.cancel()
     release()
     if (!match.active) suspendCombat()
     if (!dialog.open) dialog.showModal()
@@ -253,7 +255,7 @@ export function multiplayer({
         const others = roster.filter((u) => u.id !== myId)
         const paused = match.paused,
           playing = match.active
-        match.update(reply, initial)
+        match.update(reply, initial, timing?.oneWay)
         if (playing !== match.active) suspendCombat()
         if (paused !== match.paused) {
           suspendCombat()
@@ -506,6 +508,9 @@ export function multiplayer({
       return client.mahjong(cmd)
     },
     bodies: peers.bodies,
+    targets() {
+      return peers.bodies().filter((p) => !match.throws.obscured(p))
+    },
     opponents() {
       return armed && updated + streetWindow > performance.now() && available() && !match.active
         ? nearby
@@ -535,7 +540,8 @@ export function multiplayer({
     },
     draw(now, dt) {
       match.loot.draw(now)
-      if (myId) peers.draw(now, dt, sample(), car)
+      match.throws.draw(now)
+      if (myId) peers.draw(now, dt, sample(), car, match.throws)
     },
     get showing() {
       return dialog.open

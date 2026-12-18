@@ -1,5 +1,6 @@
 import { zoneAt, zoneArrival } from '../online/survival.js'
 import { supplies, kindAt } from '../src/supplies.js'
+import { fuse, throwCooldown, duration } from '../src/ordnance.js'
 import { test } from 'node:test'
 import { matchState, fightStep } from '../src/duel.js'
 import { playKey } from '../src/ballGame.js'
@@ -1099,13 +1100,16 @@ test('稀有物资固定分区，跑车撞击冷却、油耗与淘汰掉落唯�
   await sync(a, {}, drive)
   assert.equal((await sync(b)).health, 70)
   const { drops } = await sync(a, { out: true, wounds: 100 })
-  assert.equal(drops.length, 4)
+  assert.equal(drops.length, 6)
   const pick = (kind) => drops.find((p) => p.kind === kind).id
   assert.equal((await sync(c, { pick: pick('kit') }, [20, -90, 0, 0, 0])).kits, 0)
   assert.equal((await sync(b, { pick: pick('kit') })).kits, 1)
   assert.equal((await sync(c, { pick: pick('kit') })).kits, 0)
   assert.equal((await sync(b, { pick: pick('sniper') })).ammo, 4)
   assert.equal((await sync(b, { pick: pick('glove') })).spare, 'sniper')
+  assert.equal((await sync(b, { pick: pick('frag') })).frag, 2)
+  assert.equal((await sync(c, { pick: pick('frag') })).frag, 1)
+  assert.equal((await sync(c, { pick: pick('smoke') })).smoke, 2)
   const last = await sync(c, { pick: pick('car') })
   assert.equal(last.carFuel, 43900)
   assert.deepEqual(last.drops, [])
@@ -1118,6 +1122,173 @@ test('稀有物资固定分区，跑车撞击冷却、油耗与淘汰掉落唯�
   await sync(b)
   await sync(c, {}, drive)
   assert.equal((await sync(b)).health, 70)
+})
+
+async function equipmentRoom(t) {
+  const send = await service(t)
+  const a = participant(),
+    { room } = await send(a),
+    b = participant(room),
+    c = participant(room)
+  let now = 3000,
+    round = 0,
+    sequence = 1
+  const sync = async (u, opts = {}, pose = [0, -90, 0, 0, 0]) =>
+    (
+      await send(
+        { ...u, room, op: 'sync', sequence: ++sequence, match: { round, ...opts }, pose },
+        200,
+        now,
+      )
+    ).match
+  const take = (u, kind, index = 0) => {
+    const p = supplies.filter((p) => kindAt(p.id, round) === kind)[index]
+    return sync(u, { pick: p.id }, [p.x, p.z, 0, 0, 0])
+  }
+  for (const u of [b, c]) {
+    await send(u)
+    await sync(u, { ready: true })
+  }
+  round = (await sync(a, { ready: true, start: true })).round
+  return { a, b, c, round, sync, take, advance: (ms) => (now += ms) }
+}
+
+const grenade = { kind: 'frag', seq: 1, distance: 11, yaw: 0, fromY: 0, y: 0 }
+const impact = [0, -79, 0, 0, 0]
+test('防弹衣先抵消车辆撞击，圈伤绕过护甲，下一局重置库存和计时', async (t) => {
+  const { a, b, c, round, sync, take, advance } = await equipmentRoom(t)
+  await take(b, 'armor')
+  await take(a, 'car')
+  await sync(b)
+  await sync(a, {}, [0, -92, 0, 15, 2, 0, 0, 0, 0, 0])
+  const hit = await sync(b)
+  assert.deepEqual([hit.armor, hit.health], [20, 100])
+  const outside = [0, 1200, 0, 0, 0]
+  await sync(b, {}, outside)
+  advance(3000)
+  const zone = await sync(b, {}, outside)
+  assert.deepEqual([zone.armor, zone.health], [20, 90])
+  await sync(b, { throw: { ...grenade, kind: 'smoke' } })
+  await sync(c, { out: true })
+  await sync(a, { out: true })
+  advance(100)
+  await sync(b, { ready: true })
+  const next = await sync(a, { ready: true, start: true })
+  assert.notEqual(next.round, round)
+  const restart = await sync(b, { round: next.round })
+  assert.deepEqual(
+    [restart.health, restart.armor, restart.frag, restart.smoke, restart.throwSeq, restart.throws],
+    [100, 0, 1, 1, 0, []],
+  )
+})
+
+test('多次投掷 · 重发不会消耗第二枚，延迟上报时同一范围内的两次爆炸会累计', async (t) => {
+  const { a, b, sync, take, advance } = await equipmentRoom(t)
+  await take(a, 'frag')
+  const first = await sync(a, { throw: grenade })
+  assert.equal(first.frag, 1)
+  advance(throwCooldown)
+  const repeat = await sync(a, { throw: grenade })
+  assert.equal(repeat.frag, 1)
+  assert.deepEqual(repeat.throws, first.throws)
+  const second = await sync(a, { throw: { ...grenade, seq: 2 } })
+  assert.equal(second.frag, 0)
+  assert.equal(second.throws.length, 2)
+  advance(fuse + 900)
+  const hit = await sync(b, {}, [7.5, -79, 0, 0, 0])
+  assert.equal(hit.health, 80)
+  assert.equal((await sync(b, {}, [7.5, -79, 0, 0, 0])).health, 80)
+})
+
+test('投掷物 · 共用落点，暂停冻结、冷却和重发去重，烟幕过期，隔墙免伤', async (t) => {
+  const { a, b, c, sync, advance, round } = await equipmentRoom(t)
+  const start = await sync(a)
+  assert.deepEqual([start.smoke, start.frag, start.armor, start.throwSeq], [1, 1, 0, 0])
+  const launch = (opts, pose) => sync(a, { throw: { ...grenade, ...opts } }, pose)
+  for (const bad of [
+    { kind: 'kit' },
+    { seq: 2 },
+    { distance: -1 },
+    { distance: 24.1 },
+    { yaw: 4 },
+    { y: 8 },
+    { distance: null },
+  ]) {
+    assert.equal((await launch(bad)).throws.length, 0)
+  }
+  assert.equal((await launch({}, [0, -90, 0, 0, 1])).frag, 1)
+  assert.equal((await sync(a, { round: round - 1, throw: grenade })).frag, 1)
+  const first = await launch({})
+  assert.equal(first.frag, 0)
+  const [event] = first.throws
+  assert.equal(event.at, 0)
+  assert.deepEqual([event.x, event.z, event.kind], [0, -79, 'frag'])
+  assert.deepEqual((await sync(b, {}, impact)).throws, first.throws)
+  const smoke = { kind: 'smoke', seq: 2 }
+  advance(throwCooldown - 1)
+  assert.equal((await launch(smoke)).smoke, 1)
+  await sync(a, { pause: true })
+  advance(6000)
+  assert.equal((await sync(b, {}, impact)).health, 100)
+  assert.equal((await launch(smoke)).smoke, 1)
+  await sync(a, { pause: false })
+  advance(1)
+  const both = await launch(smoke)
+  assert.equal(both.throws[1].at, throwCooldown)
+  assert.equal(both.smoke, 0)
+  advance(fuse - throwCooldown - 1)
+  assert.equal((await sync(b, {}, impact)).health, 100)
+  advance(1)
+  assert.equal((await sync(b, {}, impact)).health, 20)
+  assert.equal((await sync(b, {}, impact)).health, 20)
+  assert.equal((await sync(c, { cover: [event.id] }, impact)).health, 100)
+  assert.equal((await sync(c, {}, impact)).health, 100)
+  assert.equal((await sync(a)).health, 100)
+  advance(1200)
+  assert.equal((await launch(smoke)).throws.length, 1)
+  advance(duration(both.throws[1]))
+  assert.deepEqual((await sync(b)).throws, [])
+})
+
+test('防弹衣 · 保留武器弹药、按剩余耐久转移，枪伤和延迟到达的爆炸只结算一次', async (t) => {
+  const { a, b, c, sync, take, advance } = await equipmentRoom(t)
+  await take(b, 'sniper')
+  await take(b, 'glove')
+  assert.equal((await take(b, 'armor')).armor, 50)
+  assert.equal((await take(b, 'frag')).frag, 2)
+  const equipped = await take(b, 'smoke')
+  assert.deepEqual(
+    [equipped.gear, equipped.spare, equipped.spareAmmo, equipped.smoke],
+    ['glove', 'sniper', 5, 2],
+  )
+  assert.equal((await take(b, 'armor', 1)).taken.length, equipped.taken.length)
+  const partial = await sync(b, { wounds: 14 })
+  assert.deepEqual([partial.health, partial.armor], [100, 36])
+  assert.equal((await sync(b, { wounds: 14 })).armor, 36)
+  const bag = (await sync(b, { out: true, wounds: 14 })).drops
+  const pick = bag.find((p) => p.kind === 'armor').id
+  assert.equal((await sync(c, { pick })).armor, 36)
+  assert.equal((await sync(a, { pick })).armor, 0)
+  assert.equal((await sync(b, { throw: grenade })).throws.length, 0)
+  const first = await sync(a, { throw: grenade })
+  assert.equal(first.throws.length, 1)
+  advance(6000)
+  const late = await sync(c, { wounds: 12 }, impact)
+  assert.deepEqual([late.armor, late.health, late.throws.length], [0, 44, 0])
+  assert.equal((await sync(c, { wounds: 12 }, impact)).health, 44)
+})
+
+test('手雷 · 允许自伤、有距离衰减、不同楼层不穿透，投手出局仍会引爆', async (t) => {
+  const { a, b, c, sync, advance } = await equipmentRoom(t)
+  await sync(a, { throw: grenade })
+  advance(fuse)
+  assert.equal((await sync(a, {}, impact)).health, 20)
+  assert.equal((await sync(b, {}, [0, -79, 0, 0, 0, 4])).health, 100)
+  assert.equal((await sync(c, {}, [7.5, -79, 0, 0, 0])).health, 90)
+  await sync(b, { throw: grenade })
+  await sync(b, { out: true })
+  advance(fuse)
+  assert.equal((await sync(c, {}, impact)).health, 10)
 })
 
 import { PerspectiveCamera } from 'three'

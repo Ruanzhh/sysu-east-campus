@@ -50,6 +50,37 @@ const waist = 0.9,
   lower = 0.294
 const sides = [-1, 1]
 
+// Attach the plates to the existing spine, leaving the player's outfit intact.
+// All players share geometry and material. Only visibility changes on a hit.
+let vest
+export function equipArmor(rig, on) {
+  if (on && !rig.vest) {
+    if (!vest) {
+      vest = new T.Group()
+      const navy = 0x1b3754,
+        blue = 0x3065ac,
+        stripe = 0x86e9ff
+      tube(vest, navy, 0, 0.237, 0, 0.24, 0.35, 0.17)
+      for (const side of sides) {
+        box(blue, side * 0.141, 0.454, -0.034, 0.084, 0.125, 0.327, 0, vest)
+        box(stripe, side * 0.141, 0.512, -0.034, 0.042, 0.021, 0.283, 0, vest)
+      }
+      for (const side of sides) {
+        const back = side < 0
+        box(navy, 0, 0.26, back ? -0.212 : 0.129, 0.364, 0.344, back ? 0.219 : 0.115, 0, vest)
+        const z = back ? -0.32 : 0.19
+        box(blue, 0, 0.26, z, 0.327, 0.297, 0.04, 0, vest)
+        for (const h of [0.2, 0.265, 0.33])
+          box(h === 0.33 ? stripe : navy, 0, h, z + 0.021 * side, 0.265, 0.029, 0.014, 0, vest)
+      }
+      combine(vest, mat)
+    }
+    rig.vest = vest.clone()
+    rig.body.add(rig.vest)
+  }
+  if (rig.vest) rig.vest.visible = !!on
+}
+
 // A ring corner selects the team colours independently of the player's portrait.
 const ringKits = [
   [0x0a9395, 0x68fff1, 0x203052, 0x13baca],
@@ -380,6 +411,8 @@ export function animatePerson(rig, phase, speed, action = null, time = 0, ready 
   const kind = action?.kind,
     t = action?.progress || 0
   const wave = kind === 'wave' ? smooth(t * 6) * smooth((1 - t) * 5) : 0
+  const toss = kind === 'throw' ? smooth(t / 0.35) * smooth((1 - t) / 0.33) : 0
+  const release = toss ? smooth((t - 0.4) / 0.23) : 0
   const swing = kind === 'punch' || kind === 'counter'
   const strike = swing ? smooth((t - 0.095) / (contactTime - 0.095)) * smooth((0.92 - t) / 0.46) : 0
   const kick = action?.kick ? smooth(t / 0.31) * smooth((0.94 - t) / 0.38) : 0
@@ -399,7 +432,10 @@ export function animatePerson(rig, phase, speed, action = null, time = 0, ready 
   const stride = move * (1 - down) * (1 - dodge) * (1 - strike * 0.78)
   const roll = sin(phase) * stride
   const step = 0.39 + run * 0.214
-  const bodyTurn = side * (-strike * 0.89 + 0.34 * load + 0.54 * warn) - 0.12 * guard * (1 - strike)
+  const bodyTurn =
+    side * (-strike * 0.89 + 0.34 * load + 0.54 * warn) -
+    0.12 * guard * (1 - strike) +
+    toss * (0.52 - release)
   hips.position.set(-side * (dodge * 0.117 + kick * 0.08), 0, strike * 0.097)
   let support = 0
   body.rotation.set(
@@ -475,7 +511,14 @@ export function animatePerson(rig, phase, speed, action = null, time = 0, ready 
     z += s * (0.64 * hurt + 0.48 * down + 0.47 * startled + 0.39 * dodge)
     arm.rotation.set(x, -s * 0.045 + (s === side ? 0.623 * s * strike : 0), z, 'YZX')
     fore.rotation.set(elbow - 0.24 * hurt, 0, s < 0 ? -wave * (1.196 + 0.37 * sin(t * 6 * pi)) : 0)
-    if (rig.rifle?.visible && !down && !dodge) {
+    if (toss) {
+      // Load the right shoulder, lead with the elbow and extend into the throw.
+      const right = s > 0
+      arm.rotation.x = lerp(arm.rotation.x, right ? -0.16 - 1.8 * release : -1.02 + 1.42 * release, toss)
+      arm.rotation.z = lerp(arm.rotation.z, right ? 1.79 - 1.54 * release : -0.42, toss)
+      fore.rotation.x = lerp(fore.rotation.x, right ? -1.42 + 1.31 * release : -0.36, toss)
+      fore.rotation.z = right ? 1.13 * (1 - release) * toss : 0
+    } else if (rig.rifle?.visible && !down && !dodge) {
       arm.rotation.set(s > 0 ? -0.45 : -0.94, -s * 0.46, 0, 'YXZ')
       fore.rotation.set(s > 0 ? -1.78 : -1.08, 0, 0)
     }

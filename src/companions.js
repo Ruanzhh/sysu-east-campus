@@ -5,7 +5,7 @@ import { T, $, cam, scene, V, pi, sin, cos, abs, min, hypot } from './engine.js'
 import { lookFor, outfitParts } from './looks.js'
 import { colors } from './room-protocol.js'
 import { seatRider } from './actors.js'
-import { makePerson, animatePerson } from './people.js'
+import { makePerson, animatePerson, equipArmor } from './people.js'
 import { makeGT } from './gtModel.js'
 import { streetStrike } from './streetMoves.js'
 import { bankAt, exhaust } from './gt.js'
@@ -95,6 +95,8 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         if (u.fight?.action !== p.user?.fight?.action) p.actionStart = now
         if (!u.fight) p.punched = undefined
         equipGloves(p.walkRig, u.fight?.gear === 'glove')
+        equipArmor(p.walkRig, u.fight?.armored && !u.pose[4])
+        equipArmor(p.rideRig, u.fight?.armored && u.pose[4] === 1)
         equipRifle(p.walkRig, u.fight?.gear === 'sniper')
         if (p.user?.pose[6] !== u.pose[6]) {
           const { style } = lookFor(u.pose[6])
@@ -119,7 +121,7 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
       }
     }
   }
-  function draw(now, dt, me, car) {
+  function draw(now, dt, me, car, throws) {
     for (const p of peers.values()) {
       const [x, z, yaw, v, ride, level = 0, , extra = 0, effect = 0, steer = 0] = p.user.pose
       const slip = ride === 2 ? extra : 0
@@ -134,7 +136,13 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
       // Use the exact same interpolated transform as the passenger camera.
       if (p.carryingMe && car?.driver) [p.x, p.z, p.yaw] = me
       const d = hypot(me[0] - p.x, me[1] - p.z)
-      const visible = (p.carryingMe || d > (p.user.fight && !ride ? 0.28 : 0.72)) && d < 165 && age < 24
+      const upper = ride === 2 ? !!p.user.pose[10] : undefined
+      const y = ride ? 0.06 + roadHeight(p.x, p.z, upper) : floorAt(p.x, p.z, level)
+      const visible =
+        (p.carryingMe || d > (p.user.fight && !ride ? 0.28 : 0.72)) &&
+        d < 165 &&
+        age < 24 &&
+        !throws?.obscured({ x: p.x, y, z: p.z })
       p.scooter.visible = p.seated.visible = visible && ride === 1
       if (visible && ride === 2) p.gt ??= makeGT()
       if (p.gt) p.gt.root.visible = visible && ride === 2
@@ -151,8 +159,6 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         p.label.hidden = true
         continue
       }
-      const upper = ride === 2 ? !!p.user.pose[10] : undefined
-      const y = ride ? 0.06 + roadHeight(p.x, p.z, upper) : floorAt(p.x, p.z, level)
       if (ride === 2) {
         const omitSeat = p.carryingMe && (!car?.driver || car.inside)
         p.gt.crew(p.user.pose[6], omitSeat ? null : p.guest?.pose[6])
@@ -190,7 +196,9 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
               : p.user.fight && progress < 1
                 ? { kind: 'punch', side: 1, ...p.strike, progress }
                 : null
-        animatePerson(p.walkRig, p.phase, speed, action, now / 1000)
+        const toss = throws?.action(p.user.seat)
+        if (p.walkRig.rifle) p.walkRig.rifle.visible = !toss && p.user.fight?.gear === 'sniper'
+        animatePerson(p.walkRig, p.phase, speed, action || toss, now / 1000)
       }
       const labelY = p.user.fight?.action === 'down' ? 0.98 : 1.98
       projected.set(p.x, y + labelY + d * 0.015, p.z).project(cam)

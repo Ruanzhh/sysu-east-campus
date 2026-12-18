@@ -546,8 +546,6 @@
         --bottom: 10px;
       }
     }
-    #supplyControls {position:fixed;bottom:32%;left:50%;transform:translateX(-50%);display:flex;gap:8px;z-index:2}
-    #supplyControls button {color:white;background:#103938ee;padding:10px;border:1px solid #85e7cd;border-radius:12px;white-space:nowrap}
     #roomPause {
       position:fixed;inset:0;z-index:6;background:#032227b8;backdrop-filter:blur(5px);
       display:grid;place-content:center;text-align:center;gap:16px;color:white;font-size:22px
@@ -564,17 +562,12 @@
     #nightHint {white-space:pre-line;position:fixed;pointer-events:none;inset:0;box-shadow:inset 0 0 15vw #030311cc;display:flex;justify-content:center;align-items:flex-start;padding:18vh 12px 0;color:#ffe2ce;text-shadow:0 2px 5px black;font:bold clamp(14px,2vw,21px) serif;letter-spacing:2px;text-align:center}
     #nightHint.danger {box-shadow:inset 0 0 16vw #ae0717ce;color:#fff0d7;text-shadow:0 2px 6px #600}
     body:has(#shade:not([hidden]),#roomPause:not([hidden]),#party[open]) :is(#weapons,#reticle,#scope){display:none}
-    #weapons {position:fixed;bottom:16%;left:50%;transform:translateX(-50%);display:flex;gap:5px;z-index:2;white-space:nowrap}
-    #weapons button {padding:7px 10px;border-radius:9px;background:#102931e8;color:#fff;border:1px solid #aac6ca;font-size:13px}
-    #weapons [aria-pressed=true] {color:#192f33;background:#ffe198;border-color:#fff4ce}
-    #weapons button:disabled {opacity:.65}
     #reticle {position:fixed;width:17px;height:17px;pointer-events:none;z-index:3;transform:translate(-50%,-50%);border:1px solid white;border-radius:50%;box-shadow:0 0 2px black,inset 0 0 2px black}
     #reticle.hipfire {width:23vh;height:23vh;border:1px dashed #ffffffaa}
     #reticle:before,#reticle:after {content:"";position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:25px;height:2px;background:#ff624d;box-shadow:0 0 2px #181818}
     #reticle:after {width:2px;height:25px}
     #scope {position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at var(--x) var(--y),transparent 36vmin,#001019ca 37vmin);z-index:1}
     body:has(#reticle:not([hidden])) #game canvas {cursor:none}
-    @media (pointer:coarse),(max-height:540px){#weapons {bottom:auto;top:17%}}
     #matchHud {
       position:fixed; left:50%; transform:translateX(-50%); bottom:24%; z-index:2;
       border-radius:16px; padding:9px 14px; color:white; font-size:14px;
@@ -810,6 +803,7 @@
     #liftFloors button:disabled { background:#dfc28e; color:#103938 }
 </style>
   <div id="game"></div>
+  <div id="smokeVeil" hidden></div>
   <main>
     <div id="names"></div>
     <div id="impact" hidden aria-hidden="true"><svg viewBox="-50 -50 100 100">
@@ -841,9 +835,26 @@
         <circle cx="12" cy="10" r="2.7" /></svg
       ><span id="count"></span>
     </button>
-    <div id="supplyControls"><button id="pickup" hidden></button><button id="useKit" hidden></button></div>
+    <button id="pickup" hidden></button>
     <div id="nightHint" hidden></div>
-    <div id="weapons" hidden aria-label="武器栏"><button></button><button></button></div>
+    <div id="battleBelt" hidden>
+      <div id="weapons" aria-label="武器栏"><button></button><button></button></div>
+      <button id="throwSmoke" title="烟雾弹 · 按住预览，松开投掷">
+        <kbd>3</kbd><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8h8v13H8zM8 12h8M8 17h8M11 8V5h4M16 5c5 0 6-4 2-4M8 5C3 5 3 2 6 2"/></svg>
+        <span>烟雾弹</span><b></b>
+      </button>
+      <button id="throwFrag" title="手雷 · 按住预览，松开投掷">
+        <kbd>4</kbd><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7V4h6v3M12 4V2h5l4 7M11 2H8M6 12h12M5 16h14M10 8v12M14 8v12"/><ellipse cx="12" cy="14" rx="7" ry="7.5"/></svg>
+        <span>手雷</span><b></b>
+      </button>
+      <button id="useKit" title="医疗包 · 恢复 35 点生命">
+        <kbd>B</kbd><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="15" rx="3"/><path d="M8 6V3h8v3M12 10v7M8.5 13.5h7"/></svg>
+        <span>医疗包</span><b></b>
+      </button>
+      <small>R 拾取　 F 攻击　 C 闪避　 V 换乘　 M 地图　 按住 3 / 4 预览落点</small>
+    </div>
+    <div id="throwHint" hidden></div>
+    <div id="blastWarning" hidden></div>
     <button id="matchHud" hidden></button>
     <a id="onlineBtn" hidden href="#play" title="和朋友跨网同游">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8.5" cy="7.5" r="3.5"/><path d="M2 20v-1a6.5 5 0 0 1 13 0v1M15.5 4.5a3.5 3.5 0 0 1 0 6.7M18 14a5.5 5.5 0 0 1 4 5v1"/></svg>
@@ -900,6 +911,12 @@
         <div class="row">
           <h2>东校园地图</h2><button id="looksBtn">形象库</button>
           <button id="close">×</button>
+        </div>
+        <div id="lootMap" hidden>
+          <div class="row"><strong>物资追踪</strong><button id="allLoot">显示全部</button></div>
+          <div id="lootKinds"></div>
+          <p id="lootDirection"></p>
+          <p>青线是安全区边界，白色虚线是下一圈。打开地图时比赛继续。</p>
         </div>
         <p>点选地标导航，进入光圈自动打卡。<br />选择取景点可直接前往。</p>
         <strong>游戏地点 · 快速前往</strong>
@@ -976,6 +993,7 @@
       </div>
 
       <div class="row" id="battleCard"><button id="joinMatch">报名大逃杀</button><button class="primary" id="startMatch" hidden>房主开局</button></div>
+      <small id="battleHelp">3 烟雾弹 · 4 手雷　按住预览，松开投掷。烟雾能遮挡视线，子弹仍可穿过。手雷也会伤到自己。防弹衣最多吸收 50 点伤害，圈外仍会扣血。</small>
       <button class="primary wide" id="pauseMatch" hidden>暂停比赛</button><p id="matchInfo"></p>
       <label class="field" for="invite">邀请链接 · 请只发给同行的朋友</label>
       <div class="row">

@@ -1,4 +1,4 @@
-import { T, scene } from './engine.js'
+import { T, scene, combine } from './engine.js'
 
 const bead = new T.SphereGeometry(1, 12, 8)
 const ring = new T.TorusGeometry(1, 0.038, 6, 48)
@@ -10,6 +10,45 @@ const amber = new T.MeshStandardMaterial({
   emissiveIntensity: 0.65,
 })
 const gold = new T.MeshBasicMaterial({ color: 0xffef8c })
+
+// A single shared mesh per item, reused for the pickup, hand and flight.
+const shells = new Map()
+export function throwableModel(kind) {
+  if (!shells.has(kind)) {
+    const smoke = kind === 'smoke'
+    const paint = new T.MeshBasicMaterial({ color: smoke ? 0x74dfff : 0xff673d })
+    const root = new T.Group()
+    const add = (shape, mat, x, y) => {
+      const piece = new T.Mesh(shape, mat)
+      piece.position.set(x, y, 0)
+      root.add(piece)
+    }
+    add(
+      smoke ? new T.CylinderGeometry(0.225, 0.225, 0.62, 12) : new T.IcosahedronGeometry(0.35, 1),
+      paint,
+      0,
+      0,
+    )
+    const r = smoke ? 0.24 : 0.34
+    for (const h of [-0.125, 0.125]) add(new T.CylinderGeometry(r, r, 0.045, 16), gold, 0, h)
+    add(new T.BoxGeometry(0.26, 0.105, 0.2), gold, 0, 0.36)
+    add(new T.TorusGeometry(0.104, 0.023, 6, 12), paint, 0.16, 0.45)
+    combine(root, new T.MeshLambertMaterial({ vertexColors: true }))
+    shells.set(kind, root.children[0])
+  }
+  return shells.get(kind).clone()
+}
+
+export function equipThrowable(rig, kind) {
+  if (kind && !rig[kind]) {
+    const model = (rig[kind] = throwableModel(kind))
+    model.scale.setScalar(0.265)
+    model.position.set(0, -0.36, 0)
+    rig.sides[1].fore.add(model)
+  }
+  if (rig.smoke) rig.smoke.visible = kind === 'smoke'
+  if (rig.frag) rig.frag.visible = kind === 'frag'
+}
 
 export function equipGloves(rig, on) {
   if (!rig.gloves && on) {

@@ -1,4 +1,5 @@
 import { droppedItems, speedLimit } from '../src/supplies.js'
+import { activeThrows } from '../src/ordnance.js'
 import { duelRequest, duelSummary } from './duel.js'
 import { looks, validOutfit } from '../src/looks.js'
 import { tableRequest } from './mahjong.js'
@@ -417,7 +418,8 @@ export async function roomAPI(request, db, now = Date.now()) {
   batch.push(
     elect(),
     sql(
-      `SELECT p.sequence,r.paused_at,r.paused_ms,r.loot,p.health,p.wounds,p.kits,p.ammo,p.spare,p.spare_ammo,p.weapon_slot,p.gear,p.car_fuel,p.scooter,r.started,r.finished,r.winner,p.ready,p.entered,p.spawn,p.eliminated,p.exposure,p.fight,p.strike_at,p.strike_pose,p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
+      `SELECT p.sequence,r.paused_at,r.paused_ms,r.loot,p.health,p.wounds,p.kits,p.smoke,p.frag,p.armor,p.throw_seq,p.throw_at,
+       p.ammo,p.spare,p.spare_ammo,p.weapon_slot,p.gear,p.car_fuel,p.scooter,r.started,r.finished,r.winner,p.ready,p.entered,p.spawn,p.eliminated,p.exposure,p.fight,p.strike_at,p.strike_pose,p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
      p.trip, substr(p.member,1,16) AS uid, r.owner=p.member AS host, r.theatre, CASE WHEN p.member=? THEN r.duel END AS duel
      FROM rooms r LEFT JOIN players p ON p.room=r.id AND p.updated>?
      WHERE r.id=? AND r.expires>? ORDER BY p.seat`,
@@ -453,7 +455,12 @@ export async function roomAPI(request, db, now = Date.now()) {
     pose: JSON.parse(p.pose),
     fight:
       visible(p) && p.fight && now - p.updated < (participating(p) ? 2000 : streetWindow)
-        ? { ...JSON.parse(p.fight), ...(participating(p) ? { hp: p.health, gear: p.gear } : {}) }
+        ? {
+            ...JSON.parse(p.fight),
+            ...(participating(p)
+              ? { hp: p.health, gear: p.gear, armored: p.armor > 0 || undefined }
+              : {}),
+          }
         : null,
     strike:
       visible(p) &&
@@ -492,6 +499,16 @@ export async function roomAPI(request, db, now = Date.now()) {
       carFuel: self.car_fuel,
       bikeFuel: self.scooter,
       drops: participating(self) ? droppedItems(loot) : [],
+      ...(!loot.night && participating(self)
+        ? {
+            armor: self.armor,
+            smoke: self.smoke,
+            frag: self.frag,
+            throwSeq: self.throw_seq,
+            throwAt: self.throw_at,
+            throws: activeThrows(loot, clock - round),
+          }
+        : {}),
       kits: self.kits,
       taken:
         !loot.night && participating(self)

@@ -1,4 +1,5 @@
 import { isRanged, verticalHit } from './rangedAim.js'
+import { absorb } from './ordnance.js'
 import { closesGap, carContact } from './bodyContact.js'
 // NPCs remain local. Remote punches use the same defensive checks.
 import { abs, atan2, clamp, cos, hypot, lerp, min, max, pi, sin } from './engine.js'
@@ -265,8 +266,10 @@ export function createEncounters(
       return 'block'
     }
     const loss = hero.survival ? (sniper ? 65 : spark ? 14 : glove ? 24 : 12) : 1
-    hero.hp = Math.max(0, hero.hp - loss)
-    if (hero.survival) hero.wounds += loss
+    if (hero.survival) {
+      hero.wounds += loss
+      absorb(hero, loss)
+    } else hero.hp = Math.max(0, hero.hp - loss)
     hero.guard = sparring ? 0.35 : 0.75
     rest = 5
     chain = 0
@@ -611,6 +614,7 @@ export function createEncounters(
       hero.survival = on
       hero.form = 0
       hero.wounds = 0
+      hero.armor = 0
       npcs = on ? [] : locals
       if (on) {
         hero.hp = 100

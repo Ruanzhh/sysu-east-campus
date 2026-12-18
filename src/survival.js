@@ -1,11 +1,14 @@
 import { endingScene } from './nightEnding.js'
 import { nightGame } from './night.js'
 import { drops } from './drops.js'
+import { equipment } from './equipment.js'
+import { absorb } from './ordnance.js'
 import { names, zonePeriod, zoneDamage } from './supplies.js'
 import { $, T, scene } from './engine.js'
 
 export function survival({
   openRoom,
+  refreshMap,
   nightScene,
   bike,
   ground,
@@ -34,7 +37,16 @@ export function survival({
   const enroll = $('joinNight'),
     launch = $('startNight')
   let night = false
-  const loot = drops({ bike, ground, sample, wake, toast })
+  const loot = drops({ bike, ground, sample, wake, toast, refreshMap })
+  const throws = equipment({
+    ground,
+    sample,
+    wake,
+    toast,
+    hero,
+    playing: nightScene.playing,
+    audio: nightScene.audio,
+  })
   const join = $('joinMatch'),
     start = $('startMatch'),
     info = $('matchInfo'),
@@ -47,6 +59,7 @@ export function survival({
     command
   function togglePause() {
     if (!host) return toast('比赛由房主暂停')
+    throws.cancel()
     command = !paused
     wake()
   }
@@ -137,6 +150,7 @@ export function survival({
     host = paused = false
     panel.hidden = control.hidden = true
     loot.reset()
+    throws.reset()
     hud.hidden = true
     join.textContent = '报名大逃杀'
     if (was) {
@@ -146,6 +160,7 @@ export function survival({
   }
   return {
     loot,
+    throws,
     horror,
     get ending() {
       return ending.open
@@ -182,14 +197,17 @@ export function survival({
         night,
         pause,
         ...(round && !ghost
-          ? { ...(night ? horror.message() : loot.message()), wounds: hero.wounds }
+          ? {
+              ...(night ? horror.message() : { ...loot.message(), ...throws.message() }),
+              wounds: hero.wounds,
+            }
           : {}),
         ready: signed && canEnter(),
         start,
         out,
       }
     },
-    update({ players, self, match: m }, initial = false) {
+    update({ players, self, match: m }, initial = false, oneWay = 0) {
       const me = players.find((p) => p.id === self)
       if (initial && !m.round && me.nightReady) {
         night = signed = true
@@ -283,7 +301,9 @@ export function survival({
         toast(me.escaped ? '成功逃出 · 观战' : '已淘汰 · 幽灵观战')
       }
       if (!ghost) {
-        hero.hp = Math.max(0, m.health - Math.max(0, hero.wounds - m.wounds))
+        hero.hp = m.health
+        hero.armor = m.armor || 0
+        absorb(hero, Math.max(0, hero.wounds - m.wounds))
         if (!night) loot.update(m)
       }
       if (night) {
@@ -302,6 +322,7 @@ export function survival({
             ' · 点击切换'
         return
       }
+      throws.update(m, ghost, oneWay)
       nextRadius = m.nextRadius
       radius = m.radius
       wall.visible = radius > 0
@@ -321,7 +342,7 @@ export function survival({
           Math.ceil(m.remaining / 1000) +
           (m.phase === 'wait' ? '秒后缩圈' : '秒后缩至') +
           (m.phase === 'shrink' ? nextRadius + 'm' : '')
-      hud.textContent = ghost
+      const line = ghost
         ? '幽灵观战 · ' + (alive[watch % alive.length]?.name || '') + ' · 点击切换'
         : '存活 ' +
           alive.length +
@@ -336,13 +357,10 @@ export function survival({
                 ? '需转移'
                 : '安全') +
           (danger ? ' · ' + Math.ceil((zonePeriod - m.exposure) / 1000) + 's 后扣 ' + zoneDamage : '') +
-          ' · ' +
-          hero.hp +
-          '/100 · ' +
-          names[m.gear] +
-          (m.ammo ? ' ×' + m.ammo : '') +
           (m.carFuel ? ' · GT 油 ' + Math.ceil(m.carFuel / 1000) + 's' : '') +
           (m.bikeFuel ? ' · 电量 ' + Math.ceil(m.bikeFuel / 1000) + 's' : '')
+      if (ghost) hud.textContent = line
+      else throws.meters(hud, line, names[m.gear])
     },
     mark(c, s, full) {
       if (!round || declined) return

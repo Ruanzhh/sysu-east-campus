@@ -7,7 +7,7 @@ import { poker } from './poker.js'
 import { tableAt } from './venues.js'
 import { sideView } from './sideView.js'
 import { mahjong } from './mahjong.js'
-import { attackFx, drawAttacks, equipGloves, equipRifle } from './attackFx.js'
+import { attackFx, drawAttacks, equipGloves, equipRifle, equipThrowable } from './attackFx.js'
 import {
   T,
   $,
@@ -97,7 +97,7 @@ import {
 import { plantCampus } from './landscape.js'
 import { createActors, seatRider, meetups } from './actors.js'
 import { wardrobe } from './wardrobe.js'
-import { animatePerson } from './people.js'
+import { animatePerson, equipArmor } from './people.js'
 import { createEncounters } from './encounters.js'
 import { showInteraction } from './interactionHud.js'
 import { createTheatre } from './seventh.js'
@@ -365,7 +365,7 @@ const street = createEncounters(npcs, {
     const angles = isRanged(gear)
       ? click?.gear === gear && performance.now() - click.time < 650
         ? click.angles
-        : shotAngles(cam, cursor, playerHere(), team.bodies(), gear, !!keys.KeyZ)
+        : shotAngles(cam, cursor, playerHere(), team.targets(), gear, !!keys.KeyZ)
       : undefined
     attackFx(
       [x, z, yaw],
@@ -842,7 +842,8 @@ function simulate(dt) {
   me.y = walker.p.position.y
   me.level = indoorY
   street.resolve(dt, me, drag === null && t >= hold && Math.abs(orbit) < 0.12)
-  if (!riding) animatePerson(walker, walkPhase, v, hero.action, t, hero.ready)
+  if (!riding)
+    animatePerson(walker, walkPhase, v, hero.action || team?.match.throws.action(), t, hero.ready)
   if (riding && !gt.active && !driver) {
     bike.position.set(x, 0.06 + roadHeight(x, z), z)
     bike.rotation.set(
@@ -858,11 +859,15 @@ function simulate(dt) {
   if (!team?.match.active && !team?.car.busy) check()
 }
 let stairCamera
+let throwView = 0
 function draw(now = performance.now(), dt = 1 / 60) {
   const close = street.hero.close
+  const throwing = team?.match.throws.aiming
+  throwView = lerp(throwView, throwing ? 1 : 0, 1 - Math.exp(-10 * dt))
   const inCar = gt.active || !!team?.car.driver
-  const dx = sin(view + 1.06 * close),
-    dz = cos(view + 1.06 * close),
+  const shoulder = view + 1.06 * close - 0.25 * throwView
+  const dx = sin(shoulder),
+    dz = cos(shoulder),
     mobile = cam.aspect < 0.85,
     follow = inCar
       ? 6.52 + (mobile ? (innerWidth <= 370 ? 2.8 : 2.2) : 0) + abs(v) * 0.025
@@ -975,11 +980,16 @@ function draw(now = performance.now(), dt = 1 / 60) {
   const nearTarget = 0.59 * close
   const ahead = 4 * (1 - close)
   // Leave room for the rear bumper and both exhausts above the touch controls.
-  const chaseDrop = inCar ? (r + ahead) * (mobile ? (innerHeight < 660 ? 0.175 : 0.115) : 0.085) : 0
+  const battle = team?.match.active && !team.match.night && !team.match.ghost
+  const chaseDrop = inCar
+    ? (r + ahead) * (mobile ? (innerHeight < 660 ? 0.175 : 0.115) : 0.085)
+    : battle && r > 2.08
+      ? (r + ahead) * (mobile ? 0.105 : 0.085)
+      : 0
   cam.lookAt(
-    x + dx * ahead + sin(yaw) * nearTarget,
+    x + sin(shoulder + 0.36 * throwView) * ahead + sin(yaw) * nearTarget,
     lerp(lensY + 0.14 * r - 4 * Math.tan(angle), groundY + 1.06, close) - chaseDrop,
-    z + dz * ahead + cos(yaw) * nearTarget,
+    z + cos(shoulder + 0.36 * throwView) * ahead + cos(yaw) * nearTarget,
   )
   if (team?.car.inside) {
     const glance = lookOffset ? lookOffset * 0.55 : orbit
@@ -995,7 +1005,8 @@ function draw(now = performance.now(), dt = 1 / 60) {
       tilt,
     )
   }
-  const scoped = team?.match.loot.gear === 'sniper' && !team.match.ghost && !riding && keys.KeyZ
+  const scoped =
+    team?.match.loot.gear === 'sniper' && !team.match.ghost && !riding && keys.KeyZ && !throwing
   if (scoped) {
     walker.p.visible = false
     cam.position.set(x, groundY + 1.5, z)
@@ -1006,6 +1017,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
     cam.updateProjectionMatrix()
   }
   const aiming =
+    !throwing &&
     isRanged(team?.match.loot.gear) &&
     !map &&
     !pause &&
@@ -1031,8 +1043,12 @@ function draw(now = performance.now(), dt = 1 / 60) {
   if (team?.match.ghost) $('vitals').hidden = true
   sharpen(x, z)
   updateTiles(x, z)
-  equipGloves(walker, team?.match.loot.gear === 'glove')
-  equipRifle(walker, team?.match.loot.gear === 'sniper')
+  equipGloves(walker, team?.match.loot.gear === 'glove' && !throwing)
+  equipThrowable(walker, throwing)
+  const protectedPlayer = battle && street.hero.armor > 0
+  equipArmor(walker, protectedPlayer && !riding)
+  equipArmor(rider, protectedPlayer && riding)
+  equipRifle(walker, team?.match.loot.gear === 'sniper' && !team.match.throws.action())
   petFollower.step(!riding && !team?.match.active ? closet.pet : 0, x, z, yaw, floorAt, dt)
   team?.draw(now, dt)
   drawAttacks(now)
@@ -1274,6 +1290,7 @@ function chart(full) {
 }
 
 function showMap(on) {
+  if (on) team?.match.throws.cancel()
   street.release()
   if (!on && closet.open) closet.close()
   if (on) gt.silence()
@@ -1659,6 +1676,7 @@ for (const button of document.querySelectorAll('[data-venue]'))
 function press(k) {
   if (arena.active) return
   if (team?.match.active) {
+    if (k === 'Escape' || k === 'KeyV') team.match.throws.cancel()
     if (k === 'KeyP') return team.match.togglePause()
     if (team.match.paused || (k === 'Escape' && !map)) return
   }
@@ -1705,7 +1723,13 @@ function press(k) {
     if (team.match.ghost || street.hero.hp <= 0) return
     if (team.match.night) {
       if (['KeyR', 'KeyF', 'KeyC', 'KeyB'].includes(k)) return team.match.horror.key(k)
-    } else if (k === 'Digit1' || k === 'Digit2') return team.match.loot.select(Number(k.at(-1)))
+    } else if (k === 'Digit3' || k === 'Digit4') return team.match.throws.begin(k)
+    else if (
+      team.match.throws.aiming &&
+      ['KeyF', 'KeyZ', 'KeyB', 'KeyR', 'Digit1', 'Digit2'].includes(k)
+    )
+      return
+    else if (k === 'Digit1' || k === 'Digit2') return team.match.loot.select(Number(k.at(-1)))
     else if (k === 'KeyR') return team.match.loot.take()
     if (k === 'KeyB') return team.match.loot.use()
     if (k === 'KeyV' && !riding && !team.match.night) {
@@ -1782,10 +1806,12 @@ addEventListener('keydown', (e) => {
   if (!e.repeat) press(e.code)
 })
 addEventListener('keyup', (e) => {
+  if (e.code === 'Digit3' || e.code === 'Digit4') team?.match.throws.release(e.code)
   keys[e.code] = false
   theatre.up(e.code)
 })
 addEventListener('blur', () => {
+  team?.match.throws.cancel()
   gt.silence()
   cancelSwitch()
   if (theatre.active) return theatre.blur()
@@ -1894,7 +1920,7 @@ gl.domElement.onpointerup = (e) => {
       clickAim = {
         gear: team.match.loot.gear,
         time: performance.now(),
-        angles: shotAngles(cam, cursor, playerHere(), team.bodies(), team.match.loot.gear, !!keys.KeyZ),
+        angles: shotAngles(cam, cursor, playerHere(), team.targets(), team.match.loot.gear, !!keys.KeyZ),
       }
     }
     press('KeyF')
@@ -2102,6 +2128,7 @@ if (__ROOMS__) {
       $('scope').style.setProperty('--y', '50%')
       saved = { x, z, yaw, riding, indoorY, onDeck, tilt, fuel, driving: gt.active }
       document.body.classList.add('inMatch')
+      document.body.classList.toggle('inBattle', !night)
       document.body.classList.toggle('nightWalk', night)
       $('party').close()
       paused(false)
@@ -2147,7 +2174,7 @@ if (__ROOMS__) {
     },
     leave() {
       if (!saved) return
-      document.body.classList.remove('inMatch', 'nightWalk')
+      document.body.classList.remove('inMatch', 'nightWalk', 'inBattle')
       $('dodgeLabel').textContent = $('dodge').textContent = '闪避'
       street.setSurvival(false)
       $('eLabel').textContent = document.querySelector('[data-key="KeyR"]').textContent = '招呼'
@@ -2164,7 +2191,7 @@ if (__ROOMS__) {
       if (map) showMap(true)
     },
     models: { bike, brake },
-    ground: { roadHeight, floorAt, pitch, wrap },
+    ground: { roadHeight, floorAt, pitch, wrap, collision },
     sample: () => {
       const pose = samplePlayer()
       if (!pose[4] && closet.outfit) return [...pose.slice(0, 5), pose[5] ?? 0, closet.id, closet.outfit]
