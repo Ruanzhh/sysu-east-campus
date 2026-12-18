@@ -292,6 +292,11 @@ export async function tableRequest(sql, room, member, msg, now, cutoff, names) {
           ? emptyPoker()
           : emptyTable()
     const rev = g.rev
+    if (column === 'estate' && g.tiles && !g.seats[0]?.hand) {
+      resetClub(g)
+      g.rev++
+      note(g, '校园棋盘已更新，请重新开局')
+    }
     let error
     const present = g.seats.filter((s) => rows.some((p) => p.member === s.id && here(p)))
     if (present.length !== g.seats.length) {

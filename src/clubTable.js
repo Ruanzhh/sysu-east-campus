@@ -1,4 +1,5 @@
-import { campus, price, rent, clubs, minimum, teamSize } from './clubRules.js'
+import atlas from './estateCampus.webp'
+import { cards, spots, stops, campus, price, rent, clubs, minimum, teamSize } from './clubRules.js'
 import css from './clubTable.css' with { type: 'text' }
 const phases = {
   roll: '掷骰',
@@ -39,6 +40,7 @@ export function clubTable(kind, team, release) {
   }
   function render() {
     main.replaceChildren()
+    if (estate) return estateBoard(main, g, action)
     const { me, seats, phase, turn } = g,
       n = seats.length,
       p = seats[me],
@@ -47,14 +49,9 @@ export function clubTable(kind, team, release) {
       main,
       'h3',
       g.result ||
-        (waiting
-          ? n + ' / 6 人 · 首位入座者开局'
-          : phases[phase] +
-            ' · ' +
-            (estate ? '第 ' + (Math.floor(g.moves / n) + 1) + ' / 12 轮　' : '队长 ') +
-            seats[turn].name),
+        (waiting ? n + ' / 6 人 · 首位入座者开局' : phases[phase] + ' · ' + '队长 ' + seats[turn].name),
     )
-    const board = node(main, 'div', '', estate ? 'campus' : 'councilBoard')
+    const board = node(main, 'div', '', 'councilBoard')
     const roster = node(main, 'div', '', 'roster')
     const commands = node(main, 'footer', '')
     seats.forEach((s, i) => {
@@ -64,90 +61,56 @@ export function clubTable(kind, team, release) {
         i + 1 + ' ' + s.name + (me === i ? '（你）' : '') + (turn === i && !waiting ? ' ◀' : ''),
       )
       tile.style.color = colors[i]
-      if (estate && g.tiles) node(tile, 'div', s.out ? '出局' : '余额 ' + s.cash + ' · 资产 ' + s.assets)
-      if (!estate && phase === 'end') node(tile, 'div', s.spy ? '潜伏者' : '守灯人')
+      if (phase === 'end') node(tile, 'div', s.spy ? '潜伏者' : '守灯人')
     })
-    if (estate) {
-      campus.forEach((name, i) => {
-        const cell = node(board, 'div', name, 'land')
-        const t = g.tiles?.[i]
-        cell.style.gridColumn = 1 + (i < 5 ? i : i < 9 ? 4 : i < 13 ? 12 - i : 0)
-        cell.style.gridRow = 1 + (i < 5 ? 0 : i < 9 ? i - 4 : i < 13 ? 4 : 16 - i)
-        node(
-          cell,
-          'small',
-          t
-            ? t.owner + 1 + '号 · 租 ' + rent(i, t.level)
-            : price(i) || ['出发', '奇遇', '补助', '奇遇'][i / 4],
-        )
-        if (t) cell.style.borderColor = colors[t.owner]
-        const dots = node(cell, 'div', '')
-        seats.forEach((s, j) => {
-          if (!s.out && s.pos === i) node(dots, 'b', j + 1).style.background = colors[j]
-        })
-      })
-      const center = node(board, 'article', '')
-      node(center, 'b', phase === 'lobby' ? '东校环游' : g.result || campus[seats[turn].pos])
-      node(center, 'p', g.log[0] || '每人 800 校园币')
-      if (!waiting && turn === me) {
-        if (phase === 'roll') action(center, '掷骰前进', 'roll')
-        else {
-          const t = g.tiles[p.pos]
-          node(center, 'small', '下次租金 ' + rent(p.pos, (t?.level || 0) + 1))
-          action(center, (t ? '升级 ' : '认领 ') + price(p.pos) / (t ? 2 : 1), 'buy')
-          action(center, '跳过', 'pass')
-        }
-      }
-    } else {
-      if (!waiting && p)
-        node(
-          board,
-          'b',
-          p.spy
-            ? '你的身份 · 潜伏者　同阵营 ' +
-                seats.flatMap((s, i) => (s.spy ? [i + 1] : [])).join('、') +
-                ' 号'
-            : '你的身份 · 守灯人',
-        )
+    if (!waiting && p)
       node(
         board,
-        'h3',
-        Array.from(
-          { length: 5 },
-          (_, i) => ['○', '✦', '×'][g.results?.[i] === undefined ? 0 : g.results[i] ? 1 : 2],
-        ).join('　'),
+        'b',
+        p.spy
+          ? '你的身份 · 潜伏者　同阵营 ' +
+              seats.flatMap((s, i) => (s.spy ? [i + 1] : [])).join('、') +
+              ' 号'
+          : '你的身份 · 守灯人',
       )
-      if (phase === 'propose') {
-        const size = teamSize(n, g.round)
-        node(board, 'p', '队长选 ' + size + ' 人出发 · 连续否决 ' + g.reject + '/3')
-        if (me === turn) {
-          const picks = new Set()
-          const choices = node(board, 'div', '')
-          const submit = node(commands, 'button', '提交名单')
-          submit.disabled = true
-          seats.forEach((s, i) => {
-            const b = node(choices, 'button', i + 1 + ' ' + s.name)
-            b.onclick = () => {
-              if (picks.has(i)) picks.delete(i)
-              else if (picks.size < size) picks.add(i)
-              b.setAttribute('aria-pressed', String(picks.has(i)))
-              submit.disabled = picks.size !== size
-            }
-          })
-          submit.onclick = () => send('propose', [...picks])
-        }
-      } else if (!waiting) {
-        const vote = phase === 'vote'
-        node(board, 'p', '出发 · ' + g.squad.map((i) => seats[i].name).join('、'))
-        node(
-          board,
-          'p',
-          (g.submitted ? '已提交 · ' : '') + g.count + ' / ' + (vote ? n : g.squad.length) + ' 票',
-        )
-        if (p && !g.submitted && (vote || g.squad.includes(me))) {
-          action(commands, vote ? '赞成' : '点亮', phase, true)
-          if (vote || p.spy) action(commands, vote ? '反对' : '破坏', phase, false)
-        }
+    node(
+      board,
+      'h3',
+      Array.from(
+        { length: 5 },
+        (_, i) => ['○', '✦', '×'][g.results?.[i] === undefined ? 0 : g.results[i] ? 1 : 2],
+      ).join('　'),
+    )
+    if (phase === 'propose') {
+      const size = teamSize(n, g.round)
+      node(board, 'p', '队长选 ' + size + ' 人出发 · 连续否决 ' + g.reject + '/3')
+      if (me === turn) {
+        const picks = new Set()
+        const choices = node(board, 'div', '')
+        const submit = node(commands, 'button', '提交名单')
+        submit.disabled = true
+        seats.forEach((s, i) => {
+          const b = node(choices, 'button', i + 1 + ' ' + s.name)
+          b.onclick = () => {
+            if (picks.has(i)) picks.delete(i)
+            else if (picks.size < size) picks.add(i)
+            b.setAttribute('aria-pressed', String(picks.has(i)))
+            submit.disabled = picks.size !== size
+          }
+        })
+        submit.onclick = () => send('propose', [...picks])
+      }
+    } else if (!waiting) {
+      const vote = phase === 'vote'
+      node(board, 'p', '出发 · ' + g.squad.map((i) => seats[i].name).join('、'))
+      node(
+        board,
+        'p',
+        (g.submitted ? '已提交 · ' : '') + g.count + ' / ' + (vote ? n : g.squad.length) + ' 票',
+      )
+      if (p && !g.submitted && (vote || g.squad.includes(me))) {
+        action(commands, vote ? '赞成' : '点亮', phase, true)
+        if (vote || p.spy) action(commands, vote ? '反对' : '破坏', phase, false)
       }
     }
     if (waiting) {
@@ -158,9 +121,7 @@ export function clubTable(kind, team, release) {
     node(
       main,
       'p',
-      estate
-        ? '2–6 人 · 经过北门 +180。认领建筑收租，再次到达可半价升级，最高三级。余额耗尽出局，剩一人或满 12 轮按资产结算。'
-        : '4–6 人 · 4 人有 1 名潜伏者，5–6 人有 2 名。队长轮换，提名须过半赞成。队员秘密行动，一票破坏或连续三次否决即失败。先完成三次任务守灯人胜，失败三次潜伏者胜。',
+      '4–6 人 · 4 人有 1 名潜伏者，5–6 人有 2 名。队长轮换，提名须过半赞成。队员秘密行动，一票破坏或连续三次否决即失败。先完成三次任务守灯人胜，失败三次潜伏者胜。',
       'rules',
     )
     for (const line of g.log) node(main, 'div', line, 'log')
@@ -233,4 +194,134 @@ export function clubTable(kind, team, release) {
       send()
     },
   }
+}
+
+function estateBoard(main, g, action) {
+  const { seats, me, turn, phase } = g,
+    p = seats[me],
+    active = seats[turn],
+    waiting = ['lobby', 'end'].includes(phase)
+  const board = node(main, 'div', '', 'route'),
+    center = node(board, 'div', '', 'green'),
+    side = node(main, 'div', '', 'ledger')
+  const info = node(center, 'div', '', 'inspect')
+  function describe(i) {
+    const t = g.tiles?.[i]
+    info.textContent =
+      campus[i] +
+      ' · ' +
+      (spots[i]?.[1] ??
+        (t
+          ? seats[t.owner].name + ' · ' + t.level + '级 · 租金 ' + rent(i, t.level)
+          : '地价 ' + price(i) + ' · 租金 ' + [1, 2, 3].map((l) => rent(i, l)).join('/')))
+  }
+  let k = 0
+  campus.forEach((name, i) => {
+    const cell = node(board, 'button', '', spots[i] ? 'plot special' : 'plot'),
+      t = g.tiles?.[i]
+    cell.style.gridColumn = 1 + Math.max(0, Math.min(i, 6, 18 - i))
+    cell.style.gridRow = 1 + Math.max(0, Math.min(i - 6, 6, 24 - i))
+    cell.onclick = () => describe(i)
+    cell.title = name
+    if (spots[i]) node(cell, 'i', spots[i][0])
+    else {
+      const pic = node(cell, 'i', '')
+      pic.style.backgroundPosition = ((k % 4) * 100) / 3 + '% ' + (Math.floor(k / 4) * 100) / 3 + '%'
+      k++
+    }
+    node(cell, 'span', { 16: '信管学院', 22: '传设学院', 23: '活动中心' }[i] || name)
+    if (!spots[i]) node(cell, 'small', t ? t.owner + 1 + '号 · ' + t.level + '级' : '¥ ' + price(i))
+    if (t) cell.style.boxShadow = 'inset 0 -5px ' + colors[t.owner]
+    const tokens = node(cell, 'div', '', 'tokens')
+    seats.forEach((s, j) => {
+      if (!s.out && s.pos === i) node(tokens, 'b', j + 1).style.background = colors[j]
+    })
+    if (!waiting && active.pos === i) cell.classList.add('here')
+  })
+  board.style.setProperty('--atlas', 'url("' + atlas + '")')
+  node(
+    center,
+    'small',
+    waiting
+      ? '东 校 环 游   /   ' + seats.length + ' 人入座'
+      : '第 ' +
+          (1 + Math.floor(g.moves / seats.length)) +
+          ' / 12 轮 · ' +
+          (turn === me ? '你的回合' : active.name + ' 行动中'),
+  )
+  node(center, 'strong', g.result || (waiting ? '校园大富翁' : campus[active.pos]))
+  if (waiting) {
+    node(center, 'div', '2–6 人 · 起始资金 800 · 首位玩家开局')
+    if (!p && seats.length < 6) action(center, '入座', 'sit')
+    else if (me === 0) action(center, '开始游戏', 'start').disabled = seats.length < 2
+  } else {
+    describe(active.pos)
+    node(center, 'div', g.log[0])
+    if (turn === me) {
+      const controls = node(center, 'div', '', 'controls')
+      if (phase === 'roll') {
+        if (g.used === 'pick') {
+          node(controls, 'div', '选择前进步数')
+          for (let i = 1; i <= 6; i++) action(controls, i, 'roll', i)
+        } else action(controls, g.used === 'boost' ? '投双骰' : '掷骰前进', 'roll')
+      } else {
+        if (phase === 'buy') {
+          const t = g.tiles[p.pos]
+          node(controls, 'div', '建成后租金 ' + rent(p.pos, (t?.level || 0) + 1))
+          action(controls, (t ? '升级 ' : '认领 ') + price(p.pos) / (t ? 2 : 1), 'buy')
+        } else if (phase === 'shop') {
+          for (const [key, [name, desc, cost]] of Object.entries(cards))
+            if (cost) {
+              const b = action(controls, name + ' ' + cost, 'shop', key)
+              b.title = desc
+              b.disabled = p.hand.length >= 4 || p.cash <= cost
+            }
+        } else if (phase === 'bus')
+          for (const j of stops) action(controls, campus[j] + ' −40', 'bus', j).disabled = p.cash <= 40
+        action(controls, '跳过', 'pass').className = 'skip'
+      }
+    }
+  }
+  if (waiting) info.textContent = '点击沿途格子查看详情'
+  if (p?.hand && !waiting) {
+    const deck = node(side, 'div', '', 'deck')
+    node(deck, 'b', '我的手牌 ' + p.hand.length + '/4 · 掷骰前限用一张')
+    p.hand.forEach((key) => {
+      const [name, desc] = cards[key],
+        b = action(deck, name, 'card', key)
+      node(b, 'small', desc)
+      b.disabled = turn !== me || phase !== 'roll' || !!g.used || (key === 'shield' && p.shield)
+    })
+  }
+  node(side, 'b', '玩家账本')
+  seats.forEach((s, i) => {
+    const row = node(side, 'div', '', 'balance')
+    row.style.borderColor = colors[i]
+    node(
+      row,
+      'b',
+      (turn === i && !waiting ? '▶ ' : '') +
+        (i + 1) +
+        ' ' +
+        s.name +
+        (i === me ? '（你）' : '') +
+        (s.shield ? ' · 免租' : ''),
+    )
+    if (g.tiles)
+      node(
+        row,
+        'div',
+        s.out ? '已出局' : '余额 ' + s.cash + ' · 资产 ' + s.assets + ' · ' + s.handSize + ' 张',
+      )
+  })
+  const rules = node(side, 'details', '')
+  node(rules, 'summary', '玩法与卡片说明')
+  node(
+    rules,
+    'p',
+    '顺时针前进，经过北门 +180。购买建筑向访客收租，重访可半价升级，最高三级。现金耗尽出局并释放建筑。剩一人或完成 12 轮时按现金与建筑投入总额排名。点击格子查看详情。',
+  )
+  for (const [name, desc] of Object.values(cards)) node(rules, 'div', name + ' · ' + desc)
+  node(side, 'b', '行程记录')
+  for (const line of g.log) node(side, 'div', line, 'log')
 }

@@ -1,4 +1,4 @@
-import { campus, price, rent, teamSize, minimum } from '../src/clubRules.js'
+import { cards, stops, campus, price, rent, teamSize, minimum } from '../src/clubRules.js'
 const need = (ok) => {
   if (!ok) throw Error('invalid move')
 }
@@ -23,7 +23,7 @@ function start(g) {
     g.phase = 'roll'
     g.tiles = campus.map(() => null)
     g.moves = 0
-    for (const p of g.seats) Object.assign(p, { cash: 800, pos: 0 })
+    for (const p of g.seats) Object.assign(p, { cash: 800, pos: 0, hand: ['pick', 'shield'] })
   } else {
     g.phase = 'propose'
     g.round = 0
@@ -41,39 +41,103 @@ function assets(g, i) {
     g.seats[i].cash,
   )
 }
-function economy(g, i, action) {
-  const p = g.seats[i]
-  need(g.turn === i)
-  if (g.phase === 'roll') {
-    need(action === 'roll')
-    const dice = random(6) + 1
-    if (p.pos + dice >= campus.length) p.cash += 180
-    p.pos = (p.pos + dice) % campus.length
-    const j = p.pos,
-      t = g.tiles[j],
-      cost = price(j)
-    let text = p.name + ' 掷出 ' + dice + ' · ' + campus[j]
-    if (!cost) {
-      const bonus = j === 8 ? 160 : j === 0 ? 60 : [-100, -60, 80, 120][random(4)]
+
+function land(g, i, j, text) {
+  const p = g.seats[i],
+    t = g.tiles[j],
+    cost = price(j)
+  p.pos = j
+  text += ' · ' + campus[j]
+  g.phase = 'roll'
+  if (!cost) {
+    if (j === 6) g.phase = 'shop'
+    else if (j === 15) g.phase = 'bus'
+    else if (j === 8 || j === 20) {
+      if (p.hand.length < 4) {
+        const deck = Object.keys(cards)
+        p.hand.push(deck[random(deck.length)])
+        text += ' · 抽卡 +1'
+      } else {
+        p.cash += 50
+        text += ' · 满手 +50'
+      }
+    } else {
+      const bonus =
+        j === 0
+          ? 60
+          : j === 12
+            ? Math.max(40, Math.floor(p.cash * 0.15))
+            : j === 18
+              ? 160
+              : [-100, -60, 80, 120][random(4)]
       p.cash += bonus
       text += ' ' + (bonus > 0 ? '+' : '') + bonus
-    } else if (t && t.owner !== i) {
+    }
+  } else if (t && t.owner !== i) {
+    if (p.shield) {
+      p.shield = false
+      text += ' · 免租'
+    } else {
       const fee = Math.min(p.cash, rent(j, t.level))
       p.cash -= fee
       g.seats[t.owner].cash += fee
       text += ' · 支付租金 ' + fee
-    } else if ((!t || t.level < 3) && p.cash >= (t ? cost / 2 : cost)) g.phase = 'buy'
-    note(g, text)
-    if (g.phase === 'buy') return
+    }
+  } else if ((!t || t.level < 3) && p.cash >= (t ? cost / 2 : cost)) g.phase = 'buy'
+  note(g, text)
+}
+function economy(g, i, { action, amount }) {
+  const p = g.seats[i]
+  need(g.turn === i)
+  if (g.phase === 'roll') {
+    if (action === 'card') {
+      need(!g.used && typeof amount === 'string' && p.hand.includes(amount))
+      if (amount === 'shield') {
+        need(!p.shield)
+        p.shield = true
+      }
+      if (amount === 'grant') p.cash += 120
+      g.used = amount
+      p.hand.splice(p.hand.indexOf(amount), 1)
+      note(g, p.name + ' 使用了' + cards[amount][0])
+      return
+    }
+    need(action === 'roll')
+    const fixed = g.used === 'pick'
+    if (fixed) need(Number.isInteger(amount) && amount >= 1 && amount <= 6)
+    const dice = fixed ? amount : random(6) + 1 + (g.used === 'boost' ? random(6) + 1 : 0)
+    const wrap = p.pos + dice >= campus.length
+    if (wrap) p.cash += 180
+    land(
+      g,
+      i,
+      (p.pos + dice) % campus.length,
+      p.name + ' 掷出 ' + dice + (wrap ? ' · 经过北门 +180' : ''),
+    )
   } else {
-    need(g.phase === 'buy' && ['buy', 'pass'].includes(action))
-    if (action === 'buy') {
+    need(['shop', 'bus', 'buy'].includes(g.phase))
+    if (action === 'buy' && g.phase === 'buy') {
       const t = g.tiles[p.pos]
       p.cash -= price(p.pos) / (t ? 2 : 1)
       g.tiles[p.pos] = { owner: i, level: (t?.level ?? 0) + 1 }
       note(g, p.name + (t ? ' 升级了' : ' 认领了') + campus[p.pos])
-    }
+    } else if (action === 'shop' && g.phase === 'shop') {
+      need(typeof amount === 'string' && Object.hasOwn(cards, amount))
+      const cost = cards[amount][2]
+      need(cost && p.hand.length < 4 && p.cash > cost)
+      p.cash -= cost
+      p.hand.push(amount)
+      note(g, p.name + ' 购买了效果卡')
+    } else if (action === 'bus' && g.phase === 'bus') {
+      need(stops.includes(amount) && p.cash > 40)
+      p.cash -= 40
+      land(g, i, amount, p.name + ' 乘校车 −40')
+      if (g.phase === 'buy') return
+    } else need(action === 'pass')
+    g.phase = 'roll'
   }
+  if (g.phase !== 'roll') return
+  delete g.used
   if (p.cash <= 0) {
     p.cash = 0
     p.out = true
@@ -177,7 +241,7 @@ export function clubMove(g, user, msg) {
     start(g)
   } else {
     need(i >= 0 && !waiting)
-    if (g.kind === 'estate') economy(g, i, action)
+    if (g.kind === 'estate') economy(g, i, msg)
     else council(g, i, msg)
   }
   g.rev++
@@ -192,11 +256,14 @@ export function clubView(g, id) {
     me,
     submitted: voting && me in answers,
     count: voting ? Object.keys(answers).length : 0,
-    seats: seats.map(({ name, pos, cash, out, spy }, i) => ({
+    seats: seats.map(({ name, pos, cash, out, hand, shield, spy }, i) => ({
       name,
       pos,
       cash,
       out,
+      hand: i === me ? hand : undefined,
+      handSize: hand?.length,
+      shield,
       assets: g.tiles ? assets(g, i) : undefined,
       spy: revealed || i === me || seats[me]?.spy ? !!spy : undefined,
     })),

@@ -1446,3 +1446,34 @@ test('新桌游校验活动中心坐标，接受同轮并发投票，离桌后�
   await send({ ...users[0], room, op: 'sync', sequence: 2, pose: at(63.39) })
   assert.equal((await act(0, 'sit', 0, null, 'estate')).table.me, 0)
 })
+
+test('校园卡片私有，遥控骰限定步数，校车到站后可经营', (t) => {
+  t.mock.method(crypto, 'getRandomValues', (a) => a)
+  const { g, move } = clubSession('estate', 2)
+  assert.equal(clubView(g, '1').seats[0].hand, undefined)
+  assert.equal(clubView(g, '0').seats[0].hand.length, 2)
+  move(0, 'card', 'pick')
+  assert.throws(() => move(0, 'card', 'shield'))
+  assert.throws(() => move(0, 'roll', 7))
+  move(0, 'roll', 6)
+  assert.throws(() => move(0, 'shop', 'grant'))
+  move(0, 'shop', 'boost')
+  assert.equal(g.seats[0].cash, 750)
+  g.seats[1].pos = 14
+  move(1, 'roll')
+  assert.throws(() => move(1, 'bus', 1))
+  move(1, 'bus', 17)
+  move(1, 'buy')
+  g.seats[0].pos = 16
+  move(0, 'card', 'shield')
+  move(0, 'roll')
+  assert.equal(g.seats[0].cash, 750)
+  assert.equal(g.seats[0].shield, false)
+  g.seats[1].pos = 11
+  const cash = g.seats[1].cash
+  move(1, 'roll')
+  assert.equal(g.seats[1].cash, cash + Math.floor(cash * 0.15))
+  g.seats[0].pos = 7
+  move(0, 'roll')
+  assert.equal(g.seats[0].hand.length, 2)
+})
