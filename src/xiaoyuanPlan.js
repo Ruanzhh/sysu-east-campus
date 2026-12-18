@@ -274,6 +274,8 @@ export function schoolName({ w, floor, link, well, door, lecture }, x, z) {
 }
 
 const [C, B, A] = wings
+const d504 = B.rooms.find(({ n }) => roomNumber('B', 4, n) === 'D504')
+export const d504Landing = { ...frame(B.t, d504.gate, 0.09), y: B.base + 4 * pitchY }
 export const lift = { door: frame(B.bend, -4.5, bankEnd + 2.74), base: B.base }
 export function atLift(x, z, y) {
   if (!y || !nearXiaoyuan(x, z)) return false

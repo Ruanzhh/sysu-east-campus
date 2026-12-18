@@ -2046,6 +2046,31 @@ function runScenarios() {
     walk(a.bend, 0, river, a.base)
     walk(a.doors[1].t, 0, a.doors[1].length + 1.5, 0)
     home()
+    // A constant draw places superfish exactly 23 m ahead on a clear paved tile.
+    const spot = route.find(p => terrain(mu(p.x), mw(p.z)) >= 220 &&
+      !isEntry(p.x, p.z, 1) && !collision(p.x, p.z, 0, 0.6, 0))
+    let hits = 0, blocked = true
+    const visitor = createSuperfish({
+      collision: (...args) => (blocked && args[2] > 0) || collision(...args),
+      isEntry, roadHeight, toast: () => {},
+      teleport() {
+        hits++
+        sendToD504()
+      },
+    }, () => 0.5)
+    x = spot.x
+    z = spot.z - 23
+    for (let i = 0; i < 21; i++) visitor.step(1, true, x, z, 0)
+    z = spot.z - 2
+    for (let i = 0; i < 12; i++) visitor.step(0.1, true, x, z, 0)
+    if (hits) throw Error('superfish 隔墙攻击')
+    blocked = false
+    for (let i = 0; i < 12; i++) visitor.step(0.1, true, x, z, 0)
+    simulate(0)
+    if (hits !== 1 || riding || collision(x, z) || !region().includes('D504') || superfishAllowed())
+      throw Error('superfish 传送落点异常 ' + [hits, region()])
+    walk(b.t, b.rooms[3].gate, 4, b.base + 4 * pitchY)
+    home()
     return { flights, crossings, entrances, rooms }
   }
   const [roadCount, samples, errors] = scan()

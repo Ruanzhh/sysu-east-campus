@@ -1,5 +1,6 @@
 // UTC commit timestamps in seconds. Keep the wording player-facing.
 export const updates = [
+  [1797580648, '校园漫游', '袋鼠人 superfish 会随机出没在道路和广场。靠近到 8 米内，小心被镭射眼送到筱园 B 座 D504！'],
   [
     1797579940,
     '黄屋奇案',

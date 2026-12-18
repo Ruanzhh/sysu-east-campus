@@ -81,7 +81,9 @@ import {
 } from './indoorPlan.js'
 import { dining } from './dining.js'
 import { buildXiaoyuan } from './xiaoyuan.js'
+import { createSuperfish } from './superfish.js'
 import {
+  d504Landing,
   locateSchool,
   crossingHeight,
   lift,
@@ -737,6 +739,28 @@ function openLift() {
   liftPanel.showModal()
 }
 $('liftCall').onclick = openLift
+function sendToD504() {
+  mount(false, true, null, false)
+  x = d504Landing.x
+  z = d504Landing.z
+  indoorY = d504Landing.y
+  yaw = view = d504Landing.a
+  tilt = 0.12
+  onDeck = false
+  drag = mouseTap = stairCamera = null
+  keys = {}
+  lookOffset = orbit = hold = v = 0
+  nav = -1
+  updateRoute()
+  team?.syncPosition()
+  toast('被 superfish 的镭射眼击中！已传送至筱园 B 座 · D504')
+}
+const superfish = createSuperfish({ collision, isEntry, roadHeight, toast, teleport: sendToD504 })
+function superfishAllowed() {
+  return !indoorY && !onDeck && race < 0 && !flightHere() && !team?.car.busy &&
+    !team?.car.guest && !team?.match.active && !team?.match.signed && !team?.showing &&
+    !theatre.active && !isEntry(x, z)
+}
 function home() {
   onDeck = false
   indoorY = 0
@@ -2693,6 +2717,7 @@ function start() {
         team?.draw(now, frameTime)
         gl.render(scene, cam)
       } else {
+        superfish.step(frameTime, superfishAllowed(), x, z, yaw)
         if (!theatre.active) advanceFrame(frameTime)
         draw(now, frameTime)
       }
