@@ -970,12 +970,33 @@ function runScenarios() {
           const eye = cam.position
           const lens = interiorAt(eye.x, eye.z, indoorY)
           if (!lens || indoorLabel(lens) !== region()) throw Error('取景镜头留在门外 ' + name)
+          if (name === '管院 230 讲台' && new T.Vector3(x, indoorY, z).project(cam).y < -0.96)
+            throw Error('讲台取景裁掉脚部')
           if (name === '体育馆看台' || name === '管院 230 阶梯课室') {
             // The next step behind the avatar should not hide the shoes.
             for (let t = 0.01; t < 1; t += 0.01) {
               const ground = floorAt(lerp(x, eye.x, t), lerp(z, eye.z, t))
               if (ground > lerp(indoorY + 0.07, eye.y, t)) throw Error('台阶遮挡人物 ' + name)
             }
+          }
+        }
+        // Turning to look at the lecturer must not make the aisle unusable.
+        // Exercise link arrivals and manual rendezvous from the same host pose.
+        const peer = { pose: samplePlayer() }
+        const heading = peer.pose[2]
+        const target = interiorAt(x, z, indoorY)?.f
+        for (const turn of [0, 0.17, 0.74, -1.21]) {
+          peer.pose[2] = wrap(heading + turn)
+          for (const manual of [true, false]) {
+            if (
+              !meet(peer, [peer], manual) ||
+              riding ||
+              collision(x, z) ||
+              interiorAt(x, z, indoorY)?.f !== target ||
+              abs(indoorY - peer.pose[5]) > 1.25 ||
+              hypot(x - peer.pose[0], z - peer.pose[1]) < 1.55
+            )
+              throw Error('楼内会合失败 ' + [name, turn, manual])
           }
         }
       }
