@@ -119,6 +119,7 @@ export function interiorBlocked(p, x, z, foot, eye, pad) {
   if (p.contains && !p.contains(x, z, pad)) return false
   const { f, y, stairs } = probe(p, x, z, foot)
   if (eye && (eye < y + 0.21 || eye > y + f.height - 0.32)) return true
+  if (eye && f.eyeLimit && eye > f.eyeLimit(x, z)) return true
   if (eye && f.lintels)
     for (const beam of f.lintels)
       if (eye > f.y + beam.clearance - 0.1 && inside(beam, x, z, pad)) return true

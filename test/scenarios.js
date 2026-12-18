@@ -980,6 +980,18 @@ function runScenarios() {
             }
           }
         }
+        if (name === '管院 230 阶梯课室') {
+          const aspect = cam.aspect
+          cam.aspect = 390 / 844
+          cam.updateProjectionMatrix()
+          stairCamera = null
+          draw()
+          const top = interiorAt(x, z, indoorY).p.levels[2]
+          if (cam.position.y > top - 0.5) throw Error('竖屏阶梯教室镜头穿过三楼楼板')
+          cam.aspect = aspect
+          cam.updateProjectionMatrix()
+          stairCamera = null
+        }
         // Turning to look at the lecturer must not make the aisle unusable.
         // Exercise link arrivals and manual rendezvous from the same host pose.
         const peer = { pose: samplePlayer() }

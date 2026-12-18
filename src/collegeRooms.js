@@ -268,6 +268,9 @@ function lectureRoom(p, f, x, w, name) {
     pitch = 12 / rows,
     rise = 0.72 / rows
   const aisles = smallHall ? [x] : [x - 3.24, x + 3.24]
+  // The floor rises under the back rows but the beams and lights stay
+  // level. Keep the lens clear of them, including on the longer phone boom.
+  f.eyeLimit ??= (a, b) => (tierAt(p, a, b) ? f.y + f.height - 0.62 : Infinity)
   f.tiers ??= []
   f.tiers.push({ x, half: w / 2, rows, pitch, rise, name, aisles })
   const blocks = smallHall

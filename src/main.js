@@ -1013,6 +1013,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
   // stair flights free to pitch up and down inside their open slab voids.
   const rear = atSchool && locateSchool(bx, bz, indoorY)
   const ceiling = min(
+    inside && inside.f.eyeLimit ? inside.f.eyeLimit(inside.x, inside.z) : Infinity,
     libraryEntry(x, z) && z > 4 ? southCeiling : Infinity,
     rear && !rear.well && !rear.lecture ? rear.y + 2.13 : Infinity,
     inside
