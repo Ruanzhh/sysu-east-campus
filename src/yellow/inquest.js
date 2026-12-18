@@ -12,6 +12,8 @@ export function resume(s) {
   const id = files[part] ? part : location(s, part)
   const caption = {
     lamp: '拦住雅克',
+    survey: '看一眼梳妆镜',
+    copy: '去校夜讯',
     trail: '到园子里去',
     dust: '去盥洗室',
     proof: '翻旧笔记',

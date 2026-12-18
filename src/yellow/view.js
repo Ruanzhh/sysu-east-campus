@@ -1,6 +1,8 @@
 import { soundPanel, pressPanel, exitPanel } from './finale.js'
 import { inquest, pending, recollections } from './inquest.js'
 import { evidence } from './evidence.js'
+import { fieldPanel, copyPanel } from './fieldwork.js'
+import { liveLabel, teamPanel, marginalia } from './cooperate.js'
 import { notes, tips, sources, edition, questions } from './text.js'
 import {
   arrange,
@@ -16,7 +18,7 @@ import {
 } from './rules.js'
 
 import { icon, tool, btn, ornament, headline, note, row } from './ui.js'
-export function cover(s) {
+export function cover(s, online, connected) {
   const [, a, b, c] = notes.intro
   const remaining = supplement(s)
   return `<div class="cover">
@@ -25,12 +27,14 @@ export function cover(s) {
       <div class="subtitle">第 二 声</div></div>
     <div class="excerpt"><p>${a}</p><p>${b}<br/><em>${c}</em></p></div>
     ${row(btn('start', s.started ? (s.done.includes('exit') ? '重读结局' : '继续调查') : '推门入室', 'primary'), remaining ? btn('visit-' + remaining, '补查新卷', 'link') : s.started ? btn('reset', '从头开始', 'link') : btn('more', '卷首说明', 'link'))}
+    ${online ? `<div class="invitation">${btn(connected ? 'join' : 'invite', connected ? '同游合查' : '邀请好友合查', 'join-case')}<small>${connected ? '另立房间卷，不动单人存档。' : '建房后，和朋友各自按 Y 入场。'}</small></div>` : ''}
     <div class="credit">加斯通·勒鲁《黄屋奇案》 <i>◆</i> 1910 年版</div>
   </div>`
 }
-export const bar = (s, intro, overlay, inspect) => `<header>
+export const bar = (s, intro, overlay, inspect, desk) => `<header>
   ${overlay || (inspect && !atEnding(s)) ? btn('back', icon('home') + (overlay ? '返回' : s.done.includes('exit') ? '结局' : '环视'), 'tool') : '<span></span>'}
   <div class="tools">
+  ${desk ? btn('casebook', liveLabel(desk), 'tool team-badge', 'aria-label="合查簿"') : ''}
   ${intro ? '' : tool('book', 'book', '手记', false) + (atEnding(s) ? '' : tool('hint', 'lamp', '提示', false))}
   ${tool('mute', s.muted ? 'muted' : 'audio', s.muted ? '打开声音' : '关闭声音')}
   ${intro ? tool('leave', 'close', '返回校园') : tool('menu', 'menu', '菜单')}</div></header>`
@@ -47,7 +51,9 @@ const tasks = {
   table: '假使把这张小几放回床边呢？',
   proof: '“可是，那些痕迹呢？”',
   sound: '“法官先生，我们只听见第二声。”',
-  watch: '“头一幕究竟发生在什么时候？”',
+  survey: '镜子里，门旁多了一只手。',
+  copy: '排字房一直等着那条夜讯。',
+  watch: '父女俩从园子回来，一同进的门么？',
   press: '《晨报》上的两声枪响，还能照原样印么？',
   exit: '一把钥匙滑到了清样底下。',
 }
@@ -86,13 +92,16 @@ export function windowPuzzle(s) {
     row(btn('flip', '翻尺'), btn('zero', '复位'), btn('check-shutter', '推开百叶', 'primary'))
   )
 }
-export function station(s) {
+export function station(s, desk) {
+  const shared = desk && !desk.offline
   const id = s.station,
     done = s.done.includes(id)
+  if (id === 'survey') return fieldPanel(s)
+  if (id === 'copy') return copyPanel(s)
   if (passages.includes(id)) return inquest(s)
-  if (id === 'sound') return soundPanel(s)
-  if (id === 'press') return pressPanel(s)
-  if (id === 'door' && s.done.includes('press')) return exitPanel(s)
+  if (id === 'sound') return soundPanel(s, shared)
+  if (id === 'press') return pressPanel(s, shared)
+  if (id === 'door' && s.done.includes('press')) return exitPanel(s, !!desk)
   if (id === 'door') {
     if (done)
       return (
@@ -106,7 +115,8 @@ export function station(s) {
     return (
       headline('《晨报》  /  1892 年 10 月 26 日', notes.stub[0]) +
       note('stub', false) +
-      `<div class="ink-stamp">剪 报</div>` +
+      `<div class="ink-stamp">剪 报</div>
+       <div class="first-proof"><b>待校　·　夜讯</b>十二点半，黄屋里传出两声枪响。<small>排字房留条　这句话，烦请再核一遍。</small></div>` +
       row(btn('take-door', '揭下剪报', 'primary'))
     )
   }
@@ -131,7 +141,7 @@ export function station(s) {
 export function leaves(s) {
   return ['memo', 'intro', ...s.done.flatMap((id) => arrange.find(([part]) => id === part).slice(1))]
 }
-function filed(id) {
+function filed(id, desk) {
   const chapter = sources[id]?.[0]
   const focus = Object.keys(recollections).find((k) => recollections[k] === id)
   const question =
@@ -145,10 +155,18 @@ function filed(id) {
     id === 'plate'
       ? `<div class="map-copy"><div class="plan-view" role="img" aria-label="第六章原书平面图"></div></div>${btn('magnify', '放大原图', '', 'aria-pressed="false"')}`
       : ''
-  return `<details data-note="${id}" ${focus ? 'data-inquiry="' + focus + '"' : ''}><summary>${notes[id][0]}</summary>${plan}${question}${note(id, false)}${cite}</details>`
+  return `<details data-note="${id}" ${focus ? 'data-inquiry="' + focus + '"' : ''}><summary>${notes[id][0]}</summary>${plan}${question}${note(id, false)}${cite}${marginalia(desk, id)}</details>`
 }
-export function overlayPage(s, page) {
+export function overlayPage(s, page, desk) {
   switch (page) {
+    case 'casebook':
+      return teamPanel(desk, s)
+    case 'leaving':
+      return (
+        headline('同游合查', '还有记录没有送到') +
+        '<p>离开会丢弃尚未送达的操作，已经入卷的内容仍留在房间。</p>' +
+        row(btn('leave-now', '放弃待送记录'), btn('back', '留下', 'primary'))
+      )
     case 'menu':
       return (
         headline('格朗迪埃别馆　／　十月', '黄屋奇案 · 第二声') +
@@ -156,17 +174,17 @@ export function overlayPage(s, page) {
         pending(s) +
         row(btn('motion', s.soft ? '恢复镜头移动' : '减少镜头移动'), btn('more', '卷首说明')) +
         row(
-          btn('reset', '从头开始'),
+          desk ? btn('casebook', '合查簿') : btn('reset', '从头开始'),
           btn('leave', '返回校园'),
           btn('back', atEnding(s) ? '重读结局' : '继续调查', 'primary'),
         )
       )
     case 'more':
       return (
-        headline('东校图书馆　／　单人', '卷首说明') +
+        headline('东校图书馆　／　推理夜展', '卷首说明') +
         '<p>跟随桑克莱尔重查黄屋的案子。先看门上的《晨报》。现场的言谈和案情据勒鲁一九一〇年法文版节译。说话的人也会弄错。</p><p>手记列有每页的出处。铜尺、拓片、声响、书签和印台供你动手推演。园图按书中描写绘制，别馆图取自原书。</p>' +
         `<p>拖动环视，点场景上的光标或下方物件走近。手记里可翻看证据。按 Esc 退回，数字键 1–7 选物件，N 翻手记，H 看提示。</p>
-   <p>十处谜题，随时可离开，进度存在当前浏览器。轻度惊悚，涉及受伤与梦魇。声音可关，所有试音都有图示。</p>` +
+   <p>十二处谜题。单人进度存在本机，合查另立一卷。轻度惊悚，涉及受伤与梦魇。镜框、试灯和蜡筒是夜展复原装置，声音可关，试音有图示。校样与红批为改编。</p>` +
         row(btn('motion', s.soft ? '恢复镜头移动' : '减少镜头移动'), btn('back', '合上', 'primary')) +
         '<details><summary>法文原书 · 含剧透，联网查看</summary>' +
         ['I', 'III', 'VI', 'VII', 'VIII', 'IX', 'XI', 'XXVII']
@@ -203,7 +221,10 @@ export function overlayPage(s, page) {
         headline('格朗迪埃　／　十月', '桑克莱尔的手记') +
         pending(s) +
         `<input type="search" maxlength="36" aria-label="检索手记" placeholder="按字词检索已收录的纸页" />
-     <div class="leaves">${leaves(s).reverse().map(filed).join('')}</div>
+     <div class="leaves">${leaves(s)
+       .reverse()
+       .map((id) => filed(id, desk))
+       .join('')}</div>
      <p data-empty hidden>尚无相符的纸页。</p>`
       )
   }

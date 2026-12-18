@@ -1807,6 +1807,9 @@ scenery.onchange = () => {
 // The play runs on the same floor and shares its colliders and network poses.
 // Park the ordinary ride in place so closing the ticket restores the trip.
 const theatre = createTheatre({
+  inRoom: () => !!team?.connected,
+  wakeRoom: () => team?.syncPosition(),
+  invite: __ROOMS__ ? () => team?.open() : null,
   canStart() {
     if (
       flight?.active ||

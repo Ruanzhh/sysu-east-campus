@@ -111,12 +111,14 @@ export function connectRoom({
     try {
       const trip = travel?.()
       const race = op === 'sync' ? circuit?.() : undefined
+      const yellow = op === 'sync' ? theatre?.yellow?.message() : undefined
       const reply = await request({
         ...message(op),
         nickname: name,
         pose: previous,
         ...trip,
         circuit: race,
+        yellow,
         match: op === 'sync' ? match() : null,
         fight: op === 'sync' ? fighting() : null,
         ...(op === 'sync' && completed & ~shared ? { theatre: completed } : {}),
@@ -154,6 +156,7 @@ export function connectRoom({
       failuresInRow = 0
       shared = reply.theatre || 0
       theatre?.sync(shared, initial)
+      if (yellow) theatre.yellow.sync(reply, yellow)
       const timing = op === 'sync' && !document.hidden ? measure(now - sentAt, reply.serverMs) : null
       ready(reply, room, initial, trip?.ride, timing, race)
       initial = false
@@ -172,6 +175,7 @@ export function connectRoom({
         stop(failures[e.message] || '房间创建失败，请检查网络后重试。', false)
       } else {
         failuresInRow++
+        theatre?.yellow?.lag()
         status(failuresInRow)
         schedule(Math.min(8000, 650 * 2 ** Math.min(failuresInRow - 1, 4)))
       }

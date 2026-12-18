@@ -4,6 +4,8 @@ import { droppedItems, speedLimit } from '../src/supplies.js'
 import { upperFloorAllowed } from '../src/campusSites.js'
 import { activeThrows } from '../src/ordnance.js'
 import { circuitSync } from './skyRace.js'
+import { yellowSync } from './yellow.js'
+import { places as yellowPlaces } from '../src/yellow/dossier.js'
 import { duelRequest, duelSummary } from './duel.js'
 import { looks, validOutfit } from '../src/looks.js'
 import { tableRequest } from './mahjong.js'
@@ -262,6 +264,7 @@ export async function roomAPI(request, db, now = Date.now()) {
     return invalid()
   const data = JSON.stringify(pose)
   const free = !msg.match?.ready && !msg.match?.round
+  const inquiry = op === 'sync' && free && yellowPlaces.includes(msg.yellow?.at) ? msg.yellow : null
   const trip = free && pose[4] === 2 && isMember(msg.trip) ? member.slice(0, 16) + ':' + msg.trip : null
   const riding =
     free &&
@@ -291,6 +294,8 @@ export async function roomAPI(request, db, now = Date.now()) {
       : null
   const strike = fight && !pose[4] && f.hp && f.punch === true ? now : 0
   const batch = []
+  if (inquiry?.action)
+    batch.push(sql('SELECT sequence FROM players WHERE room=? AND member=?', id, member))
   if (op === 'create') {
     batch.push(
       sql('DELETE FROM rooms WHERE id IN (SELECT id FROM rooms WHERE expires<=? LIMIT 50)', now),
@@ -304,7 +309,12 @@ export async function roomAPI(request, db, now = Date.now()) {
     if (op === 'join') {
       batch.push(elect())
       batch.push(
-        sql('UPDATE players SET updated=?,trip=NULL WHERE room=? AND member=?', now, id, member),
+        sql(
+          'UPDATE players SET updated=?,trip=NULL,reading=NULL WHERE room=? AND member=?',
+          now,
+          id,
+          member,
+        ),
       )
     }
     batch.push(
@@ -386,7 +396,7 @@ export async function roomAPI(request, db, now = Date.now()) {
           AND finished=0 AND (json_extract(loot,'$.night')=1 OR ${pose[4] === 2 ? 'car_fuel' : 'scooter'}<=0)
         ) THEN pose ELSE ? END`
             : '?'
-        },nickname=?,updated=?,sequence=?,fight=?,trip=${riding ? claimSeat : '?'},
+        },nickname=?,updated=?,sequence=?,reading=?,fight=?,trip=${riding ? claimSeat : '?'},
         strike_pose=CASE WHEN ? IS NULL THEN NULL WHEN ${shot} THEN ${ranged ? "json_object('pose',json(?),'gear',gear,'aim',json(?))" : '?'} ELSE strike_pose END,
         ${
           ranged
@@ -401,6 +411,7 @@ export async function roomAPI(request, db, now = Date.now()) {
         nickname,
         now,
         sequence,
+        inquiry?.at ?? null,
         fight,
         ...(riding
           ? [
@@ -448,9 +459,11 @@ export async function roomAPI(request, db, now = Date.now()) {
       `SELECT p.sequence,r.paused_at,r.paused_ms,r.loot,p.health,p.wounds,p.kits,p.smoke,p.frag,p.armor,p.throw_seq,p.throw_at,
        p.ammo,p.spare,p.spare_ammo,p.weapon_slot,p.gear,p.car_fuel,p.scooter,r.started,r.finished,r.winner,p.ready,p.entered,p.spawn,p.eliminated,p.exposure,p.fight,p.strike_at,p.strike_pose,p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
      p.trip, substr(p.member,1,16) AS uid, r.owner=p.member AS host, r.theatre, CASE WHEN p.member=? THEN r.duel END AS duel,
-      CASE WHEN p.member=? THEN r.circuit END AS circuit
+      CASE WHEN p.member=? THEN r.circuit END AS circuit,
+      p.reading, CASE WHEN p.member=? AND p.reading IS NOT NULL THEN r.yellow END AS yellow
      FROM rooms r LEFT JOIN players p ON p.room=r.id AND p.updated>?
      WHERE r.id=? AND r.expires>? ORDER BY p.seat`,
+      member,
       member,
       member,
       member,
@@ -459,7 +472,8 @@ export async function roomAPI(request, db, now = Date.now()) {
       now,
     ),
   )
-  const rows = (await db.batch(batch)).at(-1).results
+  const results = await db.batch(batch)
+  const rows = results.at(-1).results
   if (!rows.length) return gone()
   const self = rows.find((p) => p.mine)
   if (!self) return op === 'sync' ? response({ error: 'rejoin' }, 409) : response({ error: 'full' }, 409)
@@ -513,8 +527,20 @@ export async function roomAPI(request, db, now = Date.now()) {
     now,
     now - silence,
   )
+  const yellow = await yellowSync(
+    sql,
+    id,
+    member,
+    self,
+    rows,
+    inquiry,
+    self.sequence === sequence && results[0].results?.[0]?.sequence < sequence,
+    now,
+    now - silence,
+  )
   return response({
     circuit,
+    yellow,
     serverMs: Math.max(0, Date.now() - began),
     room: op === 'create' ? room : undefined,
     match: {

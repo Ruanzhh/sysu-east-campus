@@ -1,5 +1,4 @@
-// Only the sealed room is reconstructed. The archive is private to this
-// exhibit. Nothing is written to the shared theatre chapter or to a room.
+// This key is exclusively for solo play. Invitation rooms use a separate dossier.
 export const saveKey = 'east_yellow_v1'
 export const runes = [2, 0, 3, 1]
 export const opening = [0, 1, 0, 1]
@@ -30,22 +29,26 @@ export const arrange = [
   ['bed', 'bed', 'cloth'],
   ['lamp', 'light', 'glimpse'],
   ['shutter', 'seal', 'bars'],
-  ['plate', 'plate', 'lens'],
+  ['plate', 'plate'],
+  ['survey', 'field', 'lens', 'report'],
   ['trail', 'park', 'hedge', 'path'],
   ['dust', 'powder', 'bundle', 'wash'],
   ['stone', 'hair'],
-  ['table', 'table', 'report'],
+  ['table', 'table'],
   ['proof', 'blood', 'braid', 'bone', 'corner'],
-  ['sound', 'roll', 'voices'],
+  ['copy', 'roll', 'corrected'],
+  ['sound', 'cylinder'],
   ['watch', 'hat', 'absence'],
-  ['press', 'print'],
+  ['press', 'print', 'voices'],
   ['exit', 'coda'],
 ]
 export const files = {
   lamp: ['shutter', '一根火柴'],
+  survey: ['plate', '镜里的手'],
   trail: ['plate', '园中的脚印'],
   dust: ['bed', '门槛里的灰'],
   proof: ['stone', '三条旁批'],
+  copy: ['sound', '夜讯校样'],
   watch: ['press', '那一小时'],
 }
 export const passages = Object.keys(files)
@@ -53,20 +56,23 @@ const requires = {
   lamp: ['door'],
   shutter: ['lamp'],
   plate: ['shutter'],
+  survey: ['plate'],
   trail: ['plate'],
   dust: ['bed', 'plate'],
   stone: ['plate'],
   table: ['stone'],
   proof: ['table'],
-  sound: ['table'],
+  copy: ['survey'],
+  sound: ['table', 'copy'],
   watch: ['lamp', 'trail', 'dust', 'proof', 'sound'],
-  press: ['watch'],
+  press: ['watch', 'copy', 'survey'],
   exit: ['press'],
 }
 export function allowed(s, part) {
   // A valid print or open shutter from the first edition keeps its exact
   // state. No new evidence is awarded. An unfinished file still needs the new investigation.
   if (part === 'shutter' && s.oldLatch) return s.done.includes('door')
+  if (part === 'sound' && s.oldSound) return s.done.includes('table')
   if (part === 'press' && s.oldPrint) return s.done.includes('bed') && s.done.includes('sound')
   return (requires[part] ?? []).every((k) => s.done.includes(k))
 }
@@ -99,9 +105,27 @@ export function hintFor(s) {
 export function fresh() {
   return {
     started: false,
-    edition: 2,
+    edition: 3,
     oldLatch: false,
     oldPrint: false,
+    oldSound: false,
+    sight: 0,
+    beam: false,
+    pivot: false,
+    latch: false,
+    inspected: 0,
+    holes: 0,
+    sheet: 0,
+    citation: -1,
+    reports: 2,
+    gun: true,
+    ear: 0,
+    heard: 0,
+    needle: false,
+    breaks: [],
+    clips: [null, null],
+    clip: -1,
+    shivers: 0,
     match: -1,
     seen: 0,
     route: [],
@@ -140,6 +164,9 @@ export function rotate(dial, wheel, dir) {
   return d
 }
 export const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i])
+export const periods = ['五点出门前', '散步归来', '十点关窗时', '道晚安后']
+export const pressReady = (s) =>
+  same(s.lines, targets) && same(s.breaks, [1, -1, -1, 3, -1, -1]) && same(s.clips, ['trace', 'fall'])
 export function fits(s, part) {
   if (!allowed(s, part)) return false
   switch (part) {
@@ -160,14 +187,18 @@ export function fits(s, part) {
       return s.flipped && same(s.dial, runes)
     case 'plate':
       return s.mapped && s.tiles.every((v) => !v) && s.casement === 3
+    case 'survey':
+      return s.inspected === 15 && s.holes === 10
+    case 'copy':
+      return s.reports === 2 && !s.gun && s.citation === 1
     case 'stone':
       return s.wipe === 255
     case 'table':
       return s.x === 0 && s.y === 1 && s.r === 0
     case 'sound':
-      return same(s.sounds, [1, 2])
+      return (s.oldSound || (s.heard === 7 && s.needle)) && same(s.sounds, [1, 2])
     case 'press':
-      return same(s.lines, targets)
+      return s.oldPrint ? same(s.lines, targets) : pressReady(s)
     case 'exit':
       return s.key && s.unlocked
     default:
@@ -182,7 +213,7 @@ export function record(s, part) {
 export function recover(raw) {
   const s = fresh()
   if (!raw || typeof raw !== 'object') return s
-  for (const key of ['started', 'muted', 'soft', 'flipped'])
+  for (const key of ['started', 'muted', 'soft', 'flipped', 'beam', 'pivot', 'latch', 'gun', 'needle'])
     if (typeof raw[key] === 'boolean') s[key] = raw[key]
   if (!s.started) return s
   if (
@@ -198,6 +229,15 @@ export function recover(raw) {
     parcel: 3,
     sentence: 3,
     bookmark: 2,
+    sight: 4,
+    inspected: 16,
+    holes: 16,
+    sheet: 3,
+    citation: 6,
+    ear: 3,
+    heard: 8,
+    clip: 2,
+    shivers: 4,
   }))
     if (limit(raw[k], n)) s[k] = raw[k]
   if (
@@ -228,6 +268,7 @@ export function recover(raw) {
   for (const k of ['x', 'y', 'r', 'wipe'])
     if (limit(raw[k], k === 'wipe' ? 256 : k === 'r' ? 4 : 3)) s[k] = raw[k]
   if (limit(raw.sample, 4)) s.sample = raw.sample
+  if (raw.reports === 1) s.reports = 1
   if (Array.isArray(raw.sounds) && raw.sounds.length <= 2 && raw.sounds.every((v) => limit(v, 4)))
     s.sounds = raw.sounds.slice()
   if (
@@ -237,12 +278,24 @@ export function recover(raw) {
     raw.lines.every((k) => typeof k === 'string' && Object.hasOwn(typeNames, k))
   )
     s.lines = raw.lines.slice()
+  s.breaks = s.lines.map((_, i) => (limit(raw.breaks?.[i], 4) ? raw.breaks[i] : -1))
+  s.clips = s.clips.map((_, i) => (s.lines.includes(raw.clips?.[i]) ? raw.clips[i] : null))
+  if (s.clips[0] === s.clips[1]) s.clips[1] = null
   const done = new Set(Array.isArray(raw.done) ? raw.done : [])
   for (const [key] of arrange) {
     if (key === 'shutter' && done.has(key) && !s.done.includes('lamp'))
       s.oldLatch = raw.edition == null || raw.oldLatch === true
-    if (key === 'press' && done.has(key) && !s.done.includes('watch'))
-      s.oldPrint = raw.edition == null || raw.oldPrint === true
+    // An existing cylinder/print remains readable. Unfinished players still
+    // investigate the mirror and the newspaper before submitting a new draft.
+    if (key === 'sound' && done.has(key) && (!s.done.includes('copy') || s.heard !== 7 || !s.needle))
+      s.oldSound = raw.edition == null || raw.edition === 2 || raw.oldSound === true
+    if (
+      key === 'press' &&
+      done.has(key) &&
+      (!s.done.includes('watch') || !s.done.includes('copy') || !pressReady(s))
+    )
+      s.oldPrint =
+        raw.edition == null || (raw.edition === 2 && s.done.includes('watch')) || raw.oldPrint === true
     if (limit(raw.hint?.[key], 4)) s.hint[key] = raw.hint[key]
     if (key === 'exit' && allowed(s, key)) {
       s.key = raw.key === true
@@ -254,7 +307,8 @@ export function recover(raw) {
   const valid = new Set(s.done)
   s.done = [...done].filter((part) => valid.has(part))
   if (!s.done.includes('shutter') || s.done.includes('lamp')) s.oldLatch = false
-  if (!s.done.includes('press') || s.done.includes('watch')) s.oldPrint = false
+  if (!s.done.includes('sound')) s.oldSound = false
+  if (!s.done.includes('press')) s.oldPrint = false
   if (passages.includes(s.station) && !allowed(s, s.station)) s.station = 'home'
   if (s.station === 'shutter' && s.done.includes('door') && !s.done.includes('lamp') && !s.oldLatch)
     s.station = 'lamp'

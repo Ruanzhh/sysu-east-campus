@@ -385,7 +385,9 @@ export function multiplayer({
         $('invite').value = ''
         $('memberList').replaceChildren()
         notice(reason)
-        if (reason) open()
+        // A second modal would block touch and keyboard input in the exhibit.
+        if (theatre?.yellow?.active) theatre.yellow.disconnect(reason)
+        else if (reason) open()
       },
     })
   }

@@ -37,7 +37,10 @@ export function headline(kicker, label) {
 }
 function byline(id) {
   const source = sources[id]
-  if (!source) return ''
+  if (!source)
+    return ['field', 'cylinder', 'corrected'].includes(id)
+      ? '<div class="byline">夜展复原记录　·　改编</div>'
+      : ''
   const [chapter, description, original] = source
   return (
     (original ? '<blockquote lang="fr">' + original + '</blockquote>' : '') +

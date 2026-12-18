@@ -22,6 +22,8 @@ import {
 import { mark, recollections } from '../src/yellow/inquest.js'
 import { notes, sources, tips, questions, claims, rebuttals } from '../src/yellow/text.js'
 import { signals } from '../src/yellow/audio.js'
+import { objection } from '../src/yellow/fieldwork.js'
+import { typeset, incomplete, rejection } from '../src/yellow/press.js'
 
 function example() {
   return {
@@ -46,6 +48,14 @@ function example() {
     y: 1,
     r: 0,
     sounds: [1, 2],
+    inspected: 15,
+    holes: 10,
+    gun: false,
+    citation: 1,
+    needle: true,
+    heard: 7,
+    breaks: [1, -1, -1, 3, -1, -1],
+    clips: ['trace', 'fall'],
     lines: ['palm', 'trace', 'left', 'bolt', 'fall', 'ceiling'],
     key: true,
     unlocked: true,
@@ -58,13 +68,16 @@ test('每个线索能回读，章节、原书图和各级提示有来源', () =>
   assert.deepEqual(ids.sort(), Object.keys(notes).sort())
   for (const id of ids) {
     assert.ok(notes[id].length >= 2)
-    if (!['memo', 'gauge'].includes(id))
+    if (!['memo', 'gauge', 'field', 'corrected', 'cylinder'].includes(id))
       assert.match(sources[id][0], /^(I|III|VI|VII|VIII|IX|XI|XXVII)$/)
   }
   assert.equal(Object.keys(sources).length, 30)
   assert.equal(new Set(Object.values(sources).map(([c]) => c)).size, 8)
-  assert.deepEqual(Object.keys(questions), passages)
-  for (const id of passages) assert.equal(questions[id][0], sources[recollections[id]][0])
+  assert.deepEqual(
+    Object.keys(questions),
+    passages.filter((id) => id !== 'survey' && id !== 'copy'),
+  )
+  for (const id of Object.keys(questions)) assert.equal(questions[id][0], sources[recollections[id]][0])
   for (const [, , id] of rebuttals) assert.ok(sources[id])
   assert.equal(claims.length, rebuttals.length)
   for (const id of stages) assert.equal(tips[id].length, 3)
@@ -142,6 +155,8 @@ test('允许先查床底和后查床底。重载后不能越过物证、钥匙�
       'plate',
       'stone',
       'table',
+      'survey',
+      'copy',
       'sound',
       'proof',
       'bed',
@@ -171,7 +186,7 @@ test('允许先查床底和后查床底。重载后不能越过物证、钥匙�
       assert.equal(copy.unlocked, copy.key)
     }
     assert.equal(next(s), 'clear')
-    assert.equal(s.done.length, 14)
+    assert.equal(s.done.length, 16)
   }
   const s = { ...example(), done: stages.filter((k) => k !== 'bed') }
   assert.equal(recover(s).key, false)
@@ -256,7 +271,7 @@ test('园径重画、换旁证和换书签可逆，半途重载不会补全未�
   tap('reply', 0)
   assert.deepEqual(recover(s).pairs, [1, 2, -1])
   s.station = 'watch'
-  s.done = stages.slice(0, 11)
+  s.done = stages.slice(0, stages.indexOf('watch'))
   s.times = [3, 1]
   tap('time', 1)
   assert.deepEqual(recover(s).times, example().times)
@@ -284,14 +299,20 @@ test('初版存档保留已开的窗和已印的清样，未付印者须自己�
   assert.equal(next(ending), 'clear')
   assert.ok(atEnding(ending))
   assert.equal(supplement(ending), 'lamp')
-  let replay = { ...example(), done: ending.done.slice(), oldPrint: true, oldLatch: true }
+  let replay = {
+    ...example(),
+    done: ending.done.slice(),
+    oldPrint: true,
+    oldLatch: true,
+    oldSound: ending.oldSound,
+  }
   for (const part of passages) {
     assert.equal(supplement(replay), part)
     assert.equal(record(replay, part), true)
     replay = recover(replay)
     assert.ok(replay.key && replay.unlocked && replay.done.includes('exit'))
   }
-  assert.equal(replay.done.length, 14)
+  assert.equal(replay.done.length, 16)
   assert.equal(supplement(replay), undefined)
   assert.ok(!replay.oldLatch && !replay.oldPrint)
   const midway = recover({ ...legacy, done: legacy.done.slice(0, -2) })
@@ -306,4 +327,80 @@ test('初版存档保留已开的窗和已印的清样，未付印者须自己�
   assert.deepEqual(tampered.done, ['door', 'bed'])
   const partial = recover({ ...legacy, done: ['door'], station: 'shutter' })
   assert.equal(partial.station, 'lamp')
+})
+
+test('镜面勘验、稿件和引证、三处听音都不能跳过', () => {
+  const s = { ...example(), done: stages }
+  for (let mask = 0; mask < 16; mask++) {
+    for (let holes = 0; holes < 16; holes++)
+      assert.equal(fits({ ...s, inspected: mask, holes }, 'survey'), mask === 15 && holes === 10)
+  }
+  let printed = 0
+  const errors = new Set()
+  for (const reports of [1, 2])
+    for (const gun of [true, false])
+      for (let citation = -1; citation < 6; citation++) {
+        const copy = { ...s, reports, gun, citation }
+        const ok = fits(copy, 'copy')
+        if (ok) printed++
+        else errors.add(objection(copy))
+        assert.equal(ok, reports === 2 && !gun && citation === 1)
+        assert.equal(recover(copy).done.includes('exit'), ok)
+      }
+  assert.equal(printed, 1)
+  assert.ok(errors.size >= 12)
+  for (let heard = 0; heard < 8; heard++)
+    assert.equal(recover({ ...s, heard }).done.includes('sound'), heard === 7)
+  assert.ok(!recover({ ...s, needle: false }).done.includes('press'))
+  const bad = recover({
+    ...s,
+    lines: s.lines.slice(1),
+    breaks: [-4, 4, null, 2.6, '2'],
+    clips: ['__proto__', []],
+  })
+  assert.deepEqual(bad.clips, [null, null])
+  assert.deepEqual(bad.breaks, [-1, -1, -1, -1, -1])
+})
+test('没有预先分幕，时辰和旁证须独立成立，调换铅字不挪旁证', () => {
+  const s = { ...example(), done: stages.slice(0, -2) }
+  let wins = 0
+  for (let i = 0; i < 15625; i++) {
+    const breaks = Array.from({ length: 6 }, (_, n) => (Math.floor(i / 5 ** n) % 5) - 1)
+    if (fits({ ...s, breaks }, 'press')) wins++
+  }
+  assert.equal(wins, 1)
+  for (const a of s.lines)
+    for (const b of s.lines) {
+      const draft = { ...s, clips: [a, b] }
+      assert.equal(fits(draft, 'press'), a === 'trace' && b === 'fall')
+      if (!fits(draft, 'press')) assert.ok(rejection(draft))
+    }
+  typeset(s, 'date-1-2')
+  typeset(s, 'date-5-4')
+  assert.deepEqual(s.breaks, [1, -1, -1, 3, -1, -1])
+  typeset(s, 'move-1')
+  assert.equal(s.lines[0], s.clips[0])
+  typeset(s, 'pull-0')
+  assert.equal(s.clips[0], null)
+  assert.equal(s.breaks[0], 1)
+  assert.ok(incomplete(s))
+  typeset(s, 'clear')
+  assert.deepEqual(s.breaks, [])
+  assert.deepEqual(s.clips, [null, null])
+  assert.doesNotMatch(JSON.stringify(questions), /头一幕/)
+})
+
+test('二版只保留确实解过的印台，旧结局可补查，新存档不能利用旧版判定', () => {
+  const old = { ...example(), edition: 2, done: stages.filter((id) => id !== 'survey' && id !== 'copy') }
+  for (const field of ['inspected', 'holes', 'gun', 'citation', 'needle', 'heard', 'breaks', 'clips'])
+    delete old[field]
+  const loaded = recover(old)
+  assert.ok(atEnding(loaded))
+  assert.deepEqual(recover(loaded).done, old.done)
+  assert.equal(supplement(loaded), 'survey')
+  const unfinished = recover({ ...old, done: old.done.slice(0, -2) })
+  assert.ok(unfinished.done.includes('watch'))
+  assert.equal(next(unfinished), 'survey')
+  assert.ok(!allowed(unfinished, 'press'))
+  assert.ok(!recover({ ...old, edition: 3 }).done.includes('press'))
 })

@@ -100,6 +100,20 @@
   color: #ecc993;
   font-weight: 500;
 }
+#yellow .first-proof {
+  padding: 11px 14px;
+  margin: 16px 0 5px;
+  color: var(--ink);
+  border-block: 3px double #744421;
+  font: 750 18px/1.6 var(--font);
+  background: #fff4ca75;
+}
+#yellow .first-proof b,
+#yellow .first-proof small {
+  display: block;
+  color: var(--red);
+  font: 600 13px/1.7 var(--ui);
+}
 #yellow .row {
   display: flex;
   align-items: center;
@@ -143,6 +157,137 @@
 #yellow .tool .ico:only-child {
   width: 19px;
   height: 19px;
+}
+#yellow .invitation {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 15px;
+  max-width: 100%;
+  font: 500 14px/1.6 var(--ui);
+  color: #f6deb3;
+}
+#yellow .invitation small {
+  font-size: 13px;
+}
+#yellow .join-case,
+#yellow .team-badge {
+  background: #152c27e8;
+  border: 1px solid #dbc0839c;
+  color: #ffdf98;
+  white-space: nowrap;
+}
+#yellow .case-members {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#yellow .case-members span {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  padding: 6px 9px;
+  background: #204039;
+  color: #ffe5b1;
+  font: 500 13px/1.5 var(--ui);
+  border-radius: 3px;
+}
+#yellow .case-members b {
+  font-size: 15px;
+}
+#yellow .case-editor {
+  border-top: 3px double #8b6444;
+  margin-top: 14px;
+  padding-bottom: 14px;
+}
+#yellow .case-editor label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 15px var(--ui);
+  margin-block: 9px;
+}
+#yellow .case-editor select {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 1px solid #57341978;
+  font: 600 16px var(--font);
+  color: var(--ink);
+  background: #fff3ce;
+}
+#yellow .case-notes {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+#yellow .case-note {
+  margin: 9px 0;
+  background: #fff5d5b8;
+  border-left: 3px solid #993b20;
+  box-shadow: 0 2px 3px #46201320;
+  padding: 7px 12px;
+}
+#yellow .case-note small {
+  font: 600 13px var(--ui);
+  color: var(--red);
+}
+#yellow .case-note .read-leaf {
+  min-height: 36px;
+  margin-left: 8px;
+  padding: 2px;
+  font: inherit;
+  text-align: left;
+  color: #255247;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+#yellow .case-note p {
+  margin: 0;
+  font: 600 16px/1.7 var(--font);
+}
+#yellow .review-draft small {
+  font: 500 14px/1.6 var(--ui);
+}
+#yellow .review-draft p {
+  overflow-wrap: anywhere;
+}
+#yellow .review-draft .row {
+  margin-top: 8px;
+}
+#yellow .review-draft h3 {
+  color: var(--red);
+}
+@media (max-width: 530px) {
+  #yellow .tool:has(.ico) span {
+    display: none;
+  }
+  #yellow header:has(.team-badge) .tool {
+    padding: 5px 7px;
+    min-width: 38px;
+  }
+  #yellow header:has(.team-badge) .tools {
+    gap: 3px;
+  }
+  #yellow header:has(.team-badge) > button {
+    font-size: 0;
+    gap: 0;
+  }
+  #yellow .invitation {
+    margin-top: 9px;
+  }
+  #yellow .invitation small {
+    max-width: 12em;
+    text-align: left;
+  }
+}
+@media (max-width: 660px) and (max-height: 760px) {
+  #yellow .cover:has(.invitation) .credit {
+    display: none;
+  }
 }
 #yellow .cover {
   display: flex;
@@ -500,6 +645,20 @@
 }
 #yellow .notice:empty {
   display: none;
+}
+@media (min-width: 661px) {
+  #yellow.inspect:not(.overlay) .notice {
+    left: 25%;
+    max-width: 44%;
+  }
+}
+@media (max-width: 660px) {
+  #yellow.surveying .notice {
+    bottom: auto;
+    top: max(65px, env(safe-area-inset-top));
+    font-size: 14px;
+    padding: 6px 11px;
+  }
 }
 #yellow input {
   display: block;

@@ -26,7 +26,7 @@ function bed(s) {
    <path d="M35 76L63 87M289 76L261 87M60 80V98M264 80V98"/>
    <path stroke-width="1" d="M18 108H306M63 87H261M89 93H149M166 97H275M57 100H205"/>
    </svg></div>` +
-    row(btn('take-bed', '查看床底', 'primary'))
+    row(btn('take-bed', '推开铁床，俯身查看', 'primary'))
   )
 }
 const corners = ['左上', '右上', '右下', '左下']
@@ -37,10 +37,13 @@ function plan(s) {
   if (!allowed(s, 'plate')) return waitFor('plate', '背着光，看不清图上的字', 'shutter')
   if (s.done.includes('plate'))
     return (
-      headline('黄屋　／　桑克莱尔', notes.lens[0]) +
-      note('lens', false) +
+      headline('黄屋　／　桑克莱尔', s.done.includes('survey') ? notes.lens[0] : '镜子转了一点') +
+      (s.done.includes('survey')
+        ? note('lens', false)
+        : '<p>我刚放下图纸。镜子里，房门旁边，贴着一只红手。</p>') +
       excerpt('plate') +
       row(
+        follow('survey', '端详镜子', !s.done.includes('survey')),
         !s.done.includes('trail') ? follow('trail', '到园子里去', true) : '',
         allowed(s, 'dust') && !s.done.includes('dust') ? follow('dust', '去盥洗室') : '',
         follow('stone', '细看床头几', s.done.includes('trail')),

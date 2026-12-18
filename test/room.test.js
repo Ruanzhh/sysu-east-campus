@@ -607,6 +607,130 @@ test('拒绝跨站、超长、异常坐标和标签注入', async (t) => {
     await send({ ...a, ...bad }, 400)
 })
 
+async function yellowRoom(t) {
+  const send = await service(t)
+  const a = participant()
+  a.room = (await send(a)).room
+  const b = participant(a.room)
+  await send(b)
+  const sync = (p, yellow, now) => send({ ...p, op: 'sync', sequence: ++p.sequence, yellow }, 200, now)
+  const read = async (p, cmd, at = 'home', now) => {
+    const action = cmd ? { key: 'r' + p.sequence, ...cmd } : undefined
+    const yellow = { at, rev: -1, action }
+    const result = (await sync(p, yellow, now)).yellow
+    return result.ack === 'retry' ? (await sync(p, yellow, now)).yellow : result
+  }
+  return { a, b, send, sync, read }
+}
+test('黄屋 · 自愿入卷、并发记录、断线补取、旁批隔离和重复投递', async (t) => {
+  const { a, b, send, sync, read } = await yellowRoom(t)
+  const c = participant(a.room)
+  await send(c)
+  const first = await read(a)
+  assert.equal(first.group.length, 1)
+  assert.equal((await read(b)).group.length, 2)
+  const record = (part) => ({ op: 'record', part, data: [] })
+  const results = await Promise.all([read(a, record('door')), read(b, record('bed'))])
+  assert.deepEqual(
+    results.map((r) => r.ack),
+    ['ok', 'ok'],
+  )
+  const note = { op: 'note', key: 'post1', part: 'stub', data: '听'.repeat(56) }
+  const filed = await read(b, note)
+  assert.deepEqual(filed.board.answers, { door: [], bed: [] })
+  assert.equal(filed.board.notes.length, 1)
+  assert.deepEqual((await read(b, note)).board, filed.board)
+  assert.equal((await sync(a, { at: 'bed', rev: filed.board.rev })).yellow.board, undefined)
+  assert.equal((await sync(c)).yellow, undefined)
+  assert.equal((await sync(c, { at: 'x', rev: -1 })).yellow, undefined)
+  assert.equal((await read(a)).group.length, 2)
+  const d = participant()
+  d.room = (await send(d)).room
+  assert.deepEqual((await read(d)).board.notes, [])
+  for (const cmd of [
+    { op: 'note', part: 'print', data: '尚未开卷' },
+    { op: 'note', part: 'stub', data: '<br>' },
+    { op: 'note', part: 'stub', data: 'x'.repeat(57) },
+    record('__proto__'),
+    record('exit'),
+    record('press'),
+    { op: 'record', part: 'shutter', data: [true, [2, 0, 3, 1]] },
+    { op: 'record', part: 'lamp', data: [1, 38] },
+    { op: 'listen' },
+    { op: 'sign', draft: 1 },
+  ]) {
+    const reply = await read(a, cmd)
+    assert.equal(reply.ack, 'invalid')
+    assert.deepEqual(reply.board, filed.board)
+  }
+  // A stale position packet cannot add a record to the current manuscript.
+  const old = await send({
+    ...a,
+    op: 'sync',
+    sequence: a.sequence - 1,
+    yellow: { at: 'bed', rev: -1, action: { key: 'late', op: 'note', part: 'stub', data: '晚到' } },
+  })
+  assert.equal(old.yellow.ack, 'invalid')
+  await sync(b)
+  assert.equal((await read(a)).group.length, 1)
+  const later = 1000 + silence + 1
+  const reader = participant(a.room)
+  await send(reader, 200, later)
+  const reopened = await read(reader, undefined, 'home', later + 1)
+  assert.equal(reopened.group.length, 1)
+  assert.deepEqual(reopened.board, filed.board)
+  await send(
+    { ...reader, op: 'sync', sequence: ++reader.sequence, yellow: { at: 'home' } },
+    410,
+    1000 + lifetime + 1,
+  )
+})
+test('黄屋 · 各处听音按站位合并，落款绑定清样，退出的人不阻塞付印', async (t) => {
+  const { a, b, sync, read } = await yellowRoom(t)
+  const record = (part, data) => read(a, { op: 'record', part, data })
+  await read(b)
+  const steps = {
+    door: [],
+    bed: [],
+    lamp: [1, 37],
+    shutter: [true, [2, 0, 3, 1]],
+    plate: [true, [0, 0, 0, 0], 3],
+    survey: [15, 10],
+    trail: [[2, 0, 5, 3]],
+    dust: [9, 1],
+    stone: [255],
+    table: [0, 1, 0],
+    proof: [[1, 2, 0]],
+    copy: [2, false, 1],
+  }
+  for (const [part, data] of Object.entries(steps))
+    assert.equal((await record(part, data)).ack, 'ok', part)
+  assert.equal((await read(a, { op: 'listen' }, 'press')).ack, 'invalid')
+  await read(b, undefined, 'ear2')
+  const chorus = (await read(a, { op: 'chorus' }, 'ear0')).board
+  assert.equal(chorus.heard, 5)
+  assert.deepEqual(Object.values(chorus.broadcast.heard).sort(), [0, 2])
+  assert.equal((await record('sound', [[1, 2]])).ack, 'invalid')
+  assert.equal((await read(b, { op: 'listen' }, 'ear1')).board.heard, 7)
+  assert.equal((await record('sound', [[1, 2]])).ack, 'ok')
+  assert.equal((await record('watch', [[1, 3]])).ack, 'ok')
+  const lines = ['palm', 'trace', 'left', 'bolt', 'fall', 'ceiling']
+  const data = [lines, [1, -1, -1, 3, -1, -1], ['trace', 'fall']]
+  const submit = { op: 'draft', draft: 0, data }
+  assert.equal((await read(a, { ...submit, data: [lines, [1], []] })).ack, 'invalid')
+  const draft = (await read(a, submit)).board.draft.id
+  assert.equal((await read(b, submit)).ack, 'changed')
+  const rewrite = (await read(a, { ...submit, draft })).board.draft
+  assert.notEqual(rewrite.id, draft)
+  const stale = await read(b, { op: 'sign', draft })
+  assert.equal(stale.ack, 'changed')
+  assert.equal(stale.board.answers.press, undefined)
+  assert.equal(stale.board.draft.votes.length, 1)
+  await sync(b)
+  const final = await read(a, { op: 'sign', draft: rewrite.id })
+  assert.deepEqual(final.board.answers.press, data)
+  assert.equal((await read(b, submit)).ack, 'finished')
+})
 test('纸影调查只接受有效成员的新进度，可并行合并，跨房间不互通', async (t) => {
   const send = await service(t)
   const a = participant(),

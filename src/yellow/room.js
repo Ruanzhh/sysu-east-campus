@@ -1,5 +1,18 @@
 import { T, gl } from '../engine.js'
-import { paint, wallpaper, boards, carpet, landscape, trace, leaflet, dialFace, sunrise } from './art.js'
+import { Reflector } from 'three/addons/objects/Reflector.js'
+import {
+  paint,
+  wallpaper,
+  boards,
+  carpet,
+  landscape,
+  trace,
+  leaflet,
+  dialFace,
+  sunrise,
+  lampGlass,
+  bough,
+} from './art.js'
 const pi = Math.PI
 const wood = 0x552b1d,
   cherry = 0x803e21,
@@ -21,7 +34,15 @@ export const shots = {
   lamp: [-0.7, 1.38, -3.24, 1.15, 1, 1.45],
   shutter: [-1.71, 1.49, -0.49, -4.45, 1.61, -0.65],
   bed: [1.25, 1.54, 0.62, 3.2, 1.12, -2.24],
+  floor: [1.82, 1.41, -2.65, 3.11, 0.09, -3.04],
   plate: [1.24, 1.47, 1.43, 4.07, 1.22, 1.88],
+  glass: [1.93, 2.02, 2.7, 3.88, 1.95, 1.86],
+  plaster: [1.13, 1.61, -2.39, 0.91, 1.57, -3.6],
+  bolt: [-0.57, 1.33, -2.57, -0.12, 1.18, -3.38],
+  ceiling: [2.08, 2.17, -1.59, 2.16, 3.96, -2.18],
+  bedside: [1.98, 1.31, -0.11, 1.82, 0.67, -2.45],
+  lab: [-2.32, 1.56, -6.96, -0.93, 1.41, -3.69],
+  garden: [-10.03, 1.41, -2.23, -4.5, 1.76, -0.58],
   stone: [0.41, 1.26, -0.55, 1.5, 0.44, -2.14],
   sound: [-1.09, 1.45, 1.2, -3.34, 1.24, 2.34],
   press: [-1.47, 1.37, -1.02, -2.78, 1.18, -3.01],
@@ -174,7 +195,10 @@ export function makeRoom() {
   ball(handle, gold, 0, 0.061, 0.118, 0.098)
   cyl(handle, gilt, 0, -0.104, 0.05, 0.02, 0.072)
   box(door, black, 1.431, 1.238, 0.143, 0.382, 0.13, 0.065)
-  cyl(door, gold, 1.512, 1.239, 0.198, 0.034, 0.462).rotation.z = pi / 2
+  const latch = group(door, 1.512, 1.239, 0.198)
+  cyl(latch, gold, 0, 0, 0, 0.034, 0.462).rotation.z = pi / 2
+  ball(latch, black, -0.046, 0.005, 0.036, 0.024)
+  for (const x of [1.36, 1.56]) box(door, caramel, x, 1.239, 0.243, 0.033, 0.117, 0.023)
   const letter = face(
     door,
     printed(leaflet('晨  报', '一桩超自然的罪案', '剪 报')),
@@ -189,6 +213,36 @@ export function makeRoom() {
   // Beyond the threshold, the laboratory described in chapters VI and XI.
   const day = group(scene, -0.75, 0, -3.6)
   const wallLab = 0x6e7569
+  for (const j of [-1, 1]) {
+    box(day, wallLab, j * 3.2, 2, -0.05, 4.64, 4, 0.085)
+    box(day, wood, j * 0.94, 1.45, -0.16, 0.17, 2.91, 0.21)
+    box(day, wood, j * 3.29, 0.45, -0.16, 4.5, 0.9, 0.14)
+    for (const h of [0.53, 1.67, 2.61]) {
+      box(door, cherry, 0.83 + j * 0.371, h, -0.082, 0.65, h === 1.67 ? 1.28 : 0.46, 0.045)
+    }
+  }
+  box(day, wallLab, 0, 3.43, -0.05, 1.8, 1.12, 0.085)
+  box(day, cherry, 0, 2.95, -0.153, 2.17, 0.16, 0.2)
+  // The key plate on the professor's side has no sliding bolt.
+  box(door, shadow, 1.41, 1.03, -0.098, 0.146, 0.38, 0.044)
+  box(door, gold, 1.41, 1.03, -0.13, 0.123, 0.321, 0.026)
+  ball(door, black, 1.41, 0.957, -0.15, 0.021, 0.023, 0.009)
+  box(door, black, 1.41, 0.935, -0.158, 0.023, 0.046, 0.005)
+  ball(door, gold, 1.41, 1.086, -0.218, 0.085)
+  for (const j of [-1, 1]) {
+    box(day, caramel, j * 3.29, 0.93, -0.2, 4.48, 0.073, 0.16)
+    box(day, caramel, j * 0.86, 1.48, -0.26, 0.046, 2.97, 0.058)
+  }
+  for (const h of [0.29, 1.5, 2.68]) cyl(door, gold, 0.032, h, -0.11, 0.025, 0.165)
+  box(day, caramel, 0, 3.07, -0.19, 2.32, 0.086, 0.25)
+  box(day, wood, 0, 3.15, -0.11, 2.46, 0.078, 0.44)
+  box(day, luminous(0xffc578), 0, 0.009, -0.09, 1.62, 0.018, 0.16)
+  const sconce = group(day, 1.39, 1.94, -0.165)
+  cyl(sconce, wood, 0, 0, 0, 0.108, 0.072).rotation.x = pi / 2
+  cyl(sconce, gold, 0, 0, -0.162, 0.021, 0.26).rotation.x = pi / 2
+  cyl(sconce, gold, 0, 0.02, -0.276, 0.123, 0.051)
+  cone(sconce, luminous(0xffdb97), 0, 0.201, -0.276, 0.102, 0.157, 0.306)
+  cyl(sconce, gold, 0, 0.364, -0.276, 0.111, 0.025)
   box(day, wallLab, 0, 2, -6.78, 11, 4, 0.12)
   box(day, wallLab, 0, 4, -3.4, 11, 0.1, 6.8)
   box(day, wood, 0, 0.43, -6.67, 11, 0.86, 0.18)
@@ -275,6 +329,21 @@ export function makeRoom() {
   book(ink, -0.18, 0.852, 0, 0.55, 0.711, 0.111, teal)
   cyl(ink, black, -0.804, 0.881, 0.008, 0.088, 0.168)
   cyl(ink, gold, -0.84, 1.033, 0.008, 0.014, 0.472).rotation.z = -0.49
+  const rack = group(day, 1.89, 0, -0.553)
+  for (const side of [-1, 1]) box(rack, wood, side * 0.59, 0.76, 0, 0.075, 1.53, 0.51)
+  for (let i = 0; i < 3; i++) {
+    const h = 0.126 + i * 0.58
+    box(rack, cherry, 0, h, 0, 1.376, 0.069, 0.58)
+    for (let j = 0; j < 4; j++) {
+      const x = -0.395 + j * 0.258,
+        neck = h + 0.239 + 0.048 * ((i + j) % 4)
+      const glass = [teal, 0xb07135, 0x445d66, 0x544428][(j + i) % 4]
+      cyl(rack, glass, x, h + 0.156, 0, 0.089, 0.242)
+      cyl(rack, glass, x, neck, 0, 0.047, 0.156)
+      cyl(rack, caramel, x, neck + 0.086, 0, 0.049, 0.04)
+      cyl(rack, ivory, x, h + 0.16, 0, 0.091, 0.071)
+    }
+  }
 
   for (const j of [-1, 1]) box(back, wood, -0.75 + 0.829 * j, 1.48, -0.24, 0.055, 2.96, 0.69)
   const print = face(
@@ -283,12 +352,82 @@ export function makeRoom() {
     0.758,
     1.61,
     0.01,
-    1.221,
-    0.61,
+    1.43,
+    0.715,
   )
   print.rotation.z = 0.163
+  // Cracked plaster is legible in grazing light. The brass stud above moves
+  // with the bolt and has no fracture rim.
+  function crater(parent, x, y, z, angle) {
+    const hole = group(parent, x, y, z)
+    hole.rotation.x = angle
+    ball(hole, 0x22120d, 0, 0, 0.005, 0.031, 0.028, 0.007)
+    const chips = group(hole, 0, 0, 0.009)
+    for (let i = 0; i < 12; i++) {
+      const arm = group(chips, 0, 0, 0)
+      arm.rotation.z = (i * pi) / 6 + 0.21 * Math.cos(i * 13.7)
+      const l = 0.025 + 0.022 * (1 + Math.cos(i * 34))
+      const crack = group(arm, 0.021, 0, 0)
+      crack.rotation.z = 0.22 * Math.sin(i * 11)
+      box(crack, 0x643918, l * 0.28, 0, 0, l * 0.56, 0.003, 0.003)
+      box(
+        crack,
+        0x724a2a,
+        l * 0.76,
+        l * 0.069 * (i % 2 ? 1 : -1),
+        0,
+        l * 0.47,
+        0.002,
+        0.002,
+      ).rotation.z = i % 2 ? 0.31 : -0.31
+      box(arm, i % 3 ? 0xdcb985 : 0x966837, 0.031, 0, 0.004, 0.015, 0.013, 0.012).rotation.y = i * 0.78
+    }
+    return chips
+  }
+  const chips = crater(back, 0.61, 1.49, 0.019, 0)
+  const pit = crater(roof, 2.16, -0.007, -2.18, pi / 2)
   const win = group(scene, -4.5, 0, -0.68, pi / 2)
   const outside = face(win, luminous(0xbbdeff, landscape()), 0, 1.984, 0.074, 2.44, 2.371)
+  const garden = group(scene, -4.5, 0, -0.68, -pi / 2)
+  box(garden, 0x756856, 0, 2, 0.05, 13, 5.52, 0.082)
+  box(garden, 0x483828, 0, 0.42, 0.11, 13, 0.82, 0.163)
+  box(garden, 0x18231b, 0, -0.054, 2.9, 19, 0.103, 9)
+  box(garden, 0xa58963, 0, 0.88, 0.2, 2.8, 0.17, 0.41)
+  face(garden, luminous(0xffffff, lampGlass()), 0, 1.99, 0.122, 2.38, 2.15)
+  const branches = face(
+    garden,
+    new T.MeshBasicMaterial({ map: bough(), transparent: true, depthWrite: false }),
+    0,
+    2.31,
+    1.45,
+    4.64,
+    3.2,
+  )
+  box(garden, 0x827254, 0, 3.26, 0.193, 3.18, 0.134, 0.32)
+  box(garden, 0x9b8869, 0, 3.37, 0.205, 3.35, 0.071, 0.49)
+  box(garden, black, 0, 2.35, 0.217, 2.32, 0.057, 0.059)
+  for (let i = -3; i <= 3; i++) {
+    cyl(garden, black, 0.343 * i, 2, 0.21, 0.026, 2.27)
+    cyl(garden, 0x463932, 0.343 * i, 2.35, 0.21, 0.046, 0.084)
+  }
+  for (const j of [-1, 1]) {
+    box(garden, wood, j * 1.25, 1.99, 0.17, 0.145, 2.37, 0.198)
+    box(garden, wood, 0, 1.99 + j * 1.08, 0.17, 2.6, 0.16, 0.15)
+    for (let i = 0; i < 7; i++)
+      box(garden, i % 2 ? 0x978364 : 0x8b7a61, 1.421 * j, 1.116 + 0.314 * i, 0.163, 0.265, 0.303, 0.141)
+    box(garden, 0x47372a, j * 3.75, 1.6, 1.38, 0.28, 3.62, 0.31)
+    for (let i = 0; i < 16; i++)
+      ball(
+        garden,
+        i % 2 ? 0x294333 : 0x39503d,
+        j * (1.12 + i * 0.23),
+        0.26 + 0.12 * Math.cos(i * 17),
+        0.65 + 0.22 * Math.sin(i),
+        0.48,
+        0.32 + i * 0.033,
+        0.42,
+      )
+  }
   box(win, wood, 0, 0.896, 0.15, 2.84, 0.18, 0.5)
   for (const j of [-1, 1]) {
     box(win, wood, j * 1.274, 2, 0.13, 0.17, 2.473, 0.22)
@@ -361,9 +500,29 @@ export function makeRoom() {
   // The only upright table in the original bedroom.
   const dresser = desk(3.79, 1.86, -pi / 2, 2.45)
   shade(3.89, 1.86, 2.64, 3.7)
-  ball(dresser, wood, 0, 1.95, -0.232, 0.78, 0.94, 0.066)
-  ball(dresser, gold, 0, 1.95, -0.199, 0.724, 0.878, 0.066)
-  ball(dresser, 0x626f6e, 0, 1.95, -0.143, 0.694, 0.849, 0.052)
+  const framePivot = group(dresser, 0, 1.95, -0.143)
+  ball(framePivot, wood, 0, 0, -0.089, 0.78, 0.94, 0.066)
+  ball(framePivot, gold, 0, 0, -0.056, 0.724, 0.878, 0.066)
+  const silver = ball(framePivot, 0x626f6e, 0, 0, 0, 0.694, 0.849, 0.052)
+  // Only render a second camera during the examination. Keep a readable
+  // reflection on devices without a filterable floating point render target.
+  const mirror = gl.extensions.has('EXT_color_buffer_float')
+    ? new Reflector(new T.CircleGeometry(1, 64), {
+        color: 0xaba497,
+        textureWidth: 768,
+        textureHeight: 768,
+        multisample: 0,
+        clipBias: 0.003,
+      })
+    : null
+  if (mirror) {
+    mirror.scale.set(0.687, 0.84, 1)
+    mirror.position.z = 0.054
+    framePivot.add(mirror)
+  }
+  const reflection = mirror
+    ? null
+    : face(framePivot, printed(trace(), { transparent: true }), -0.11, 0, 0.059, 0.95, 0.48)
   for (const j of [-1, 1]) {
     cyl(dresser, wood, j * 0.782, 1.537, -0.15, 0.055, 1.16)
     ball(dresser, gold, j * 0.782, 2.12, -0.15, 0.088)
@@ -377,7 +536,13 @@ export function makeRoom() {
   const panel = box(dresser, luminous(0x785c39), 0, 1.08, 0.244, 1, 0.018, 0.477)
   for (let j of [-1, 1]) box(dresser, teal, j * 0.243, 1.094, 0.244, 0.417, 0.021, 0.404)
   const cot = group(scene, 3.146, 0, -1.761)
-  shade(3.087, -1.76, 3.64, 4.41)
+  const bedShade = shade(3.087, -1.76, 3.64, 4.41)
+  // Show where the iron feet used to rest when the bed is pushed out.
+  for (const offset of [-0.986, 0.986]) {
+    const track = 3.146 + offset
+    ball(scene, 0x472618, track, 0.029, -3.25, 0.07, 0.005, 0.07)
+    box(scene, 0x986532, track, 0.027, -2.96, 0.026, 0.004, 0.56)
+  }
   for (let j of [-1, 1]) {
     for (let k of [-1, 1]) {
       const h = j === -1 ? 1.79 : 1.08,
@@ -494,10 +659,15 @@ export function makeRoom() {
   box(horn, wood, 0, 1.121, 0, 1.211, 0.29, 0.754)
   for (const y of [0.996, 1.271]) box(horn, caramel, 0, y, 0, 1.298, 0.061, 0.79)
   for (let j of [-1, 1]) box(horn, black, j * 0.4, 1.353, 0, 0.051, 0.29, 0.169)
-  const spindle = cyl(horn, gold, 0, 1.441, 0, 0.141, 0.735)
-  spindle.rotation.z = pi / 2
-  for (let i = -10; i <= 10; i++)
-    cyl(horn, shadow, i * 0.031, 1.441, 0, 0.146, 0.012).rotation.z = pi / 2
+  const spindle = group(horn, 0, 1.441, 0)
+  cyl(spindle, gold, 0, 0, 0, 0.141, 0.735).rotation.z = pi / 2
+  // A nick in the wax catches the stylus once per turn.
+  box(spindle, 0x57321b, 0.134, 0.145, 0, 0.146, 0.009, 0.016).rotation.y = 0.11
+  const pickup = group(horn, 0.126, 1.743, -0.221)
+  cyl(pickup, gold, 0, -0.059, 0.128, 0.022, 0.326).rotation.x = -1.13
+  cyl(pickup, black, 0, -0.116, 0.266, 0.066, 0.047).rotation.x = pi / 2
+  cyl(pickup, gilt, 0, -0.165, 0.249, 0.008, 0.067)
+  for (let i = -10; i <= 10; i++) cyl(spindle, shadow, i * 0.031, 0, 0, 0.146, 0.012).rotation.z = pi / 2
   cyl(horn, caramel, -0.46, 1.632, -0.246, 0.055, 0.782)
   const bell = group(horn, -0.458, 1.906, -0.248)
   bell.rotation.set(0.736, 0, -0.98)
@@ -590,6 +760,8 @@ export function makeRoom() {
   const glow = new T.PointLight(0xffdfb6, 0, 9, 1.42)
   glow.position.set(-1.21, 2.86, -6.18)
   scene.add(glow)
+  const handLight = new T.PointLight(0xffe1a9, 0, 1.65, 1.7)
+  scene.add(handLight)
   const dust = new T.BufferGeometry()
   dust.setAttribute(
     'position',
@@ -617,6 +789,9 @@ export function makeRoom() {
     projected = new T.Vector3(),
     to = new T.Quaternion()
   let shadowStamp = -1
+  let creakAt = -Infinity,
+    playAt = -Infinity,
+    jam = false
   let yaw = 0,
     pitch = 0,
     stage = '',
@@ -626,13 +801,43 @@ export function makeRoom() {
     shiftX = 0,
     shiftY = 0
   function frame(s, station, dt, markers, instant = false) {
+    if (station === 'bed' && s.done.includes('bed')) station = 'floor'
+    if (station === 'survey') station = ['glass', 'plaster', 'bolt', 'ceiling'][s.sight]
+    if (station === 'sound' && s.needle) station = ['bedside', 'lab', 'garden'][s.ear]
     const [x, y, z, a, b, c] = shots[station] ?? shots.home
     if (station !== stage) {
       yaw = pitch = 0
-      if (!stage) instant = true
+      // Cut across solid walls instead of moving the camera through them.
+      if (!stage || stage === 'lab' || stage === 'garden' || station === 'lab' || station === 'garden')
+        instant = true
       stage = station
     }
+    const now = performance.now()
+    const turn = s.soft ? Infinity : (now - playAt) / 1780
+    const creak = s.soft ? Infinity : (now - creakAt) / 1670
+    const motion = turn < 1 ? Math.sin(Math.PI * turn) ** 2 : 0
     const k = instant || s.soft ? 1 : 1 - Math.exp(-14 * dt)
+    cot.position.z += (-1.761 + (station === 'floor' ? 0.92 : 0) - cot.position.z) * k
+    bedShade.position.z = cot.position.z
+    const looking = station === 'glass'
+    const tilted = s.done.includes('plate') && !(looking && s.pivot)
+    const sway = looking && tilted && creak < 1 ? Math.sin(2 * Math.PI * creak) * (1 - creak) : 0
+    framePivot.rotation.y += ((tilted ? -0.34 + 0.21 * sway : 0) - framePivot.rotation.y) * k
+    if (mirror) mirror.visible = looking || (station === 'plate' && tilted)
+    silver.visible = !mirror?.visible
+    if (reflection) reflection.visible = looking && tilted
+    latch.position.x += ((station === 'bolt' && s.latch ? 1.31 : 1.512) - latch.position.x) * k
+    chips.visible = station === 'plaster' && s.beam
+    pit.visible = station === 'ceiling' && s.beam
+    handLight.intensity = chips.visible || pit.visible ? 1.52 : looking ? 2.4 : 0
+    if (looking) handLight.position.set(1.05, 1.81, -2.95)
+    if (chips.visible) handLight.position.set(0.24, 1.57, -3.39)
+    if (pit.visible) handLight.position.set(1.81, 3.78, -2.33)
+    spindle.rotation.x = turn < 1 ? -2 * pi * turn : 0
+    const skip = jam && turn < 1 ? Math.sin(pi * Math.max(0, (turn - 0.74) / 0.26)) ** 2 : 0
+    pickup.position.x = 0.126 + skip * 0.036
+    const up = s.needle && turn >= 1
+    pickup.rotation.x += ((up ? -0.7 : -0.26 * skip) - pickup.rotation.x) * k
     if (!s.soft) at += dt
     const dark = station === 'lamp'
     const target = !dark && s.done.includes('shutter') ? 1 : 0
@@ -646,21 +851,38 @@ export function makeRoom() {
     shutters[1].rotation.y = slide * 1.585
     panel.material.color.setHex(target ? 0xc7efff : 0x574831)
     door.rotation.y = -open * 1.47
-    day.visible = open > 0.005
-    glow.intensity = open * 15
+    day.visible = open > 0.005 || station === 'lab'
+    garden.visible = station === 'garden'
+    // Keep the number of active lights stable between shots.
+    if (garden.visible) {
+      glow.color.setHex(0x92cfff)
+      glow.position.set(-7.4, 3.8, 0.52)
+      glow.intensity = 11
+      branches.rotation.z = 0.012 * Math.sin(at * 1.34)
+    } else {
+      glow.color.setHex(0xffdfb6)
+      glow.position.set(-1.21, 2.86, -6.18)
+      glow.intensity = station === 'lab' ? 12 : open * 15
+      if (station === 'lab') {
+        handLight.position.set(0.62, 2.16, -4.246)
+        handLight.intensity = 1.62
+      }
+    }
     swing.rotation.z = Math.sin(at * 3.2) * 0.143
     letter.visible = !s.done.includes('door')
     proof.visible = !s.key
     key.visible = s.done.includes('press') && !s.key
     outside.material.color.setRGB(0.6 + slide * 0.2, 0.7 + slide * 0.25, 1)
     moon.intensity = dark ? 0.19 : 2.4 + slide * 11
-    main.intensity = dark ? 0.55 : 37
+    const dip =
+      looking && creak < 1 ? Math.sin(pi * creak) ** 2 : station === 'sound' && jam ? motion : 0
+    main.intensity = dark ? 0.55 : 37 - 13 * dip
     ambient.intensity = dark ? 0.14 : 0.7
     flame.halo.visible = mirrorLamp.halo.visible = !dark
     dome.color.setHex(dark ? 0x392518 : 0xffcd6a)
     flame.glass.color.setHex(dark ? 0x392518 : 0xffdf88)
     mirrorLamp.glass.color.copy(flame.glass.color)
-    mirrorLamp.light.intensity = dark ? 0 : 3.6
+    mirrorLamp.light.intensity = dark ? 0 : 3.6 - 1.7 * dip
     const place = matchPositions[s.match]
     wick.visible = dark && !!place
     if (wick.visible) {
@@ -672,7 +894,8 @@ export function makeRoom() {
     particles.rotation.y = 0.02 * at
     flame.light.intensity =
       dark && !place ? 0 : (dark ? 6.4 : 3.3) + 0.17 * Math.sin(at * 4.2) + 0.187 * Math.cos(at * 6.1)
-    const stamp = s.done.length * 4 + Number(s.key) + 2 * Number(s.unlocked)
+    const stamp =
+      s.done.length * 8 + Number(s.key) + 2 * Number(s.unlocked) + 4 * Number(station === 'floor')
     if ((slide > 0.001 && slide < 0.999) || (open > 0.001 && open < 0.999) || shadowStamp !== stamp) {
       main.shadow.needsUpdate = true
       shadowStamp = stamp
@@ -715,6 +938,16 @@ export function makeRoom() {
   }
   return {
     frame,
+    creak() {
+      creakAt = performance.now()
+    },
+    play(stuck) {
+      playAt = performance.now()
+      jam = stuck
+    },
+    lift() {
+      playAt = -Infinity
+    },
     look(dx, dy) {
       yaw -= dx * 0.006
       pitch = T.MathUtils.clamp(pitch - dy * 0.004, -0.86, 0.89)
@@ -724,6 +957,7 @@ export function makeRoom() {
     },
     dispose() {
       const items = new Set()
+      mirror?.dispose()
       scene.traverse((o) => {
         if (o.isLight) o.dispose()
         if (o.geometry) items.add(o.geometry)

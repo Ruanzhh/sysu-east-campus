@@ -183,11 +183,72 @@ export function landscape() {
     grain(c, r, 768, 1024, 17500)
   })
 }
+// The same window seen from the park. The lamp is behind old glass. A
+// separate branch in front of the bars moves independently of the pane.
+export function lampGlass() {
+  return paint(512, 512, (g, r) => {
+    const light = g.createRadialGradient(184, 330, 13, 228, 303, 363)
+    light.addColorStop(0, '#fff4be')
+    light.addColorStop(0.46, '#eeaa52')
+    light.addColorStop(1, '#542822')
+    g.fillStyle = light
+    g.fillRect(0, 0, 512, 512)
+    g.filter = 'blur(6px)'
+    g.fillStyle = '#36191bc7'
+    g.fill(new Path2D('M0 0H90Q0 217 33 328L51 512H0Z M512 0H410Q513 277 467 342L446 512H512Z'))
+    g.fill(new Path2D('M0 453L512 446V512H0Z M366 454V385Q371 365 380 383V449Z M390 448V402H413V450Z'))
+    g.filter = 'none'
+    for (let i = 0; i < 280; i++) {
+      const x = 512 * r(),
+        y = 512 * r()
+      g.fillStyle = '#fff7c936'
+      g.fillRect(x, y, 1 + r(), 4 + r() * 17)
+    }
+    grain(g, r, 512, 512, 18000)
+  })
+}
+export function bough() {
+  return paint(768, 512, (g, r) => {
+    g.fillStyle = g.strokeStyle = '#0a151b'
+    g.lineCap = 'round'
+    function fork(x, y, angle, length, width) {
+      const u = x + length * Math.cos(angle),
+        v = y + length * Math.sin(angle)
+      g.beginPath()
+      g.moveTo(x, y)
+      g.lineWidth = width
+      g.quadraticCurveTo((x + u) / 2, (y + v) / 2 + length * 0.13, u, v)
+      g.stroke()
+      if (width < 2) {
+        for (let i = 0; i < 4; i++) {
+          g.beginPath()
+          g.ellipse(
+            u + r() * 21 - 9,
+            v + r() * 14 - 6,
+            5 + r() * 8,
+            3 + r() * 3,
+            angle + r() * 1.7,
+            0,
+            2 * Math.PI,
+          )
+          g.fill()
+        }
+      } else {
+        fork(u, v, angle + 0.36 * r(), length * 0.72, width * 0.69)
+        fork(u, v, angle - 0.1 - 0.77 * r(), length * 0.68, width * 0.63)
+      }
+    }
+    fork(-24, 13, 0.44, 208, 19)
+    fork(806, 147, 3.26, 147, 17)
+    fork(841, 314, 3.24, 104, 11)
+  })
+}
 export function trace() {
+  // The print described in the deposition has four almost equal fingers and no thumb.
   return paint(512, 256, (g, r) => {
     g.translate(370, 139)
     g.rotate(-0.19)
-    g.fillStyle = '#661410'
+    g.fillStyle = '#620803'
     for (let j = -2; j <= 1; j++) {
       g.beginPath()
       g.ellipse(j * 21 + 10, -55, 8, 46 - Math.abs(j + 1) * 5, 0.1 * j, 0, Math.PI * 2)
@@ -202,7 +263,7 @@ export function trace() {
     }
     g.globalCompositeOperation = 'destination-out'
     grain(g, r, 720, 720, 1)
-    for (let i = 0; i < 5400; i++) {
+    for (let i = 0; i < 3300; i++) {
       g.fillStyle = '#1118'
       g.fillRect(r() * 141 - 76, r() * 208 - 101, 0.6 + r() * 9, 0.4 + r() * 1.66)
     }

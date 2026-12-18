@@ -23,6 +23,12 @@ async function steps(p, sequence) {
         throw Error(
           '不可用的操作 ' + k + ' / ' + document.querySelector('#yellow').innerText.slice(-110),
         )
+      // Even rapid scripted steps must hit a real, accessible control.
+      // HTMLElement.click alone can bypass a covering modal or a clipped row.
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+      const rect = el.getBoundingClientRect()
+      const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+      if (!el.contains(hit)) throw Error('被遮挡的操作 ' + k + ' / ' + hit?.outerHTML.slice(0, 90))
       el.click()
     }
   }, sequence)
@@ -172,6 +178,27 @@ async function play(mobile, url) {
   await step('window-1')
   assert.match(await packet(), /铁栏/)
   await click('window-3')
+  await click('visit-survey')
+  await check('梳妆镜')
+  assert.equal((await state(p)).shivers, 1)
+  await step('inspect look-2 inspect hole-0 hole-2 answer-survey')
+  assert.match(await packet(), /还没/)
+  await step('look-3 inspect look-1 inspect answer-survey')
+  assert.match(await packet(), /镜/)
+  await step('hole-0 hole-2 hole-1 hole-3 answer-survey')
+  await click('visit-copy')
+  await check('夜讯校样')
+  await step('word answer-copy')
+  assert.match(await packet(), /笔录/)
+  await step('sheet-1 cite-3 sheet-2 answer-copy')
+  assert.match(await packet(), /多半/)
+  assert.equal((await state(p)).citation, 3)
+  await step('sheet-0 cite-0 answer-copy')
+  assert.match(await packet(), /教授/)
+  await step('cite-1 audition')
+  if (mobile) await resume()
+  await click('answer-copy')
+  await step('book')
   if (mobile) await threshold()
   else await garden()
   await step('back visit-stone')
@@ -202,7 +229,15 @@ async function play(mobile, url) {
   if (!mobile) await margins()
   await click('visit-sound')
   await check('双声')
+  assert.equal((await state(p)).shivers, 3)
   if (!mobile) await click('mute')
+  await click('lift-needle')
+  await step('replay ear-1 replay')
+  assert.equal(await button(p, 'compare').count(), 0)
+  await step('ear-2 replay')
+  await check('园中听音')
+  assert.equal((await state(p)).heard, 7)
+  await step('ear-0')
   await step('listen-2 load listen-2 load compare')
   assert.equal((await state(p)).done.includes('sound'), false)
   await step('remove-1 remove-0 listen-1 load listen-2 load')
@@ -230,6 +265,7 @@ async function play(mobile, url) {
   await click('time-1')
   await click('answer-watch')
   await click('visit-press')
+  assert.doesNotMatch(await p.locator('#yellow article').innerText(), /相隔几小时|两幕|傍晚|午夜起/)
   await step('book')
   const search = p.getByRole('searchbox', { name: '检索手记' })
   await search.fill('天花板')
@@ -253,6 +289,15 @@ async function play(mobile, url) {
   await step('pull-0 clear type-palm type-trace type-left type-bolt type-fall type-window undo')
   await click('type-ceiling')
   await click('print')
+  assert.match(await packet(), /时辰/)
+  await p.locator('[data-time="0"]').selectOption('2')
+  await p.locator('[data-time="3"]').selectOption('4')
+  await step('clip-0 pull-1 clip-1 pull-5 print')
+  assert.match(await packet(), /头发/)
+  await step('clip-1 pull-4 move-1 move-1')
+  await check('六枚铅字与旁证')
+  await resume()
+  await click('print')
   assert.equal((await state(p)).key, false)
   await click('key')
   await click('visit-door')
@@ -264,10 +309,10 @@ async function play(mobile, url) {
   await p.keyboard.press('h')
   assert.ok(await p.locator('#yellow .fin').isVisible())
   const finished = await state(p)
-  assert.equal(finished.done.length, 14)
+  assert.equal(finished.done.length, 16)
   assert.equal(finished.done.at(-1), 'exit')
   await step('book')
-  assert.equal((await labels()).length, 32)
+  assert.equal((await labels()).length, 35)
   assert.equal(await p.locator('#yellow [data-note] .chapter').count(), 30)
   assert.equal(await p.locator('#yellow [data-note][data-inquiry]').count(), 5)
   await step('back leave')
@@ -283,7 +328,7 @@ async function play(mobile, url) {
   await step('start')
   assert.ok(await p.locator('#yellow .fin').isVisible())
   await step('reset back')
-  assert.equal((await state(p)).done.length, 14)
+  assert.equal((await state(p)).done.length, 16)
   await step('reset restart')
   assert.deepEqual((await state(p)).done, [])
   await step('menu leave')
@@ -307,8 +352,146 @@ async function play(mobile, url) {
       ' · 四种入口、断点恢复、失败重试、全部证物、通关、重开与校园返回通过',
   )
 }
-// One invitation, two browsers. The ticket supports co-op, but this
-// exhibition must never send one player's discoveries to the other.
+// Both devices use the visible invitation and in-game controls. Wait for the
+// other reader's evidence to actually appear, even on the background tab.
+async function checkPartners(a, b) {
+  const both = (fn) => Promise.all([a, b].map(fn))
+  const saved = await both(state)
+  const page = (p, id) => p.locator('#yellow [data-note="' + id + '"]').waitFor()
+  const roster = (p) => p.locator('#yellow .case-members span').nth(1).waitFor()
+  const review = (p, pattern) =>
+    p.locator('#yellow .review-draft').filter({ hasText: pattern }).waitFor()
+  const join = async (p) => {
+    await p.bringToFront()
+    if (await p.locator('#unpause').isVisible()) await p.click('#unpause')
+    await p.keyboard.press('y')
+    await button(p, 'join').click()
+    await p.locator('#yellow .case-members').waitFor()
+  }
+  await join(a)
+  await join(b)
+  await both(roster)
+  await both((p) => checkLayout(p, '合查簿'))
+  await Promise.all([
+    steps(a, 'back visit-door take-door casebook'),
+    steps(b, 'back visit-bed take-bed casebook'),
+  ])
+  // Drop one acknowledgement, after the write landed. The client must
+  // resend the same action id once, rather than post the note twice.
+  const deliveries = []
+  const loseOnce = async (route) => {
+    const action = route.request().postDataJSON().yellow?.action
+    if (action?.op !== 'note') return route.continue()
+    deliveries.push(action.key)
+    if (deliveries.length !== 1) return route.continue()
+    await route.fetch()
+    await route.abort('failed')
+  }
+  await b.route('**/api/room', loseOnce)
+  await b.locator('[data-leaf]').selectOption('stub')
+  await b.locator('#yellow input[type=text]').fill('门闩是谁上的？' + '试'.repeat(49))
+  await button(b, 'pin-note').tap()
+  await a.locator('#yellow .case-note').filter({ hasText: '门闩是谁上的？' }).waitFor()
+  await b.locator('#yellow .case-editor .annotation').waitFor()
+  await b.locator('#yellow .case-editor input:placeholder-shown').waitFor()
+  await b.unroute('**/api/room', loseOnce)
+  assert.deepEqual(deliveries, [deliveries[0], deliveries[0]])
+  assert.equal(await b.locator('#yellow .case-note').count(), 1)
+  await steps(b, 'menu leave')
+  await a.locator('.team-badge').filter({ hasText: '合查 1' }).waitFor()
+  await join(b)
+  await roster(b)
+  await b.locator('#yellow .case-note').filter({ hasText: '门闩是谁上的？' }).waitFor()
+  await steps(a, 'read-stub')
+  await a.locator('[data-note="stub"][open] .case-note').filter({ hasText: '门闩是谁上的？' }).waitFor()
+  await steps(a, 'discuss-stub')
+  assert.equal(await a.locator('[data-leaf]').inputValue(), 'stub')
+  await steps(a, 'book')
+  await page(a, 'cloth')
+  await steps(b, 'book')
+  console.log('同游合查 · 分头取证、手机夹批、回执丢失后重试与重入通过')
+  await steps(
+    a,
+    'back visit-shutter match-1 see-0 see-2 see-5 answer-lamp visit-shutter flip dial-0 dial-0 dial-1 check-shutter visit-plate tile-0 tile-0 tile-0 tile-1 tile-2 tile-2 tile-3 tile-3 tile-3 lock-map window-3',
+  )
+  await page(b, 'plate')
+  await Promise.all([
+    steps(
+      a,
+      'visit-trail path-2 path-0 path-5 path-3 answer-trail visit-dust mark-0 mark-3 parcel-1 answer-dust back visit-stone wipe-0 wipe-1 wipe-2 wipe-3 wipe-4 wipe-5 wipe-6 wipe-7 take-stone board place-3 rotate rotate rotate restore visit-proof reply-1 reply-2 reply-0 answer-proof book',
+    ),
+    steps(
+      b,
+      'visit-survey inspect look-1 inspect look-2 inspect look-3 inspect hole-1 hole-3 answer-survey visit-copy word cite-1 answer-copy book',
+    ),
+  ])
+  await Promise.all([page(a, 'corrected'), page(b, 'corner')])
+  await both(async (p) => {
+    await steps(p, 'back')
+    await p.keyboard.press('6')
+    await steps(p, 'lift-needle')
+  })
+  await steps(b, 'ear-1')
+  await steps(a, 'casebook')
+  await a.locator('.case-members').filter({ hasText: '门外听音' }).waitFor()
+  await steps(a, 'back chorus')
+  await both((p) => p.locator('#yellow .sound-log').filter({ hasText: '闷 · 脆' }).waitFor())
+  await steps(b, 'ear-2 replay')
+  await both((p) => button(p, 'compare').waitFor())
+  await steps(b, 'book')
+  await steps(
+    a,
+    'listen-1 load listen-2 load compare visit-watch time-1 time-3 answer-watch visit-press',
+  )
+  await page(b, 'absence')
+  console.log('同游合查 · 镜前与园径并查、三处合听、交叉核证通过')
+  await steps(b, 'casebook')
+  await steps(a, 'type-palm type-trace type-left type-bolt type-fall type-ceiling')
+  await a.locator('[data-time="0"]').selectOption('2')
+  await a.locator('[data-time="3"]').selectOption('3')
+  await steps(a, 'clip-0 pull-1 clip-1 pull-4 print')
+  await button(b, 'sign').waitFor()
+  await both((p) => checkLayout(p, '合查审稿'))
+  await steps(b, 'sign')
+  await both((p) => review(p, /退稿/))
+  await steps(b, 'adopt')
+  await b.locator('[data-time="3"]').selectOption('4')
+  await steps(b, 'print')
+  await button(a, 'sign').waitFor()
+  await steps(b, 'withdraw')
+  await both((p) => review(p, /尚无人署名/))
+  await steps(a, 'sign')
+  await button(a, 'withdraw').waitFor()
+  await steps(b, 'sign')
+  await both((p) => review(p, /准印/))
+  const finish = async (p) => {
+    for (const key of ['key', 'visit-door', 'unlock', 'push']) {
+      if (p === b) await button(p, key).tap()
+      else await button(p, key).click()
+    }
+    await p.locator('#yellow .fin').waitFor()
+    await steps(p, 'leave')
+    await p.locator('#yellow').waitFor({ state: 'detached' })
+  }
+  await steps(a, 'visit-press')
+  await finish(a)
+  await a.bringToFront()
+  if (await a.locator('#unpause').isVisible()) await a.click('#unpause')
+  await a.click('#onlineBtn')
+  await a.click('#endRoom')
+  await a.click('#endRoom')
+  await b.locator('.team-badge').filter({ hasText: '离线续查' }).waitFor()
+  await b.bringToFront()
+  assert.deepEqual(await b.locator('dialog[open]').evaluateAll((dialogs) => dialogs.map((d) => d.id)), [
+    'yellow',
+  ])
+  await button(b, 'back').tap()
+  await finish(b)
+  assert.deepEqual(await both(state), saved)
+  assert.deepEqual(problems, [])
+  console.log('同游合查 · 退稿、改排、撤签、联署、房间关闭后离线通关与单人存档隔离通过')
+}
+// Joining a campus room never shares a solo investigation.
 async function checkFriends(origin) {
   const a = await browser.newPage()
   const b = await browser.newPage({
@@ -324,7 +507,8 @@ async function checkFriends(origin) {
       .waitFor({ state: 'attached' })
   try {
     await a.goto(origin)
-    await a.click('#onlineBtn')
+    await a.keyboard.press('y')
+    await button(a, 'invite').click()
     await a.click('#createRoom')
     await ready(a, 1)
     const invite = await a.inputValue('#invite')
@@ -355,15 +539,16 @@ async function checkFriends(origin) {
     await Promise.all([ready(a, 2), ready(b, 2)])
     assert.deepEqual(problems, [])
     console.log('同一邀请的桌面和手机各自调查、存档独立、回到原房间通过')
+    await checkPartners(a, b)
   } finally {
     await Promise.all([a.close(), b.close()])
   }
 }
 let server
 try {
-  await play(false, pathToFileURL(file).href)
+  if (!process.argv.includes('--partners')) await play(false, pathToFileURL(file).href)
   server = await preview()
-  await play(true, server.origin + '/')
+  if (!process.argv.includes('--partners')) await play(true, server.origin + '/')
   await checkFriends(server.origin)
 } finally {
   await browser.close()
