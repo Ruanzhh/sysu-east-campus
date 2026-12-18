@@ -72,6 +72,9 @@ import { dining } from './dining.js'
 import { buildXiaoyuan } from './xiaoyuan.js'
 import {
   locateSchool,
+  lift,
+  atLift,
+  storeys as liftFloors,
   schoolHeight,
   schoolName,
   schoolMap,
@@ -626,6 +629,34 @@ function playTiles() {
   tableGame.open()
 }
 $('mjDoor').onclick = playTiles
+const liftPanel = $('liftPanel')
+function nearLift() {
+  return !map && !pause && !riding && !team?.match.active && race < 0 && atLift(x, z, indoorY)
+}
+function openLift() {
+  if (!nearLift()) return
+  keys = {}
+  v = 0
+  street.release()
+  $('liftFloors').replaceChildren()
+  for (let i = 0; i < liftFloors; i++) {
+    const button = document.createElement('button')
+    const height = lift.base + i * pitchY
+    button.textContent = i + 1 + 'F'
+    button.disabled = abs(indoorY - height) < 0.1
+    button.onclick = () => {
+      liftPanel.close()
+      if (!nearLift()) return
+      indoorY = height
+      stairCamera = null
+      team?.syncPosition()
+      toast('已到达筱园 B 座 · ' + (i + 1) + ' 楼')
+    }
+    $('liftFloors').append(button)
+  }
+  liftPanel.showModal()
+}
+$('liftCall').onclick = openLift
 function home() {
   onDeck = false
   indoorY = 0
@@ -1065,6 +1096,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
   $('speed').textContent = pad(Math.round(abs(v) * 3.6))
   $('fuel').style.width = 100 * fuel + '%'
   const table = nearTiles()
+  $('liftCall').hidden = !nearLift() || liftPanel.open
   $('mjDoor').hidden = !team || !table
   if (table)
     $('mjDoor').textContent = clubs[table]
@@ -1682,6 +1714,7 @@ function press(k) {
       if (!team.match.loot.scooter) return toast('先拾取金色跑车或蓝色小电驴')
     }
   }
+  if (k === 'KeyR' && nearLift()) return openLift()
   if (k === 'KeyR' && nearTiles()) return playTiles()
   if (k === 'KeyH' || (k === 'KeyR' && !riding && theatre.atPanel(x, z, indoorY))) return theatre.open()
   if (k === 'KeyF' || k === 'KeyC' || k === 'KeyR' || (k === 'KeyK' && !team?.match.active)) {
@@ -1710,6 +1743,7 @@ function press(k) {
   keys[k] = true
 }
 addEventListener('keydown', (e) => {
+  if (liftPanel.open) return
   if (closet.open || tableGame?.active || e.metaKey || e.altKey || team?.showing) return
   if (
     e.ctrlKey &&

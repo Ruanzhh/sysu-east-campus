@@ -31,6 +31,7 @@ import {
   bendX,
   river,
   bankEnd,
+  lift,
   hall,
   depth,
 } from './xiaoyuanPlan.js'
@@ -304,7 +305,25 @@ function facade(w, face) {
 
 // The two end towers turn to follow the river. The gallery meets an open
 // landing on either side of the stair, not a wall through the intersection.
+function buildLift(w) {
+  const { front: x, z } = lift
+  set(w.bend, w.base)
+  wall(x - 1.25, z, 2.5, 2.56)
+  for (let i = 0; i < storeys; i++) {
+    set(w.bend, w.base + i * pitchY, true)
+    box(0x415457, x - 1.25, pitchY / 2, z, 2.5, pitchY, 2.56)
+    for (const s of [-1, 1]) {
+      box(0xb8c6c8, x, 1.18, z + s * 0.43, 0.08, 2.36, 0.84)
+      box(0xe4c494, x, 1.2, z + s * 0.91, 0.12, 2.4, 0.08)
+    }
+    box(0xe4c494, x, 2.4, z, 0.12, 0.08, 1.9)
+    box(0x172b32, x, 1.21, z + 1.11, 0.1, 0.46, 0.19)
+    box(0x8affdc, x + 0.06, 1.21, z + 1.11, 0.03, 0.09, 0.09)
+    sign('电梯  ·  ' + (i + 1) + 'F', x + 0.02, 2.8, z, 1.72, 0.43, pi / 2)
+  }
+}
 function riverside(w) {
+  if (w.id === 'B') buildLift(w)
   set(w.bend, w.base)
   const edge = bankEnd
   for (const j of [-1, 1]) {

@@ -234,6 +234,12 @@ export function schoolName({ w, floor, link, well, door, lecture }, x, z) {
 }
 
 const [C, B, A] = wings
+export const lift = { front: -3.25, z: bankEnd + 1.46, base: B.base }
+export function atLift(x, z, y) {
+  if (!y || !nearXiaoyuan(x, z)) return false
+  const [q, d] = local(B.bend, x, z)
+  return q > lift.front && q < lift.front + 3 && abs(d - lift.z) < 1.32
+}
 function view(name, t, q, d, yaw, tilt, floor = 1) {
   const p = frame(t, q, d)
   return [name, mu(p.x), mw(p.z), yaw + (t.a * 180) / pi, tilt, floor]
@@ -245,6 +251,7 @@ export const schoolViews = [
   view('筱园东梯', C.east, -3.45, 1.48, 90, 0.23),
   view('筱园连廊', links[0].t, 1.2, 0, 90, 0.14, 3),
   view('管理学院旧址', B.t, 58.7, 4.54, 134, 0.16, 2),
+  view('筱园 B 座电梯', B.bend, lift.front + 2.4, lift.z, -90, 0.12),
   view('谷河回廊', links[1].t, 20, -0.6, 106, 0.14, 4),
   view('筱园 A 座', A.t, 27, 4.1, 88, 0.14, 6),
   view('法学院报告厅', A.t, 67, annex.middle - annex.aisle, 92, 0.13),

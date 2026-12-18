@@ -801,6 +801,13 @@
 #wardrobe .wear{background:#ffd380;color:#163535;width:100%}
 #wardrobe .wear:disabled{opacity:.65}
 #wardrobe small{color:#c2d9cf}
+    #liftCall, #liftPanel { background:#103938; color:#fff4dc; border:1px solid #dfc28e; border-radius:16px; padding:14px 20px }
+    #liftCall { position:fixed; left:50%; bottom:30%; transform:translateX(-50%); white-space:nowrap }
+    #liftPanel::backdrop { background:#061b2088 }
+    #liftPanel { text-align:center }
+    #liftFloors { display:grid; grid-template-columns:repeat(3,56px); gap:10px; margin:16px }
+    #liftFloors button { height:50px; border-radius:10px; background:#275655 }
+    #liftFloors button:disabled { background:#dfc28e; color:#103938 }
 </style>
   <div id="game"></div>
   <main>
@@ -926,6 +933,12 @@
   <div id="scope" hidden></div>
   <div id="reticle" hidden></div>
   <button id="mjDoor" hidden>竹影牌室 · R 打川麻</button>
+  <button id="liftCall" hidden>R · 乘坐电梯</button>
+  <dialog id="liftPanel" aria-label="筱园 B 座电梯">
+    筱园 B 座 · 请选择楼层
+    <div id="liftFloors"></div>
+    <form method="dialog"><button>取消</button></form>
+  </dialog>
   <div id="roomPause" hidden role="status"><strong>房主已暂停比赛</strong><small>比赛时间和伤害计时已冻结</small>
     <button id="resumeMatch" hidden>继续比赛 · P</button><button id="pausedParty">查看房间 · J</button>
   </div>
