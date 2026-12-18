@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { withFriends } from './friends.js'
+import { traffic } from './roomTraffic.js'
 
 await withFriends('F8', async ({ host, guest, photo }) => {
   const both = async (fn) => Promise.all([host, guest].map(fn))
@@ -8,13 +9,11 @@ await withFriends('F8', async ({ host, guest, photo }) => {
     issues = [],
     progress = [0, 0]
   await both(async (p, i) => {
-    p.on('response', async (res) => {
-      if (!res.url().endsWith('/api/room')) return
-      if (!res.ok()) {
-        issues.push(res.status())
+    traffic(p).on('reply', (reply, status) => {
+      if (status !== 200) {
+        issues.push(status)
         return
       }
-      const reply = await res.json().catch(() => null)
       const s = reply?.circuit
       if (!s) return
       if (s.error) issues.push(s.error)

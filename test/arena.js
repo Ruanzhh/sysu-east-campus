@@ -1,19 +1,13 @@
 // Local SQLite adapter, two isolated browsers, real invitation and controls.
 // Observe room replies only; no test-only game hooks or pose injection.
 import assert from 'node:assert/strict'
-import { chromium } from 'playwright-core'
+import { launchGameBrowser } from './browser.js'
 import { mkdir } from 'node:fs/promises'
 import { preview } from '../online/preview.js'
+import { control, traffic } from './roomTraffic.js'
 
 const server = await preview()
-const browser = await chromium.launch({
-  args: [
-    '--enable-unsafe-swiftshader',
-    '--disable-background-timer-throttling',
-    '--disable-renderer-backgrounding',
-    '--disable-backgrounding-occluded-windows',
-  ],
-})
+const browser = await launchGameBrowser()
 const errors = [],
   snapshots = new Map()
 const shots = process.env.GAME_SHOTS
@@ -34,9 +28,8 @@ async function user(touch) {
   page.on('console', (m) => {
     if (/Context Lost|Shader Error/.test(m.text())) errors.push(m.text().slice(0, 100))
   })
-  page.on('response', async (res) => {
-    if (!res.url().endsWith('/api/room')) return
-    const s = await res.json().catch(() => null)
+  if (process.env.DUEL_LATENCY) await control(page)
+  traffic(page).on('reply', (s) => {
     if (s?.game && s.rev > (snapshots.get(page)?.rev || 0)) snapshots.set(page, s)
   })
   return page
@@ -105,17 +98,8 @@ try {
       [a, 300],
       [b, 130],
     ]) {
-      await page.route('**/api/room', async (route) => {
-        if (route.request().postDataJSON().cmd !== 'keys') return route.continue()
-        try {
-          await page.waitForTimeout(delay)
-          const response = await route.fetch()
-          await page.waitForTimeout(delay)
-          await route.fulfill({ response })
-        } catch (error) {
-          if (!page.isClosed()) errors.push(String(error))
-        }
-      })
+      const wire = await control(page)
+      wire.delay = (packet) => (packet.cmd === 'keys' ? delay : 0)
     }
     console.log('为两端分别加入 600 和 260 毫秒往返延迟')
   }

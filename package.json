@@ -9,7 +9,8 @@
     "dev": "node scripts/build.js --dev",
     "online": "node online/preview.js",
     "build:online": "node scripts/online.js",
-    "test:online": "node --test test/poker.test.js test/room.test.js test/mahjong.test.js test/ordnance.test.js && node test/multiplayer.js",
+    "test:online": "node --test test/poker.test.js test/room.test.js test/socket.test.js test/mahjong.test.js test/ordnance.test.js && node test/multiplayer.js",
+    "test:socket": "node --test test/socket.test.js && node test/socketPlay.js",
     "test:equipment": "node --test test/ordnance.test.js && node test/equipment.js",
     "test": "node --test test/seventh.test.js test/yellow.test.js test/gtDrive.test.js test/flight.test.js test/skyDrive.test.js test/duel.test.js test/ballGame.test.js && node test/run.js",
     "test:sports": "node test/sports.js",
@@ -25,5 +26,5 @@
   },
   "engines": {"node": ">=20"},
   "dependencies": {"three": "0.180.0"},
-  "devDependencies": {"esbuild": "0.28.1", "playwright-core": "1.59.1", "prettier": "3.8.4"}
+  "devDependencies": {"esbuild": "0.28.1", "playwright-core": "1.59.1", "prettier": "3.8.4", "ws": "8.23.1"}
 }

@@ -2,6 +2,15 @@ import assert from 'node:assert/strict'
 import { withFriends } from './friends.js'
 
 await withFriends('Shift+g', async ({ host, guest, wait, photo }) => {
+  async function onFoot(page) {
+    // Standing next to the former driver may activate the combat HUD,
+    // which replaces the speedometer and its walking label with vitals.
+    await page
+      .locator('body.walking:not(.passenger) #mode')
+      .filter({ hasText: '步行' })
+      .waitFor({ state: 'attached' })
+    await page.locator('#gauge:not(.engaged) #mode, #gauge.engaged #vitals').waitFor()
+  }
   const onBoard = (p, d) => p.driver === d.id && d.passenger === p.id && p.pose[4] === 3
   const paired = (d, p) => onBoard(p, d)
   const together = async () => {
@@ -82,7 +91,7 @@ await withFriends('Shift+g', async ({ host, guest, wait, photo }) => {
   await together()
   await host.keyboard.press('v')
   await wait(guest, (p, d) => !d.passenger && !p.driver && p.pose[4] === 0 && d.pose[4] === 0)
-  await guest.locator('#mode').filter({ hasText: '步行' }).waitFor()
+  await onFoot(guest)
   assert.ok(await guest.locator('[data-key="KeyW"]').isVisible())
   console.log('主动下车、V 再次上车、司机停车后双方恢复步行通过')
   // Reverse roles without recreating the room. Use the actual rendezvous UI
@@ -99,7 +108,7 @@ await withFriends('Shift+g', async ({ host, guest, wait, photo }) => {
   await photo(host, 'dashboard')
   await guest.keyboard.press('Shift+g')
   await wait(host, (p, d) => !p.driver && p.pose[4] === 0 && d.pose[4] === 1)
-  await host.locator('#mode').filter({ hasText: '步行' }).waitFor()
+  await onFoot(host)
   assert.equal(await host.locator('#rideCamera').isVisible(), false)
   console.log('交换司机、会合上车、电脑车内视角、司机换车后安全下车通过')
 })

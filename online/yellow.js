@@ -95,9 +95,12 @@ export async function yellowSync(sql, id, member, self, rows, packet, newCommand
   const reply = (board, ack) => ({ group, board: packet.rev === board.rev ? undefined : board, ack })
   const action = packet.action
   if (!action) return reply(current)
-  if (!newCommand || typeof action.key !== 'string' || !/^[a-z0-9]{1,16}$/.test(action.key))
+  if (typeof action.key !== 'string' || !/^[a-z0-9]{1,16}$/.test(action.key))
     return reply(current, 'invalid')
+  // A WebSocket can close between commit and acknowledgement. The HTTP
+  // retry carries the very same sequence. Acknowledge it without a new write.
   if (current.last?.[me.id] === action.key) return reply(current, 'ok')
+  if (!newCommand) return reply(current, 'invalid')
   const changed = structuredClone(current)
   const error = amend(changed, action, group, me)
   if (error) return reply(current, error)

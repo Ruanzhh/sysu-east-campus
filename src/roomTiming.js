@@ -20,8 +20,14 @@ export function roomTiming() {
 }
 
 export const activePeriod = 120
-export function nextDelay(hidden, group, active, elapsed) {
-  const period = hidden ? 3600 : group === 1 ? 1300 : active ? activePeriod : 580
+export function nextDelay(hidden, group, active, elapsed, socket = false, realtime = false) {
+  // While the socket is carrying motion, only combat/race rules need fast
+  // authoritative ticks. Explicit actions and roster changes wake immediately.
+  let period
+  if (hidden) period = 3600
+  else if (group === 1) period = socket && !realtime ? 2600 : 1300
+  else if (socket) period = realtime ? activePeriod : active ? 850 : 1300
+  else period = active ? activePeriod : 580
   return Math.max(12, period - elapsed)
 }
 

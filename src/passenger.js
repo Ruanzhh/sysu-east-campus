@@ -105,8 +105,7 @@ export function passengerSeat(
     updateHud()
   }
   $('rideCamera').onclick = camera
-  function sync(players, self, sent, oneWay) {
-    updated = performance.now()
+  function locateCars(players, self) {
     cars = players.filter((p) => p !== self && p.trip && !p.passenger)
     traffic = players
       .filter((p) => p !== self && p.trip && !p.playing && !airborne(p.pose))
@@ -124,6 +123,17 @@ export function passengerSeat(
           y: roadHeight(x, z, !!p.pose[10]),
         }
       })
+  }
+  function motion(players, self, car, oneWay) {
+    locateCars(players, self)
+    if (driver?.id !== car.id || driver.trip !== car.trip) return
+    driver = car
+    driverAt = performance.now()
+    driverLag = oneWay
+  }
+  function sync(players, self, sent, oneWay) {
+    updated = performance.now()
+    locateCars(players, self)
     const rider = gt.active ? players.find((p) => p.id === self.passenger) : null
     if (guest?.id !== rider?.id) {
       if (rider) toast(rider.name + ' 坐上了副驾')
@@ -155,9 +165,9 @@ export function passengerSeat(
       }
       // Polls can return the same driver snapshot more than once. Do not
       // rewind our motion prediction until that driver actually moves on.
-      if (driver?.tick !== car.tick) {
+      if ((driver?.motionAt ?? driver?.tick) !== (car.motionAt ?? car.tick)) {
         driverAt = updated
-        driverLag = snapshotLag(self.tick, car.tick, oneWay)
+        driverLag = snapshotLag(self.tick, car.motionAt ?? car.tick, oneWay)
       }
       prompt.hidden = true
       driver = car
@@ -217,6 +227,7 @@ export function passengerSeat(
       return inside
     },
     sync,
+    motion,
     reset,
     step,
     follow,

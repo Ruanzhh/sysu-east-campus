@@ -4,6 +4,7 @@ import { mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 import { preview } from '../online/preview.js'
 import { withFriends } from './friends.js'
+import { waitPacket } from './roomTraffic.js'
 
 const kinds = ['football', 'basketball']
 const shots = process.env.GAME_SHOTS
@@ -137,12 +138,8 @@ async function solo() {
 async function online({ host, guest, photo }) {
   const clients = [host, guest]
   const waitGame = async (p, kind, check) => {
-    const r = await p.waitForResponse(async (res) => {
-      if (!res.url().endsWith('/api/room') || !res.ok()) return false
-      const packet = await res.json().catch(() => null)
-      return packet?.game?.sport === kind && check(packet.game)
-    })
-    return (await r.json()).game
+    const r = await waitPacket(p, (packet) => packet.game?.sport === kind && check(packet.game))
+    return r.game
   }
   try {
     for (const sport of kinds) {

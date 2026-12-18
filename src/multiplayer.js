@@ -3,7 +3,7 @@ import { sportAt } from './venues.js'
 import { attackFx } from './attackFx.js'
 import { survival } from './survival.js'
 import { $ } from './engine.js'
-import { colors, validName, inviteFormat } from './room-protocol.js'
+import { applyMotion, colors, validName, inviteFormat } from './room-protocol.js'
 import { connectRoom } from './room-client.js'
 import { companions } from './companions.js'
 import { streetStrike, streetWindow } from './streetMoves.js'
@@ -217,6 +217,7 @@ export function multiplayer({
     settings(false, true)
     notice('正在连接同游房间…')
     let attackWindow = 450
+    let lastRound = 0
     $('roomTiming').textContent = '正在测量同步延迟…'
     status('连接中')
     client = connectRoom({
@@ -250,17 +251,52 @@ export function multiplayer({
         }
       },
       theatre,
+      motion(id, tick, pose, ping) {
+        if (id === myId || match.paused || retrying) return
+        const u = roster.find((p) => p.id === id)
+        if (!applyMotion(roster, u, tick, pose)) return
+        const oneWay = Math.min(180, (ping ?? 0) / 2)
+        peers.motion(u, oneWay)
+        if (u.trip)
+          car.motion(
+            roster,
+            roster.find((p) => p.id === myId),
+            u,
+            oneWay,
+          )
+        const target = nearby.find((p) => p.remote === id)
+        if (target) {
+          const [x, z, , , , level = 0] = pose
+          Object.assign(target, { x, z, level, y: ground.floorAt(x, z, level) })
+        }
+      },
       ready(reply, secret, initial, sentRide, timing, sentRace) {
         if (timing) {
           attackWindow = timing.attackWindow
+          const transport =
+            timing.transport === 'WebSocket'
+              ? 'WebSocket' + (timing.ping == null ? '' : ' 往返 ' + timing.ping + ' ms')
+              : 'HTTP 回退'
           $('roomTiming').textContent =
-            `本机同步往返 ${timing.rtt} ms · 近期平均 ${timing.mean} ms · 最高 ${timing.peak} ms · 本次服务端处理 ${reply.serverMs ?? '—'} ms`
+            `${transport} · 同步往返 ${timing.rtt} ms · 近期平均 ${timing.mean} ms · 最高 ${timing.peak} ms · 服务端处理 ${reply.serverMs ?? '—'} ms`
         }
         const changed = reply.players.length !== roster.length
         const previous = roster
         roster = reply.players
         myId = reply.self
         const others = roster.filter((u) => u.id !== myId)
+        if (
+          !reply.match.paused &&
+          lastRound === reply.match.round &&
+          timing?.transport === 'WebSocket'
+        ) {
+          for (const u of others) {
+            const recent = previous.find((p) => p.id === u.id)
+            if (recent?.motionAt && recent.trip === u.trip && recent.playing === u.playing)
+              applyMotion(roster, u, recent.motionAt, recent.pose)
+          }
+        }
+        lastRound = reply.match.round
         const paused = match.paused,
           playing = match.active
         match.update(reply, initial, timing?.oneWay)

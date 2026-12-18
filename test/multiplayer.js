@@ -8,6 +8,7 @@ import { launchGameBrowser } from './browser.js'
 import { freshToken } from '../src/room-protocol.js'
 import { preview } from '../online/preview.js'
 import { mkdir } from 'node:fs/promises'
+import { control, traffic, waitPacket } from './roomTraffic.js'
 
 // Optional target is the actual deployed game. Use separate storage, session
 // secrets and page lifecycles, just like two friends following an invitation.
@@ -38,10 +39,8 @@ async function user(width, height, touch = false) {
   page.on('pageerror', (e) => errors.push(e.message.slice(0, 140)))
   const history = []
   frames.set(page, history)
-  page.on('response', async (r) => {
-    if (!r.url().endsWith('/api/room')) return
-    if (!r.ok()) log('room status', r.status())
-    const packet = await r.json().catch(() => null)
+  traffic(page).on('reply', (packet, status) => {
+    if (status !== 200) log('room status', status)
     if (packet?.players) history.push(packet)
     else if (packet?.error) log('server', packet.error)
   })
@@ -94,6 +93,7 @@ try {
     log('五种调查小游戏交互通过')
   }
   a = await user(1080, 720)
+  const wire = !prod && (await control(a))
   await a.goto(origin + '/', { waitUntil: 'domcontentloaded' })
   await a.locator('#game canvas').waitFor()
   assert.equal(frames.get(a).length, 0)
@@ -103,7 +103,7 @@ try {
   await active(a, 1)
   await a
     .locator('#roomTiming')
-    .filter({ hasText: /往返 \d+ ms.*服务端处理 \d+ ms/ })
+    .filter({ hasText: /WebSocket.*往返 \d+ ms.*服务端处理 \d+ ms/ })
     .waitFor()
   const invite = await a.locator('#invite').inputValue()
   assert.ok(invite.startsWith(origin + '/#room=') && /^#room=[0-9a-f]{32}$/.test(new URL(invite).hash))
@@ -139,17 +139,13 @@ try {
     let exitOpen = false,
       wave = false,
       advance = 0
-    const skip = async (route) => {
-      const response = await route.fetch()
-      const json = await response.json()
+    wire.receive = (json) => {
       if (json.match?.night) {
         json.match.elapsed += 46000 + advance
         if (wave) json.match.night.done = 7
         if (exitOpen) json.match.night.done = 15
       }
-      await route.fulfill({ response, json })
     }
-    await a.route('**/api/room', skip)
     await a
       .locator('#nightHint')
       .filter({ hasText: /回头客|晚归者|查寝人|模仿者|跟上来了/ })
@@ -172,7 +168,7 @@ try {
     // Simulate the final shared clue to check the evacuation announcement.
     exitOpen = true
     await a.locator('#exitNotice').filter({ hasText: '撤离通道已开放' }).waitFor()
-    await a.unroute('**/api/room', skip)
+    delete wire.receive
     await a.keyboard.press('p')
     await a.locator('#roomPause').waitFor()
     await a.locator('#resumeMatch').click()
@@ -234,21 +230,16 @@ try {
       const round = frames.get(a).at(-1).match.round
       const itinerary = routeFor(round)
       let index = 1
-      const travel = async (route) => {
-        const packet = route.request().postDataJSON()
+      wire.send = (packet) => {
         if (index <= 4 && packet.match?.round === round) {
           const point = itinerary[index]
           packet.pose = [point.x, point.z, 0, 0, 0, point.level]
           packet.match.clue = index++
           if (point.game) packet.match.inputs = solve(puzzleFor(round, point))
-          const response = await route.fetch({ postData: packet })
-          return route.fulfill({ response })
         }
-        await route.continue()
       }
-      await a.route('**/api/room', travel)
       await a.locator('#nightEnding[open] h2').filter({ hasText: '上了末班车' }).waitFor()
-      await a.unroute('**/api/room', travel)
+      delete wire.send
       if (duo) {
         await a.locator('#nightEnding [data-place=watch]').click()
         await a.locator('#matchHud').filter({ hasText: '已逃出' }).waitFor()
@@ -272,15 +263,11 @@ try {
     await a.keyboard.press('v')
     assert.equal(await a.locator('#pvp').count(), 0, '进房步行默认可以交手')
     const packet = (predicate) =>
-      a.waitForResponse(async (r) => {
-        if (!r.url().endsWith('/api/room')) return false
-        const msg = await r.json()
-        return predicate(msg.players.find((u) => u.id === msg.self))
-      })
+      waitPacket(a, (msg) => msg.players && predicate(msg.players.find((u) => u.id === msg.self)))
     await packet((u) => u.fight?.hp === 3)
     const punched = packet((u) => u.strike)
     await a.keyboard.down('f')
-    const reply = await (await punched).json()
+    const reply = await punched
     await a.keyboard.up('f')
     // Locking onto a passing NPC can make the browser player lunge. Stand
     // one metre from the resulting position, not the original spawn.
@@ -326,28 +313,20 @@ try {
     await a.locator('#resumeMatch').click()
     await a.locator('#roomPause').waitFor({ state: 'hidden' })
     await a.locator('#pickup').waitFor()
-    const picked = a.waitForResponse(
-      async (r) => r.url().endsWith('/api/room') && (await r.json()).match?.taken.length > 0,
-    )
+    const picked = waitPacket(a, (r) => r.match?.taken.length > 0)
     await a.keyboard.press('r')
     await picked
     // Walk the server pose to unclaimed drops, then test real slot selection.
     for (const kind of ['glove', 'spark', 'sniper']) {
       const { round, taken } = frames.get(a).at(-1).match
       const item = supplies.find((p) => kindAt(p.id, round) === kind && !taken.includes(p.id))
-      await a.route(
-        '**/api/room',
-        (route) => {
-          const body = route.request().postDataJSON()
-          body.match.pick = item.id
-          body.pose = [item.x, item.z, 0, 0, 0]
-          return route.continue({ postData: JSON.stringify(body) })
-        },
-        { times: 1 },
-      )
-      await a.waitForResponse(
-        async (r) => r.url().endsWith('/api/room') && (await r.json()).match?.taken.includes(item.id),
-      )
+      wire.send = (body) => {
+        if (!body.match) return
+        body.match.pick = item.id
+        body.pose = [item.x, item.z, 0, 0, 0]
+        delete wire.send
+      }
+      await waitPacket(a, (r) => r.match?.taken.includes(item.id))
       if (kind === 'glove') continue
       await hud.filter({ hasText: kind === 'spark' ? '流光球' : '狙击枪' }).waitFor()
       if (kind === 'spark') {
@@ -373,11 +352,9 @@ try {
       await a.waitForFunction((x) => document.querySelector('#reticle').style.left === x + 'px', x)
       const rect = await a.locator('#reticle').boundingBox()
       assert.equal(rect.y + rect.height / 2, 310)
-      const fired = a.waitForRequest(
-        (r) => r.url().endsWith('/api/room') && r.postDataJSON()?.fight?.aim,
-      )
+      const fired = waitPacket(a, (r) => r.fight?.aim, ['command'])
       await a.mouse.click(x, 310)
-      const aim = (await fired).postDataJSON().fight.aim
+      const aim = (await fired).fight.aim
       assert.ok(aim.every(Number.isFinite))
       await a.keyboard.up('z')
     }

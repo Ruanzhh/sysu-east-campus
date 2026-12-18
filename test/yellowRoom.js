@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { launchGameBrowser } from './browser.js'
 import { offlineHtml } from '../scripts/bundle.js'
 import { preview } from '../online/preview.js'
+import { control } from './roomTraffic.js'
 
 await mkdir('dist', { recursive: true })
 const file = 'dist/yellow-offline.html'
@@ -379,22 +380,30 @@ async function checkPartners(a, b) {
   // Drop one acknowledgement, after the write landed. The client must
   // resend the same action id once, rather than post the note twice.
   const deliveries = []
-  const loseOnce = async (route) => {
-    const action = route.request().postDataJSON().yellow?.action
-    if (action?.op !== 'note') return route.continue()
-    deliveries.push(action.key)
-    if (deliveries.length !== 1) return route.continue()
-    await route.fetch()
-    await route.abort('failed')
+  const wire = await control(b)
+  const record = (body) => {
+    const action = body.yellow?.action
+    if (action?.op === 'note') deliveries.push(action.key)
   }
-  await b.route('**/api/room', loseOnce)
+  const http = (r) => {
+    if (r.url().endsWith('/api/room')) record(r.postDataJSON())
+  }
+  b.on('request', http)
+  wire.send = record
+  wire.receive = (_, request) => {
+    if (request.yellow?.action?.op !== 'note') return
+    delete wire.receive
+    wire.disconnect()
+    return false
+  }
   await b.locator('[data-leaf]').selectOption('stub')
   await b.locator('#yellow input[type=text]').fill('门闩是谁上的？' + '试'.repeat(49))
   await button(b, 'pin-note').tap()
   await a.locator('#yellow .case-note').filter({ hasText: '门闩是谁上的？' }).waitFor()
   await b.locator('#yellow .case-editor .annotation').waitFor()
   await b.locator('#yellow .case-editor input:placeholder-shown').waitFor()
-  await b.unroute('**/api/room', loseOnce)
+  b.off('request', http)
+  delete wire.send
   assert.deepEqual(deliveries, [deliveries[0], deliveries[0]])
   assert.equal(await b.locator('#yellow .case-note').count(), 1)
   await steps(b, 'menu leave')
@@ -500,6 +509,7 @@ async function checkFriends(origin) {
     isMobile: true,
   })
   for (const p of [a, b]) p.on('pageerror', (e) => problems.push(e.message))
+  await control(b)
   const ready = (p, n) =>
     p
       .locator('#onlineLabel')

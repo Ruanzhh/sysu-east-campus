@@ -109,7 +109,7 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         p.tick = u.tick
         p.updated = now
         // Both ticks were stamped by the room server. Ignore old or reversed samples.
-        p.lag = snapshotLag(tick, u.tick, oneWay)
+        p.lag = snapshotLag(tick, u.motionAt ?? u.tick, oneWay)
         const action = u.fight?.action
         const state = action === 'block' ? '格挡' : action === 'down' ? '倒地' : '体力'
         p.label.textContent =
@@ -121,6 +121,13 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
               : '')
       }
     }
+  }
+  function motion(user, oneWay) {
+    const p = peers.get(user.id)
+    if (!p) return
+    p.user = user
+    p.updated = performance.now()
+    p.lag = oneWay
   }
   function draw(now, dt, me, car, throws) {
     if (car) car.cabin = null
@@ -283,5 +290,5 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
     }
     return people
   }
-  return { update, draw, mark, bodies }
+  return { update, motion, draw, mark, bodies }
 }

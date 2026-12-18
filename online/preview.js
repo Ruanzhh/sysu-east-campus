@@ -4,8 +4,10 @@ import { createServer } from 'node:http'
 import { readFile, readdir } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
+import { WebSocketServer } from 'ws'
 import { offlineHtml } from '../scripts/bundle.js'
 import { gameApp } from './app.js'
+import { RoomHub, socketChannel } from './socket.js'
 
 export async function memoryDB() {
   const sql = new DatabaseSync(':memory:')
@@ -71,17 +73,48 @@ export async function preview(port = 0, html) {
       res.writeHead(500).end()
     }
   })
+  const rooms = new Map()
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024 })
+  server.on('upgrade', (req, socket, head) => {
+    const request = new Request(origin + req.url, { method: req.method, headers: req.headers })
+    const channel = socketChannel(request)
+    if (!channel) return socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
+    sockets.handleUpgrade(req, socket, head, (ws) => {
+      let room = rooms.get(channel)
+      if (!room) {
+        const players = new Set()
+        room = { players, hub: new RoomHub(db, () => players) }
+        rooms.set(channel, room)
+      }
+      let state = { channel }
+      ws.serializeAttachment = (value) => {
+        state = structuredClone(value)
+      }
+      ws.deserializeAttachment = () => structuredClone(state)
+      room.players.add(ws)
+      ws.on('message', (data, binary) => {
+        room.hub.message(ws, binary ? data : data.toString()).catch(() => ws.close(1011, 'unavailable'))
+      })
+      ws.on('error', () => ws.terminate())
+      ws.on('close', () => {
+        room.players.delete(ws)
+        if (!room.players.size) rooms.delete(channel)
+      })
+    })
+  })
   await new Promise((ok, fail) => server.on('error', fail).listen(port, '127.0.0.1', ok))
   const origin = 'http://127.0.0.1:' + server.address().port
   return {
     origin,
     close: () =>
-      new Promise((done) =>
+      new Promise((done) => {
+        for (const ws of sockets.clients) ws.terminate()
+        sockets.close()
         server.close(() => {
           db.close()
           done()
-        }),
-      ),
+        })
+      }),
   }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

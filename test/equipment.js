@@ -1,35 +1,25 @@
 import { strict as assert } from 'node:assert'
 import { withFriends } from './friends.js'
+import { control, waitPacket } from './roomTraffic.js'
 import { supplies, kindAt } from '../src/supplies.js'
 import { maxThrow, throwCooldown } from '../src/ordnance.js'
 
 const local = !process.env.CAMPUS_URL
-const response = (p, check) =>
-  p
-    .waitForResponse(async (r) => {
-      if (!r.ok() || !r.url().endsWith('/api/room')) return false
-      const m = (await r.json().catch(() => null))?.match
-      return m?.round && check(m)
-    })
-    .then(async (r) => (await r.json()).match)
+const response = async (p, check) => (await waitPacket(p, (r) => r.match?.round && check(r.match))).match
 
-await withFriends('v', async ({ host: a, guest: b, photo }) => {
+async function play({ host: a, guest: b, photo }) {
   for (const p of [b, a]) {
     p.setDefaultTimeout(85000)
     // Only the in-memory fixture places both players at the north gate.
     // They walk apart with the normal controls. A live game keeps random spawns.
     if (local) {
-      let placed = false
-      await p.route('**/api/room', async (route) => {
-        if (placed || route.request().postDataJSON().op !== 'sync') return route.continue()
-        const res = await route.fetch()
-        const data = await res.json()
+      const wire = await control(p)
+      wire.receive = (data) => {
         if (data.match?.round) {
           data.match.spawn = 3
-          placed = true
+          delete wire.receive
         }
-        await route.fulfill({ response: res, json: data })
-      })
+      }
     }
     await p.locator('#onlineBtn').click()
     await p.selectOption('#roomMode', 'battle')
@@ -48,22 +38,19 @@ await withFriends('v', async ({ host: a, guest: b, photo }) => {
     const { round } = await response(b, (m) => m.frag === 1)
     const item = supplies.find((p) => kindAt(p.id, round) === 'armor')
     // As in the dual-weapon regression, bring one sync to the desired pickup.
-    await b.route(
-      '**/api/room',
-      (route) => {
-        const body = route.request().postDataJSON()
-        body.match.pick = item.id
-        body.pose = [item.x, item.z, 0, 0, 0]
-        return route.continue({ postData: JSON.stringify(body) })
-      },
-      { times: 1 },
-    )
+    const wire = await control(b)
+    wire.send = (body) => {
+      if (!body.match) return
+      body.match.pick = item.id
+      body.pose = [item.x, item.z, 0, 0, 0]
+      delete wire.send
+    }
     await b.locator('#matchHud').filter({ hasText: '50/50' }).waitFor()
-    const moved = b.waitForRequest((r) => {
-      if (!r.url().endsWith('/api/room')) return false
-      const body = r.postDataJSON()
-      return body.op === 'sync' && body.pose[1] > -431 && body.pose[1] < -405
-    })
+    const moved = waitPacket(
+      b,
+      (body) => body.op === 'sync' && body.pose[1] > -431 && body.pose[1] < -405,
+      ['command'],
+    )
     await b.keyboard.down('w')
     await moved
     await b.keyboard.up('w')
@@ -113,6 +100,9 @@ await withFriends('v', async ({ host: a, guest: b, photo }) => {
   await a.keyboard.up('4')
   await a.locator('#resumeMatch').click()
   const intact = await response(a, (m) => !m.paused)
+  // A received WebSocket frame is observable before the page applies it.
+  await a.locator('#roomPause').waitFor({ state: 'hidden' })
+  await a.locator('#throwSmoke:enabled').waitFor()
   assert.equal(intact.throwSeq, 0)
   console.log('取消、地图和房主暂停没有消耗库存')
   const smokeSeen = [a, b].map((p) => response(p, (m) => m.throws.some((e) => e.kind === 'smoke')))
@@ -188,4 +178,5 @@ await withFriends('v', async ({ host: a, guest: b, photo }) => {
     assert.equal(await p.locator('body.inBattle').count(), 0)
   }
   console.log('回到漫游后双方已清除装备和效果')
-})
+}
+await withFriends('v', play, { intercept: true })

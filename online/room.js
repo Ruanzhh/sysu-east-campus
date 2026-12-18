@@ -40,7 +40,7 @@ function response(body, status = 200) {
 // A room has one unlisted invitation. Members have independent write secrets.
 // Persist only digests, never put either secret in URLs, access logs or rosters.
 const validKey = (s) => typeof s === 'string' && inviteFormat.test(s)
-function validPose(p) {
+export function validPose(p) {
   if (!Array.isArray(p) || !p.every(Number.isFinite)) return false
   const [x, z, yaw, speed, vehicle, level, look, slip, effect, steer] = p
   if (Math.abs(x) > 1000 || z < -800 || z > 1300 || Math.abs(yaw) > 3.142) return false
@@ -205,12 +205,25 @@ export async function roomAPI(request, db, now = Date.now()) {
   )
     return response({ error: 'origin' }, 403)
   const msg = await readMessage(request).catch(() => null)
-  if (!msg || !validKey(msg.session)) return invalid()
+  const room = msg?.op === 'create' ? freshToken() : msg?.room
+  const identity = await identify(room, msg?.session)
+  if (!identity) return invalid()
+  return roomCommand(msg, db, identity, now, began, room)
+}
+
+export async function identify(room, session) {
+  if (!validKey(room) || !validKey(session)) return null
+  const [id, member] = await Promise.all([digest(room), digest(room + '|' + session)])
+  return { id, member }
+}
+
+// Only the HTTP entrance can create or claim seats. An authenticated socket
+// passes its own bound digests here, never an identity from an action packet.
+export async function roomCommand(msg, db, { id, member }, now = Date.now(), began = Date.now(), room) {
   const { op, sequence, pose, nickname = '', theatre = 0 } = msg
   if (theatre !== scope(theatre)) return invalid()
-  const room = op === 'create' ? freshToken() : msg.room
   if (
-    !validKey(room) ||
+    (!room && (op === 'create' || op === 'join')) ||
     ![
       'create',
       'join',
@@ -225,7 +238,6 @@ export async function roomAPI(request, db, now = Date.now()) {
     ].includes(op)
   )
     return invalid()
-  const [id, member] = await Promise.all([digest(room), digest(room + '|' + msg.session)])
   const sql = (s, ...values) => db.prepare(s).bind(...values)
   if (op === 'duel') return response(await duelRequest(sql, id, member, msg, now, now - silence))
   if (['mahjong', 'poker', 'estate', 'council'].includes(op))
@@ -543,6 +555,7 @@ export async function roomAPI(request, db, now = Date.now()) {
     yellow,
     serverMs: Math.max(0, Date.now() - began),
     room: op === 'create' ? room : undefined,
+    channel: op !== 'sync' ? id : undefined,
     match: {
       round,
       night: loot.night ? loot : null,

@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { launchGameBrowser } from './browser.js'
 import { preview } from '../online/preview.js'
+import { control, traffic, waitPacket } from './roomTraffic.js'
 
-export async function withFriends(startKey, play) {
+export async function withFriends(startKey, play, { intercept = false } = {}) {
   const server = process.env.CAMPUS_URL ? null : await preview()
   const origin = server?.origin ?? new URL(process.env.CAMPUS_URL).origin
   const browser = await launchGameBrowser()
@@ -29,32 +30,27 @@ export async function withFriends(startKey, play) {
       if (/WebGLRenderer: Context/.test(m.text())) console.log(side, m.text().slice(0, 100))
       if (/Context Lost|Shader Error/.test(m.text())) errors.push(side + ' ' + m.text().slice(0, 100))
     })
+    traffic(p)
+    if (intercept && server) await control(p)
     if ((process.env.STREET_LATENCY || process.env.RIDE_LATENCY) && server) {
       const delay = touch ? 300 : 130
-      await p.route('**/api/room', async (route) => {
-        if (route.request().postDataJSON()?.op !== 'sync') return route.continue()
-        try {
-          await p.waitForTimeout(delay)
-          const response = await route.fetch()
-          await p.waitForTimeout(delay)
-          await route.fulfill({ response })
-        } catch (e) {
-          if (!p.isClosed()) throw e
-        }
-      })
+      const wire = await control(p)
+      wire.delay = (data) => (data.op === 'sync' ? delay : 0)
     }
     return p
   }
   async function wait(p, check) {
-    const r = await p.waitForResponse(async (res) => {
-      if (!res.url().endsWith('/api/room') || !res.ok()) return false
-      const reply = await res.json().catch(() => null)
-      if (reply?.players?.length !== 2) return false
-      const self = reply.players.find((u) => u.id === reply.self)
-      const other = reply.players.find((u) => u.id !== reply.self)
-      return check(self, other)
-    })
-    return (await r.json()).players
+    const r = await waitPacket(
+      p,
+      (reply) => {
+        if (reply?.players?.length !== 2) return false
+        const self = reply.players.find((u) => u.id === reply.self)
+        const other = reply.players.find((u) => u.id !== reply.self)
+        return check(self, other)
+      },
+      ['reply', 'motion'],
+    )
+    return r.players
   }
   let host, guest
   try {
@@ -71,6 +67,11 @@ export async function withFriends(startKey, play) {
     guest = await user(true)
     await guest.goto(invite)
     await guest.locator('#onlineLabel').filter({ hasText: '同游 2 人' }).waitFor()
+    for (const p of [host, guest])
+      await p
+        .locator('#roomTiming')
+        .filter({ hasText: /WebSocket/ })
+        .waitFor({ state: 'attached' })
     await play({ host, guest, wait, photo })
     for (const p of [host, guest]) assert.ok(p.url() === invite, '留在同一个邀请房间')
     assert.deepEqual(errors, [])

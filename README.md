@@ -122,7 +122,9 @@ npm run dev
 
 手机上按住「加速」就能直接向前加速，另一只手可控制方向。按住前进或加速的同时按「减速」能刹停。松开前进和加速后，单按「减速」可以倒车。
 
-**联机延迟**　进入房间后按 **J**，可查看本机最近一次同步往返耗时、最近 10 次前台同步的平均值和最高值，以及本次服务端处理耗时。往返包含浏览器调度、网络传输和服务端处理。两位玩家可以在同一时段分别查看，再比较换用手机热点前后的变化。
+**联机延迟**　进入房间后按 **J**，可以看到当前使用的连接。WebSocket 往返测量本机到房间服务的来回时间，同步往返还包括玩法校验和数据库处理。面板显示最近 10 次前台同步的平均值和最高值，切换连接后重新统计。两位玩家可以在同一时段分别查看。
+
+好友移动时，位置、朝向、车速与飞行姿态每秒最多推送 20 次，静止时停止发送重复位置。网络不支持长连接或中途断开时，面板会显示「HTTP 回退」，游戏会自动重试 WebSocket。短暂断线后沿用原来的席位，无需重新分享链接。
 
 **房主与开局**　按 J 查看当前房主。只有房主能开局，其他人报名后会看到等待提示。允许浏览器使用会话存储时，在同一标签页刷新可保留身份和候场中的逃亡报名。房主主动退出时立即交接，断线或关页约 24 秒后由在线玩家接任。房间内无人时，下一位加入者成为房主。
 
@@ -399,6 +401,7 @@ npm run build
 
 ```sh
 npm run test:online
+npm run test:socket
 npm run test:equipment
 npm run test:ride
 npm run test:mecha
@@ -414,6 +417,19 @@ npm run online
 ```
 
 打开[本机联机预览](http://127.0.0.1:5174)，可以在第二个窗口验证邀请。构建生成 Worker 和数据库迁移文件，不会自动部署。升级已有联机服务时先按顺序应用未执行的迁移，直至 [0015_yellow.sql](online/drizzle/0015_yellow.sql)，再更新 Worker 和网页。新版本的普通房间同步也会读取新增的两列，请先确认目标站数据库已迁移。
+
+**实时联机**　创建、加入和关闭页面时的离开通知沿用同源 HTTP。入座后浏览器连接 `/api/room/ws`，邀请和个人凭据在连接内校验，网址不携带密钥。每个房间由独立的 Cloudflare Durable Object 转发移动。同步、对战和牌桌请求走这条连接，沿用 D1 的席位、序号和玩法校验。每人只收到自己的完整回包。普通移动帧不写数据库，装备、房主、比赛和解谜以服务端状态为准。
+
+`npm run test:socket` 会检查跨站拒绝、房间权限、移动推送、重复连接接管和副驾跟随，再用双端浏览器给完整同步增加约 600 毫秒往返延迟，单独切断长连接后检查回退与恢复。指定 `CAMPUS_URL` 时用一次性邀请房间验证目标站，不注入延迟或断线。
+
+**亚太部署**　`npm run build:online` 生成 `dist/online/apac.toml`。首次部署前用 `npx wrangler d1 info sysu-east-campus-db-apac --json` 核对现有亚太库，将其 UUID 作为环境变量 `APAC_D1_ID` 传给构建命令。后续构建沿用该配置里的 UUID。全零 UUID 仅用于本地模拟。核对 Worker 为 `sysu-east-campus-apac`、`DB` 为 `sysu-east-campus-db-apac`、`ROOMS` 为 `CampusRoom`，再执行迁移检查与试部署。
+
+```sh
+npx wrangler d1 migrations list sysu-east-campus-db-apac --remote --config dist/online/apac.toml
+npx wrangler deploy --dry-run --config dist/online/apac.toml
+```
+
+首发随 Worker 注册 `campus-room-v1` 的 SQLite Durable Object 类，不需要新建 D1 库。房间空闲时可休眠，服务端通过连接附加信息恢复身份。免费方案仍有每日请求、运行时长和数据库用量限制，详见 [Durable Objects 计费](https://developers.cloudflare.com/durable-objects/platform/pricing/) 和 [D1 计费](https://developers.cloudflare.com/d1/platform/pricing/)。
 
 `npm run test:equipment` 检查投掷轨迹、烟幕视线和护甲，用电脑与模拟触屏客户端在本机同一房间测试。设置 `CAMPUS_URL` 时保留随机出生点，仅通过玩家正常操作检查公网同步。
 

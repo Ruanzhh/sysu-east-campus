@@ -639,6 +639,14 @@ test('黄屋 · 自愿入卷、并发记录、断线补取、旁批隔离和重�
   const filed = await read(b, note)
   assert.deepEqual(filed.board.answers, { door: [], bed: [] })
   assert.equal(filed.board.notes.length, 1)
+  const replay = await send({
+    ...b,
+    op: 'sync',
+    sequence: b.sequence,
+    yellow: { at: 'home', rev: -1, action: note },
+  })
+  assert.equal(replay.yellow.ack, 'ok')
+  assert.deepEqual(replay.yellow.board, filed.board)
   assert.deepEqual((await read(b, note)).board, filed.board)
   assert.equal((await sync(a, { at: 'bed', rev: filed.board.rev })).yellow.board, undefined)
   assert.equal((await sync(c)).yellow, undefined)

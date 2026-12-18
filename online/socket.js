@@ -1,0 +1,192 @@
+import { identify, roomCommand, silence, validPose } from './room.js'
+import { speedLimit } from '../src/supplies.js'
+import { sameBody, socketProtocol } from '../src/room-protocol.js'
+
+const encoder = new TextEncoder()
+export function socketChannel(request) {
+  const url = new URL(request.url)
+  const protocol = request.headers.get('Sec-WebSocket-Protocol') || ''
+  if (
+    request.method !== 'GET' ||
+    url.pathname !== '/api/room/ws' ||
+    request.headers.get('Origin') !== url.origin ||
+    request.headers.get('Sec-Fetch-Site') === 'cross-site' ||
+    request.headers.get('Upgrade')?.toLowerCase() !== 'websocket' ||
+    !protocol.startsWith(socketProtocol)
+  )
+    return null
+  const channel = protocol.slice(socketProtocol.length)
+  return /^[0-9a-f]{64}$/.test(channel) ? channel : null
+}
+
+// The subprotocol only identifies a shard. The invitation and private session
+// travel once, inside the encrypted connection, never in the URL or a roster.
+async function authenticate(db, channel, room, session) {
+  const identity = await identify(room, session)
+  if (identity?.id !== channel) return
+  const { results } = await db
+    .prepare(
+      'SELECT p.updated,r.expires FROM players p JOIN rooms r ON p.room=r.id WHERE p.room=? AND p.member=?',
+    )
+    .bind(channel, identity.member)
+    .all()
+  const seat = results[0]
+  if (!seat || Math.min(seat.updated + silence, seat.expires) <= Date.now()) return
+  return { ...identity, expires: seat.expires, until: seat.updated + silence }
+}
+
+function live(state, now) {
+  return state?.until > now && state.expires > now
+}
+
+function send(ws, packet) {
+  if (ws.readyState !== 1) return
+  try {
+    ws.send(JSON.stringify(packet))
+  } catch {
+    ws.close(1011, 'connection')
+  }
+}
+
+// Only the transform is replaceable. Seats, outfits, vehicle changes, combat
+// and match results must first have been confirmed by the room transaction.
+function canMove(state, pose) {
+  const base = state.pose
+  if (!base || !validPose(pose) || !sameBody(base, pose)) return false
+  if (state.round && pose[4]) {
+    if (pose[11] || Math.abs(pose[3]) > speedLimit[pose[4] === 2 ? 'car' : 'bike']) return false
+  }
+  return true
+}
+
+function snapshot(state, reply) {
+  const p = reply.players.find((u) => u.id === reply.self)
+  const { round, paused } = reply.match
+  state.until = p.tick + silence
+  state.round = p.playing ? round : 0
+  state.pose = p.driver || p.ghost || p.down || (p.playing && paused) ? null : p.pose
+  // A receiver pulls its own view on significant events. Never forward one
+  // player's private loot, hand, clue or personalized match data to another.
+  const changed = JSON.stringify([
+    p.name,
+    p.ready,
+    p.nightReady,
+    p.playing,
+    p.ghost,
+    p.driver,
+    p.trip,
+    p.pose[4],
+    p.pose[6],
+    p.pose[11],
+    !p.pose[4] && p.pose[7],
+    p.fight?.hp,
+    p.fight?.action,
+    p.fight?.receipt?.at,
+    p.strike?.at,
+    round,
+    paused,
+    reply.theatre,
+    reply.circuit?.phase,
+  ])
+  const notify = state.changes !== undefined && state.changes !== changed
+  state.changes = changed
+  return notify
+}
+
+// Each instance has a single room's sockets. Only identity and permissions
+// need to survive hibernation. Motion never writes D1 or Durable Object SQL.
+export class RoomHub {
+  constructor(db, sockets) {
+    this.db = db
+    this.sockets = sockets
+    this.lastMotion = new WeakMap()
+    this.pending = new WeakMap()
+  }
+  peers(sender, visit) {
+    const now = Date.now()
+    for (const ws of this.sockets()) {
+      if (ws === sender || ws.readyState !== 1) continue
+      const state = ws.deserializeAttachment()
+      if (live(state, now)) visit(ws, state)
+    }
+  }
+  refresh(sender) {
+    this.peers(sender, (ws) => send(ws, ['refresh']))
+  }
+  async message(ws, raw) {
+    if (typeof raw !== 'string' || raw.length > 1024 || encoder.encode(raw).length > 1024)
+      return ws.close(1009, 'size')
+    let packet
+    try {
+      packet = JSON.parse(raw)
+    } catch {}
+    if (!Array.isArray(packet)) return ws.close(1008, 'invalid')
+    const [key, data] = packet
+    const state = ws.deserializeAttachment()
+    if (state?.channel) {
+      if (key !== 'auth' || this.pending.has(ws)) return ws.close(1008, 'auth')
+      this.pending.set(ws, 1)
+      const member = await authenticate(this.db, state.channel, data, packet[2])
+      if (!member) return ws.close(1008, 'auth')
+      if (ws.readyState !== 1) return
+      this.pending.delete(ws)
+      ws.serializeAttachment(member)
+      this.peers(ws, (other, peer) => {
+        if (peer.member === member.member) other.close(4001, 'replaced')
+        else send(other, ['refresh'])
+      })
+      return send(ws, ['ready'])
+    }
+    const now = Date.now()
+    if (!live(state, now)) return ws.close(4002, 'expired')
+    if (key === 'move') {
+      if (!canMove(state, data) || now - (this.lastMotion.get(ws) || 0) < 35) return
+      this.lastMotion.set(ws, now)
+      const event = ['move', state.member.slice(0, 16), now, data]
+      this.peers(ws, (other, peer) => {
+        if (peer.round === state.round && !(other.bufferedAmount > 8192)) send(other, event)
+      })
+      return
+    }
+    if (key === 'ping') return send(ws, ['pong'])
+    if (
+      !Number.isSafeInteger(key) ||
+      key <= 0 ||
+      !data ||
+      typeof data.op !== 'string' ||
+      encoder.encode(JSON.stringify(data)).length > 768
+    )
+      return ws.close(1008, 'invalid')
+    const count = this.pending.get(ws) || 0
+    if (count >= 4) return ws.close(1008, 'busy')
+    this.pending.set(ws, count + 1)
+    try {
+      const response = await roomCommand(data, this.db, state, now)
+      const body = await response.json()
+      if (response.ok && data.op === 'sync' && ws.readyState === 1) {
+        const notify = snapshot(state, body)
+        ws.serializeAttachment(state)
+        const connected = new Set([body.self])
+        this.peers(ws, (other, peer) => {
+          connected.add(peer.member.slice(0, 16))
+          if (notify || data.yellow?.action) send(other, ['refresh'])
+        })
+        // A client without a socket still relies on frequent committed poses.
+        body.streaming = body.players.every((u) => connected.has(u.id))
+      } else if (response.ok && data.op === 'duel' && data.cmd !== 'keys') {
+        this.refresh(ws)
+      }
+      send(ws, [key, response.status, body])
+      if (response.ok && data.op === 'close') {
+        this.peers(ws, (other) => other.close(4003, 'closed'))
+        ws.close(1000, 'closed')
+      } else if ((response.ok && data.op === 'leave') || ['rejoin', 'expired'].includes(body.error)) {
+        ws.close(4002, 'expired')
+      }
+    } catch {
+      send(ws, [key, 503, { error: 'unavailable' }])
+    } finally {
+      this.pending.set(ws, this.pending.get(ws) - 1)
+    }
+  }
+}

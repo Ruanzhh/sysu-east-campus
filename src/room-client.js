@@ -1,6 +1,7 @@
 import { roomTiming, activePeriod, nextDelay } from './roomTiming.js'
 import { tableAt } from './venues.js'
-import { freshToken } from './room-protocol.js'
+import { freshToken, sameBody } from './room-protocol.js'
+import { roomSocket } from './room-socket.js'
 
 const endpoint = '/api/room'
 const failures = {
@@ -11,7 +12,7 @@ const failures = {
   origin: '请在游戏原网页打开邀请链接。',
 }
 
-async function request(data) {
+async function post(data) {
   const res = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -25,8 +26,8 @@ async function request(data) {
   return reply
 }
 
-// Cap the send rate and keep at most one exchange in flight. If the connection
-// stalls we always send the latest pose, never a queue of out-of-date frames.
+// Keep at most one authoritative exchange in flight. Independent push frames
+// need no database round trip, so a slow snapshot never stalls movement.
 export function connectRoom({
   room,
   name,
@@ -37,6 +38,7 @@ export function connectRoom({
   circuit,
   theatre,
   ready,
+  motion,
   status,
   stopped,
 }) {
@@ -50,8 +52,18 @@ export function connectRoom({
     sessionStorage.removeItem(slot)
     if (room && saved?.room === room && /^[0-9a-f]{32}$/.test(saved.session)) session = saved.session
   } catch {}
-  const measure = roomTiming()
-  let confirmedTable
+  let measure = roomTiming()
+  let confirmedTable,
+    socket,
+    viaSocket,
+    lastPose,
+    lastMotion = 0,
+    streaming = false
+  const changed = (p, old) => !old || p.length !== old.length || p.some((v, i) => v !== old[i])
+  function request(data) {
+    if (socket?.ready) return socket.request(data)
+    return post({ ...data, session, room })
+  }
   async function table(op, cmd) {
     if (!enrolled || ended) throw Error('expired')
     if (cmd.rev == null && confirmedTable !== op) {
@@ -62,7 +74,7 @@ export function connectRoom({
       }
       if (confirmedTable !== op) return { error: 'venue' }
     }
-    return request({ ...cmd, ...message(op) })
+    return request({ ...cmd, op })
   }
   let urgent = false
   let sequence = 0,
@@ -77,10 +89,16 @@ export function connectRoom({
     previous = null,
     shared = 0,
     group = 1
-  const message = (op) => ({ op, session, room })
+  function wake(immediate = false) {
+    if (busy) urgent = true
+    else if (immediate) {
+      clearTimeout(timer)
+      exchange()
+    } else schedule(0)
+  }
   function forget() {
     if (!room) return
-    const body = JSON.stringify(message('leave'))
+    const body = JSON.stringify({ op: 'leave', session, room })
     // A keepalive request can complete while the tab is unloading.
     fetch(endpoint, {
       method: 'POST',
@@ -93,6 +111,7 @@ export function connectRoom({
     if (ended) return
     ended = true
     clearTimeout(timer)
+    socket?.close()
     if (leave) forget()
     stopped(reason)
   }
@@ -112,8 +131,8 @@ export function connectRoom({
       const trip = travel?.()
       const race = op === 'sync' ? circuit?.() : undefined
       const yellow = op === 'sync' ? theatre?.yellow?.message() : undefined
-      const reply = await request({
-        ...message(op),
+      const packet = {
+        op,
         nickname: name,
         pose: previous,
         ...trip,
@@ -123,7 +142,18 @@ export function connectRoom({
         fight: op === 'sync' ? fighting() : null,
         ...(op === 'sync' && completed & ~shared ? { theatre: completed } : {}),
         sequence: ++sequence,
-      })
+      }
+      let ws = !!socket?.ready
+      let reply
+      try {
+        reply = await request(packet)
+      } catch (e) {
+        // A sync is guarded by its sequence even when the acknowledgement is
+        // lost. Never replay unsequenced actions such as table or duel commands.
+        if (ended || op !== 'sync' || e.message !== 'socket') throw e
+        ws = false
+        reply = await post({ ...packet, room, session })
+      }
       if (reply.room) room = reply.room
       if (ended) {
         if (!suspended && op !== 'sync') forget()
@@ -134,6 +164,20 @@ export function connectRoom({
       const now = performance.now()
       const players = reply.players
       group = players.length
+      if (reply.channel && typeof WebSocket !== 'undefined' && !socket) {
+        socket = roomSocket({ channel: reply.channel, room, session, wake, motion, stop })
+      }
+      if (ws !== viaSocket) {
+        viaSocket = ws
+        lastPose = null
+        measure = roomTiming()
+      }
+      streaming = ws && reply.streaming
+      const realtime = !!(
+        race ||
+        (reply.match?.round && !reply.match.paused) ||
+        players.some((p) => p.strike || p.fight?.action)
+      )
       // Walking now always carries health. Idle friends on opposite sides of
       // campus should still use the slower refresh rate.
       if (
@@ -158,9 +202,20 @@ export function connectRoom({
       theatre?.sync(shared, initial)
       if (yellow) theatre.yellow.sync(reply, yellow)
       const timing = op === 'sync' && !document.hidden ? measure(now - sentAt, reply.serverMs) : null
+      if (timing) {
+        timing.transport = ws ? 'WebSocket' : 'HTTP'
+        timing.ping = ws ? socket.latency : undefined
+      }
       ready(reply, room, initial, trip?.ride, timing, race)
       initial = false
-      const delay = nextDelay(document.hidden, group, now < activeUntil, performance.now() - sentAt)
+      const delay = nextDelay(
+        document.hidden,
+        group,
+        now < activeUntil,
+        performance.now() - sentAt,
+        streaming,
+        realtime,
+      )
       // A hit or a receipt can be queued during this exchange. Flush it
       // before the next expensive WebGL frame, keeping one request in flight.
       if (urgent) queueMicrotask(exchange)
@@ -169,6 +224,8 @@ export function connectRoom({
     } catch (e) {
       if (ended) return
       if (e.message === 'rejoin') {
+        socket?.close()
+        socket = null
         enrolled = false
         schedule(100)
       } else if (failures[e.message] || op === 'create') {
@@ -197,7 +254,7 @@ export function connectRoom({
     },
     async duel(cmd) {
       if (!enrolled || ended) throw Error('expired')
-      return request({ ...cmd, ...message('duel') })
+      return request({ ...cmd, op: 'duel' })
     },
     club: (kind, cmd) => table(kind, cmd),
     poker: (cmd) => table('poker', cmd),
@@ -206,36 +263,36 @@ export function connectRoom({
       name = value
       if (!busy) schedule(0)
     },
-    wake(immediate = false) {
-      if (busy) urgent = true
-      else if (immediate) {
-        clearTimeout(timer)
-        exchange()
-      } else schedule(0)
-    },
+    wake,
     async close() {
       if (!enrolled || ended) return
-      await request(message('close'))
+      await request({ op: 'close' })
       stop('房间已结束，原邀请链接已失效。', false)
     },
     step(now) {
-      if (
-        ended ||
-        busy ||
-        failuresInRow ||
-        !enrolled ||
-        group < 2 ||
-        document.hidden ||
-        now - sentAt < activePeriod ||
-        now < activeUntil
-      )
-        return
+      if (ended || failuresInRow || !enrolled || group < 2 || document.hidden) return
+      if (socket?.ready) {
+        if (now - lastMotion < 50) return
+        lastMotion = now
+        const p = sample()
+        if (changed(p, lastPose)) {
+          if (socket.move(p)) lastPose = p
+        }
+        // A new vehicle/outfit, dismount or case event needs a prompt
+        // authoritative update before peers can apply subsequent poses.
+        if (streaming) {
+          if (
+            !busy &&
+            now - sentAt >= activePeriod &&
+            (theatre?.progress() & ~shared || !sameBody(previous, p))
+          )
+            exchange()
+          return
+        }
+      }
+      if (busy || now - sentAt < activePeriod || now < activeUntil) return
       const p = sample()
-      if (
-        theatre?.progress() & ~shared ||
-        p.length !== previous.length ||
-        p.some((v, i) => v !== previous[i])
-      ) {
+      if (theatre?.progress() & ~shared || changed(p, previous)) {
         activeUntil = now + 550
         exchange()
       }
