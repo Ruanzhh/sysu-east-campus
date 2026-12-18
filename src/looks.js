@@ -5,6 +5,8 @@ export const looks = [
   { id: 2, key: 'qian', name: '谦', style: 7 },
   { id: 3, key: 'hai', name: '海', style: 8 },
   { id: 4, key: 'qiang', name: '强', style: 9 },
+  { id: 5, key: 'dong', name: '栋', style: 10 },
+  { id: 6, key: 'xin', name: '鑫', style: 11 },
 ]
 export const lookFor = (id) => looks.find((item) => item.id === id) ?? looks[0]
 

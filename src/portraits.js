@@ -6,7 +6,9 @@ const bead = new T.SphereGeometry(1, 10, 8)
 // Build in portrait coordinates, then fit to the head joint before skinning.
 export function portrait(parent, index, skin, ride) {
   const qian = index === 7,
-    hai = index === 8
+    hai = index === 8,
+    dong = index === 10,
+    xin = index === 11
   const first = parent.children.length
   function add(g, c) {
     return mesh(g, c, 0, 0, 0, 1, 1, 1, 0, 0, 0, parent)
@@ -25,8 +27,8 @@ export function portrait(parent, index, skin, ride) {
     )
   }
   function surface(c, n, m, f, direction = 1) {
-    n = Math.max(5, Math.round(n * (index === 9 ? 0.85 : 0.46)))
-    m = Math.max(4, Math.round(m * (index === 9 ? 0.8 : 0.4)))
+    n = Math.max(5, Math.round(n * (index >= 9 ? 0.85 : 0.46)))
+    m = Math.max(4, Math.round(m * (index >= 9 ? 0.8 : 0.4)))
     const g = new T.PlaneGeometry(1, 1, n, m),
       a = g.attributes.position
     for (let j = 0; j <= m; j++)
@@ -77,6 +79,16 @@ export function portrait(parent, index, skin, ride) {
           [1.3, 0.664, 0.661, -0.797],
           [1.54, 0.001, 0, -0.01],
         ]
+  // Width and forward projection from chin to temples, in portrait coordinates.
+  if (dong || xin) {
+    const widths = dong
+      ? [0.01, 0.253, 0.481, 0.699, 0.872, 0.975, 0.99, 0.977, 0.916, 0.664, 0.001]
+      : [0.01, 0.211, 0.405, 0.583, 0.746, 0.925, 0.968, 0.991, 0.944, 0.695, 0.001]
+    rings.forEach((ring, i) => {
+      ring[1] = widths[i]
+      if (i < 5) ring[2] += dong ? -0.022 : 0.032
+    })
+  }
   function section(y) {
     let j = 1
     while (j < rings.length - 1 && rings[j][0] < y) j++
@@ -99,6 +111,15 @@ export function portrait(parent, index, skin, ride) {
   function relief(x, y) {
     x = abs(x)
     const b = (a, h, w, d) => exp(-(((x - a) / w) ** 2 + ((y - h) / d) ** 2))
+    if (dong || xin)
+      return (
+        cheek() +
+        (xin ? 0.193 : 0.163) * b(0, -0.1, 0.129, 0.39) +
+        (dong ? 0.216 : 0.253) * b(0, -0.355, dong ? 0.157 : 0.134, 0.133) +
+        0.102 * b(0.166, -0.382, 0.094, 0.082) -
+        0.048 * b(0.152, -0.431, 0.07, 0.029) +
+        (xin ? 0.048 : 0.022) * b(0.58, -0.32, 0.24, 0.18)
+      )
     if (hai)
       return (
         0.203 * b(0, -0.07, 0.119, 0.39) +
@@ -172,8 +193,18 @@ export function portrait(parent, index, skin, ride) {
     const eye = (u, v) => {
       const x = s * ((hai ? 0.196 : qian ? 0.233 : 0.222) + 0.421 * u),
         y =
-          (hai ? 0.099 - 0.035 * u : qian ? 0.079 + 0.024 * u : 0.063 + 0.048 * u) +
-          sin(P * u) ** 0.79 * ((hai ? -0.05 : -0.059) + (hai ? 0.116 : qian ? 0.119 : 0.165) * v)
+          (dong
+            ? 0.078 + 0.025 * u
+            : xin
+              ? 0.094 - 0.017 * u
+              : hai
+                ? 0.099 - 0.035 * u
+                : qian
+                  ? 0.079 + 0.024 * u
+                  : 0.063 + 0.048 * u) +
+          sin(P * u) ** 0.79 *
+            ((hai ? -0.05 : -0.059) +
+              (dong ? 0.135 : xin ? 0.104 : hai ? 0.116 : qian ? 0.119 : 0.165) * v)
       return [x, y, depth(x, y) + 0.006 + sin(P * u) * (0.031 + 0.012 * sin(P * v))]
     }
     surface(0xffead1, 36, 10, eye, s)
@@ -212,6 +243,15 @@ export function portrait(parent, index, skin, ride) {
       34,
       6,
       (u, v) => {
+        if (dong || xin) {
+          const x = s * (0.185 + 0.528 * u),
+            y =
+              (dong ? 0.357 : 0.312) +
+              0.05 * sin(P * u) +
+              (dong ? -0.026 : 0.025) * u +
+              (0.011 + (dong ? 0.093 : 0.065) * sin(P * u) ** 0.68) * (v - 0.5)
+          return [x, y, depth(x, y) + 0.012]
+        }
         if (hai) {
           const x = s * (0.182 + 0.47 * u),
             y = 0.315 + 0.061 * sin(u * P) - 0.026 * u + (0.012 + 0.086 * sin(P * u) ** 0.66) * (v - 0.5)
@@ -227,6 +267,12 @@ export function portrait(parent, index, skin, ride) {
     )
   }
   function mouth(u) {
+    if (dong || xin) {
+      const t = 2 * u - 1,
+        x = (xin ? 0.414 : 0.352) * t,
+        y = -0.693 + (xin ? 0.111 : 0.041) * t * t + 0.014 * t + 0.007 * cos(2 * P * t)
+      return [x, y, depth(x, y) + 0.022]
+    }
     if (hai) {
       const t = 2 * u - 1,
         x = 0.319 * t,
@@ -242,6 +288,19 @@ export function portrait(parent, index, skin, ride) {
         0.008 * cos(2 * P * t) * sin(P * u)
     return [x, y, depth(x, y) + 0.024]
   }
+  const gap = (u) => (xin ? 0.119 : dong ? 0.036 : 0) * sin(P * u) ** 0.82
+  if (dong || xin) {
+    surface(0x57272a, 44, 10, (u, v) => {
+      let [x, y] = mouth(u)
+      y += gap(u) * (v - 0.5)
+      return [x, y, depth(x, y) + 0.02]
+    })
+    surface(0xfff2df, 42, 8, (u, v) => {
+      let [x, y] = mouth(0.12 + 0.76 * u)
+      y += gap(0.12 + 0.76 * u) * (0.47 - (xin ? 0.59 : 0.42) * (1 - v) * sin(P * u) ** 0.45)
+      return [x, y, depth(x, y) + 0.025]
+    })
+  }
   for (const side of [-1, 1])
     surface(
       side > 0 ? 0x9e5547 : 0xbf7466,
@@ -249,22 +308,26 @@ export function portrait(parent, index, skin, ride) {
       12,
       (u, v) => {
         let [x, y] = mouth(u)
+        y += (side * gap(u)) / 2
         y +=
           side *
           v *
           (side > 0
-            ? (qian ? 0.042 : 0.068) + 0.018 * exp(-(((abs(x) - 0.09) / 0.063) ** 2))
-            : hai
-              ? 0.062
-              : qian
-                ? 0.074
-                : 0.102) *
+            ? (dong || xin ? 0.038 : qian ? 0.042 : 0.068) +
+              0.018 * exp(-(((abs(x) - 0.09) / 0.063) ** 2))
+            : dong || xin
+              ? 0.061
+              : hai
+                ? 0.062
+                : qian
+                  ? 0.074
+                  : 0.102) *
           sin(P * u) ** 0.71
         return [x, y, depth(x, y) + 0.005 + 0.019 * (1 - v) + 0.023 * sin(P * v) * sin(P * u)]
       },
       side,
     )
-  trace(0x6e392e, 0.008, mouth)
+  if (!dong && !xin) trace(0x6e392e, 0.008, mouth)
 
   if (hai) {
     for (const s of [-1, 1]) {
@@ -377,6 +440,30 @@ export function portrait(parent, index, skin, ride) {
         0.107,
       )
     }
+    if (dong || xin) {
+      // Cropped, broken fringe for Dong and a raised, swept crown for Xin.
+      for (let j = -14; j <= 14; j++) {
+        const x = j / 14,
+          h = x * x,
+          wave = 0.066 * sin(j * 4.6)
+        lock(
+          j % 3 ? hair : 0x22212a,
+          [
+            [0.42 * x, 1.57, -0.19],
+            [0.65 * x + (xin ? 0.14 : 0), 1.76 - 0.31 * h + wave, 0.39],
+            [0.83 * x, 1.35 - 0.32 * h, 0.875 - 0.37 * h],
+            [
+              0.94 * x + 0.029 * sin(j * 2),
+              (dong ? 0.703 : 1.086) - 0.23 * h + wave,
+              (dong ? 1.056 : 0.967) - 0.52 * h,
+            ],
+          ],
+          dong ? 0.098 : 0.114,
+          0.075,
+        )
+      }
+      return
+    }
     if (qian) {
       for (let j = -15; j <= 15; j++) {
         const x = j / 15
@@ -482,12 +569,52 @@ export function portrait(parent, index, skin, ride) {
       [0.111, 0.056, 1.286],
     ])
   }
+  if (dong || xin) {
+    const dark = dong ? 0x332a25 : 0x181822
+    for (const s of [-1, 1]) {
+      const edge = (t) => Math.sign(t) * abs(t) ** (dong ? 0.64 : 0.48)
+      const rim = (t) => {
+        const x = edge(cos(t)),
+          y = edge(sin(t))
+        return [
+          s * (0.451 + 0.368 * x + 0.021 * y),
+          0.02 + (dong ? 0.22 : 0.175) * y + 0.016 * x,
+          1.144 - 0.141 * x,
+        ]
+      }
+      for (const top of [true, false])
+        path(
+          top || xin ? dark : 0xbfae96,
+          top ? 0.02 : 0.011,
+          Array.from({ length: 33 }, (_, i) => rim((top ? 0 : P) + (P * i) / 32)),
+          44,
+        )
+      path(dark, 0.019, [
+        rim(0.35),
+        [s * 0.936, 0.135, 0.915],
+        [s * 1.039, 0.127, 0.43],
+        [s * 1.046, 0.099, 0],
+      ])
+    }
+    path(dark, 0.018, [
+      [-0.092, 0.079, 1.285],
+      [0, 0.112, 1.301],
+      [0.092, 0.079, 1.285],
+    ])
+  }
   hairStyle()
   const scale = 0.106
   const matrix = new T.Matrix4().compose(
     V(0, 0.124, 0.009),
-    new T.Quaternion().setFromAxisAngle(V(0, 0, 1), ride ? 0 : hai ? -0.097 : qian ? 0.155 : -0.056),
-    V(hai ? 0.965 : qian ? 1 : 0.971, hai ? 1.047 : qian ? 1 : 1.113, 1).multiplyScalar(scale),
+    new T.Quaternion().setFromAxisAngle(
+      V(0, 0, 1),
+      ride ? 0 : dong ? 0.018 : xin ? -0.117 : hai ? -0.097 : qian ? 0.155 : -0.056,
+    ),
+    V(
+      xin ? 0.94 : hai ? 0.965 : qian ? 1 : 0.971,
+      dong ? 1.035 : hai ? 1.047 : qian ? 1 : 1.113,
+      1,
+    ).multiplyScalar(scale),
   )
   for (const child of parent.children.slice(first)) child.applyMatrix4(matrix)
 }

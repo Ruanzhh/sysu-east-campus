@@ -416,6 +416,8 @@ try {
     ['qian', 2],
     ['hai', 3],
     ['qiang', 4],
+    ['dong', 5],
+    ['xin', 6],
     ['default', 0],
   ]) {
     await a.locator('#looksBtn').click()
@@ -425,7 +427,7 @@ try {
     await waitPose(b, (pose) => (pose[6] ?? 0) === id)
   }
   await a.locator('#close').click()
-  log('切换谦、海、强、恢复默认形象及联机同步通过')
+  log('切换谦、海、强、栋、鑫、恢复默认形象及联机同步通过')
   await play(b)
   await b.locator('#onlineBtn').click()
   assert.equal(await b.locator('#endRoom').isVisible(), false)
