@@ -35,10 +35,4 @@ const route = [
   [780, 422],
   [730, 541],
 ].map(([u, w]) => ({ ...pt(u, w), name: '赛道' }))
-const quests = [
-  ['图书馆取书', '骑到馆前的金色光圈'],
-  ['公教楼交书', '绕过草坪，给同学送书'],
-  ['一饭开饭了', '骑车经隧道，出坡后左转去一饭'],
-]
-
-export { poi, route, quests }
+export { poi, route }

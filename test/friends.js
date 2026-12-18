@@ -1,20 +1,13 @@
 // Two normal game clients. Only use player controls and observe room replies.
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
-import { chromium } from 'playwright-core'
+import { launchGameBrowser } from './browser.js'
 import { preview } from '../online/preview.js'
 
 export async function withFriends(startKey, play) {
   const server = process.env.CAMPUS_URL ? null : await preview()
   const origin = server?.origin ?? new URL(process.env.CAMPUS_URL).origin
-  const browser = await chromium.launch({
-    args: [
-      '--enable-unsafe-swiftshader',
-      '--disable-background-timer-throttling',
-      '--disable-renderer-backgrounding',
-      '--disable-backgrounding-occluded-windows',
-    ],
-  })
+  const browser = await launchGameBrowser()
   const errors = []
   const shots = process.env.GAME_SHOTS
   async function photo(p, name) {

@@ -103,7 +103,7 @@ import { createEncounters } from './encounters.js'
 import { showInteraction } from './interactionHud.js'
 import { createTheatre } from './seventh.js'
 import { multiplayer } from './multiplayer.js'
-import { poi, route, quests } from './destinations.js'
+import { poi, route } from './destinations.js'
 import { createNavigator } from './navigation.js'
 import { garage, bankAt } from './gt.js'
 import { passengerView } from './gtModel.js'
@@ -154,15 +154,7 @@ let onDeck = false
 // A height hint distinguishes stacked floors and stairs at the same XZ.
 // Zero means outdoors, where the grade may itself be above sea level.
 let indoorY = 0
-const pathToGoal = () =>
-  findPath(
-    x,
-    z,
-    aim,
-    riding && nav < 0 && race < 0 && aim === poi[2] && state.step === 2,
-    riding,
-    onDeck,
-  )
+const pathToGoal = () => findPath(x, z, aim, riding, onDeck)
 function indoorHeight(x, z, near, margin = 0) {
   return z > W(840) ? diningHeight(x, z, margin, near) : schoolHeight(x, z, near, margin)
 }
@@ -270,17 +262,20 @@ function region() {
   return poi.reduce((a, b) => (dist(a) < dist(b) ? a : b)).name
 }
 
-let state = { step: 0, found: [], best: 0, sound: true },
-  storage = true
+const state = { found: [], best: 0, carBest: 0, sound: true }
+let storage = true
 try {
-  // Updated race checkpoints use the curved ramp and street crossing.
-  // Preserve old scores in their original key and carry progress forward.
+  // Keep discoveries and preferences from older saves. Only v3 scooter
+  // times used the current course. Retired story progress is never loaded.
   const current = localStorage.getItem('east_routes_v3')
   const prior = JSON.parse(
     current || localStorage.getItem('east_routes_v2') || localStorage.getItem('east_v1') || '{}',
   )
-  Object.assign(state, prior)
-  if (!current) state.best = 0
+  if (Array.isArray(prior?.found))
+    state.found = [...new Set(prior.found.filter((id) => Number.isInteger(id) && poi[id]))]
+  if (typeof prior?.sound === 'boolean') state.sound = prior.sound
+  if (current && Number.isFinite(prior?.best) && prior.best > 0) state.best = prior.best
+  if (Number.isFinite(prior?.carBest) && prior.carBest > 0) state.carBest = prior.carBest
 } catch {
   storage = false
 }
@@ -442,41 +437,24 @@ mesh(
 )
 const jewel = mesh(new T.OctahedronGeometry(1), gold, 0, 2.6, 0, 0.72, 1, 0.72, 0, 0, 0, marker)
 mesh(new T.RingGeometry(0.8, 0.93, 32), lite, 0, 2.6, 0, 1, 1, 1, 0, 0, 0, jewel)
-function next() {
-  aim = race >= 0 ? route[race] : poi[nav >= 0 ? nav : state.step < 3 ? state.step : -1]
-  if (!aim) aim = poi.filter((o) => !state.found.includes(o.id)).sort((a, b) => dist(a) - dist(b))[0]
+function updateRoute() {
+  aim = race >= 0 ? route[race] : poi[nav]
   marker.visible = !!aim
-  if (aim) marker.position.set(aim.x, roadHeight(aim.x, aim.z), aim.z)
-  $('tag').hidden = !aim
+  $('mission').hidden = $('tag').hidden = !aim
   $('count').textContent = state.found.length + ' / ' + poi.length
-  $('chapter').textContent =
-    race >= 0
-      ? (gt.active ? '跑车计时赛　' : '环校计时赛　') + race + ' / ' + (route.length - 1)
-      : nav >= 0
-        ? '自定义导航'
-        : state.step < 3
-          ? '校园跑腿　0' + (state.step + 1) + ' / 03'
-          : '自由漫游'
-  $('target').textContent =
-    race >= 0
-      ? race === 0
-        ? '驶入光圈发车'
-        : '下一个检查点'
-      : nav >= 0
-        ? aim.name
-        : state.step < 3
-          ? quests[state.step][0]
-          : aim
-            ? '打卡 · ' + aim.name
-            : '东校园全收集'
-  $('detail').textContent =
-    race >= 0
-      ? '准备出发'
-      : nav >= 0
-        ? '到达后继续校园任务'
-        : state.step < 3
-          ? quests[state.step][1]
-          : '按 M 选地点或挑战计时赛'
+  if (!aim) return
+
+  marker.position.set(aim.x, roadHeight(aim.x, aim.z), aim.z)
+  if (race >= 0) {
+    $('chapter').textContent =
+      (gt.active ? '跑车计时赛　' : '环校计时赛　') + race + ' / ' + (route.length - 1)
+    $('target').textContent = race === 0 ? '驶入光圈发车' : '下一个检查点'
+    $('detail').textContent = '准备出发'
+  } else {
+    $('chapter').textContent = '地标导航'
+    $('target').textContent = aim.name
+    $('detail').textContent = '可在地图中取消导航'
+  }
 }
 function check() {
   if (race >= 0) {
@@ -494,31 +472,28 @@ function check() {
       toast((best ? '个人新纪录　' : '完赛　') + elapsed.toFixed(2) + ' 秒')
       race = -1
     } else if (race === 1) toast('出发！')
-    next()
+    updateRoute()
     return
   }
-  for (const o of poi)
-    if (dist(o) < 4 || (o === poi[0] && atLockers(x, z))) {
-      let msg = ''
-      if (!state.found.includes(o.id)) {
-        state.found.push(o.id)
-        msg = '打卡成功 · ' + o.name
-      }
-      if (o.id === nav) {
-        nav = -1
-        msg = '抵达 · ' + o.name
-      }
-      if (o.id === state.step && state.step < 3) {
-        msg = ['拿到课本！去公教楼', '书送到了！去一饭吧', '跑腿完成！按 M 挑战环校计时赛'][state.step++]
-      }
-      if (msg) {
-        if (state.found.length === poi.length && msg.startsWith('打卡')) msg = '全部 12 个地标已打卡！'
-        ping(state.step === 3)
-        toast(msg)
-        save()
-        next()
-      }
+  for (const o of poi) {
+    if (dist(o) >= 4 && !(o === poi[0] && atLockers(x, z))) continue
+    const discovered = !state.found.includes(o.id)
+    const arrived = o.id === nav
+    if (!discovered && !arrived) continue
+    if (discovered) {
+      state.found.push(o.id)
+      save()
     }
+    if (arrived) nav = -1
+    const complete = discovered && state.found.length === poi.length
+    ping(complete)
+    toast(
+      complete
+        ? '全部 ' + poi.length + ' 个地标已打卡！'
+        : (discovered ? '打卡成功 · ' : '抵达 · ') + o.name,
+    )
+    updateRoute()
+  }
 }
 function collision(a, b, camH = 0, extra = 0, foot = indoorY) {
   if (onDeck) {
@@ -677,7 +652,7 @@ function home() {
   mount(true)
   gt.drive.charge = 1
   nav = race = -1
-  next()
+  updateRoute()
 }
 let tilt = 0,
   dragY = 0,
@@ -1075,7 +1050,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
       bike.visible = false
   }
   gl.render(scene, cam)
-  // Keep the north-side route off the entrance while the locker pickup is closer.
+  // The library's south lobby is a second check-in for the same landmark.
   const nearSouth = aim === poi[0] && abs(x) < 11 && z >= southRear && z < 110
   const underRoof = indoorY > 0 && (nearXiaoyuan(x, z) || inDiningRoom(x, z))
   const sideWindow = team?.car.inside && abs(lookOffset || orbit) > 0.72
@@ -1087,9 +1062,8 @@ function draw(now = performance.now(), dt = 1 / 60) {
     !!interaction.target ||
     close > 0.1 ||
     sideWindow
-  if (!team?.match.active && aim === poi[0] && state.step === 0 && nav < 0) {
-    $('detail').textContent = nearSouth ? '走到南门一楼预约书柜' : quests[0][1]
-  }
+  if (!team?.match.active && aim === poi[0])
+    $('detail').textContent = nearSouth ? '南门一楼预约书柜也可打卡' : '可在地图中取消导航'
   if (!team?.match.active && aim && !nearSouth && !underRoof) {
     const path = pathToGoal()
     let prev = { x, z },
@@ -1300,13 +1274,14 @@ function showMap(on) {
   street.release()
   if (!on && closet.open) closet.close()
   if (on) gt.silence()
+  const opening = on && !map
   map = on
   if (on) $('reticle').hidden = $('scope').hidden = true
   keys = {}
   drag = null
   $('shade').hidden = !on
   if (!on) return
-  for (const id of ['scenery', 'visit', 'reset', 'south', 'race', 'resume'])
+  for (const id of ['scenery', 'visit', 'reset', 'south', 'race'])
     $(id).disabled = !!team?.match.active || !!team?.car.busy
   for (const b of document.querySelectorAll('[data-venue]'))
     b.disabled = !!team?.match.active || !!team?.car.busy || !!team?.match.signed || race >= 0
@@ -1323,21 +1298,25 @@ function showMap(on) {
   $('progress').textContent =
     '已打卡 ' +
     state.found.length +
-    ' / 12　·　跑腿 ' +
-    state.step +
-    ' / 3' +
+    ' / ' +
+    poi.length +
     (state.best ? '　·　最佳 ' + state.best.toFixed(2) + ' 秒' : '') +
     (state.carBest ? '　·　跑车最佳 ' + state.carBest.toFixed(2) + ' 秒' : '')
-  $('race').textContent = gt.active ? '跑车环校计时赛' : '环校计时赛'
-  $('resume').textContent = race >= 0 ? '退出计时赛' : state.step === 3 ? '重玩跑腿任务' : '继续跑腿任务'
+  $('race').textContent = race >= 0 ? '重新开始计时赛' : gt.active ? '跑车环校计时赛' : '环校计时赛'
+  $('activeRoute').hidden = !aim || !!team?.match.active
+  if (!$('activeRoute').hidden) {
+    $('routeName').textContent = race >= 0 ? $('chapter').textContent : '前往 · ' + aim.name
+    if (opening) $('aside').scrollTop = 0
+  }
+  $('stopRoute').textContent = race >= 0 ? '退出计时赛' : '取消导航'
   $('sound').textContent = '游戏音效　' + (state.sound ? '开' : '关')
   if (!storage) $('progress').textContent += '　本次进度无法保存'
 }
 function select(id) {
-  race = -1
   if (team?.match.active) return showMap(false)
+  race = -1
   nav = id
-  next()
+  updateRoute()
   showMap(false)
 }
 $('chart').onclick = (e) => {
@@ -1360,16 +1339,10 @@ $('race').onclick = () => {
     gt.drive.charge = 1
     v = 0
   } else mount(true)
-  next()
+  updateRoute()
   showMap(false)
 }
-$('resume').onclick = () => {
-  if (state.step === 3 && race < 0) {
-    state.step = 0
-    save()
-  }
-  select(-1)
-}
+$('stopRoute').onclick = () => select(-1)
 $('reset').onclick = () => {
   home()
   showMap(false)
@@ -2133,6 +2106,7 @@ if (__ROOMS__) {
       $('scope').style.setProperty('--x', '50%')
       $('scope').style.setProperty('--y', '50%')
       saved = { x, z, yaw, riding, indoorY, onDeck, tilt, fuel, driving: gt.active }
+      $('mission').hidden = false
       document.body.classList.add('inMatch')
       document.body.classList.toggle('inBattle', !night)
       document.body.classList.toggle('nightWalk', night)
@@ -2193,7 +2167,7 @@ if (__ROOMS__) {
       mount(saved.riding)
       if (saved.driving) gt.enter(x, z, yaw)
       saved = null
-      next()
+      updateRoute()
       if (map) showMap(true)
     },
     models: { bike, brake },

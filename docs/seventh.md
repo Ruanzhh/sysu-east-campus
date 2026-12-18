@@ -30,7 +30,7 @@
 - [场景调度](../src/seventh.js)管理入口、摄像机、走位、键盘、暂存和夹页。[礼堂与暗门](../src/thirdRooms.js)使用三饭自己的局部坐标。[剧场布景](../src/seventhSet.js)在第一次入场时构建，退出后恢复校园灯光、碰撞和相机。
 - [剧本与提示](../src/seventhScript.js)提供正文。[规则](../src/seventhRules.js)包含进度前置关系、谜面和输入验证。[工作台](../src/seventhPlay.js)处理尝试和演出时序。[票根与仪器](../src/seventhProps.js)、[证物与舞台](../src/seventhObjects.js)和[样式](../src/seventh.css)负责近景。改动铭文时同步核对实物图案、声音抄本与提示。
 - [声音](../src/seventhSound.js)在本机用 Web Audio 合成。部分读白可以使用浏览器已有的本地普通话声线。录雨是剧情动作，不读取麦克风。
-- 单人存档用 localStorage 的 `east_seventh_v1`，与校园任务分开。若存储不可用，入口会提示本轮无法跨刷新保存。临时拖动、实时演出和摄像机姿态不保存。
+- 单人存档用 localStorage 的 `east_seventh_v1`，与校园打卡和计时赛分开。若存储不可用，入口会提示本轮无法跨刷新保存。临时拖动、实时演出和摄像机姿态不保存。
 - 组队用[房间协议](../src/room-client.js)传送已完成的主线步骤。[服务端](../online/room.js)只在已入房成员的新同步帧上合并进度，未完成的试摆留在本机。进入房间时暂存个人调查，离房恢复。房间内通关也解锁个人排练室。随服务端升级要应用[进度字段迁移](../online/drizzle/0001_theatre.sql)。
 
 ### 回归方法

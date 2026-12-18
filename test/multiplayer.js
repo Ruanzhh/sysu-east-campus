@@ -4,10 +4,9 @@ import { routeFor } from '../src/nightRules.js'
 import { puzzleFor } from '../src/nightPuzzles.js'
 import { solve } from './nightPuzzleMoves.js'
 import { strict as assert } from 'node:assert'
-import { chromium } from 'playwright-core'
+import { launchGameBrowser } from './browser.js'
 import { freshToken } from '../src/room-protocol.js'
 import { preview } from '../online/preview.js'
-import { existsSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 
 // Optional target is the actual deployed game. Use separate storage, session
@@ -15,20 +14,7 @@ import { mkdir } from 'node:fs/promises'
 const prod = process.env.CAMPUS_URL
 const server = prod ? null : await preview()
 const origin = server?.origin || new URL(prod).origin
-const browser = await chromium.launch({
-  // Use native Chrome on macOS for real-time WebGL interactions when available.
-  channel:
-    process.platform === 'darwin' &&
-    existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
-      ? 'chrome'
-      : undefined,
-  args: [
-    '--enable-unsafe-swiftshader',
-    '--disable-background-timer-throttling',
-    '--disable-renderer-backgrounding',
-    '--disable-backgrounding-occluded-windows',
-  ],
-})
+const browser = await launchGameBrowser()
 const errors = []
 const frames = new Map()
 const log = (...s) => console.log(...s)
@@ -130,6 +116,7 @@ try {
     await a.locator('#joinNight').click()
     await a.locator('#startNight').click()
     await a.locator('#matchHud').filter({ hasText: '调查麻将桌' }).waitFor()
+    await a.locator('#mission').filter({ hasText: '东校异闻录' }).waitFor()
     await a.locator('#caseNote').waitFor()
     await a.keyboard.press('Tab')
     await a.locator('#fieldBook[open]').waitFor()
@@ -195,6 +182,7 @@ try {
     await a.locator('#backToGame').click()
     await a.locator('#matchHud').waitFor({ state: 'hidden' })
     await a.locator('#fieldGuide').waitFor({ state: 'hidden' })
+    assert.equal(await a.locator('#mission').isVisible(), false)
     log('逃亡纸条、手册、任务清单、首次遭遇、手电、暂停与返回校园通过')
     // A scripted guest stands one metre away, facing the browser player.
     const room = new URL(invite).hash.slice(6),

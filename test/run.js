@@ -1,10 +1,10 @@
-import { chromium } from 'playwright-core'
+import { launchGameBrowser } from './browser.js'
 import { strict as assert } from 'node:assert'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { offlineHtml } from '../scripts/bundle.js'
 await mkdir('dist', { recursive: true })
-const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
+const browser = await launchGameBrowser()
 try {
   for (const test of [true, false]) {
     const file = test ? 'dist/scenarios.html' : 'dist/东校漫游.html'
@@ -47,8 +47,32 @@ try {
       })
     } else {
       await page.locator('#game canvas').waitFor()
+      async function checkRoaming() {
+        assert.equal(await page.locator('#mission').isVisible(), false)
+        assert.equal(await page.locator('#tag').isVisible(), false)
+      }
+      await checkRoaming()
       await page.keyboard.press('m')
       await page.locator('#panel').waitFor({ timeout: 5000 })
+      assert.equal(await page.locator('#list .sel').count(), 0)
+      assert.equal(await page.locator('#stopRoute').isVisible(), false)
+      assert.equal(await page.locator('#progress').textContent(), '已打卡 2 / 12')
+      await page.locator('#list button').filter({ hasText: '公共教学楼' }).click()
+      await page.locator('#mission').waitFor()
+      assert.equal(await page.locator('#target').textContent(), '公共教学楼')
+      await page.keyboard.press('m')
+      assert.equal(await page.locator('#routeName').textContent(), '前往 · 公共教学楼')
+      assert.equal(await page.locator('#stopRoute').textContent(), '取消导航')
+      await page.locator('#stopRoute').click()
+      await checkRoaming()
+      await page.keyboard.press('m')
+      await page.locator('#race').click()
+      await page.locator('#mission').waitFor()
+      await page.keyboard.press('m')
+      assert.equal(await page.locator('#stopRoute').textContent(), '退出计时赛')
+      await page.locator('#stopRoute').click()
+      await checkRoaming()
+      await page.keyboard.press('m')
       // Text, markers and block outlines can survive a cleared atlas.
       // Require actual water and lawn pixels in the rendered map as well.
       const layers = await page.locator('#chart').evaluate((canvas) => {
@@ -134,6 +158,34 @@ try {
       assert.equal(migrated[1].best, 0)
       assert.ok(migrated[1].found.includes(2) && migrated[1].found.includes(7))
       assert.equal(migrated[1].sound, false)
+      assert.equal('step' in migrated[1], false)
+      await page.evaluate(() =>
+        localStorage.setItem(
+          'east_routes_v3',
+          JSON.stringify({
+            step: 3,
+            found: [0, 1, 2, 7],
+            best: 184.32,
+            carBest: 112.78,
+            sound: false,
+          }),
+        ),
+      )
+      await page.reload()
+      await checkRoaming()
+      await page.keyboard.press('m')
+      assert.equal(
+        await page.locator('#progress').textContent(),
+        '已打卡 4 / 12　·　最佳 184.32 秒　·　跑车最佳 112.78 秒',
+      )
+      await page.locator('#sound').click()
+      await page.keyboard.press('m')
+      assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('east_routes_v3'))), {
+        found: [0, 1, 2, 7],
+        best: 184.32,
+        carBest: 112.78,
+        sound: true,
+      })
       const link = pathToFileURL(file).href + '#view='
       await page.goto(link + encodeURIComponent('贝岗村大街西段'))
       await page.locator('#place').filter({ hasText: '施工绕行' }).waitFor({ timeout: 5000 })

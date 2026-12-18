@@ -32,7 +32,14 @@ await withFriends('Shift+g', async ({ host, guest, wait, photo }) => {
   await guest.locator('#mapBtn').tap()
   for (const id of ['race', 'visit', 'reset'])
     assert.equal(await guest.locator('#' + id).isDisabled(), true)
-  await guest.locator('#close').tap()
+  // A passenger can still choose and dismiss a personal route without moving the car.
+  await guest.locator('#list button').filter({ hasText: '公共教学楼' }).tap()
+  await guest.locator('#mission').waitFor()
+  await guest.locator('#mapBtn').tap()
+  assert.equal(await guest.locator('#aside').evaluate((el) => el.scrollTop), 0)
+  await guest.locator('#stopRoute').tap()
+  assert.equal(await guest.locator('#mission').isVisible(), false)
+  await together()
   if (process.env.GAME_SHOTS) {
     await host.keyboard.down('q')
     for (let i = 0; i < 4; i++) await wait(host, paired)

@@ -24,7 +24,6 @@ export function createNavigator() {
     if (!grid[i]) continue
     const u = (i % cols) * stride,
       w = Math.floor(i / cols) * stride
-    if (w > 870 && w < 904 && u > 610 && u < 676) crossing[i] = 2
     if (onBridge(gx(i), gz(i), 1.73)) crossing[i] = 3
     if (w > 899 && w < 1178 && u > 372 && u < 510) {
       const [s, q] = tunnelLocal(gx(i), gz(i))
@@ -54,7 +53,6 @@ export function createNavigator() {
   }
   for (let o of trees) stamp(o.x, o.z, 2, (x, z) => x * x + z * z < 3.9)
   let cached = null,
-    lastUnderpass = false,
     lastRiding = false,
     lastDeck = false,
     prevPath = [],
@@ -88,9 +86,8 @@ export function createNavigator() {
   const crossCost = Math.round(
     (hypot(crossEnds[1].x - crossEnds[0].x, crossEnds[1].z - crossEnds[0].z) * 5) / (S * stride),
   )
-  function solve(aim, underpass, riding) {
+  function solve(aim, riding) {
     lastRiding = riding
-    lastUnderpass = underpass
     cached = aim
     const end = closeCell(aim, false)
     parent.fill(-1)
@@ -124,13 +121,10 @@ export function createNavigator() {
       for (let m = 0; m < 8; m++) {
         let k = i + dirs[m]
         if (!open(k)) continue
-        // This search works backwards. Prefer the right-hand bore in each
-        // direction. A delivery rider should follow the tunnel signs instead
-        // of the shorter surface crossing beside the bridge.
+        // Search backwards, preferring the right-hand bore in each direction.
         const side = crossing[k]
         let move = grid[k]
-        if (side === 2 && underpass) move = 16
-        else if ((side === 1 && k < i) || (side === -1 && k > i)) move += 3
+        if ((side === 1 && k < i) || (side === -1 && k > i)) move += 3
         const D = d + move * (m >= 4 ? 7 : 5)
         if (D >= cost[k]) continue
         if (m >= 4 && (!open(i + (m < 6 ? 1 : -1)) || !open(i + (m % 2 ? -cols : cols)))) continue
@@ -141,19 +135,17 @@ export function createNavigator() {
       }
     }
   }
-  function pathToGoal(x, z, aim, underpass = false, riding = true, upper = false) {
+  function pathToGoal(x, z, aim, riding = true, upper = false) {
     if (aim === poi[0] && abs(x) < 25 && z < -23 && z > -162) return [aim]
     if (!aim) return []
     if (
       cached === aim &&
       lastRiding === riding &&
       lastDeck === upper &&
-      lastUnderpass === underpass &&
       hypot(x - oldX, z - oldZ) < 1.12
     )
       return prevPath
-    if (cached !== aim || lastRiding !== riding || lastUnderpass !== underpass)
-      solve(aim, underpass, riding)
+    if (cached !== aim || lastRiding !== riding) solve(aim, riding)
     lastDeck = upper
     oldX = x
     oldZ = z

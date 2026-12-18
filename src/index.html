@@ -274,6 +274,7 @@
       place-items: center;
       z-index: 2;
     }
+    body:has(#shade:not([hidden])) :is(#mission, #tag),
     [hidden] {
       display: none !important;
     }
@@ -324,6 +325,7 @@
     }
     #list button,
     #opt button,
+    #stopRoute,
     #pause button {
       padding: 10px 0;
       border-radius: 9px;
@@ -334,9 +336,20 @@
       color: #a5edb4;
     }
     #list button.sel,
-    #opt #resume {
+    #opt #race {
       color: #173631;
       background: var(--gold);
+    }
+    #activeRoute:not([hidden]) + p {
+      display: none;
+    }
+    #stopRoute {
+      padding: 10px;
+      color: var(--gold);
+      white-space: nowrap;
+    }
+    #race {
+      grid-column: 1 / -1;
     }
     #opt {
       display: grid;
@@ -822,7 +835,7 @@
       </svg>
       <div>东校漫游<small>EAST CAMPUS</small></div>
     </div>
-    <button id="mission" title="查看地图和任务">
+    <button id="mission" title="查看地图和路线" hidden>
       <small id="chapter"></small><b id="target"></b><span id="detail"></span>
     </button>
     <button id="stats" title="查看打卡进度">
@@ -887,7 +900,7 @@
       <span id="speed">00</span><small>KM/H</small>
       <div id="meter"><div id="fuel"></div></div>
     </div>
-    <div id="tag"><span id="arrow">↑</span><span id="dist"></span></div>
+    <div id="tag" hidden><span id="arrow">↑</span><span id="dist"></span></div>
     <div id="toast"></div>
     <div id="mobile">
       <button data-key="KeyA" aria-label="向左转">◀</button>
@@ -918,7 +931,11 @@
           <p id="lootDirection"></p>
           <p>青线是安全区边界，白色虚线是下一圈。打开地图时比赛继续。</p>
         </div>
-        <p>点选地标导航，进入光圈自动打卡。<br />选择取景点可直接前往。</p>
+        <p id="activeRoute" class="row" hidden>
+          <strong id="routeName"></strong>
+          <button id="stopRoute">取消导航</button>
+        </p>
+        <p>靠近地标自动打卡，点选地标开启导航。<br />选择取景点可直接前往。</p>
         <strong>游戏地点 · 快速前往</strong>
         <div id="sportMap">
           <button data-venue="真草体育场" data-sport="football">足球场</button>
@@ -935,9 +952,11 @@
         <div id="list"></div>
         <p id="progress"></p>
         <div id="opt">
-          <button id="resume">继续任务</button><button id="race">环校计时赛</button
-          ><button id="south">图书馆南门</button><button id="visit">下个取景点</button
-          ><button id="reset">回到中央草坪</button><button id="sound">音效</button>
+          <button id="race">环校计时赛</button>
+          <button id="south">图书馆南门</button>
+          <button id="visit">下个取景点</button>
+          <button id="reset">回到中央草坪</button>
+          <button id="sound">音效</button>
         </div>
         <p>
           WASD / 方向键移动，拖动环顾、仰视<br />按住 Q / E 从左、右绕到正面，松开回正<br />V 骑车或步行，Shift 加速，空格刹车<br />M 地图，P
@@ -1017,7 +1036,7 @@
         <button id="leaveRoom">退出房间</button>
         <button id="endRoom" hidden>结束房间</button>
       </div>
-      <p>任务、存档和计时赛各自独立。退出后可以用原链接回来，房主结束房间后链接失效。</p>
+      <p>打卡和计时赛成绩各自保存。退出后可以用原链接回来，房主结束房间后链接失效。</p>
     </div>
   </dialog>
   <script src="game.js"></script>

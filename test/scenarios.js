@@ -62,19 +62,42 @@ function runScenarios() {
     }
     if (p === aim) throw Error('no progress at ' + p.name)
   }
+  function expectRoaming() {
+    if (
+      nav >= 0 ||
+      race >= 0 ||
+      aim ||
+      marker.visible ||
+      !$('mission').hidden ||
+      !$('tag').hidden ||
+      pathToGoal().length
+    )
+      throw Error('自由漫游时仍有路线或目标提示')
+  }
   function tour() {
     const results = []
-    for (let i = 0; i < 3; i++) follow(results)
-    if (state.step !== 3) throw Error('quest')
-    for (let i = 3; i < 12; i++) {
-      select(i)
+    expectRoaming()
+    select(1)
+    // A different landmark along the way counts without replacing our destination.
+    x = poi[0].x
+    z = poi[0].z
+    check()
+    if (aim !== poi[1] || !state.found.includes(0) || !marker.visible) throw Error('途经地标打断了导航')
+    $('stopRoute').click()
+    expectRoaming()
+    home()
+    for (const p of poi) {
+      select(p.id)
+      if (aim !== p || !marker.visible || $('mission').hidden) throw Error('导航未开启 ' + p.name)
       follow(results)
+      expectRoaming()
     }
-    if (state.found.length !== 12) throw Error('collection')
+    if (state.found.length !== poi.length) throw Error('collection')
     home()
     $('race').click()
     for (let i = 0; i < route.length; i++) follow(results)
     if (!state.best || race >= 0) throw Error('race')
+    expectRoaming()
     return [results, state]
   }
   function characterBounds(p) {
@@ -359,7 +382,7 @@ function runScenarios() {
     x = friend.x
     z = friend.z - 1.23
     yaw = 0
-    const progress = state.step
+    const progress = state.found.join()
     tap('KeyF')
     advanceFrame(1.71)
     expect(hero.hp === 0 && hero.action?.kind === 'down', '主角体力用尽倒地')
@@ -368,7 +391,7 @@ function runScenarios() {
     advanceFrame(0.21)
     expect(!riding && hero.action?.kind === 'down', '倒地期间不能换乘或出拳')
     advanceFrame(2.75)
-    expect(!hero.action && hero.hp === 3 && state.step === progress, '主角恢复且保留任务')
+    expect(!hero.action && hero.hp === 3 && state.found.join() === progress, '主角恢复且保留打卡记录')
     choose()
     const timid = npcs.find((n) => n.name === '小乔')
     x = timid.x
@@ -713,9 +736,8 @@ function runScenarios() {
     return log
   }
   function verifySouth() {
-    state.step = 0
     state.found = []
-    next()
+    updateRoute()
     $('south').click()
     const walk = (frames) => {
       keys = { KeyW: true }
@@ -753,7 +775,8 @@ function runScenarios() {
       throw Error('门廊高度或视角异常 ' + JSON.stringify([x, z, h, cam.position.y]))
     walk(270)
     draw()
-    if (!atLockers(x, z) || state.step !== 1 || !state.found.includes(0)) throw Error('未能在南门取书')
+    if (!atLockers(x, z) || !state.found.includes(0)) throw Error('南门书柜未触发图书馆打卡')
+    expectRoaming()
     if (!collision(4, southWall) || collision(0, southWall) || !collision(8.4, 93))
       throw Error('南门玻璃隔断或梯侧碰撞异常')
     yaw = 0
@@ -765,18 +788,16 @@ function runScenarios() {
     v = 0
     walk(220)
     if (!riding || z < footZ + 0.7) throw Error('车辆驶上南门台阶')
-    // From the south exit, finish the same delivery route. Revisiting the north
-    // marker afterwards must not grant a second pickup or reset the quest.
+    // Return via the other two landmarks, navigating only on request.
     yaw = 0
     v = 0
     walk(58)
-    follow()
-    follow()
-    if (state.step !== 3) throw Error('南门取书后未能完成跑腿任务')
-    select(0)
-    follow()
-    if (state.step !== 3 || state.found.filter((id) => id === 0).length !== 1)
-      throw Error('两门取书重复计数')
+    for (const id of [1, 2, 0]) {
+      select(id)
+      follow()
+      expectRoaming()
+    }
+    if (state.found.filter((id) => id === 0).length !== 1) throw Error('图书馆两门重复打卡')
     // Walk the opposite terrace. The bike and the landmark trigger stay below it.
     state.found = state.found.filter((id) => id !== 5)
     x = U(731) + 5
@@ -1081,7 +1102,7 @@ function runScenarios() {
       if (gt.canBoard(x, z, lowerGT) || !gt.canBoard(x, z, [...lowerGT, 1]))
         throw Error('横路和隧道下层跑车没有分离')
       const target = point(tunnelPoint(30, dir * 16))
-      const part = findPath(x, z, { x: target[0], z: target[1] }, false, true, true)
+      const part = findPath(x, z, { x: target[0], z: target[1] }, true, true)
       if (!part[0].pin || hypot(part[0].x - target[0], part[0].z - target[1]) > 0.22)
         throw Error('横路上错误地吸附到下层导航')
       yaw = pi / 4 + (dir < 0 ? pi : 0)
@@ -1093,7 +1114,7 @@ function runScenarios() {
       const approach = [point([420, 1096]), point([455, 1072])]
       if (dir < 0) approach.reverse()
       const [[a, b], [X, Z]] = approach
-      const turns = findPath(a, b, { x: X, z: Z }, false, true)
+      const turns = findPath(a, b, { x: X, z: Z })
       if (turns.filter((t) => t.pin).length !== 2)
         throw Error('明德园与门岗间导航未选上层横路 ' + JSON.stringify(turns).slice(0, 360))
       ride([[a, b], ...turns.map((p) => [p.x, p.z])], '明德园 6 号与门岗')
@@ -1121,10 +1142,10 @@ function runScenarios() {
     }
     const clinicHigh = ride(clinicApproach, '隧道至门诊部')
     if (clinicHigh < 0.13 || floorAt(x, z) !== 0) throw Error('未经过隧道顶层横路至门诊部')
-    // Check the actual smoothed quest route as well as manual driving.
-    state.step = 2
+    // From the west approach, navigation to the canteen should use the right lane.
     home()
-    start([poi[1].x, poi[1].z], 0)
+    start(point(tunnelPoint(-134, -3)), 0)
+    select(2)
     let bore = 0
     const way = [{ x, z }, ...pathToGoal()]
     for (let i = 1; i < way.length; i++) {
@@ -1134,12 +1155,13 @@ function runScenarios() {
       for (let k = 0; k < d; k++) {
         const [s, q] = tunnelLocal(lerp(A.x, B.x, k / d), lerp(A.z, B.z, k / d))
         if (s > -26 && s < 36 && abs(q) < 8.6) {
-          if (q > -1 || q < -5.55) throw Error('一饭任务未沿隧道右侧车道 ' + [s, q])
+          if (q > -1 || q < -5.55) throw Error('一饭导航未沿隧道右侧车道 ' + [s, q])
           bore++
         }
       }
     }
-    if (bore < 59) throw Error('一饭任务绕开隧道 ' + bore)
+    if (bore < 59) throw Error('西侧引坡去一饭的导航绕开隧道 ' + bore)
+    select(-1)
     const bridge = []
     for (let i = 0; i < bridgePath.length; i += 2) bridge.push(point(bridgePath.slice(i, i + 2)))
     for (const [s, q, j] of [
@@ -1166,7 +1188,7 @@ function runScenarios() {
       if (ride(path, '天桥旁过街线') > 0.01) throw Error('地面过街误上天桥')
       const [a, b] = path[0],
         [u, w] = path.at(-1)
-      const navPath = findPath(a, b, { x: u, z: w }, false, true)
+      const navPath = findPath(a, b, { x: u, z: w })
       if (ride([[a, b], ...navPath.map((p) => [p.x, p.z])], '骑行导航过街') > 0.01)
         throw Error('骑行导航误上天桥')
     }
@@ -1221,8 +1243,7 @@ function runScenarios() {
       ride(ends, '宿舍底层')
     }
     state.found = state.found.filter((id) => id !== 2)
-    state.step = 2
-    next()
+    updateRoute()
     angleIndex = visits.findIndex(([name]) => name === '一饭门前')
     visit()
     const go = (frames) => {
@@ -1232,8 +1253,9 @@ function runScenarios() {
     }
     go(160)
     const d = () => doorCoords(x, z)[1]
-    if (!riding || d() > -4.61 || d() < -5.22 || state.step !== 3)
-      throw Error('一饭打卡或骑行边界异常 ' + [d(), state.step])
+    if (!riding || d() > -4.61 || d() < -5.22 || !state.found.includes(2))
+      throw Error('一饭打卡或骑行边界异常 ' + d())
+    expectRoaming()
     mount(false)
     const levels = new Set()
     for (let i = 0; i < 120; i++) {
