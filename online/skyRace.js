@@ -1,0 +1,189 @@
+import { freshToken, seats } from '../src/room-protocol.js'
+import { gridCar, stepCar, hz, historyTicks, finishWindow, raceLimit } from '../src/skyDrive.js'
+
+// A single room heartbeat carries both campus presence and racing inputs.
+// No client supplies speeds, routes, lap events or a claimed finishing time.
+const waiting = 4000
+function standings(s, now) {
+  const elapsed = s.start ? now - s.start : 0
+  const finishes = s.drivers.map((d) => d.car.finish).filter(Boolean)
+  const limit = Math.min(raceLimit, ...finishes.map((ms) => ms + finishWindow))
+  const done = !!s.start && (elapsed >= limit || s.drivers.every((d) => d.out || d.car.finish))
+  return { elapsed, limit, done }
+}
+function pack(s, now, me, error) {
+  if (!s) return error ? { error } : undefined
+  const { elapsed, limit, done } = standings(s, now)
+  const inside = s.drivers.some((d) => d.id === me)
+  return {
+    id: s.id,
+    phase: done ? 'result' : s.start ? 'race' : 'lobby',
+    elapsed,
+    limit,
+    error,
+    drivers: s.drivers.map(({ id, name, seat, car, out }) => ({
+      id,
+      name,
+      seat,
+      retired: !!out,
+      out: out || !!(done && !car.finish),
+      car: inside && s.start ? car : undefined,
+    })),
+  }
+}
+function replay(car, cmd, elapsed) {
+  const { through, keys } = cmd
+  const allowed = Math.floor((elapsed * hz) / 1000)
+  if (
+    !Number.isSafeInteger(through) ||
+    through < 0 ||
+    through > Math.max(0, allowed) + hz ||
+    !Array.isArray(keys) ||
+    keys.length > 18 ||
+    keys.some(
+      (v, i) =>
+        !Array.isArray(v) ||
+        v.length !== 2 ||
+        !Number.isSafeInteger(v[0]) ||
+        v[0] < 0 ||
+        v[0] >= through ||
+        (i && v[0] <= keys[i - 1][0]) ||
+        !Number.isInteger(v[1]) ||
+        v[1] < 0 ||
+        v[1] > 255,
+    )
+  )
+    return 'input'
+  const end = Math.min(through, allowed)
+  if (end <= car.tick) return
+  // After a long suspension, elapsed time counts but no progress is granted
+  // for the missing interval. Bound replay work even for a hostile client.
+  car.tick = Math.max(car.tick, allowed - historyTicks)
+  let k = 0,
+    mask = car.mask
+  for (; car.tick < end && !car.finish; ) {
+    while (k < keys.length && keys[k][0] <= car.tick) mask = keys[k++][1]
+    stepCar(car, mask)
+  }
+}
+function apply(s, rows, self, cmd, now) {
+  const me = self.uid
+  let dirty = false
+  // A slow final reply must still return the completed classification,
+  // even when the winner has already opened the next grid. Keep one round.
+  if (cmd?.cmd === 'drive' && s?.last && s.last.id === cmd.id && s.last.drivers.some((d) => d.id === me))
+    return { s: s.last, dirty: false }
+  if (s && !standings(s, now).done) {
+    for (const rider of s.drivers) {
+      if (rider.out || rider.car.finish) continue
+      const p = rows.find((v) => v.uid === rider.id)
+      if (!p || p.ready || (p.entered && p.entered === p.started && !p.finished)) {
+        rider.out = dirty = true
+      }
+    }
+    if (!s.start) s.drivers = s.drivers.filter((p) => !p.out)
+    if (!s.drivers.length) s = s.last || null
+  }
+  const result = (error, one) => ({ s, dirty, error, one })
+  if (!cmd) return result()
+  const old = s?.drivers.find((d) => d.id === me)
+  if (cmd.cmd === 'join') {
+    if (self.ready || (self.entered && self.entered === self.started && !self.finished))
+      return result('busy')
+    if (s?.start && !standings(s, now).done) return result(old && !old.out ? undefined : 'running')
+    if (!s || s.start) {
+      const last = s ? { id: s.id, start: s.start, drivers: s.drivers } : undefined
+      s = { id: freshToken().slice(0, 16), start: 0, drivers: [], last }
+    }
+    if (!s.drivers.some((d) => d.id === me)) {
+      if (s.drivers.length >= seats.length) return result('full')
+      s.drivers.push({
+        id: me,
+        seat: self.seat,
+        name: self.nickname || seats[self.seat],
+        car: gridCar(0),
+        out: false,
+      })
+      dirty = true
+    }
+    return result()
+  }
+  if (!s || s.id !== cmd.id || !old) return result('stale')
+  if (cmd.cmd === 'quit') {
+    if (!s.start) {
+      s.drivers = s.drivers.filter((p) => p.id !== me)
+      if (!s.drivers.length) s = s.last || null
+      dirty = true
+    } else if (!old.out && !old.car.finish && !standings(s, now).done) {
+      old.out = dirty = true
+    }
+    return result()
+  }
+  if (cmd.cmd === 'start') {
+    if (s.drivers[0] !== old) return result('leader')
+    if (s.start) return result()
+    if (s.drivers.length < 2) return result('alone')
+    s.start = now + waiting
+    s.drivers.forEach((d, i) => (d.car = gridCar(i)))
+    dirty = true
+    return result()
+  }
+  if (cmd.cmd !== 'drive') return result('input')
+  const { elapsed, done } = standings(s, now)
+  if (!s.start || elapsed <= 0 || old.out || old.car.finish || done) return result()
+  const before = old.car.tick
+  const error = replay(old.car, cmd, elapsed)
+  if (error || before === old.car.tick) return result(error)
+  const one = dirty ? null : { index: s.drivers.indexOf(old), before, car: old.car }
+  dirty = true
+  return result(null, one)
+}
+
+export async function circuitSync(sql, room, rows, self, cmd, now, cutoff) {
+  let raw = self.circuit
+  if (!raw && !cmd) return
+  for (let attempt = 0; attempt < seats.length + 1; attempt++) {
+    const { s, dirty, error, one } = apply(raw ? JSON.parse(raw) : null, rows, self, cmd, now)
+    if (!dirty) return pack(s, now, self.uid, error)
+    // During a race the roster is fixed. Patch only this driver's previous
+    // tick, so six simultaneous updates do not overwrite one another.
+    const path = one && '$.drivers[' + one.index + ']'
+    const update = one
+      ? sql(
+          `UPDATE rooms SET circuit=json_set(circuit,?,json(?))
+       WHERE id=? AND expires>? AND json_extract(circuit,'$.id')=?
+       AND json_extract(circuit,?)=? AND json_extract(circuit,?)=0
+       RETURNING circuit`,
+          path + '.car',
+          JSON.stringify(one.car),
+          room,
+          now,
+          s.id,
+          path + '.car.tick',
+          one.before,
+          path + '.out',
+        )
+      : sql(
+          'UPDATE rooms SET circuit=? WHERE id=? AND expires>? AND circuit IS ? RETURNING circuit',
+          s ? JSON.stringify(s) : null,
+          room,
+          now,
+          raw,
+        )
+    const changed = (await update.all()).results[0]
+    if (changed) return pack(changed.circuit ? JSON.parse(changed.circuit) : null, now, self.uid, error)
+    rows = (
+      await sql(
+        `SELECT r.circuit,r.started,r.finished,p.entered,p.ready,
+        substr(p.member,1,16) AS uid FROM rooms r JOIN players p ON p.room=r.id
+        WHERE r.id=? AND r.expires>? AND p.updated>?`,
+        room,
+        now,
+        cutoff,
+      ).all()
+    ).results
+    if (!rows.some((p) => p.uid === self.uid)) return
+    raw = rows[0].circuit
+  }
+  return pack(raw ? JSON.parse(raw) : null, now, self.uid, 'retry')
+}

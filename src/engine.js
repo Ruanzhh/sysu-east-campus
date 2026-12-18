@@ -164,15 +164,20 @@ const distant = new Map([
   [cone, new T.CylinderGeometry(0.54, 1, 1, 5, 1, true)],
   [tube, new T.CylinderGeometry(1, 1, 1, 5)],
 ])
-function updateTiles(x, z) {
+function updateTiles(x, z, aerial = false) {
   // Signs are textured planes, outside the instanced batches.
   for (const m of signs) {
     const y = m.userData.room
     m.visible =
+      !aerial &&
       (y === undefined || (cam.position.y > y - 0.5 && cam.position.y < y + 4.95)) &&
       (m.position.x - x) ** 2 + (m.position.z - z) ** 2 < 170 ** 2
   }
   for (const { mesh, near, far, full, coarse, room, flight } of tiles3d) {
+    if (aerial && room !== null) {
+      mesh.visible = false
+      continue
+    }
     const { center, radius } = mesh.boundingSphere
     const d = hypot(x - center.x, z - center.z) - radius
     // Tables, diners and crockery behind a concrete floor share one batch.
@@ -193,7 +198,8 @@ function updateTiles(x, z) {
       mesh.visible =
         room === null ? d < 190 : d < 47 && cam.position.y > room - 0.5 && cam.position.y < room + 4.95
     if (!mesh.visible) continue
-    if (d > 69) {
+    // Looking down from the race deck, tiny hardware is subpixel even in the nearest tile.
+    if (aerial || d > 69) {
       mesh.count = coarse
       mesh.geometry = far || near
     } else if (d < 62) {
@@ -425,6 +431,7 @@ export {
   rnd,
   pick,
   updateTiles,
+  resize,
   scene,
   cam,
   gl,

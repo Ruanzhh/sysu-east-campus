@@ -1,0 +1,364 @@
+import { $, gl } from './engine.js'
+import { buttons, gridCar, order } from './skyDrive.js'
+import { advance, command, practice, reconcile } from './skySession.js'
+import { skyView } from './skyView.js'
+import { skyHud } from './skyHud.js'
+
+const codes = {
+  KeyW: 'gas',
+  ArrowUp: 'gas',
+  KeyS: 'brake',
+  ArrowDown: 'brake',
+  Space: 'brake',
+  KeyA: 'left',
+  ArrowLeft: 'left',
+  KeyD: 'right',
+  ArrowRight: 'right',
+  ShiftLeft: 'drift',
+  ShiftRight: 'drift',
+  KeyN: 'nitro',
+  ControlLeft: 'nitro',
+  ControlRight: 'nitro',
+  KeyX: 'spray',
+  KeyR: 'recover',
+}
+const errors = {
+  busy: '请先离开其他比赛或取消报名',
+  alone: '至少需要两位车手报名',
+  leader: '由第一位报名的车手发车',
+  full: '六个席位都已满',
+  running: '这一场已发车，结算后可报名',
+  stale: '本场已结束，请重新报名',
+}
+function chime(ac, hz, duration = 0.12) {
+  if (!ac) return
+  const tone = ac.createOscillator(),
+    vol = ac.createGain(),
+    t = ac.currentTime
+  tone.frequency.value = hz
+  tone.type = 'triangle'
+  vol.gain.setValueAtTime(0.085, t)
+  vol.gain.exponentialRampToValueAtTime(0.0001, t + duration)
+  tone.connect(vol).connect(ac.destination)
+  tone.start(t)
+  tone.stop(t + duration + 0.01)
+}
+
+export function createSkyRace({ room, allowed, release, restore, clouds, unlock, audio, style, toast }) {
+  const hud = skyHud()
+  const view = skyView(clouds, $('skyTags'))
+  const preview = { id: 'preview', seat: 0, name: '', car: gridCar(0) }
+  const held = new Map()
+  let phase = '',
+    run,
+    packet,
+    self,
+    pending,
+    withdraw = false
+  let mask = 0,
+    taps = 0,
+    paused = 0,
+    lastTone = -1,
+    bestSeen = 0,
+    disconnected = false
+  function clear() {
+    mask = taps = 0
+    held.clear()
+    for (const el of $('skyControls').querySelectorAll('.down')) el.classList.remove('down')
+  }
+  function controls(code, action, down) {
+    if (down) held.set(code, buttons[action])
+    else held.delete(code)
+    let next = 0
+    for (const button of held.values()) next |= button
+    taps |= next & ~mask
+    mask = next
+  }
+  function refresh() {
+    hud.room(packet, self, room()?.connected, pending)
+  }
+  function show(value) {
+    clear()
+    paused = 0
+    phase = value
+    hud.show(phase)
+    if (phase) {
+      view.reset()
+      refresh()
+    }
+  }
+  function menu() {
+    run = null
+    show('menu')
+  }
+  function note(text) {
+    $(phase === 'result' ? 'skyRetry' : 'skyNote').textContent = text
+  }
+  function send(cmd, id = packet?.id) {
+    pending = cmd === 'join' ? { cmd } : { cmd, id }
+    refresh()
+    room()?.syncPosition()
+  }
+  function leave() {
+    // A join may still be in flight. Withdraw it as soon as its roster ID
+    // arrives, even when the player has already returned to the campus.
+    if (pending?.cmd === 'join') withdraw = true
+    else if (phase === 'lobby' || (phase === 'race' && run.id && !run.done))
+      send('quit', run?.id ?? packet?.id)
+  }
+  function close(notify = true) {
+    if (!phase) return
+    if (notify) leave()
+    show('')
+    view.hide()
+    run = null
+    restore()
+    room()?.syncPosition()
+  }
+  function open(friends = false) {
+    if (phase) return
+    if (!allowed()) return toast('请先结束当前活动、离开副驾或取消报名')
+    unlock()
+    release()
+    view.show()
+    menu()
+    room()?.syncPosition()
+    if (friends) join()
+  }
+  function join() {
+    unlock()
+    if (!__ROOMS__) {
+      window.open(
+        'https://east-campus-ride.cloudybead131072.chatgpt.site/#view=飞车',
+        '_blank',
+        'noopener',
+      )
+      return
+    }
+    if (!room()?.connected) {
+      close()
+      room()?.open()
+      $('notice').textContent = '创建房间后点「东校飞车」，把邀请链接发给朋友。'
+      return
+    }
+    if (pending) return
+    if (packet?.phase === 'race' && packet.drivers.some((d) => d.id === self && !d.out && d.car)) {
+      startRemote(packet, 0)
+      return
+    }
+    withdraw = false
+    send('join')
+    note('正在报名…')
+  }
+  function start() {
+    unlock()
+    lastTone = -1
+    bestSeen = 0
+    show('race')
+  }
+  function solo() {
+    run = practice(performance.now())
+    start()
+  }
+  function startRemote(s, oneWay) {
+    const fresh = run?.id !== s.id
+    run = reconcile(run, s, self, performance.now(), oneWay)
+    if (fresh) start()
+    if (run.done) results()
+  }
+  function results() {
+    if (phase === 'result') return
+    view.silence()
+    show('result')
+    hud.results(run)
+    chime(audio(), 1174, 0.54)
+  }
+  function message() {
+    if (pending) return pending
+    if (phase === 'race' && run.id) {
+      // WebGL may be waiting for a frame (especially on mobile). Keep
+      // the input stream on the room stopwatch independently of rendering.
+      taps = advance(run, performance.now(), mask, taps)
+      return command(run)
+    }
+  }
+  function sync(reply, oneWay, sent) {
+    const s = reply.circuit
+    const prior = packet
+    self = reply.self
+    disconnected = false
+    if (s?.error === 'retry') return
+    packet = s?.id ? s : null
+    const member = packet?.drivers.find((d) => d.id === self)
+    const ack = pending && pending === sent
+    if (ack) {
+      const cmd = sent.cmd
+      pending = null
+      if (withdraw && cmd === 'join') {
+        withdraw = false
+        if (member && !member.out) send('quit', s.id)
+        return
+      }
+      if (phase && s?.error && cmd !== 'quit') {
+        if (phase === 'lobby' && (!member || s.phase !== 'lobby')) menu()
+        note(errors[s.error] || '暂时未能报名，请重试')
+      } else if (phase && cmd === 'join' && member) {
+        if (s.phase === 'lobby') {
+          run = null
+          show('lobby')
+        } else if (s.phase === 'race') return startRemote(s, oneWay)
+      }
+    }
+    if (phase === 'lobby') {
+      if (!member || member.out) {
+        menu()
+        note('你已离开本场，请重新报名')
+      } else if (s.phase === 'race' || s.phase === 'result') startRemote(s, oneWay)
+    } else if (phase === 'race' && run.id) {
+      if (!member || run.id !== s.id || !member.car || (member.out && s.phase !== 'result')) {
+        menu()
+        note('已离开本场竞速')
+      } else startRemote(s, oneWay)
+    }
+    if (!phase && packet?.phase === 'lobby' && !member && packet.id !== prior?.id)
+      toast('好友发起飞车竞速 · 按 O 选「好友竞速」')
+    refresh()
+  }
+  function disconnect() {
+    pending = packet = self = null
+    withdraw = disconnected = false
+    if (phase === 'lobby' || run?.id) {
+      if (phase !== 'result') close(false)
+    }
+    refresh()
+  }
+  function pause() {
+    if (phase !== 'race') return
+    const now = performance.now()
+    if (paused) {
+      if (!run.id) run.start += now - paused
+      paused = 0
+      unlock()
+    } else {
+      paused = now
+      clear()
+      view.silence()
+      hud.map(false)
+    }
+    hud.prompt(!!paused, !!run.id, !!run.mine.car.finish)
+  }
+  function toggleMap() {
+    if (!paused && phase !== 'result') hud.map(!hud.ui.classList.contains('big-map'))
+  }
+  function key(e, down) {
+    if (e.altKey || e.metaKey) return
+    const code = e.code
+    if (['KeyM', 'Escape', 'KeyP'].includes(code)) {
+      e.preventDefault()
+      if (!down || e.repeat) return
+      if (code === 'KeyM' || hud.ui.classList.contains('big-map')) return toggleMap()
+      if (phase === 'race') return pause()
+      if (code === 'Escape') close()
+      return
+    }
+    if (phase !== 'race' || paused || !codes[code]) return
+    e.preventDefault()
+    if (e.repeat) return
+    if (down) unlock()
+    controls(code, codes[code], down)
+  }
+  function blur() {
+    clear()
+    view.silence()
+    if (phase === 'race' && !paused && !run.id) pause()
+  }
+  function frame(now, dt) {
+    if (gl.getContext().isContextLost()) return
+    if (phase !== 'race') {
+      view.render([preview], preview, now / 1000, dt, true, null, style())
+      return
+    }
+    const clock = run.id ? performance.now() : paused || now
+    const elapsed = clock - run.start
+    taps = advance(run, clock, mask, taps)
+    if (run.done) return results()
+    const mine = run.mine.car
+    const focus =
+      (mine.finish && run.drivers.filter((d) => !d.out && !d.car.finish).sort(order)[0]) || run.mine
+    const ac = paused ? null : audio()
+    const count = Math.max(0, Math.ceil(-elapsed / 1000))
+    if (count !== lastTone && count <= 3) {
+      lastTone = count
+      chime(ac, count ? 492 : 987, count ? 0.17 : 0.43)
+    }
+    if (mine.pads > bestSeen) {
+      bestSeen = mine.pads
+      chime(ac, 780, 0.19)
+    }
+    hud.update(run, elapsed, focus, now)
+    if (run.id && disconnected) $('skyGuide').textContent = '网络中断 · 正在重新连接'
+    view.render(run.drivers, focus, clock / 1000, dt, false, ac, style())
+  }
+  for (const b of $('skyControls').querySelectorAll('button')) {
+    b.oncontextmenu = (e) => e.preventDefault()
+    b.onpointerdown = (e) => {
+      e.preventDefault()
+      unlock()
+      b.setPointerCapture(e.pointerId)
+      b.classList.add('down')
+      controls(e.pointerId, b.dataset.drive, true)
+    }
+    b.onpointerup =
+      b.onpointercancel =
+      b.onlostpointercapture =
+        (e) => {
+          controls(e.pointerId, b.dataset.drive, false)
+          b.classList.remove('down')
+        }
+  }
+  $('flightOpen').onclick = () => open()
+  $('flightParty').onclick = () => open(true)
+  $('skySolo').onclick = $('skyRestart').onclick = solo
+  $('skyFriends').onclick = join
+  $('skyAgain').onclick = () => (run.id ? join() : solo())
+  $('skyStart').onclick = () => {
+    unlock()
+    send('start')
+  }
+  $('skyLeave').onclick = $('skyRetire').onclick = () => {
+    leave()
+    menu()
+  }
+  $('skyExit').onclick = $('skyBack').onclick = close
+  $('skyPause').onclick = $('skyResume').onclick = pause
+  $('skySmall').onclick = $('skyShowMap').onclick = $('skyAtlas').onclick = toggleMap
+  $('skyInvite').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText($('invite').value)
+      note('链接已复制 · 好友进房后按 O 选「好友竞速」')
+    } catch {
+      const input = document.createElement('input')
+      input.value = $('invite').value
+      input.readOnly = true
+      input.setAttribute('aria-label', '邀请链接')
+      note('请复制下方链接发给好友')
+      $('skyNote').append(input)
+      input.select()
+    }
+  }
+  return {
+    open,
+    frame,
+    key,
+    blur,
+    message,
+    sync,
+    disconnect,
+    retrying() {
+      disconnected = true
+    },
+    get active() {
+      return !!phase
+    },
+  }
+}

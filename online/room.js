@@ -2,6 +2,7 @@ import { isForm } from '../src/egret.js'
 import { droppedItems, speedLimit } from '../src/supplies.js'
 import { upperFloorAllowed } from '../src/campusSites.js'
 import { activeThrows } from '../src/ordnance.js'
+import { circuitSync } from './skyRace.js'
 import { duelRequest, duelSummary } from './duel.js'
 import { looks, validOutfit } from '../src/looks.js'
 import { tableRequest } from './mahjong.js'
@@ -425,9 +426,11 @@ export async function roomAPI(request, db, now = Date.now()) {
     sql(
       `SELECT p.sequence,r.paused_at,r.paused_ms,r.loot,p.health,p.wounds,p.kits,p.smoke,p.frag,p.armor,p.throw_seq,p.throw_at,
        p.ammo,p.spare,p.spare_ammo,p.weapon_slot,p.gear,p.car_fuel,p.scooter,r.started,r.finished,r.winner,p.ready,p.entered,p.spawn,p.eliminated,p.exposure,p.fight,p.strike_at,p.strike_pose,p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
-     p.trip, substr(p.member,1,16) AS uid, r.owner=p.member AS host, r.theatre, CASE WHEN p.member=? THEN r.duel END AS duel
+     p.trip, substr(p.member,1,16) AS uid, r.owner=p.member AS host, r.theatre, CASE WHEN p.member=? THEN r.duel END AS duel,
+      CASE WHEN p.member=? THEN r.circuit END AS circuit
      FROM rooms r LEFT JOIN players p ON p.room=r.id AND p.updated>?
      WHERE r.id=? AND r.expires>? ORDER BY p.seat`,
+      member,
       member,
       member,
       now - silence,
@@ -480,7 +483,17 @@ export async function roomAPI(request, db, now = Date.now()) {
     host: !!p.host,
   }))
   linkSeats(players, rows, cutoff)
+  const circuit = await circuitSync(
+    sql,
+    id,
+    rows,
+    self,
+    op === 'sync' && self.sequence === sequence ? msg.circuit : null,
+    now,
+    now - silence,
+  )
   return response({
+    circuit,
     serverMs: Math.max(0, Date.now() - began),
     room: op === 'create' ? room : undefined,
     match: {

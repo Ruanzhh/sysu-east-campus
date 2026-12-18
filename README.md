@@ -2,7 +2,7 @@
 
 一款以中山大学广州校区东校园为场景的非官方 3D 探索游戏。从中央草坪出发，想去哪就去哪。可以骑小电驴打卡 12 个地标，挑战环校计时赛，下车和路人互动，或者收下旧戏票，去三饭楼上的剧场调查《不存在的第七排》。
 
-[打开东校漫游](https://east-campus-ride.cloudybead131072.chatgpt.site)　·　[踢足球](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E8%B6%B3%E7%90%83)　·　[打篮球](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E7%AF%AE%E7%90%83)　·　[直接进擂台](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E6%93%82%E5%8F%B0)
+[打开东校漫游](https://east-campus-ride.cloudybead131072.chatgpt.site)　·　[东校飞车](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E9%A3%9E%E8%BD%A6)　·　[踢足球](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E8%B6%B3%E7%90%83)　·　[打篮球](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E7%AF%AE%E7%90%83)　·　[直接进擂台](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E6%93%82%E5%8F%B0)
 
 ![图书馆北立面实机画面](docs/campus.jpg)
 
@@ -29,6 +29,7 @@ npm run dev
 | R | 靠近电梯选楼层，向前方的路人打招呼，或在三楼礼堂右幕木门旁调查检票灯 |
 | H | 打开旧戏票，进入礼堂后翻阅证物 |
 | J | 联机版打开好友邀请面板，可在成员列表发起约战 |
+| O | 东校飞车，进入云上东环赛道大厅 |
 | B | 打开东校擂台，练习、挑战陪练或双人对战 |
 | T | 仅在球场内打开对应球赛 |
 | F / 鼠标左键单击 | 步行时出拳，按住 F 连出两拳和一脚 |
@@ -42,7 +43,19 @@ npm run dev
 
 平路起步约 0.9 秒达到巡航速度。骑行平路最高 17 米/秒，加速可达 24 米/秒。草地上也可以加速。短按方向键微调时保持车速，持续转弯会减速。步行和跑步分别为 5 和 8.5 米/秒，上下台阶会自动放慢。
 
-切换窗口只松开移动和攻击等输入，游戏不会自动暂停。需要暂停时按 P。为防止误触，R、L、G、I 不再直接传送。按 M 打开地图，选择取景点或点击「回到中央草坪」。
+普通漫游时切换窗口只松开移动和攻击等输入，游戏不会自动暂停。需要暂停时按 P。为防止误触，R、L、G、I 不再直接传送。按 M 打开地图，选择取景点或点击「回到中央草坪」。
+
+## 东校飞车 · 云上东环
+
+按 **O** 或在 **M** 地图点「东校飞车」，也可[直达赛道大厅](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E9%A3%9E%E8%BD%A6)。这是沿校园地标设计的架空赛道。每圈主路约 3.34 公里，经过 8 个分段，跑两圈。离场后回到原来的校园位置和交通工具。
+
+![从中央草坪出发，飞越图书馆前的断桥](docs/sky-circuit.jpg)
+
+- **单人练习**和三辆电脑车同场。三位对手各有路线偏好，使用同一套油门、转向、漂移和氮气规则。离线版也可玩。
+- **好友竞速**在联机版按 **J** 创建房间，复制完整邀请链接给好友。大家进入同一房间后各自点「东校飞车」，或按 **O** 选「好友竞速」。第一位报名的车手等 2～6 人报齐后点「开始比赛」。发车前领队取消报名，下一位自动接手。
+- **选线**看路线图和路面颜色。蓝色箭头加速，黄色跳台起飞，粉色车道通往捷径。接近中环东路后的分叉、真草体育场后的分叉时提前靠左。榕影飞桥和兰园云隙分别约少跑 182 米和 86 米，桥面更窄，断桥跨度也更大。
+- **驾驶**用 ↑ 或 W 加速，← → 或 A D 转向，↓、S 或空格刹车。转向时按 Shift 漂移集气，收漂或落地后按 X 小喷，按 N 或 Ctrl 用氮气。R 复位要花 1.35 秒。按 M 或点右上角小地图放大全程路线。触屏可同时长按油门、方向和漂移。
+- **结算**单人按 P 或 Esc 可暂停。联机打开菜单时比赛继续，车手可以相互穿过。服务器按按键和统一时钟计算进度，按冲线时间排名，每场最多 5 分 30 秒。首位车手抵达后最多再等 35 秒，可观赛。超时、退赛者单列状态。结算页可在原房间再报名，个人最佳用时保存在本机。
 
 **走进楼里**　按 **M** 打开「地图与取景」，在「选择取景点」的首组「楼内漫游」里选「图书馆中庭」「公教楼 A103」或「明德园四人间」。从街上走过去时，看小地图的金色三角，按 **V** 下车，沿入口进楼。进入后小地图显示当前楼层、房间和楼梯。靠近电梯按 **R** 选层，联机同游也可以从成员列表去同层会合。[室内路线、实机截图和实拍对照](docs/interiors.md)
 
@@ -336,6 +349,9 @@ npm run dev
 | 驾驶、碰撞、相机、存档与地图交互 | [main.js](src/main.js) |
 | 跑车换乘、车辆碰撞、漂移与集气 | [gt.js](src/gt.js)、[gtDrive.js](src/gtDrive.js) |
 | 座驾车库、白鹭机甲和机构动作 | [hangar.js](src/hangar.js)、[egret.js](src/egret.js)、[egretModel.js](src/egretModel.js) |
+| 云上东环的三维路面、路线、过弯与跳跃 | [skyTrack.js](src/skyTrack.js)、[skyRoad.js](src/skyRoad.js)、[skyDrive.js](src/skyDrive.js) |
+| 飞车大厅、摄像机、路线图与竞速仪表 | [skyRace.js](src/skyRace.js)、[skyView.js](src/skyView.js)、[skyMap.js](src/skyMap.js)、[skyHud.js](src/skyHud.js) |
+| 飞车联机预测、服务端计圈与结算 | [skySession.js](src/skySession.js)、[online/skyRace.js](online/skyRace.js) |
 | 跑车座舱和联机副驾 | [gtModel.js](src/gtModel.js)、[passenger.js](src/passenger.js) |
 | 跑车车身、轮胎、特效、音效与仪表 | [gtModel.js](src/gtModel.js)、[gtEffects.js](src/gtEffects.js)、[gtHud.js](src/gtHud.js)、[gt.css](src/gt.css) |
 | 界面和样式 | [index.html](src/index.html) |
@@ -363,6 +379,7 @@ npm run test:online
 npm run test:equipment
 npm run test:ride
 npm run test:mecha
+npm run test:sky
 npm run test:street
 npm run test:arena
 npm run test:sports
@@ -372,11 +389,13 @@ npm run build:online
 npm run online
 ```
 
-打开[本机联机预览](http://127.0.0.1:5174)，可以在第二个窗口验证邀请。构建生成 Worker 和数据库迁移文件，不会自动部署。升级已有联机服务时先按顺序应用未执行的迁移，直至 [0013_equipment.sql](online/drizzle/0013_equipment.sql)，再更新 Worker 和网页。
+打开[本机联机预览](http://127.0.0.1:5174)，可以在第二个窗口验证邀请。构建生成 Worker 和数据库迁移文件，不会自动部署。升级已有联机服务时先按顺序应用未执行的迁移，直至 [0014_circuit.sql](online/drizzle/0014_circuit.sql)，再更新 Worker 和网页。
 
 `npm run test:equipment` 检查投掷轨迹、烟幕视线和护甲，用电脑与模拟触屏客户端在本机同一房间测试。设置 `CAMPUS_URL` 时保留随机出生点，仅通过玩家正常操作检查公网同步。
 
 `npm run test:mecha` 用电脑和模拟手机完成白鹭变形、车内视角、原地转向、停车再上车、切换座驾和多种触控布局的联机验证。
+
+`npm run test:sky` 验证赛道几何和驾驶、单人完整两圈、双端报名发车与退赛。`SKY_FULL=1 node test/skyFriends.js` 让两个独立浏览器实际跑完比赛，核对两端成绩和重赛。`npm run test:online` 还会检查延迟、错误输入、领队交接、超时和跨局结算。
 
 `npm run test:ride` 用两名玩家检查换装、搭乘、视角切换、驾驶权限、加速、刹车和上下车。`RIDE_LATENCY=1 npm run test:ride` 可以在本机模拟两端不同的网络延迟。
 

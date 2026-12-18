@@ -34,6 +34,7 @@ export function connectRoom({
   fighting,
   match,
   travel,
+  circuit,
   theatre,
   ready,
   status,
@@ -109,11 +110,13 @@ export function connectRoom({
     const completed = theatre?.progress() || 0
     try {
       const trip = travel?.()
+      const race = op === 'sync' ? circuit?.() : undefined
       const reply = await request({
         ...message(op),
         nickname: name,
         pose: previous,
         ...trip,
+        circuit: race,
         match: op === 'sync' ? match() : null,
         fight: op === 'sync' ? fighting() : null,
         ...(op === 'sync' && completed & ~shared ? { theatre: completed } : {}),
@@ -132,6 +135,7 @@ export function connectRoom({
       // Walking now always carries health. Idle friends on opposite sides of
       // campus should still use the slower refresh rate.
       if (
+        race ||
         players.some(
           (p) =>
             Math.abs(p.pose[3]) > 0.08 ||
@@ -150,7 +154,7 @@ export function connectRoom({
       shared = reply.theatre || 0
       theatre?.sync(shared, initial)
       const timing = op === 'sync' && !document.hidden ? measure(now - sentAt, reply.serverMs) : null
-      ready(reply, room, initial, trip?.ride, timing)
+      ready(reply, room, initial, trip?.ride, timing, race)
       initial = false
       const delay = nextDelay(document.hidden, group, now < activeUntil, performance.now() - sentAt)
       // A hit or a receipt can be queued during this exchange. Flush it

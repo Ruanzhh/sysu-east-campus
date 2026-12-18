@@ -1,0 +1,440 @@
+import { T, cube, sign, paintedTexture } from './engine.js'
+import {
+  routes,
+  deck,
+  offset,
+  gapAt,
+  widthAt,
+  leftAt,
+  halfWidth,
+  splitLane,
+  gates,
+  lapLength,
+} from './skyTrack.js'
+
+const ink = 0x12253c,
+  slate = 0x314566,
+  pearl = 0xf4fcff,
+  orange = 0xff5529,
+  gold = 0xffd43b,
+  mint = 0x36f6d8,
+  ice = 0x43d7ff,
+  pink = 0xff479a
+const { sin, cos, PI, abs, min, floor } = Math
+const main = routes[0]
+
+// Unlit lane markings keep their colour even when they pass under a gantry.
+// Bake a short run of triangles at a time for frustum culling along bends.
+function strip(root, material) {
+  const xyz = [],
+    rgb = [],
+    uv = [],
+    indices = [],
+    color = new T.Color()
+  function quad(a, b, c, d, tint, v = 0, w = 1) {
+    const i = xyz.length / 3
+    xyz.push(...a, ...b, ...c, ...d)
+    color.setHex(tint)
+    for (let n = 0; n < 4; n++) rgb.push(color.r, color.g, color.b)
+    if (material.map) uv.push(0, v, 0, w, 1, w, 1, v)
+    indices.push(i, i + 1, i + 2, i, i + 2, i + 3)
+  }
+  function flush() {
+    if (!indices.length) return
+    const geo = new T.BufferGeometry()
+    geo.setAttribute('position', new T.Float32BufferAttribute(xyz, 3))
+    geo.setAttribute('color', new T.Float32BufferAttribute(rgb, 3))
+    if (uv.length) geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+    geo.setIndex(indices)
+    if (material.map) geo.computeVertexNormals()
+    geo.computeBoundingSphere()
+    const mesh = new T.Mesh(geo, material)
+    mesh.receiveShadow = !!material.map
+    root.add(mesh)
+    xyz.length = rgb.length = uv.length = indices.length = 0
+  }
+  return { quad, flush }
+}
+function tarmac() {
+  const map = paintedTexture(512, 512, (ctx) => {
+    let n = 777
+    const rnd = () => (n = (n * 16807) % 2147483647) / 2147483647
+    const buf = ctx.createImageData(512, 512)
+    for (let x = 0; x < 512; x++) {
+      const tire = 4 * cos((x * PI) / 32) + 4 * cos((x * PI) / 16) + rnd() * 6
+      for (let y = 0; y < 512; y++) {
+        const i = 4 * (x + y * 512),
+          k = 216 + 32 * rnd() + tire
+        buf.data[i] = buf.data[i + 1] = buf.data[i + 2] = k
+        buf.data[i + 3] = 255
+      }
+    }
+    ctx.putImageData(buf, 0, 0)
+    ctx.fillStyle = 'rgba(0,0,0,0.1)'
+    ctx.fillRect(0, 0, 512, 2)
+    for (let i = 0; i < 24; i++) ctx.fillRect(floor(rnd() * 512), rnd() * 512, 1, rnd() * 115)
+  })
+  map.wrapS = map.wrapT = T.RepeatWrapping
+  return new T.MeshLambertMaterial({ map, vertexColors: true, side: T.DoubleSide })
+}
+
+// Local X is the driver's left. A flat patch or sign can be specified in
+// metres in the same banked frame as the actual road and the tyre contacts.
+function at(p, x, h, z = 0) {
+  const a = offset(p, x, h)
+  a[0] += z * sin(p.yaw)
+  a[2] += z * cos(p.yaw)
+  return a
+}
+export function buildSkyRoad(root) {
+  const paint = strip(root, new T.MeshBasicMaterial({ side: T.DoubleSide, vertexColors: true }))
+  const surface = strip(root, tarmac())
+  const { quad } = paint,
+    boxes = []
+  function block(p, x, y, z, w, h, d, tint, tilt = 0) {
+    const m = new T.Object3D()
+    m.position.set(...at(p, x, y, z))
+    m.rotation.set(0, p.yaw, tilt, 'YXZ')
+    m.scale.set(w, h, d)
+    m.updateMatrix()
+    boxes.push([m.matrix, tint])
+  }
+  function pole(a, b, r, tint) {
+    const start = new T.Vector3(...a),
+      end = new T.Vector3(...b)
+    const m = new T.Object3D()
+    m.position.lerpVectors(start, end, 0.5)
+    m.scale.set(r, start.distanceTo(end), r)
+    m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), end.sub(start).normalize())
+    m.updateMatrix()
+    boxes.push([m.matrix, tint])
+  }
+  function board(p, x, h, w, height, text, bg = '#10223a', fg = '#fff', rot = 0) {
+    const panel = sign(text, ...at(p, x, h, -0.59), w, height, p.yaw + PI + rot, bg, fg, root)
+    panel.renderOrder = 1
+    return panel
+  }
+  function band(r, d, e, x1, x2, h, color) {
+    const a = deck(r, d),
+      b = deck(r, e)
+    quad(offset(a, x1, h), offset(b, x1, h), offset(b, x2, h), offset(a, x2, h), color)
+  }
+  function chevron(r, d, x, half, tint, h = 0.065, rise = 1.15) {
+    const near = deck(r, d),
+      mid = deck(r, d + 1),
+      tip = deck(r, d + rise + 1),
+      front = deck(r, d + rise)
+    for (const side of [-1, 1])
+      quad(
+        offset(near, x + half * side, h),
+        offset(mid, x + half * side, h),
+        offset(tip, x, h),
+        offset(front, x, h),
+        tint,
+      )
+  }
+  function road(r) {
+    const accent = r.id ? pink : mint
+    const samples = [0, r.length]
+    for (let i = 1; i * 1.5 < r.length; i++) samples.push(i * 1.5)
+    for (const j of r.jumps) samples.push(j.s - j.run, j.s, j.s + j.gap)
+    for (const pad of r.pads) samples.push(pad.s, pad.s + pad.length)
+    if (!r.id) for (const path of routes.slice(1)) samples.push(path.entry, path.exit)
+    samples.sort((a, b) => a - b)
+    let next = 108
+    for (let i = 1; i < samples.length; i++) {
+      const d = samples[i - 1],
+        e = samples[i],
+        m = (d + e) / 2
+      if (gapAt(r, m) || e - d < 0.001) continue
+      const a = deck(r, d),
+        b = deck(r, e)
+      const ramp = r.jumps.some((j) => m > j.s - j.run && m < j.s)
+      const pad = r.pads.find((p) => m > p.s && m < p.s + p.length)
+      const fork = !r.id && routes.some((v) => v.id && m >= v.entry && m < v.exit)
+      // The left edge at the precise split has two one-sided limits.
+      const l = fork ? leftAt(r, d) : widthAt(r, d),
+        u = fork ? leftAt(r, e) : widthAt(r, e)
+      const w = widthAt(r, d),
+        v = widthAt(r, e)
+      surface.quad(
+        offset(a, -w),
+        offset(b, -v),
+        offset(b, u),
+        offset(a, l),
+        ramp ? 0x626079 : r.id ? 0x795c84 : 0x576680,
+        d / 15,
+        e / 15,
+      )
+      const mark = (x, t, y, k, h, color) =>
+        quad(offset(a, x, h), offset(b, t, h), offset(b, k, h), offset(a, y, h), color)
+      for (const side of [-1, 1]) {
+        const s = side < 0 ? -w : l,
+          t = side < 0 ? -v : u
+        const line = (x, y, h, color) =>
+          mark(s - side * x, t - side * x, s - side * y, t - side * y, h, color)
+        const curb = floor(m / 3) % 2
+        line(0.12, 0.78, 0.024, curb ? pearl : r.id ? pink : orange)
+        line(0.82, 0.94, 0.026, pearl)
+        line(0.94, 1.23, 0.022, r.id ? 0x502f5a : 0x344462)
+        const wall = (y1, y2, color) =>
+          quad(offset(a, s, y1), offset(b, t, y1), offset(b, t, y2), offset(a, s, y2), color)
+        wall(-1.46, 0.88, ink)
+        wall(0.89, 1.085, ramp ? gold : accent)
+        wall(1.09, 1.18, pearl)
+        line(0, -0.43, 1.18, slate)
+        if (abs(a.curve) > 0.006 && a.curve * side < 0 && floor(m / 3) % 2 === 0) {
+          const v0 = offset(a, s - side * 0.04, 0.19),
+            v1 = offset(a, s - side * 0.04, 0.81),
+            middle = deck(r, m)
+          const left = offset(middle, (s + t) * 0.5 - side * 0.04, 0.19),
+            right = offset(middle, (s + t) * 0.5 - side * 0.04, 0.81)
+          quad(
+            v0,
+            left,
+            offset(b, t - side * 0.04, 0.5),
+            offset(middle, (s + t) * 0.5 - side * 0.04, 0.5),
+            gold,
+          )
+          quad(
+            v1,
+            right,
+            offset(b, t - side * 0.04, 0.5),
+            offset(middle, (s + t) * 0.5 - side * 0.04, 0.5),
+            gold,
+          )
+        }
+        if (!r.id && !ramp && !pad && floor(m / 4.5) % 2 && abs(s) > 5.2 && abs(t) > 5.2)
+          mark(3.6 * side, 3.6 * side, 3.74 * side, 3.74 * side, 0.024, 0xbccfe2)
+        if (ramp) line(1.35, 1.69, 0.031, gold)
+      }
+      if (pad) {
+        const { x, half } = pad
+        const span = min(half, w - 0.88)
+        mark(x - span, x - span, x + span, x + span, 0.042, 0x008ad9)
+        for (const side of [-1, 1])
+          mark(
+            x + side * span,
+            x + side * span,
+            x + side * (span - 0.33),
+            x + side * (span - 0.33),
+            0.055,
+            0x47ffff,
+          )
+      }
+      if (m >= next) {
+        surface.flush()
+        paint.flush()
+        next += 108
+      }
+    }
+    surface.flush()
+    paint.flush()
+    for (let s = 2; s < r.length - 2; s += 6) {
+      if (gapAt(r, s)) continue
+      const p = deck(r, s)
+      for (const k of [-1, 1]) {
+        const out = k * (k > 0 ? leftAt(r, s) : widthAt(r, s))
+        block(p, out + k * 0.16, 0.26, 0, 0.36, 2.22, 0.29, slate)
+        if ((s - 2) % 24 === 0 && abs(out) > 4.6) {
+          block(p, out + k * 0.24, 1.74, 0, 0.34, 1.16, 0.38, ink)
+          block(p, out + k * 0.24, 2.05, -0.05, 0.36, 0.41, 0.43, accent)
+          block(p, out + k * 0.24, 2.36, 0, 0.42, 0.11, 0.42, pearl)
+        }
+      }
+      if ((s - 2) % 48 === 0) {
+        const w = r.id ? 4.3 : 7.3
+        block(p, 0, -p.y / 2 - 0.6, 0, 2.15, p.y, 2.5, 0x8997a8)
+        for (const side of [-1, 1]) pole(at(p, 0, -10, 0), at(p, side * w, -1.7), 1.32, 0x9eb6c5)
+        block(p, 0, -1.6, 0, w * 2, 0.8, 2.9, slate, Math.atan(p.bank))
+      }
+    }
+    for (const pad of r.pads) {
+      const { s, x, half } = pad,
+        w = min(half, widthAt(r, s) - 0.9)
+      const n = w > 6 ? 3 : 1
+      for (let i = 0; i < n; i++) {
+        const lane = x + ((i - (n - 1) / 2) * 2 * w) / n
+        for (let j = 0; j < 3; j++)
+          chevron(r, s + 0.6 + j * 2.85, lane, w / n - 0.55, j === 1 ? pearl : 0x61fffe, 0.076, 1.48)
+      }
+      band(r, s, s + 0.3, x - w, x + w, 0.08, ice)
+      band(r, s + 9.65, s + 10, x - w, x + w, 0.08, ice)
+      paint.flush()
+    }
+    for (const j of r.jumps) {
+      const lip = deck(r, j.s)
+      for (let d = j.s - 25; d < j.s - 4; d += 6) chevron(r, d, 0, r.width - 2.3, gold, 0.1, 2.1)
+      for (const k of [-1, 1]) {
+        block(lip, k * r.width, 3, 0, 0.48, 7.2, 0.6, ink)
+        for (let i = 0; i < 5; i++)
+          block(lip, k * r.width, 1.2 + i * 1.2, -0.1, 0.55, 0.59, 0.58, i % 2 ? pearl : gold)
+        const landing = deck(r, j.s + j.gap)
+        block(landing, k * (r.width + 0.42), 4, 0, 0.42, 9, 0.46, ink)
+        block(landing, k * (r.width + 0.42), 7.1, 0, 0.59, 2.6, 0.6, mint)
+      }
+      band(r, j.s - 0.9, j.s, -r.width, r.width, 0.046, gold)
+      band(r, j.s + j.gap, j.s + j.gap + 0.9, -r.width, r.width, 0.046, mint)
+      // Haloes are wayfinding aids. The road has a real break underneath.
+      for (let i = 0; i < 2; i++) {
+        const p = deck(r, j.s + 20 + i * 25)
+        p.y = lip.y + 6.1 + i * 3.2
+        p.bank = 0
+        const radius = r.id ? 10.4 : 14.3
+        const point = (a, r, z) => at(p, r * cos(a), r * sin(a) * 0.81, z)
+        for (let k = 0; k < 48; k++) {
+          const a = (k * PI) / 24,
+            b = ((k + 1) * PI) / 24
+          const color = k % 6 === 0 ? pearl : i ? mint : gold
+          quad(
+            point(a, radius, 0),
+            point(b, radius, 0),
+            point(b, radius + 0.81, 0),
+            point(a, radius + 0.81, 0),
+            color,
+          )
+          quad(
+            point(a, radius, 0),
+            point(b, radius, 0),
+            point(b, radius, 1.1),
+            point(a, radius, 1.1),
+            ink,
+          )
+          quad(
+            point(a, radius + 0.82, 0),
+            point(b, radius + 0.82, 0),
+            point(b, radius + 0.82, 1.1),
+            point(a, radius + 0.82, 1.1),
+            slate,
+          )
+          if (k % 6 < 4)
+            quad(
+              point(a, radius + 1.23, 0),
+              point(b, radius + 1.23, 0),
+              point(b, radius + 1.4, 0),
+              point(a, radius + 1.4, 0),
+              color,
+            )
+        }
+      }
+      paint.flush()
+    }
+  }
+
+  function arch(d, name, number, isStart) {
+    const p = deck(main, d)
+    p.bank = 0
+    const top = isStart ? 7.8 : 8
+    const color = isStart ? orange : mint
+    for (const k of [-1, 1]) {
+      const x = k * 11.9
+      block(p, x, top / 2 - 1, 0, 1.24, top + 4, 1.64, ink)
+      pole(at(p, x, top - 4), at(p, k * 7.5, top), 0.74, slate)
+      block(p, x, top * 0.44, -0.89, 0.61, top * 0.68, 0.18, color)
+      for (let side of [-1, 1]) pole(at(p, x, top - 2), at(p, x, -2, side * 5), 0.54, pearl)
+      block(p, x, top + 2, 0, 0.86, 5, 0.94, pearl)
+      block(p, x, top + 4.1, 0, 0.91, 0.8, 0.99, color)
+    }
+    block(p, 0, top, 0, 25, 2.84, 1, ink)
+    for (const h of [-1.4, 1.4]) block(p, 0, top + h, 0, 25.3, 0.21, 1.18, color)
+    board(p, 0, top, 22.8, 2.48, (ctx) => {
+      const { width: w, height: h } = ctx.canvas
+      ctx.fillStyle = isStart ? '#ff512d' : '#25f4ce'
+      const size = h / 4
+      for (let i = 0; i < 20; i++) {
+        const x = floor(i / 4) * size
+        if (((i % 4) + floor(i / 4)) % 2 === 0)
+          for (const j of [x, w - size - x]) ctx.fillRect(j, (i % 4) * size, size + 0.2, size + 0.2)
+      }
+      ctx.font = 'italic 900 ' + floor(h * 0.56) + 'px sans-serif'
+      ctx.fillStyle = '#fff'
+      ctx.fillText(
+        isStart ? '东 校 飞 车  /  SKY  GP' : '0' + number + '   /   ' + name,
+        w / 2,
+        h * 0.55,
+        w * 0.65,
+      )
+    })
+  }
+  for (const r of routes) road(r)
+  gates.forEach((g, i) => arch(i ? g.s : 22, g.name, i, i === 0))
+  for (let row = 0; row < 3; row++)
+    for (let i = 0; i < 24; i++) {
+      const x = (i - 12) * 0.9
+      band(main, row * 0.92, row * 0.92 + 0.92, x, x + 0.9, 0.044, (row + i) % 2 ? ink : pearl)
+    }
+  for (const lane of [-4.4, 0, 4.4])
+    for (const d of [lapLength - 2.5, lapLength - 8.5]) {
+      for (const side of [-1, 1])
+        band(
+          main,
+          d,
+          d + 4.35 > lapLength ? lapLength : d + 4.35,
+          lane + side * 1.41 - 0.05,
+          lane + side * 1.41 + 0.05,
+          0.046,
+          pearl,
+        )
+      band(main, d, d + 0.13, lane - 1.45, lane + 1.45, 0.046, pearl)
+    }
+  paint.flush()
+  for (const r of routes.slice(1)) {
+    // Long painted lead-in and goalposts make the branch a driving choice.
+    const x = (splitLane + halfWidth) / 2
+    for (let i = 0; i < 20; i++) {
+      const d = r.entry - 60 + i * 3
+      band(main, d, d + 3, splitLane, splitLane + 0.17, 0.05, pink)
+      if (i % 2 === 1) chevron(main, d, x, 2.85, pink, 0.075)
+    }
+    const p = deck(main, r.entry)
+    for (const side of [-1, 1]) {
+      const u = x + (x - splitLane) * side
+      block(p, u, 3, 0, 0.43, 6.6, 0.64, ink)
+      block(p, u, 3, -0.35, 0.19, 6.2, 0.07, pink)
+    }
+    block(p, x, 6.6, 0, 9.3, 2.12, 0.88, ink)
+    board(p, x, 6.6, 9.1, 1.84, '↖  ' + r.name + ' · 捷径', '#ce236d')
+    board(p, -4.7, 5.7, 8, 1.56, '↑  东校环线', '#12304a')
+    for (const u of [-8.48, -0.9]) block(p, u, 6.9, 0, 0.15, 2.52, 0.18, slate)
+    // Tie the right sign to the left gate.
+    block(p, -3.5, 8.15, 0, 11.92, 0.28, 0.4, slate)
+    paint.flush()
+  }
+
+  // Cable pylons frame the long climbs. Keep the cross beams outside the
+  // flight paths, and leave the centre clear for an unobstructed chase view.
+  for (const d of [46, main.marks[5], main.marks[11], main.marks[20], main.marks[24]]) {
+    const p = deck(main, d)
+    p.bank = 0
+    for (const k of [-1, 1]) {
+      const x = k * 13.5
+      pole(at(p, x, -5), at(p, x, 24), 1.4, pearl)
+      block(p, x, 22, 0, 1.6, 5, 1.65, orange)
+      for (let i = 1; i < 6; i++)
+        for (const side of [-1, 1]) {
+          const q = deck(main, d + i * 7 * side)
+          pole(at(p, x, 12 + i * 2), at(q, k * 11.6, 0.21), 0.146, pearl)
+        }
+    }
+  }
+  // A single giant instance batch would draw every lamp and support on
+  // the other side of campus in both the main and the shadow pass.
+  const cells = new Map()
+  for (const item of boxes) {
+    const m = item[0].elements
+    const cell = Math.floor(m[12] / 140) + ',' + Math.floor(m[14] / 140)
+    if (!cells.has(cell)) cells.set(cell, [])
+    cells.get(cell).push(item)
+  }
+  const steel = new T.MeshLambertMaterial()
+  for (const items of cells.values()) {
+    const props = new T.InstancedMesh(cube, steel, items.length)
+    items.forEach(([m, c], i) => {
+      props.setMatrixAt(i, m)
+      props.setColorAt(i, new T.Color(c))
+    })
+    props.castShadow = true
+    props.computeBoundingSphere()
+    root.add(props)
+  }
+}

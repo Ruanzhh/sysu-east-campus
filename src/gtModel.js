@@ -339,7 +339,7 @@ function bodywork(body) {
     forceSinglePass: true,
   })
   cabin(trim, body)
-  skin.finish(body)
+  skin.finish(body).name = 'paint'
   combine(trim, new T.MeshPhongMaterial({ vertexColors: true, shininess: 36 }))
   trim.children[0].castShadow = trim.children[0].receiveShadow = true
 }

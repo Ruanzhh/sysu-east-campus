@@ -1,3 +1,4 @@
+import { gridCar, rival, order, stepCar } from '../src/skyDrive.js'
 import { zoneAt, zoneArrival } from '../online/survival.js'
 import { supplies, kindAt } from '../src/supplies.js'
 import { fuse, throwCooldown, duration } from '../src/ordnance.js'
@@ -1541,4 +1542,175 @@ test('校园卡片私有，遥控骰限定步数，校车到站后可经营', (t
   g.seats[0].pos = 7
   move(0, 'roll')
   assert.equal(g.seats[0].hand.length, 2)
+})
+
+test('飞车 · 同一房间异步输入、服务器计圈、冲线留档、再来一局', async (t) => {
+  const send = await service(t)
+  const a = participant(),
+    first = await send(a),
+    room = first.room
+  const b = participant(room),
+    second = await send(b)
+  const c = participant(room)
+  await send(c)
+  const sync = async (p, circuit, now = 1200) => {
+    const r = await send({ ...p, op: 'sync', room, sequence: ++p.sequence, circuit }, 200, now)
+    return r.circuit
+  }
+  const result = await sync(a, { cmd: 'join' }),
+    id = result.id
+  assert.equal(result.drivers[0].id, first.self)
+  assert.equal((await sync(a, { cmd: 'start', id })).error, 'alone')
+  assert.equal((await sync(b, { cmd: 'join' })).drivers.length, 2)
+  assert.equal((await sync(b, { cmd: 'start', id })).error, 'leader')
+  const start = await sync(a, { cmd: 'start', id }, 1500)
+  assert.equal(start.phase, 'race')
+  assert.ok(start.elapsed < -2500)
+  const green = 1500 - start.elapsed
+  const cheat = { cmd: 'drive', id, keys: [[0, 1]], through: 9700, finish: 1, distance: 9000 }
+  const early = await sync(b, cheat, green - 100)
+  assert.equal(early.drivers[1].car.tick, 0)
+  assert.equal((await sync(b, cheat, green + 20)).error, 'input')
+  assert.equal((await sync(c, { cmd: 'join' }, green + 25)).error, 'running')
+  const cars = [gridCar(0), gridCar(1)]
+  const pending = [[], []]
+  let final,
+    waiting = false
+  for (let clock = 1; clock < 13000; clock++) {
+    for (const [i, p] of [a, b].entries()) {
+      const car = cars[i],
+        input = rival(car, i === 0 ? 2 : 0)
+      if (car.mask !== input && !car.finish) pending[i].push([car.tick, input])
+      stepCar(car, input)
+      const cycle = i === 0 ? 17 : 11
+      if (clock % cycle) continue
+      final = await sync(
+        p,
+        { cmd: 'drive', id, through: car.tick, keys: pending[i] },
+        green + Math.ceil((clock * 1000) / 60) + i * 9,
+      )
+      pending[i] = []
+      assert.equal(final.error ?? null, null)
+      assert.equal(final.drivers[i].car.tick, car.tick)
+      if (final.drivers[1].car.finish && final.phase === 'race') waiting = true
+      if (final.phase === 'result') break
+    }
+    if (final?.phase === 'result') break
+  }
+  assert.equal(final.phase, 'result')
+  assert.ok(waiting)
+  assert.deepEqual(
+    final.drivers.map((d) => d.car.finish),
+    cars.map((car) => car.finish),
+  )
+  assert.equal(final.drivers.slice().sort(order)[0].id, second.self)
+  const at = green + final.elapsed + 100
+  assert.deepEqual((await sync(b, null, at)).drivers, final.drivers)
+  const rematch = await sync(b, { cmd: 'join' }, at + 200)
+  assert.notEqual(rematch.id, id)
+  assert.equal(rematch.drivers.length, 1)
+  const late = await sync(a, { cmd: 'drive', id, through: 10, keys: [] }, at + 400)
+  assert.equal(late.phase, 'result')
+  assert.deepEqual(late.drivers, final.drivers)
+  assert.equal((await sync(a, { cmd: 'start', id }, at + 600)).error, 'stale')
+  assert.equal((await sync(a, null, at + 800)).id, rematch.id)
+})
+test('飞车 · 六个席位、领队交接、掉线退赛和限时结算', async (t) => {
+  const send = await service(t)
+  const a = participant(),
+    { room } = await send(a),
+    drivers = [a]
+  for (let i = 1; i < seats.length; i++) {
+    const peer = participant(room)
+    drivers.push(peer)
+    await send(peer)
+  }
+  const sync = async (i, circuit, now = 1500) => {
+    const p = drivers[i]
+    return (await send({ ...p, op: 'sync', room, sequence: ++p.sequence, circuit }, 200, now)).circuit
+  }
+  let s
+  for (let i = 0; i < 6; i++) s = await sync(i, { cmd: 'join' })
+  const { id } = s
+  assert.equal(s.drivers.length, 6)
+  await sync(0, { cmd: 'quit', id })
+  s = await sync(1, { cmd: 'start', id }, 1600)
+  assert.equal(s.phase, 'race')
+  assert.equal(s.drivers.length, 5)
+  const green = 1600 - s.elapsed
+  await sync(4, { cmd: 'quit', id }, green)
+  await send({ room, op: 'leave', session: drivers[2].session }, 200, green)
+  const after = await sync(1, { cmd: 'drive', id, through: 40, keys: [[0, 1]] }, green + 1000)
+  assert.equal(after.drivers.filter((d) => d.out).length, 2)
+  for (let i = 1; i <= 34; i++) s = await sync(1, null, green + i * 10000)
+  assert.equal(s.phase, 'result')
+  assert.ok(s.drivers.every((d) => d.out && !d.car.finish))
+  assert.equal(s.drivers.filter((d) => d.retired).length, 4)
+  assert.equal(s.drivers.filter((d) => !d.retired).length, 1)
+})
+
+test('飞车 · 六个客户端并发报名和慢速分包跑完两圈，所有名次和分段一致', async (t) => {
+  const send = await service(t)
+  const host = participant()
+  const first = await send(host)
+  const room = first.room
+  const players = [host]
+  const ids = [first.self]
+  for (let i = 1; i < seats.length; i++) {
+    const p = participant(room)
+    players.push(p)
+    ids.push((await send(p)).self)
+  }
+  async function sync(i, circuit, now) {
+    const p = players[i]
+    const reply = await send({ ...p, room, op: 'sync', sequence: ++p.sequence, circuit }, 200, now)
+    assert.ok(!reply.circuit?.error, reply.circuit?.error)
+    return reply.circuit
+  }
+  await Promise.all(players.map((_, i) => sync(i, { cmd: 'join' }, 2000)))
+  const { id, drivers } = await sync(0, null, 2100)
+  assert.equal(drivers.length, 6)
+  const start = await sync(ids.indexOf(drivers[0].id), { cmd: 'start', id }, 2300)
+  const green = 2300 - start.elapsed
+  const expected = drivers.map((d, idx) => {
+    const car = gridCar(idx)
+    for (let i = 0; i < 60 * 320 && !car.finish; i++) stepCar(car, i === 0 && d.seat % 2 ? 33 : 1)
+    assert.ok(car.finish)
+    return { ...d, car }
+  })
+  for (let through = 480; through <= 60 * 300; through += 480) {
+    const clocks = await Promise.all(
+      players.map((_, i) =>
+        sync(
+          i,
+          {
+            cmd: 'drive',
+            id,
+            through,
+            keys:
+              through > 480
+                ? []
+                : i % 2
+                  ? [
+                      [0, 33],
+                      [1, 1],
+                    ]
+                  : [[0, 1]],
+          },
+          green + (through * 1000) / 60,
+        ),
+      ),
+    )
+    if (clocks.some((s) => s.phase === 'result')) break
+  }
+  const results = await Promise.all(players.map((_, i) => sync(i, null, green + 305000)))
+  const reference = expected.sort(order).map((d) => [d.id, d.car.finish, d.car.splits])
+  for (const s of results) {
+    assert.equal(s.phase, 'result')
+    assert.ok(s.drivers.every((d) => !d.out))
+    assert.deepEqual(
+      s.drivers.sort(order).map((d) => [d.id, d.car.finish, d.car.splits]),
+      reference,
+    )
+  }
 })

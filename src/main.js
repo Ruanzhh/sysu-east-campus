@@ -116,6 +116,7 @@ import { multiplayer } from './multiplayer.js'
 import { poi, route } from './destinations.js'
 import { createNavigator } from './navigation.js'
 import { garage, bankAt } from './gt.js'
+import { createSkyRace } from './skyRace.js'
 import { passengerView } from './gtModel.js'
 import { createHangar, shiftSound } from './hangar.js'
 import { forms, isForm } from './egret.js'
@@ -645,7 +646,7 @@ function parkGT() {
   bike.visible = false
   toast(gt.form ? '已停放白鹭 X1 · 靠近按 V 重新登舱' : '已停车 · 靠近跑车可重新上车')
 }
-let team, tableGame
+let team, tableGame, flight
 function nearTiles() {
   if (!map && !pause && !riding && !team?.match.active && !theatre.active && race < 0)
     return tableAt(samplePlayer())
@@ -1725,7 +1726,14 @@ scenery.onchange = () => {
 // Park the ordinary ride in place so closing the ticket restores the trip.
 const theatre = createTheatre({
   canStart() {
-    if (team?.car.busy || tableGame?.active || closet.open || team?.showing || liftPanel.open)
+    if (
+      flight?.active ||
+      team?.car.busy ||
+      tableGame?.active ||
+      closet.open ||
+      team?.showing ||
+      liftPanel.open
+    )
       return false
     if (team?.match.active || team?.match.signed) return false
     if (race >= 0) {
@@ -1755,6 +1763,7 @@ const theatre = createTheatre({
 })
 const arena = createArena({
   canStart: () =>
+    !flight?.active &&
     !team?.car.busy &&
     !theatre.active &&
     !tableGame?.active &&
@@ -1827,8 +1836,50 @@ const hangar = createHangar({
   },
 })
 $('hangarOpen').onclick = hangar.show
+flight = createSkyRace({
+  room: () => team,
+  allowed: () =>
+    !hangar.open &&
+    !arena.active &&
+    !theatre.active &&
+    !tableGame?.active &&
+    !closet.open &&
+    !team?.car.busy &&
+    !team?.car.guest &&
+    !team?.match.active &&
+    !team?.match.signed &&
+    race < 0,
+  clouds,
+  style: () => closet.id,
+  unlock: sound,
+  audio: () => (state.sound && document.hasFocus() ? ac : null),
+  toast,
+  release() {
+    if (map) showMap(false)
+    if (pause) paused(false)
+    if ($('party').open) $('party').close()
+    street.release()
+    gt.silence()
+    cancelSwitch()
+    keys = {}
+    drag = mouseTap = null
+    v = lookOffset = 0
+    rider.p.visible = walker.p.visible = bike.visible = marker.visible = false
+    if (gt.model) gt.model.root.visible = false
+    roomLight.intensity = 0
+    arena.gate(false)
+  },
+  restore() {
+    keys = {}
+    drag = mouseTap = null
+    marker.visible = !!aim
+    if (gt.model) gt.model.root.visible = !!gt.parked || gt.active
+    simulate(0)
+  },
+})
 function goVenue(name) {
   if (
+    flight.active ||
     team?.match.active ||
     team?.car.busy ||
     team?.match.signed ||
@@ -1873,6 +1924,7 @@ function press(k) {
     if (k === 'KeyQ' || k === 'KeyE') keys[k] = true
     return
   }
+  if (k === 'KeyO' && !team?.match.active) return flight.open()
   if (k === 'KeyB' && !team?.match.active) return arena.home()
   if (k === 'SummonX1') return summonGT(false, 2)
   if (k === 'SummonGT') return summonGT()
@@ -1946,6 +1998,7 @@ function press(k) {
 }
 addEventListener('keydown', (e) => {
   if (hangar.open) return hangar.key(e)
+  if (flight.active) return flight.key(e, true)
   if (liftPanel.open) return
   if (closet.open || tableGame?.active || e.metaKey || e.altKey || team?.showing) return
   if (
@@ -1990,11 +2043,13 @@ addEventListener('keydown', (e) => {
   if (!e.repeat) press(e.code)
 })
 addEventListener('keyup', (e) => {
+  if (flight.active) return flight.key(e, false)
   if (e.code === 'Digit3' || e.code === 'Digit4') team?.match.throws.release(e.code)
   keys[e.code] = false
   theatre.up(e.code)
 })
 addEventListener('blur', () => {
+  if (flight.active) return flight.blur()
   team?.match.throws.cancel()
   gt.silence()
   cancelSwitch()
@@ -2122,9 +2177,9 @@ home()
 // A name is stable when collaborators add or reorder camera positions.
 function linkedView() {
   const label = new URLSearchParams(location.hash.slice(1)).get('view')
-  if (arena.active) return
-  if (hangar.open) return
+  if (arena.active || flight.active || hangar.open) return
   if (label === '机甲' || label === '车库') return hangar.show()
+  if (label === '飞车') return flight.open()
   if (label === '擂台') return arena.home()
   if (label === '篮球' || label === '足球') return goVenue(label === '篮球' ? '篮球场' : '真草体育场')
   if (label === '第七排') return theatre.open()
@@ -2142,6 +2197,7 @@ linkedView()
 function meet(friend, roster, manual = false) {
   if (
     arena.active ||
+    flight.active ||
     race >= 0 ||
     theatre.active ||
     team?.match.active ||
@@ -2251,6 +2307,7 @@ if (__ROOMS__) {
     },
   }
   team = multiplayer({
+    flight,
     transport: {
       gt,
       wrap,
@@ -2258,6 +2315,7 @@ if (__ROOMS__) {
       deck: () => onDeck,
       sound,
       allowed: () =>
+        !flight.active &&
         !indoorY &&
         race < 0 &&
         !arena.active &&
@@ -2290,7 +2348,13 @@ if (__ROOMS__) {
       },
     },
     duels: arena.link,
-    canEnter: () => !team?.car.busy && !arena.active && !tableGame.active && !theatre.active && race < 0,
+    canEnter: () =>
+      !flight.active &&
+      !team?.car.busy &&
+      !arena.active &&
+      !tableGame.active &&
+      !theatre.active &&
+      race < 0,
     nightScene: {
       closeOverlays() {
         if (map) showMap(false)
@@ -2388,6 +2452,7 @@ if (__ROOMS__) {
     },
     hero: street.hero,
     canFight: () =>
+      !flight.active &&
       !arena.active &&
       !tableGame.active &&
       (!riding || team?.match.active) &&
@@ -2435,6 +2500,11 @@ function start() {
     team?.step(now)
     if (hangar.open) {
       if (!gl.getContext().isContextLost()) hangar.draw(now, frameTime)
+      requestAnimationFrame(frame)
+      return
+    }
+    if (flight.active) {
+      flight.frame(now, frameTime)
       requestAnimationFrame(frame)
       return
     }

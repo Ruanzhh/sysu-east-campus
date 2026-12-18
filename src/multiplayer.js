@@ -9,6 +9,7 @@ import { streetStrike, streetWindow } from './streetMoves.js'
 import { passengerSeat } from './passenger.js'
 
 export function multiplayer({
+  flight,
   transport,
   duels,
   nightScene,
@@ -217,6 +218,7 @@ export function multiplayer({
       name: nickname,
       sample,
       travel: car.message,
+      circuit: flight.message,
       match: () => match.message(),
       fighting() {
         if (!available()) {
@@ -242,7 +244,7 @@ export function multiplayer({
         }
       },
       theatre,
-      ready(reply, secret, initial, sentRide, timing) {
+      ready(reply, secret, initial, sentRide, timing, sentRace) {
         if (timing) {
           attackWindow = timing.attackWindow
           $('roomTiming').textContent =
@@ -340,10 +342,12 @@ export function multiplayer({
           match.paused ? 0 : timing?.oneWay,
         )
         if (dialog.open) updateList()
-        duels.sync(reply, client)
+        flight.sync(reply, timing?.oneWay ?? 0, sentRace)
+        if (!flight.active) duels.sync(reply, client)
         refreshMap()
       },
       status(attempt) {
+        flight.retrying()
         suspendCombat()
         retrying = true
         $('roomTiming').textContent = '同步中断，正在重连…'
@@ -356,6 +360,7 @@ export function multiplayer({
         }
       },
       stopped(reason) {
+        flight.disconnect()
         car.reset()
         duels.disconnect()
         theatre?.disconnect()
