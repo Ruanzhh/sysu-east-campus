@@ -2,7 +2,7 @@
 
 一款以中山大学广州校区东校园为场景的非官方 3D 探索游戏。从中央草坪出发，想去哪就去哪。可以骑小电驴打卡 12 个地标，挑战环校计时赛，下车和路人互动，或者收下旧戏票，去三饭楼上的剧场调查《不存在的第七排》。
 
-[打开东校漫游](https://east-campus-ride.cloudybead131072.chatgpt.site)　·　[双人直升机](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E7%9B%B4%E5%8D%87%E6%9C%BA)　·　[东校飞车](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E9%A3%9E%E8%BD%A6)　·　[踢足球](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E8%B6%B3%E7%90%83)　·　[打篮球](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E7%AF%AE%E7%90%83)　·　[直接进擂台](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E6%93%82%E5%8F%B0)　·　[筱园桌球（亚太）](https://sysu-east-campus-apac.sysu-east-campus.workers.dev/#view=%E6%A1%8C%E7%90%83)
+[打开东校漫游](https://east-campus-ride.cloudybead131072.chatgpt.site)　·　[双人直升机](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E7%9B%B4%E5%8D%87%E6%9C%BA)　·　[东校飞车](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E9%A3%9E%E8%BD%A6)　·　[踢足球](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E8%B6%B3%E7%90%83)　·　[打篮球](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E7%AF%AE%E7%90%83)　·　[直接进擂台](https://east-campus-ride.cloudybead131072.chatgpt.site/#view=%E6%93%82%E5%8F%B0)　·　[筱园桌球](#筱园庭院八球)
 
 ![图书馆北立面实机画面](docs/campus.jpg)
 
@@ -168,7 +168,7 @@ npm run dev
 
 ### 筱园庭院八球
 
-[直接到球桌](https://sysu-east-campus-apac.sysu-east-campus.workers.dev/#view=%E6%A1%8C%E7%90%83)，或按 **M** 选「筱园桌球」。球桌在筱园 2 号 B、C 座之间，靠心理学系一侧的连廊旁。步行到桌边按 **R** 或点「打桌球」。离线可挑战电脑或两人同屏轮流打。
+打开本地游戏，按 **M** 选「筱园桌球」，也可以在游戏网址末尾加上 `#view=桌球` 直接到场。球桌在筱园 2 号 B、C 座之间，靠心理学系一侧的连廊旁。步行到桌边按 **R** 或点「打桌球」。离线可挑战电脑或两人同屏轮流打。
 
 - 轻点球台定方向，按 **← →** 微调。白线表示目标球走向，青线提示白球分离方向，红线表示可能犯规。低杆让白球回旋，高杆让白球跟进。
 - 从白球向后拉，松开击球。也可以拖力度条或按 **↑ ↓** 调整，点「击球」或按空格出杆。拿到自由球时点台内空位，再点「放好白球」。
