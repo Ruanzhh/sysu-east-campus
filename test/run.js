@@ -43,6 +43,7 @@ try {
         failures: [],
       })
       assert.equal(result.car.checkpoints, 17)
+      assert.equal(result.jump.galleries, 8)
       assert.ok(samples > 0 && stops >= 12 && legs >= 29)
       console.log({
         roadCount,
@@ -56,6 +57,7 @@ try {
         interiors: result.interiors,
         ...result.living,
         movement: result.movement,
+        jump: result.jump,
         car: result.car,
         interaction: result.interaction,
       })
@@ -288,7 +290,8 @@ try {
           )
           const failures = []
           if (
-            items.length !== 13 ||
+            items.length !== 14 ||
+            !items.some((el) => el.dataset.key === 'Jump') ||
             !items.some((el) => el.dataset.key === 'KeyK') ||
             !items.some((el) => el.dataset.key === 'Space')
           )

@@ -153,7 +153,7 @@ export function createEncounters(
   let localBody,
     peers = []
   function blockedByPerson(from, x, z, self = null) {
-    for (const p of peers) if (closesGap(from, x, z, p.riding ? 0.94 : 0.72)) return true
+    for (const p of peers) if (closesGap(from, x, z, p, p.riding ? 0.94 : 0.72)) return true
     for (const n of npcs) if (n !== self && n.hp && closesGap(from, x, z, n, 0.69)) return true
     return (
       !!self && localBody && !localBody.riding && hero.hp > 0 && closesGap(from, x, z, localBody, 0.69)

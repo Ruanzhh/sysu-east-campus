@@ -17,22 +17,23 @@ export function shotHistory() {
   }
   function record(at, me, guarded) {
     const last = samples.at(-1)
-    const { x, z, y, level = 0, riding, car } = me
+    const { x, z, y, level = 0, riding, car, jumping } = me
     if (last) {
       const elapsed = at - last.at
+      const inFlight = last.jumping || jumping
       if (
         elapsed < 0 ||
         elapsed > 150 ||
         last.riding !== riding ||
         last.car !== car ||
-        Math.abs(last.level - level) > 0.54 ||
-        Math.abs(last.y - y) > 0.65 ||
+        (!inFlight && Math.abs(last.level - level) > 0.54) ||
+        Math.abs(last.y - y) > 0.65 + (inFlight ? elapsed * 0.047 : 0) ||
         Math.hypot(last.x - x, last.z - z) > 0.8 + elapsed * (riding ? 0.055 : 0.023)
       )
         clear()
       else if (elapsed < 8 && last.guarded === guarded) return
     }
-    samples.push({ at, x, z, y, level, riding, car, guarded })
+    samples.push({ at, x, z, y, level, riding, car, guarded, jumping })
     while (samples.length > 2 && samples[1].at <= at - maxRewind) samples.shift()
   }
   function pose(now, delay) {

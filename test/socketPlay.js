@@ -6,12 +6,30 @@ import { control, traffic, waitPacket } from './roomTraffic.js'
 // movement or require the observer to submit any new input.
 await withFriends(
   'v',
-  async ({ host, guest }) => {
+  async ({ host, guest, wait }) => {
     const local = !process.env.CAMPUS_URL
     const wire = local && (await control(host))
     if (wire) wire.delay = (p) => (p.op === 'sync' ? 300 : 0)
     const joined = await waitPacket(host, (p) => p.players?.length === 2)
     await host.bringToFront()
+    if (local) {
+      await host.keyboard.press('m')
+      await host.locator('#scenery').selectOption({ label: '筱园四楼外廊' })
+      await wait(guest, (_, other) => other.pose[5] === 12)
+      const outside = wait(guest, (_, other) => {
+        const p = other.pose
+        return p[4] === 0 && p[5] === 0 && p[8] > 3 && p[9] < 0
+      })
+      await host.keyboard.down('w')
+      try {
+        await host.keyboard.press('x')
+        await outside
+        await wait(guest, (_, other) => other.pose.length === 5 && other.pose[1] > 131)
+      } finally {
+        await host.keyboard.up('w')
+      }
+      console.log('同伴通过 WebSocket 看到四楼起跳、越过栏杆下落和室外着地')
+    }
     let posts = 0,
       snapshots = 0,
       frames = 0,

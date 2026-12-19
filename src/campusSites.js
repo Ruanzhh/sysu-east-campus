@@ -124,21 +124,25 @@ for (const [u, v, , length] of shensi) heightLimit(u, v, length, 22, 0.582, 18.6
 // The wire format uses absolute walking height. Allow for position rounding
 // at the perimeter, without lifting the cap in the rest of the campus.
 import { roofBounds } from './roofBounds.js'
-export function upperFloorAllowed(x, z, h) {
+export function upperFloorAllowed(x, z, h, reach = 0) {
   if (
     roofBounds.some(([a, b, w, d, t, y]) => {
-      if (h > y + 0.03 || h < y - (y === 41.65 ? 13.3 : y === 27.5 ? 18 : y === 21.6 ? 0.03 : 6))
+      if (
+        h > y + 0.03 ||
+        (!reach && h < y - (y === 41.65 ? 13.3 : y === 27.5 ? 18 : y === 21.6 ? 0.03 : 6))
+      )
         return false
       const c = Math.cos(t),
         s = Math.sin(t)
       return (
-        Math.abs((x - a) * c - (z - b) * s) <= w + 0.05 &&
-        Math.abs((x - a) * s + (z - b) * c) <= d + 0.05
+        Math.abs((x - a) * c - (z - b) * s) <= w + 0.05 + reach &&
+        Math.abs((x - a) * s + (z - b) * c) <= d + 0.05 + reach
       )
     })
   )
     return true
-  if (x >= -316 && x <= -89 && z >= 14 && z <= 142 && h <= 23.7) return true
+  if (x >= -316 - reach && x <= -89 + reach && z >= 14 - reach && z <= 142 + reach && h <= 23.7)
+    return true
   if (Math.abs(x) <= 47.1 && z >= 2.9 && z <= 74.1 && h <= 28.5) return true
   const u = (x * 165) / 200 + 730,
     v = (z * 165) / 200 + 570

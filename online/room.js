@@ -15,6 +15,7 @@ import {
   boardingSpeed,
   freshToken,
   inviteFormat,
+  jumpHeight,
   rideTimeout,
   seats,
   validName,
@@ -93,6 +94,7 @@ function contactPose(pose, f) {
   const close =
     validPose(at) &&
     !at[4] &&
+    jumpHeight(at) == null &&
     Math.hypot(at[0] - pose[0], at[1] - pose[1]) <= 3 &&
     Math.abs((at[5] || 0) - (pose[5] || 0)) <= 0.54
   return close ? at : pose
@@ -223,6 +225,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
     free &&
     pose[4] !== 2 &&
     !pose[5] &&
+    jumpHeight(pose) == null &&
     typeof msg.ride === 'string' &&
     /^[0-9a-f]{16}:[0-9a-f]{16}$/.test(msg.ride)
   const cutoff = now - rideTimeout
@@ -245,7 +248,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
           receipt: combatReceipt(f.receipt, now, msg.match?.round),
         })
       : null
-  const strike = fight && !pose[4] && f.hp && f.punch === true ? now : 0
+  const strike = fight && !pose[4] && jumpHeight(pose) == null && f.hp && f.punch === true ? now : 0
   const batch = []
   if (inquiry?.action)
     batch.push(sql('SELECT sequence FROM players WHERE room=? AND member=?', id, member))

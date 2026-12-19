@@ -306,6 +306,8 @@ export const schoolViews = [
   view('筱园 B 座电梯', lift.door, 0, 2.4, 180, 0.12),
   view('谷河回廊', links[1].t, 20, -0.6, 106, 0.14, 4),
   view('筱园 A 座', A.t, 27, 4.1, 88, 0.14, storeys),
+  view('筱园四楼外廊', C.t, 61, 4.38, 0, 0.06, 4),
+  view('筱园天台', C.t, 61, 3.8, 0, -0.12, storeys + 1),
   view('法学院报告厅', A.t, 67, annex.middle - annex.aisle, 92, 0.13),
 ]
 export function schoolMap(c, inside, full) {

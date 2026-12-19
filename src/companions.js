@@ -4,7 +4,7 @@ import { motionTrack } from './motionTrack.js'
 import { equipGloves, equipRifle } from './attackFx.js'
 import { T, $, cam, scene, V, pi, abs, min, hypot } from './engine.js'
 import { lookFor, outfitParts } from './looks.js'
-import { colors } from './room-protocol.js'
+import { colors, jumpHeight } from './room-protocol.js'
 import { seatRider } from './actors.js'
 import { makePerson, animatePerson, equipArmor } from './people.js'
 import { vehicleFor } from './egretModel.js'
@@ -162,7 +162,10 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
       const d = hypot(me[0] - p.x, me[1] - p.z)
       const upper = ride === 2 ? !!p.user.pose[10] : undefined
       p.flight = p.carryingMe && car?.flight ? car.flight : readFlight(p.flight, p.user.pose, dt)
-      const y = p.flight?.y ?? (ride ? 0.06 + roadHeight(p.x, p.z, upper) : floorAt(p.x, p.z, level))
+      const floor = ride ? 0.06 + roadHeight(p.x, p.z, upper) : floorAt(p.x, p.z, level)
+      const y = p.flight?.y ?? Math.max(floor, frame.y ?? floor)
+      if (p.jumpY != null && frame.y == null) p.landedAt = now
+      p.jumpY = frame.y != null ? y : undefined
       const visible =
         (p.carryingMe || (heli && p.flight.air) || d > (p.user.fight && !ride ? 0.28 : 0.72)) &&
         d < 165 &&
@@ -224,7 +227,16 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
                 : null
         const toss = throws?.action(p.user.seat)
         if (p.walkRig.rifle) p.walkRig.rifle.visible = !toss && p.user.fight?.gear === 'sniper'
-        animatePerson(p.walkRig, p.phase, speed, action || toss, now / 1000)
+        animatePerson(
+          p.walkRig,
+          p.phase,
+          speed,
+          action || toss,
+          now / 1000,
+          0,
+          frame.vy,
+          (now - (p.landedAt ?? -1000)) / 1000,
+        )
       }
       const labelY = heli ? 3.4 : p.user.fight?.action === 'down' ? 0.98 : 1.98
       projected
@@ -298,7 +310,7 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
       people.push({
         x: p.x,
         z: p.z,
-        y: ride ? roadHeight(p.x, p.z) : floorAt(p.x, p.z, level),
+        y: ride ? roadHeight(p.x, p.z) : (p.jumpY ?? jumpHeight(u.pose) ?? floorAt(p.x, p.z, level)),
         riding: !!ride,
       })
     }

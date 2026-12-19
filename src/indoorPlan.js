@@ -115,16 +115,20 @@ export function interiorAt(a, b, near = 0, margin = 0) {
   }
 }
 
-export function interiorBlocked(p, x, z, foot, eye, pad) {
+export function interiorBlocked(p, x, z, foot, eye, pad, airY) {
   if (p.contains && !p.contains(x, z, pad)) return false
+  // The centre can leave the balcony before the trailing half of the body.
+  // Test that half against the floor it actually overlaps, not the lobby.
+  if (airY != null && !foot) foot = p.levels.findLast((y) => y <= airY + 0.04) ?? 0
   const { f, y, stairs } = probe(p, x, z, foot)
   if (eye && (eye < y + 0.21 || eye > y + f.height - 0.32)) return true
   if (eye && f.eyeLimit && eye > f.eyeLimit(x, z)) return true
-  if (eye && f.lintels)
+  if ((eye || airY != null) && f.lintels)
     for (const beam of f.lintels)
-      if (eye > f.y + beam.clearance - 0.1 && inside(beam, x, z, pad)) return true
+      if ((eye || airY + 1.45) > f.y + beam.clearance - 0.1 && inside(beam, x, z, pad)) return true
   if (p.blocked?.(x, z, f.i, foot, eye, pad, stairs)) return true
   for (const w of f.walls) {
+    if (airY != null && w.h <= 1.35 && airY >= f.y + w.h - 0.02) continue
     if ((!eye || eye < f.y + w.h + 0.08) && inside(w, x, z, pad)) return true
   }
   return false

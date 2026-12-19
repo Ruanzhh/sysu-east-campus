@@ -4,6 +4,7 @@ import { supplies } from './supplies.js'
 import { trajectory, behindCover } from './ordnance.js'
 import { wingDoor } from './thirdRooms.js'
 import { companions } from './companions.js'
+import { validPose } from './room-motion.js'
 import { shotHistory, rewindDelay } from './shotHistory.js'
 import { tunnelLocal } from './tunnel.js'
 import { bridgePath, streetPath } from './bridge.js'
@@ -566,6 +567,109 @@ function runScenarios() {
       gap: +gap.toFixed(2),
       footY: +footY.toFixed(4),
     }
+  }
+  function jumpTest() {
+    function place(a, b, h, level) {
+      home()
+      x = a
+      z = b
+      yaw = view = h
+      indoorY = level
+      mount(false)
+      simulate(0)
+      if (collision(x, z)) throw Error('跳跃测试起点受阻 ' + [x, z, level])
+    }
+    function go(name) {
+      home()
+      angleIndex = visits.findIndex(([n]) => n === name)
+      visit()
+      simulate(0)
+    }
+    function leap(fps = 60, boost = false) {
+      const initial = feetY()
+      const from = { x, z }
+      keys = { KeyW: true, ShiftLeft: boost }
+      advanceFrame(0.85)
+      if (abs(feetY() - initial) > 0.08) throw Error('未跳跃就跌落 ' + initial)
+      press('KeyX')
+      if (!jump) throw Error('起跳失败 ' + region())
+      let high = initial
+      for (let i = 0; i < 4 * fps && jump; i++) {
+        const before = feetY()
+        advanceFrame(1 / fps)
+        high = max(high, feetY())
+        if (abs(feetY() - before) > 48 / fps || abs(walker.p.position.y - feetY()) > 0.001)
+          throw Error('腾空期间高度不连续 ' + [initial, before, feetY(), x, z])
+        if (!validPose(samplePlayer())) throw Error('联机跳跃坐标无效 ' + samplePlayer())
+        if (i === Math.floor(0.31 * fps)) {
+          const air = jump,
+            vy = jump.vy
+          press('KeyX')
+          press('KeyV')
+          if (jump !== air || jump.vy !== vy || riding) throw Error('空中重复起跳或换乘')
+        }
+      }
+      if (jump || high < initial + 1.28 || collision(x, z) || jumpHeight(samplePlayer()) != null)
+        throw Error('跳跃未正常结束 ' + [initial, high, feetY(), x, z])
+      return hypot(x - from.x, z - from.z)
+    }
+    home()
+    press('KeyX')
+    if (jump) throw Error('骑车时触发步行跳跃')
+    go('图书馆书库')
+    const shelf = indoorY
+    press('Jump')
+    advanceFrame(0.35)
+    if (!jump || feetY() < shelf + 1.3 || indoorY !== shelf) throw Error('室内跳跃楼层切换')
+    if (abs(walker.p.position.y + walker.shadow.position.y - shelf - 0.066) > 0.001)
+      throw Error('起跳后脚底阴影悬空')
+    advanceFrame(0.65)
+    if (jump || indoorY !== shelf || feetY() !== shelf || walker.shadow.material.opacity !== 1)
+      throw Error('未落回原层')
+    for (const fps of [20, 60, 120]) {
+      for (const name of ['明德园阳台', '筱园四楼外廊', '筱园天台']) {
+        go(name)
+        if (name === '明德园阳台') yaw -= pi
+        if (leap(fps) < 5 || indoorY || abs(feetY() - roadHeight(x, z)) > 0.05)
+          throw Error('未落到楼外 ' + [name, fps, x, z, feetY()])
+        const b = z
+        advanceFrame(0.15)
+        if (z < b + 0.25) throw Error('落地卡住 ' + name)
+      }
+    }
+    go('筱园四楼外廊')
+    if (leap(60, true) < 11 || indoorY) throw Error('助跑惯性丢失')
+    // The open side of this sloped bridge faces the river. The other
+    // side is glazed, even though both have a low sill.
+    const l = links[3]
+    for (const [side, floor, fraction] of [
+      [-1, 3, 0.38],
+      [1, 3, 0.38],
+      [1, 4, 0.91],
+    ]) {
+      const q = l.length * fraction
+      const height = l.from.base + floor * pitchY + q * l.slope
+      const pos = localFrame(l.t, q, side * (l.half - 1.68))
+      place(pos.x, pos.z, l.t.a + (side < 0 ? pi : 0), height)
+      leap()
+      if (side < 0 ? indoorY : abs(indoorY - height) > 0.1) throw Error('谷河回廊开口或玻璃碰撞异常')
+    }
+    const galleries = blocks.filter((o) => o.elevated && o.floors?.[1].name?.includes('连廊'))
+    for (const p of galleries) {
+      place(p.x + p.w - 2, p.z + 1, pi / 2, p.levels[3])
+      leap()
+      if (indoorY || x < p.x + p.w) throw Error('公教楼连廊未跳至庭院 ' + p.name)
+    }
+    place(31, 4.4, pi, 41.65)
+    leap()
+    if (indoorY !== 36) throw Error('未能降落在图书馆低屋顶')
+    place(45, 41, pi / 2, 41.65)
+    leap()
+    if (indoorY || feetY() > 4) throw Error('图书馆天台外跳未落地')
+    press('KeyX')
+    home()
+    if (jump || !riding) throw Error('复位残留跳跃状态')
+    return { galleries: galleries.length }
   }
   function movementTest() {
     home()
@@ -2180,6 +2284,7 @@ function runScenarios() {
     interiors: buildingTest({ blocks, collision, indoorHeight, floorAt, isEntry }),
     living: livingTest(),
     movement: movementTest(),
+    jump: jumpTest(),
     car: gtTest(),
     interaction: interactionTest(),
   }

@@ -1,3 +1,4 @@
+import { jumpHeight } from './room-protocol.js'
 // Coordinates are metres. All event timestamps use the pausable round clock.
 export const maxThrow = 24
 export const throwCooldown = 1100
@@ -54,7 +55,9 @@ export function behindCover(e, pose, ground) {
     dz = z - e.z
   const distance = Math.hypot(dx, dz)
   if (distance > blastRadius) return false
-  const y = ride ? ground.roadHeight(x, z, !!pose[10]) : ground.floorAt(x, z, level)
+  const y = ride
+    ? ground.roadHeight(x, z, !!pose[10])
+    : (jumpHeight(pose) ?? ground.floorAt(x, z, level))
   if (Math.abs(y - e.y) > 2.3) return true
   const steps = Math.ceil(distance / 0.25)
   for (let i = 1; i < steps; i++) {

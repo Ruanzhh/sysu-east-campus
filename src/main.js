@@ -129,7 +129,7 @@ import { createHangar, shiftSound } from './hangar.js'
 import { forms, isForm } from './egret.js'
 import { HELI, airborne, chassis } from './flight.js'
 import { chaseHelicopter, inHelicopter } from './heliView.js'
-import { boardingSpeed } from './room-protocol.js'
+import { boardingSpeed, jumpHeight, jumpGravity as gravity, jumpSpeed } from './room-protocol.js'
 import { createArena } from './arena.js'
 
 // The navigation grid must see every collider before the first frame.
@@ -141,6 +141,7 @@ buildXiaoyuan()
 buildPoolCourt()
 plantCampus()
 const nearbyBlocks = spatialIndex(blocks),
+  nearbyRoofs = spatialIndex(roofs),
   nearbyTrees = spatialIndex(trees)
 const roomLight = new T.PointLight(0xfff6e6, 0, 17, 1.7)
 scene.add(roomLight)
@@ -190,6 +191,9 @@ let onDeck = false
 // A height hint distinguishes stacked floors and stairs at the same XZ.
 // Zero means outdoors, where the grade may itself be above sea level.
 let indoorY = 0
+let jump = null
+let landedAt = -1
+const feetY = () => jump?.y ?? floorAt(x, z)
 const flightHere = () => gt.flight || team?.car.flight
 const pathToGoal = () => (flightHere() && aim ? [aim] : findPath(x, z, aim, riding, onDeck))
 function indoorHeight(x, z, near, margin = 0) {
@@ -438,7 +442,8 @@ function playerHere() {
   return {
     x,
     z,
-    y: flightHere()?.y ?? floorAt(x, z),
+    y: flightHere()?.y ?? feetY(),
+    jumping: !!jump,
     yaw,
     riding,
     level: indoorY,
@@ -550,16 +555,30 @@ function check() {
     updateRoute()
   }
 }
-function collision(a, b, camH = 0, extra = 0, foot = indoorY) {
+function collision(a, b, camH = 0, extra = 0, foot = indoorY, airY) {
   if (onDeck) {
     const wall = upperBlocked(a, b, extra)
     if (wall !== undefined) return wall
   }
   // Several balconies project over unwalkable strips at the edge of a road.
   // The ground mask still applies on the street and at closed worksites.
-  if (!camH && terrain(mu(a), mw(b)) < 46 && !(foot && interiorAt(a, b, foot)?.f.i > 0)) return true
-  for (const o of nearbyBlocks(a, b))
-    if (camH ? o.h > camH && o.base < camH : o.base < foot + 1.72 && (!o.h || o.h > foot + 0.04)) {
+  if (
+    !camH &&
+    terrain(mu(a), mw(b)) < 46 &&
+    !(foot && interiorAt(a, b, foot)?.f.i > 0) &&
+    !(airY != null && airY > roadHeight(a, b) + 0.6)
+  )
+    return true
+  const feet = airY ?? foot
+  for (const o of nearbyBlocks(a, b)) {
+    const rise = o.slope ? ((a - o.x) * o.c - (b - o.z) * o.s) * o.slope : 0
+    const top = o.h + rise,
+      base = o.base + rise
+    if (
+      camH
+        ? top > camH && base < camH
+        : base < feet + (airY == null ? 1.72 : 1.45) && (!o.h || top > feet + 0.04)
+    ) {
       let dx = a - o.x,
         dz = b - o.z
       const X = dx * o.c - dz * o.s,
@@ -568,11 +587,12 @@ function collision(a, b, camH = 0, extra = 0, foot = indoorY) {
       if (
         abs(X) < o.w + pad &&
         abs(Z) < o.d + pad &&
-        (!o.floors || interiorBlocked(o, X, Z, foot, camH, pad))
+        (!o.floors || interiorBlocked(o, X, Z, foot, camH, pad, airY))
       )
         return true
     }
-  if (!camH)
+  }
+  if (!camH && !(airY != null && airY > roadHeight(a, b) + 5))
     for (const o of nearbyTrees(a, b))
       if ((o.x - a) ** 2 + (o.z - b) ** 2 < (0.8 + extra) ** 2) return true
   return false
@@ -602,6 +622,8 @@ function mount(on, keepPeople = false, parked = null, showBike = true) {
     )
     return
   }
+  jump = null
+  landedAt = -1
   gt.leave(parked)
   leaveBike = showBike
   if (!on) {
@@ -711,7 +733,7 @@ function parkGT() {
 }
 let team, tableGame, flight
 function nearTiles() {
-  if (!map && !pause && !riding && !team?.match.active && !theatre.active && race < 0)
+  if (!map && !pause && !jump && !riding && !team?.match.active && !theatre.active && race < 0)
     return tableAt(samplePlayer())
 }
 function playTiles() {
@@ -728,6 +750,7 @@ function nearLift() {
   return (
     !map &&
     !pause &&
+    !jump &&
     !riding &&
     !team?.match.active &&
     race < 0 &&
@@ -781,6 +804,7 @@ function sendToD504() {
 const superfish = createSuperfish({ collision, isEntry, roadHeight, toast, teleport: sendToD504 })
 function superfishAllowed() {
   return (
+    !jump &&
     !indoorY &&
     !onDeck &&
     race < 0 &&
@@ -818,6 +842,109 @@ const cruise = 17
 function steering() {
   return Number(!!(keys.KeyA || keys.ArrowLeft)) - Number(!!(keys.KeyD || keys.ArrowRight))
 }
+// The floor hint is a route through stacked stairs and slabs. It must never
+// follow the parabola, even when a jump rises above the next floor's midpoint.
+function jumpCeiling(a, b, level) {
+  if (rooftop(a, b, level)) return Infinity
+  const inside = level && interiorAt(a, b, level)
+  if (inside && !inside.outside && !inside.stairs) {
+    const { f, x, z } = inside
+    let cap = f.y + f.height - 0.16
+    for (const beam of f.lintels ?? [])
+      if (abs(x - beam.x) < beam.w + 0.53 && abs(z - beam.z) < beam.d + 0.53)
+        cap = min(cap, f.y + beam.clearance - 0.1)
+    return cap
+  }
+  if (level) return Infinity
+  // headroom() eases the camera down several metres before an arcade.
+  // Only its physical footprint can obstruct a jump from below.
+  let cap = onDeck ? Infinity : tunnelCeiling(a, b)
+  const y = feetY()
+  for (const r of nearbyRoofs(a, b)) {
+    if (r.y < y || r.y >= cap) continue
+    const dx = a - r.x,
+      dz = b - r.z
+    if (abs(dx * r.c - dz * r.s) <= r.w && abs(dx * r.s + dz * r.c) <= r.d) cap = r.y
+  }
+  return cap
+}
+function takeOff() {
+  if (
+    jump ||
+    riding ||
+    street.locked ||
+    keys.KeyF ||
+    keys.Space ||
+    street.hero.hp <= 0 ||
+    team?.match.ghost ||
+    team?.match.night ||
+    team?.match.throws.aiming ||
+    team?.match.throws.action()
+  )
+    return
+  const y = floorAt(x, z)
+  const room = jumpCeiling(x, z, indoorY) - y - 1.45
+  if (room < 0.12) return
+  jump = {
+    y,
+    vy: min(jumpSpeed, Math.sqrt(2 * gravity * room)),
+    start: t,
+    safe: { x, z, y, level: indoorY },
+  }
+}
+function moveJump(dt, dx, dz, me) {
+  const prev = jump.y
+  jump.y += (jump.vy - (gravity * dt) / 2) * dt
+  jump.vy -= gravity * dt
+  if (jump.y > prev) {
+    const cap = jumpCeiling(x, z, indoorY) - 1.45
+    if (jump.y > cap) {
+      jump.y = max(prev, cap)
+      jump.vy = 0
+    }
+  }
+  const high = max(prev, jump.y)
+  // A lower neighbouring roof can intercept a fall. Never select an upper
+  // slab just because the actor happens to be inside its XZ footprint.
+  function surface(a, b) {
+    const roof = rooftop(a, b)
+    const level = roof && roof <= high + 0.02 ? roof : indoorHeight(a, b, indoorY)
+    return { level, y: level || floorAt(a, b, 0) }
+  }
+  function move(a, b) {
+    const { level, y } = surface(a, b)
+    const feet = max(y, jump.y)
+    if (
+      y > high + 0.04 ||
+      feet + 1.45 > jumpCeiling(a, b, level) + 0.01 ||
+      collision(a, b, 0, 0, level, feet) ||
+      street.blocked(me, a, b) ||
+      (!level && feet < y + 1.7 && (gt.occupied(a, b) || team?.car.blocked(x, z, a, b)))
+    )
+      return
+    x = a
+    z = b
+    indoorY = level
+  }
+  if (dx) move(x + dx, z)
+  if (dz) move(x, z + dz)
+  const floor = surface(x, z)
+  indoorY = floor.level
+  // A short jump may end over a narrow rail, tree or other non-walkable
+  // edge. Keep the most recent clear foothold, never a point inside it.
+  if (
+    !collision(x, z) &&
+    (indoorY || !(gt.occupied(x, z) || team?.car.blocked(jump.safe.x, jump.safe.z, x, z)))
+  )
+    jump.safe = { x, z, y: floor.y, level: indoorY }
+  // If a shoulder is still over the lip, land as the feet cross that lip.
+  // Waiting for street level here would snap the actor back up a whole tower.
+  if (jump.vy <= 0 && jump.y <= jump.safe.y) {
+    ;({ x, z, level: indoorY } = jump.safe)
+    jump = null
+    landedAt = t
+  }
+}
 function drive(dt) {
   // A touch boost button includes forward motion, so the other thumb
   // can steer. Keyboard Shift remains a modifier for W or Up.
@@ -825,6 +952,18 @@ function drive(dt) {
   const reverse = keys.KeyS || keys.ArrowDown
   const braking = keys.Space || (forward && reverse)
   const steer = steering()
+  if (jump) {
+    // A rail cancels walking speed. Give either order of W + X a brief
+    // launch window, then preserve momentum with limited steering.
+    const boost = forward && fuel > 0.01 && (keys.ShiftLeft || keys.ShiftRight || keys.TouchBoost)
+    const target = braking ? 0 : forward ? (boost ? 8.5 : 5) : reverse ? -3.3 : 0
+    if (boost) fuel = max(0, fuel - 0.15 * dt)
+    const accel = (target ? 10 : 1.6) * dt
+    if (target && t - jump.start < 0.12) v = target
+    else v += clamp(target - v, -accel, accel)
+    yaw += steer * 1.95 * dt
+    return steer
+  }
   const careful =
     !riding &&
     isEntry(x, z) &&
@@ -887,7 +1026,11 @@ function simulate(dt) {
       yaw = h
       followHeading(h, dt)
       v = 0
-      walker.p.position.set(x, floorAt(a, b, level) + 0.6 + sin(t * 3) * 0.1, z)
+      walker.p.position.set(
+        x,
+        (jumpHeight(target.pose) ?? floorAt(a, b, level)) + 0.6 + sin(t * 3) * 0.1,
+        z,
+      )
       walker.p.rotation.y = h
     }
     return
@@ -895,7 +1038,7 @@ function simulate(dt) {
   if (race > 0) elapsed += dt
   if (t > toastTime) $('toast').style.opacity = 0
   const driver = team?.car.driver
-  const blocking = !riding && !team?.match.active && keys.Space
+  const blocking = !jump && !riding && !team?.match.active && keys.Space
   const locked =
     (team?.match.night && street.hero.hp <= 0) || (!riding && (street.locked || keys.KeyF || blocking))
   if (locked || (team?.car.busy && !driver)) v = 0
@@ -968,18 +1111,26 @@ function simulate(dt) {
       t,
       team?.match.active ? speedLimit.car : Infinity,
     ))
+  } else if (jump) {
+    moveJump(dt, dx, dz, me)
   } else {
     if (pass(x + dx, z)) x += dx
     if (pass(x, z + dz)) z += dz
   }
   onDeck = !flightHere() && upperLane(x, z, onDeck || !!driver?.pose[10])
-  if (!driver && dt > 1e-8 && abs(v) > 1 && hypot(x - prevX, z - prevZ) < abs(v) * dt * 0.22) v *= 0.42
-  if (!flightHere()?.air) {
+  if (!jump && !driver && dt > 1e-8 && abs(v) > 1 && hypot(x - prevX, z - prevZ) < abs(v) * dt * 0.22)
+    v *= 0.42
+  if (!jump && !flightHere()?.air) {
     updateSouthDoors(x, z, dt)
     updateDiningDoors(x, z, dt, indoorY)
   }
   walkPhase += clamp(v * 3, -14.7, 14.7) * dt
-  walker.p.position.set(x, floorAt(x, z), z)
+  walker.p.position.set(x, feetY(), z)
+  // This soft contact shadow belongs to the slab, not to the moving boots.
+  const clearance = jump ? max(0, jump.y - floorAt(x, z)) : 0
+  walker.shadow.position.y = 0.066 - clearance
+  walker.shadow.material.opacity = max(0, 1 - clearance * 0.24)
+  walker.shadow.visible = walker.shadow.material.opacity > 0
   walker.p.rotation.y = yaw
   if (gt.active && !gt.flight) street.runOver(me, { x, z, y: roadHeight(x, z), yaw })
   me.x = x
@@ -988,7 +1139,16 @@ function simulate(dt) {
   me.level = indoorY
   street.resolve(dt, me, drag === null && t >= hold && Math.abs(orbit) < 0.12)
   if (!riding)
-    animatePerson(walker, walkPhase, v, hero.action || team?.match.throws.action(), t, hero.ready)
+    animatePerson(
+      walker,
+      walkPhase,
+      v,
+      hero.action || team?.match.throws.action(),
+      t,
+      hero.ready,
+      jump?.vy,
+      t - landedAt,
+    )
   if (riding && !gt.active && !driver) {
     bike.position.set(x, 0.06 + roadHeight(x, z), z)
     bike.rotation.set(
@@ -1001,10 +1161,12 @@ function simulate(dt) {
   }
   if (drag === null && hold < t) orbit *= Math.exp(-5 * dt)
   followHeading(yaw - (flightHere() ? 0 : gt.active ? gt.drive.slip : (driver?.pose[7] ?? 0)) * 0.78, dt)
-  if (!team?.match.active && !team?.car.busy && !gt.flight?.air) check()
+  if (!jump && !team?.match.active && !team?.car.busy && !gt.flight?.air) check()
 }
 let stairCamera
 let throwView = 0
+let fallView = 0
+let jumpView = 0
 // Don't fill the WebGL queue with stale camera frames on a slow GPU.
 // A blocked renderer can otherwise starve the driver's room heartbeats.
 // Keep simulation, input and the HUD running while the last frame finishes.
@@ -1052,7 +1214,11 @@ function draw(now = performance.now(), dt = 1 / 60) {
     : slopeBetween(x, z, dx * 3, dz * 3)
   // Smooth the eye, not the collision body. Adjacent stair flights can share
   // a plan coordinate but have different heights at the turn.
-  const stairs = !riding && (indoorY || standY || entry)
+  if (jump) {
+    groundY = jump.y
+    slope = 0
+  }
+  const stairs = !jump && !riding && (indoorY || standY || entry)
   if (
     !stairs ||
     !stairCamera ||
@@ -1074,14 +1240,17 @@ function draw(now = performance.now(), dt = 1 / 60) {
       : entry && !indoorY && z < 4
         ? max(dz, 0) * 0.21
         : max(-dz, 0) * southPitch(x, z)
-  const angle = clamp(0.18 - tilt - slope - climbing, -0.86, 0.86)
+  const fall = jump ? clamp((-jump.vy - 6) * 0.034, 0, 0.54) : 0
+  fallView = lerp(fallView, fall, 1 - Math.exp(-10 * dt))
+  jumpView = lerp(jumpView, jump ? 1 : 0, 1 - Math.exp(-12 * dt))
+  const angle = clamp(0.18 - tilt - slope - (jump ? 0 : climbing) + fallView, -0.86, 0.86)
   const lensY = groundY + (inCar ? 1.18 + 1.05 * liftY : 1.59)
   // Trace the actual view slope. A fixed upward ray lets the following camera
   // fall behind the construction fence when the player looks up at a facade.
   const lift = 0.14 + Math.tan(angle)
   const atSchool = !rooftop(x, z, indoorY) && nearXiaoyuan(x, z)
   const inside = !rooftop(x, z, indoorY) && indoorY && interiorAt(x, z, indoorY)
-  const eyeBase = atSchool || inside || libraryEntry(x, z) ? groundY : standY + indoorY
+  const eyeBase = jump || atSchool || inside || libraryEntry(x, z) ? groundY : standY + indoorY
   let r = follow
   for (let i = 0.5; !flight && i <= follow; i += 0.25) {
     const height = max(0.54, 1.48 + eyeBase + i * min(0.36, lift))
@@ -1116,13 +1285,15 @@ function draw(now = performance.now(), dt = 1 / 60) {
     : min(
         inside && inside.f.eyeLimit ? inside.f.eyeLimit(inside.x, inside.z) : Infinity,
         libraryEntry(x, z) && z > 4 ? southCeiling : Infinity,
-        rear && !rear.well && !rear.lecture ? rear.y + 2.13 : Infinity,
+        rear && !rear.well && !rear.lecture && !jump ? rear.y + 2.13 : Infinity,
         inside
           ? min(indoorY, groundY) + inside.f.height - 0.46
           : indoorY
             ? min(indoorY, groundY) + (atSchool ? pitchY - 0.51 : 3.67)
             : Infinity,
-        inside && (inside.f.i > 0 || inside.stairs) ? Infinity : min(headroom(bx, bz), headroom(x, z)),
+        jump || (inside && (inside.f.i > 0 || inside.stairs))
+          ? Infinity
+          : min(headroom(bx, bz), headroom(x, z)),
         onDeck ? Infinity : tunnelCeiling(bx, bz),
         onDeck ? Infinity : tunnelCeiling(x, z),
       )
@@ -1159,8 +1330,8 @@ function draw(now = performance.now(), dt = 1 / 60) {
   const battle = team?.match.active && !team.match.night && !team.match.ghost
   const chaseDrop = inCar
     ? (r + ahead) * (mobile ? (innerHeight < 660 ? 0.175 : 0.115) : 0.085)
-    : battle && r > 2.08
-      ? (r + ahead) * (mobile ? 0.105 : 0.085)
+    : r > 2.08
+      ? (r + ahead) * max(battle ? (mobile ? 0.105 : 0.085) : 0, jumpView * clamp(0.66 / r, 0.12, 0.23))
       : 0
   cam.lookAt(
     x + sin(shoulder + 0.36 * throwView) * ahead + sin(yaw) * nearTarget,
@@ -1576,7 +1747,7 @@ function showMap(on) {
       !!team?.match.active ||
       !!team?.car.busy ||
       (!!gt.flight?.air && (id !== 'reset' || !!team?.car.guest))
-  if (gt.flight) $('race').disabled = true
+  if (gt.flight || jump) $('race').disabled = true
   const helicopter = flightHere()
   $('flightOpen').disabled = $('dojoOpen').disabled = !!helicopter?.air
   $('groundHelp').hidden = !!helicopter
@@ -1912,6 +2083,7 @@ const theatre = createTheatre({
   invite: __ROOMS__ ? () => team?.open() : null,
   canStart() {
     if (
+      jump ||
       flight?.active ||
       gt.flight?.air ||
       team?.car.busy ||
@@ -1949,6 +2121,7 @@ const theatre = createTheatre({
 })
 const arena = createArena({
   canStart: () =>
+    !jump &&
     !flight?.active &&
     !team?.car.busy &&
     !gt.flight?.air &&
@@ -1983,6 +2156,7 @@ const hangar = createHangar({
   },
   enter() {
     if (
+      jump ||
       pause ||
       arena.active ||
       theatre.active ||
@@ -2026,6 +2200,7 @@ flight = createSkyRace({
   room: () => team,
   equipped: () => (gt.active && !gt.flight ? !!gt.form : undefined),
   allowed: () =>
+    !jump &&
     !hangar.open &&
     !gt.flight?.air &&
     !arena.active &&
@@ -2096,6 +2271,8 @@ function press(k) {
     paused(false)
     return
   }
+  if (jump && !/^(Key[WASDQEMP]|Arrow(Up|Down|Left|Right)|Shift(Left|Right)|TouchBoost|Escape)$/.test(k))
+    return
   if (k === 'KeyU' && !team?.match.active) return hangar.show()
   if (k === 'KeyM' || (map && k === 'Escape')) {
     showMap(!map)
@@ -2114,6 +2291,7 @@ function press(k) {
     if (k === 'KeyQ' || k === 'KeyE') keys[k] = true
     return
   }
+  if (!riding && (k === 'KeyX' || k === 'Jump')) return takeOff()
   if (k === 'KeyO' && !team?.match.active)
     return gt.flight?.air ? toast('请先将直升机降落') : flight.open()
   if (k === 'KeyB' && !team?.match.active) return arena.home()
@@ -2191,10 +2369,10 @@ function press(k) {
         riding
           ? '骑上小电驴'
           : team?.match.active
-            ? '步行中 · R 拾取物资'
+            ? '步行中 · X 跳跃 · R 拾取物资'
             : team?.connected
               ? '靠近好友即可交手 · 出拳 / 踢腿 / 格挡'
-              : '步行中 · 靠近路人互动',
+              : '步行中 · X 跳跃 · 靠近路人互动',
       )
   }
   keys[k] = true
@@ -2368,7 +2546,15 @@ gl.domElement.onpointermove = (e) => {
 gl.domElement.onpointerup = (e) => {
   if (team?.match.paused) return
   if (theatre.active) return theatre.pointer(e)
-  if (mouseTap?.id === e.pointerId && drag !== null && !map && !pause && !team?.showing && !riding) {
+  if (
+    mouseTap?.id === e.pointerId &&
+    drag !== null &&
+    !map &&
+    !pause &&
+    !team?.showing &&
+    !riding &&
+    !jump
+  ) {
     if (isRanged(team?.match.loot.gear)) {
       moveCursor(e)
       clickAim = {
@@ -2428,7 +2614,7 @@ function meet(friend, roster, manual = false) {
   )
     return false
   if (friend.driver) friend = roster.find((u) => u.id === friend.driver) ?? friend
-  if (airborne(friend.pose)) return false
+  if (airborne(friend.pose) || jumpHeight(friend.pose) != null) return false
   if (theatre.nearFriend(friend.pose)) {
     // Don't copy a friend's pose behind a closed panel into street mode.
     angleIndex = visits.findIndex(([name]) => name === '三楼活动中心')
@@ -2515,7 +2701,8 @@ function samplePlayer() {
     if (gt.form) pose.push(Number(!!onDeck), gt.form)
     else if (onDeck) pose.push(1)
   }
-  if (indoorY && !riding) pose.push(round(indoorY))
+  if (jump) pose.push(round(indoorY), closet.id, closet.outfit, round(jump.y), round(jump.vy))
+  else if (indoorY && !riding) pose.push(round(indoorY))
   return pose
 }
 function releaseTable() {
@@ -2560,6 +2747,7 @@ if (__ROOMS__) {
       sound,
       allowed: () =>
         !flight.active &&
+        !jump &&
         !indoorY &&
         race < 0 &&
         !arena.active &&
@@ -2594,6 +2782,7 @@ if (__ROOMS__) {
     },
     duels: arena.link,
     canEnter: () =>
+      !jump &&
       !flight.active &&
       !gt.flight &&
       !team?.car.busy &&
@@ -2663,7 +2852,9 @@ if (__ROOMS__) {
     },
     spectral(on) {
       for (const [part, mat] of parts) part.material = on ? ghostMat : mat
+      walker.shadow.visible = !on
       if (on) {
+        jump = null
         if (riding) mount(false)
         street.reset()
         keys = {}
@@ -2694,6 +2885,7 @@ if (__ROOMS__) {
     ground: { roadHeight, floorAt, pitch, collision },
     sample: () => {
       const pose = samplePlayer()
+      if (jump) return pose
       if (!pose[4] && closet.outfit) return [...pose.slice(0, 5), pose[5] ?? 0, closet.id, closet.outfit]
       return closet.id && pose[4] !== 2 ? [...pose.slice(0, 5), pose[5] ?? 0, closet.id] : pose
     },
@@ -2765,6 +2957,7 @@ function start() {
     arena.gate(
       !map &&
         !pause &&
+        !jump &&
         !indoorY &&
         !gt.active &&
         !team?.car.busy &&

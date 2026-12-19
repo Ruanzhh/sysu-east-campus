@@ -6,9 +6,19 @@ export const boardingSpeed = 1.5
 export const rideTimeout = 8000
 export const inviteFormat = /^[0-9a-f]{32}$/
 export const socketProtocol = 'east.v1.'
+// Walkers append absolute foot height and vertical velocity while airborne.
+// Slot 5 remains the floor hint. Vehicles already use slots 8–9 for controls.
+export const jumpHeight = (pose) => (pose?.[4] === 0 ? pose[8] : undefined)
+export const jumpGravity = 20
+export const jumpSpeed = 7.8
 // The cheap motion lane cannot change an avatar, outfit or vehicle class.
 export function sameBody(a, b) {
-  return a[4] === b[4] && a[6] === b[6] && a[11] === b[11] && (a[4] !== 0 || a[7] === b[7])
+  return (
+    a[4] === b[4] &&
+    (a[6] ?? 0) === (b[6] ?? 0) &&
+    a[11] === b[11] &&
+    (a[4] !== 0 || (a[7] ?? 0) === (b[7] ?? 0))
+  )
 }
 
 // Allow a few seconds of outstanding snapshots at the 120 ms combat cadence.

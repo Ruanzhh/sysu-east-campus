@@ -3,7 +3,7 @@ import { sportAt } from './venues.js'
 import { attackFx } from './attackFx.js'
 import { survival } from './survival.js'
 import { $ } from './engine.js'
-import { applyMotion, colors, validName, inviteFormat } from './room-protocol.js'
+import { applyMotion, colors, validName, inviteFormat, jumpHeight } from './room-protocol.js'
 import { connectRoom } from './room-client.js'
 import { companions } from './companions.js'
 import { streetStrike, streetWindow } from './streetMoves.js'
@@ -363,7 +363,7 @@ export function multiplayer({
         const target = nearby.find((p) => p.remote === id)
         if (target) {
           const [x, z, , , , level = 0] = pose
-          Object.assign(target, { x, z, level, y: ground.floorAt(x, z, level) })
+          Object.assign(target, { x, z, level, y: jumpHeight(pose) ?? ground.floorAt(x, z, level) })
         }
       },
       ready(reply, secret, initial, sentRide, timing, sentRace) {
@@ -419,7 +419,14 @@ export function multiplayer({
             .filter((u) => !u.playing && !u.pose[4] && u.fight)
             .map((u) => {
               const [x, z, , , , level = 0] = u.pose
-              return { remote: u.id, x, z, level, hp: u.fight.hp, y: ground.floorAt(x, z, level) }
+              return {
+                remote: u.id,
+                x,
+                z,
+                level,
+                hp: u.fight.hp,
+                y: jumpHeight(u.pose) ?? ground.floorAt(x, z, level),
+              }
             })
         }
         if (

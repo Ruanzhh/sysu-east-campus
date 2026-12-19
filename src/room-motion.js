@@ -2,7 +2,7 @@ import { upperFloorAllowed } from './campusSites.js'
 import { isForm } from './egret.js'
 import { isHeli, ceiling } from './flight.js'
 import { looks, validOutfit } from './looks.js'
-import { sameBody } from './room-protocol.js'
+import { sameBody, jumpGravity, jumpSpeed } from './room-protocol.js'
 import { speedLimit } from './supplies.js'
 
 export function validAim(aim) {
@@ -15,6 +15,14 @@ export function validAim(aim) {
   )
 }
 
+function validJump([x, z, , speed, , level, , , y, vy]) {
+  if (Math.abs(speed) > 8.5 || y < (level || -10) - 0.04 || vy < -47 || vy > jumpSpeed) return false
+  // Above the west bank summit, a jump must be within running distance
+  // of a real upper floor. Never relax the check on the floor hint itself.
+  const start = y + (vy ** 2 - jumpSpeed ** 2) / (2 * jumpGravity)
+  const reach = 0.5 + (8.5 * (jumpSpeed - vy)) / jumpGravity
+  return start <= 16 || upperFloorAllowed(x, z, start, reach)
+}
 export function validPose(p) {
   if (!Array.isArray(p) || !p.every(Number.isFinite)) return false
   const [x, z, yaw, speed, vehicle, level, look, slip, effect, steer] = p
@@ -58,9 +66,10 @@ export function validPose(p) {
     )
   if (Math.abs(speed) > 35 || (vehicle !== 0 && vehicle !== 1)) return false
   if (p.length === 5) return true
+  const jumping = p.length === 10 && vehicle === 0 && validJump(p)
   return (
     ((p.length === 6 && vehicle === 0) ||
-      ((p.length === 7 || (vehicle === 0 && p.length === 8 && validOutfit(p[7]))) &&
+      ((p.length === 7 || (vehicle === 0 && (p.length === 8 || jumping) && validOutfit(p[7]))) &&
         validLook &&
         (vehicle === 0 || level === 0))) &&
     level >= 0 &&

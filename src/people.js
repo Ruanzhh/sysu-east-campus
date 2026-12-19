@@ -402,7 +402,16 @@ export const contactTime = 0.38
 
 // All motion is sampled at simulation time. Torso rotation carries the
 // backpack, head and both shoulders. A falling actor keeps its foot anchor.
-export function animatePerson(rig, phase, speed, action = null, time = 0, ready = 0) {
+export function animatePerson(
+  rig,
+  phase,
+  speed,
+  action = null,
+  time = 0,
+  ready = 0,
+  vy,
+  sinceLanding = 1,
+) {
   const { hips, body, head } = rig
   if (action?.move || action?.kind === 'block') return poseStreet(rig, action, time, contactTime)
   // A roll or spin rotates the pelvis. Reset it and the rotation orders
@@ -431,7 +440,10 @@ export function animatePerson(rig, phase, speed, action = null, time = 0, ready 
         ? smooth((1 - t) * 4)
         : Math.max(ready, swing ? smooth(t * 6) * smooth((1 - t) * 4) : 0)
   const side = action?.side || 1
-  const stride = move * (1 - down) * (1 - dodge) * (1 - strike * 0.78)
+  const air = !action && vy != null
+  const tuck = air ? smooth(1 - abs(vy) / 9) : 0
+  const brace = !action && !air ? sin(pi * clamp(sinceLanding / 0.2, 0, 1)) : 0
+  const stride = air ? 0 : move * (1 - down) * (1 - dodge) * (1 - strike * 0.78)
   const roll = sin(phase) * stride
   const step = 0.39 + run * 0.214
   const bodyTurn =
@@ -442,6 +454,8 @@ export function animatePerson(rig, phase, speed, action = null, time = 0, ready 
   let support = 0
   body.rotation.set(
     0.152 * move +
+      0.2 * tuck +
+      0.34 * brace +
       0.129 * run +
       0.226 * strike -
       0.53 * kick -
@@ -473,6 +487,14 @@ export function animatePerson(rig, phase, speed, action = null, time = 0, ready 
     let hip = lerp(step * swingLeg - 0.5 * bend + 0.234 * guard * s, -1.49, down)
     const spread = s * (0.033 + 0.126 * guard + 0.147 * down + 0.141 * dodge)
     let kneeAngle = lerp(bend, 0.255, down)
+    if (air) {
+      // Lead with one knee, then open both arms to balance on the way down.
+      kneeAngle = 0.48 + 0.99 * tuck + s * 0.18
+      hip = -kneeAngle * 0.52 - s * (0.19 + 0.33 * tuck)
+    } else if (brace) {
+      kneeAngle += 0.98 * brace
+      hip -= 0.49 * brace
+    }
     if (kick && s === side) {
       // Chamber the knee before extending the lower leg through contact.
       hip = lerp(hip, -1.62 - 0.54 * strike, kick)
@@ -490,6 +512,11 @@ export function animatePerson(rig, phase, speed, action = null, time = 0, ready 
     let x = -swingLeg * (0.45 + 0.39 * run) + 0.075 * move + 0.042 * s * sin(time * 2.35) * (1 - move),
       z = s * 0.13,
       elbow = -0.173 - move * (0.358 + 0.524 * run)
+    if (air) {
+      x = s * (0.67 + 0.36 * tuck) - 0.21
+      z = s * (0.4 + 0.63 * smooth(-vy / 9))
+      elbow = -0.63 - 0.46 * tuck
+    }
     if (guard) {
       x = lerp(x, -0.331 - 0.17 * swingLeg, guard)
       elbow = lerp(elbow, -1.844, guard)

@@ -140,7 +140,8 @@ export function createActors() {
     depthWrite: false,
   })
   const sheet = new T.PlaneGeometry(1, 1)
-  for (let p of [bike, walker.p, ...npcs.map((n) => n.p)])
+  walker.shadow = mesh(sheet, blob.clone(), 0, 0.066, 0, 1.5, 1.4, 1, 0, -pi / 2, 0, walker.p)
+  for (let p of [bike, ...npcs.map((n) => n.p)])
     mesh(sheet, blob, 0, 0.066, 0, 1.5, p === bike ? 3.2 : 1.4, 1, 0, -pi / 2, 0, p)
   return { bike, brake, rider, walker, npcs }
 }

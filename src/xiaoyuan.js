@@ -154,6 +154,7 @@ function shell(w) {
 function rail(a, b, z) {
   if (b - a < 0.1) return
   const x = (a + b) / 2
+  block(x, z, b - a, 0.19, 1.17, '筱园 2 号', placement.level)
   box(sill, x, 0.405, z, b - a, 0.81, 0.19)
   box(0xc1b9ab, x, 0.81, z, b - a, 0.075, 0.24)
   box(iron, x, 1.13, z, b - a, 0.068, 0.087)
@@ -231,8 +232,8 @@ function facade(w, face) {
           [2.22, hall - 3.26],
           [hall + 3.26, L],
         ]
-  for (const [a, b] of openings) wall((a + b) / 2, 5.94, b - a, 0.19)
   block(hall, 5.94, 6.52, 0.19, top - pitchY, '', w.base + pitchY)
+  wall(L - 4.56, 6.14, 6.89, 0.68)
   for (let i = 0; i < storeys; i++) {
     set(w.t, w.base + pitchY * i)
     for (const [a, b] of openings) rail(a, b, 5.91)
@@ -255,7 +256,7 @@ function facade(w, face) {
       const x = a + ((b - a) * i) / n
       box(brick, x, top / 2, 5.81, 0.61, top, 0.76)
       face(x, top / 2, 6.191, 0.61, top)
-      if (!i || i === n) wall(x, 5.81, 0.6, 0.72)
+      wall(x, 5.81, 0.6, 0.72)
       for (let j = 1; j <= storeys; j++) box(stone, x, j * pitchY - 0.32, 5.84, 0.83, 0.28, 0.93)
     }
   }
@@ -348,9 +349,10 @@ function riverside(w) {
         ]
       : [[edge, finish]]
     set(side, w.base)
-    for (const [a, b] of segments) wall((a + b) / 2, j * 0.09, b - a, 0.23)
+    for (const [a, b] of segments) if (j > 0 || b !== finish) wall((a + b) / 2, j * 0.09, b - a, 0.23)
     for (const s of [edge, river + 3.61, (river + 3.61 + finish) / 2, finish]) {
       box(brick, s, top / 2, 0, 0.68, top, 0.62)
+      if (j < 0) wall(s, 0, 0.68, 0.62)
     }
     box(cream, (edge + finish) / 2, top, 0, finish - edge + 0.55, 0.47, 0.85)
     for (let i = 0; i < storeys; i++) {
@@ -401,10 +403,15 @@ function bridge(l) {
   set(t, from.base)
   for (const j of [-1, 1]) {
     const z = j * (h - 0.09)
-    if (l.crossing) {
-      const barrier = block(L / 2, z, L, 0.19, top, '', from.base + pitchY - 0.28)
-      barrier.overhead = true
-    } else wall(L / 2, z, L, 0.19)
+    // Keep the glazed side solid. Open sides follow the height of each
+    // sloping gallery, including the clear lane under the first span.
+    for (let i = l.crossing ? 1 : 0; i < storeys; i++) {
+      const height = bank && j > 0 ? pitchY : 1.45
+      const base = from.base + i * pitchY - 0.28 + (L * slope) / 2
+      const bar = block(L / 2, z, L, 0.19, height, '', base)
+      bar.slope = slope
+      bar.overhead = !!l.crossing
+    }
     for (let i = 0; i <= 6; i++) {
       // Keep the ground-level opening clear across the full paved width.
       let q = 0.18 + ((L - 0.36) * i) / 6
@@ -414,7 +421,7 @@ function bridge(l) {
       const base = l.crossing ? -from.base : q * slope
       const height = top + q * slope - base
       box(bank ? brick : stone, q, base + height / 2, side, 0.34, height, 0.36)
-      if (l.crossing) block(q, side, 0.34, 0.36, from.base + pitchY)
+      block(q, side, 0.34, 0.36, top + from.base + q * slope)
     }
   }
   if (l.crossing) {

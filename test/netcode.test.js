@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { motionTrack } from '../src/motionTrack.js'
+import { canMove, validPose } from '../src/room-motion.js'
+import { jumpHeight } from '../src/room-protocol.js'
 import { maxRewind, rewindDelay, shotHistory } from '../src/shotHistory.js'
 
 test('射击时钟只用同一时钟域内的耗时，旧端保守估计，近战和无准星攻击不回溯', () => {
@@ -65,6 +67,36 @@ test('远端预测沿最短角度旋转，逆行、漂移、失联、换乘和�
   track.reset()
   track.push([0, 0, 0, 50, 2, 0, 2, 0.45, 1, 0, 0, 5, 10, 1], 3000, 60, 1300, true)
   assert.equal(step(3001, p).x, 0)
+})
+
+test('步行空中轨迹保留衣着与当前楼层，速度和高度有界，落地恢复短帧', () => {
+  const feet = [-222, 128, 0, 5, 0, 12]
+  const up = [...feet, 0, 0, 13.4, 2.2]
+  const fall = [-222, 131, 0, 5, 0, 0, 0, 0, 12.6, -6]
+  const ground = [-222, 136, 0, 5, 0]
+  assert.ok(
+    canMove({ pose: feet }, up) && canMove({ pose: up }, fall) && canMove({ pose: fall }, ground),
+  )
+  assert.ok(canMove({ pose: ground, round: 1 }, [-222, 136, 0, 0, 0, 0, 0, 0, 0, 7.8]))
+  assert.equal(validPose([0, -90, 0, 5, 0, 0, 0, 0, 40, -8]), false)
+  assert.equal(validPose([51, 41, 0, 5, 0, 0, 0, 0, 40, -8]), true)
+  assert.equal(jumpHeight([0, 0, 0, 5, 2, 0, 0, 0, 3, 0]), undefined)
+  assert.ok(!canMove({ pose: feet }, [...feet, 0, 1, 13.4, 2.2]))
+  for (const tail of [[12], [11, 0], [13, 9], [12, -52], [44, 0], [12, Infinity], [12, 0, 1]]) {
+    assert.equal(validPose([...feet, 0, 0, ...tail]), false)
+  }
+  const track = motionTrack()
+  track.push(up, 100, 20, 0, true)
+  track.push(fall, 150, 20, 50, true)
+  const p = track.sample(170, 1 / 60, -222, 131, 0)
+  assert.ok(p.y > 12 && p.y < 12.6 && p.vy < 0)
+  track.push(ground, 200, 20, 100, true)
+  assert.equal(track.sample(220, 1 / 60, -222, 135, 0).y, undefined)
+  const history = shotHistory()
+  const me = { x: 3, z: 1, y: 13, level: 12, riding: false, car: false, jumping: true }
+  history.record(100, me, false)
+  history.record(150, { ...me, level: 0, y: 12.1 }, false)
+  assert.equal(history.pose(165, 40).y, 12.55)
 })
 
 test('高延迟下仍给氮气加速的跑车留出帧间位移，不按网络帧率走停', () => {

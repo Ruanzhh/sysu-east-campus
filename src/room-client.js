@@ -1,6 +1,6 @@
 import { roomTiming, activePeriod, nextDelay } from './roomTiming.js'
 import { tableAt } from './venues.js'
-import { freshToken, sameBody } from './room-protocol.js'
+import { freshToken, sameBody, jumpHeight } from './room-protocol.js'
 import { roomSocket } from './room-socket.js'
 
 const endpoint = '/api/room'
@@ -303,7 +303,8 @@ export function connectRoom({
         const p = sample()
         if (changed(p, lastPose)) {
           if (socket.move(p, sequence)) {
-            stopCopies = lastPose?.[3] && !p[3] ? 2 : 0
+            stopCopies =
+              (lastPose?.[3] && !p[3]) || (jumpHeight(lastPose) != null && jumpHeight(p) == null) ? 2 : 0
             lastPose = p
           }
         } else if (stopCopies > 0) {

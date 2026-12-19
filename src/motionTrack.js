@@ -1,5 +1,6 @@
 import { isHeli } from './flight.js'
 import { leadDistance } from './roomTiming.js'
+import { jumpHeight, jumpGravity } from './room-protocol.js'
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 const clamp = (x, bound) => Math.min(bound, Math.max(-bound, x))
@@ -28,13 +29,20 @@ export function motionTrack() {
         ride !== p[4] ||
         pose[11] !== p[11] ||
         !!pose[10] !== !!p[10] ||
-        Math.abs(level - (p[5] ?? 0)) > 0.54 ||
+        (jumpHeight(p) == null && jumpHeight(pose) == null && Math.abs(level - (p[5] ?? 0)) > 0.54) ||
         Math.hypot(x - p[0], z - p[1]) > 12
       )
         reset()
       // The room response may repeat a pose just received on the fast lane.
       // A genuine stop still supersedes prediction if its final frame was lost.
-      else if (!stream && last.stream && elapsed < 150 && (v || !p[3])) return
+      else if (
+        !stream &&
+        last.stream &&
+        elapsed < 150 &&
+        (v || !p[3]) &&
+        (jumpHeight(p) == null) === (jumpHeight(pose) == null)
+      )
+        return
       else if (elapsed > 500) reset()
     } else reset()
 
@@ -82,7 +90,21 @@ export function motionTrack() {
     tz += Math.cos(heading - slip) * lead
     const k = snap ? 1 : 1 - Math.exp(-dt * Math.max(20, 48 - jitter * 0.42))
     snap = false
+    let y = jumpHeight(a.pose),
+      vy
+    if (y != null) {
+      vy = a.pose[9]
+      if (b && jumpHeight(b.pose) != null) {
+        y += (b.pose[8] - y) * f
+        vy += (b.pose[9] - vy) * f
+      }
+      const seconds = Math.max(0, Math.min(0.12, age + lag / 1000))
+      y += (vy - (jumpGravity * seconds) / 2) * seconds
+      vy -= jumpGravity * seconds
+    }
     return {
+      y,
+      vy,
       x: x + (tx - x) * k,
       z: z + (tz - z) * k,
       yaw: yaw + wrap(heading - yaw) * k,

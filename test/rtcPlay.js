@@ -27,6 +27,8 @@ function observe(page) {
         const [type, n, , , pose, stamp] = JSON.parse(data)
         if (type === 'move') {
           state.received++
+          if (pose[4] === 0 && pose[8] != null && pose[9] > 0) state.jumped = true
+          if (state.jumped && pose[4] === 0 && pose[8] == null) state.landed = true
           if (pose[3] && Number.isSafeInteger(stamp)) state.running = true
           if (!pose[3] && state.running) state.stopped = true
         }
@@ -95,6 +97,11 @@ await withFriends(
     const before = await waitPacket(host, (r) => r.players?.length === 2)
     for (const p of peers) await p.locator('#backToGame').click()
     await wait(guest, (me, other) => me.fight && other.fight)
+    if (!process.env.CAMPUS_URL) {
+      await guest.locator('#jump').tap()
+      await host.waitForFunction(() => window.linkTest.landed)
+      console.log('手机触屏起跳和落地通过 RTC 直连送达电脑')
+    }
     const strike = wait(guest, (_, other) => other.strike?.seq)
     await host.keyboard.press('k')
     const players = await strike
