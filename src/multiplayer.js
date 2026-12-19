@@ -8,6 +8,7 @@ import { connectRoom } from './room-client.js'
 import { companions } from './companions.js'
 import { streetStrike, streetWindow } from './streetMoves.js'
 import { passengerSeat } from './passenger.js'
+import { maxShotAge, rewindDelay, shotHistory, shotWindow } from './shotHistory.js'
 
 export function multiplayer({
   flight,
@@ -22,6 +23,7 @@ export function multiplayer({
   ground,
   sample,
   hero,
+  current,
   canFight,
   receive,
   confirmed,
@@ -52,6 +54,7 @@ export function multiplayer({
     nearby = [],
     updated = 0
   const sent = new Set()
+  const trail = shotHistory()
   const car = passengerSeat(transport, sample, () => client?.wake(true), toast)
   const match = survival({
     openRoom: open,
@@ -77,6 +80,7 @@ export function multiplayer({
     (!dialog.open || match.active)
   function suspendCombat() {
     pending = receipt = null
+    trail.clear()
     sent.clear()
     nearby = []
     armed = false
@@ -246,6 +250,45 @@ export function multiplayer({
     notice('正在连接同游房间…')
     let attackWindow = 450
     let lastRound = 0
+    let hop = 0
+    const seen = new Map()
+    // Both a server push and a later sync can contain the same strike.
+    // Keep one watermark per attacker even across a brief pause or reconnect.
+    function resolve(u, hit, ack, serverNow, active) {
+      if (active && ack?.to === myId && sent.delete(ack.at)) {
+        if (match.active)
+          $('hitMark').animate([{ opacity: 1 }, { opacity: 1, offset: 0.35 }, { opacity: 0 }], 260)
+        else confirmed(u.id, ack.result)
+      }
+      if (!hit || hit.at <= (seen.get(u.id) ?? 0)) return
+      seen.set(u.id, hit.at)
+      if (!active || serverNow - hit.at > (match.active ? shotWindow : streetWindow)) return
+      const [x, z, , , , level = 0] = hit.pose
+      if (!peers.previewed(u, hit)) {
+        const move = streetStrike(hit.form)
+        if (hit.seq) peers.swing(u.id, hit.seq, hit.form)
+        attackFx(hit.pose, ground.floorAt(x, z, level), hit.gear, move?.side, move?.move, hit.aim)
+      }
+      if (hit.target && hit.target !== myId) return
+      const now = performance.now()
+      const delay = match.active && rewindDelay(hit, serverNow, hop)
+      if (delay) trail.record(now, current(), hero.guard > 0)
+      const result = receive(
+        hit.pose,
+        hit.gear,
+        hit.form,
+        hit.aim,
+        delay ? trail.pose(now, delay) : undefined,
+      )
+      if (!result) return
+      if (match.active) toast(u.name + ' 击中你 · 体力 ' + hero.hp + '/100')
+      if (!match.active || hit.aim)
+        receipt = {
+          until: now + (match.active ? shotWindow : streetWindow),
+          value: { to: u.id, at: hit.at, result },
+        }
+      client.wake(true)
+    }
     $('roomTiming').textContent = '正在测量同步延迟…'
     status('连接中')
     client = connectRoom({
@@ -281,11 +324,19 @@ export function multiplayer({
           atPose: hit?.pose,
           target: hit?.target,
           aim: hit?.angles,
-          receipt: !match.active && receipt?.until > now ? receipt.value : undefined,
+          age: hit?.angles ? Math.min(maxShotAge, Math.round(now - hit.aimedAt + hop)) : undefined,
+          receipt: receipt?.until > now ? receipt.value : undefined,
         }
       },
       theatre,
       linksChanged: updateLinks,
+      combat({ from, round, hit, ack, sent: serverNow }, ping) {
+        if (!armed || retrying || !available() || from === myId) return
+        const u = roster.find((p) => p.id === from)
+        if (!u || u.playing !== match.active || round !== (match.active ? lastRound : 0)) return
+        if (ping != null) hop = Math.min(180, ping / 2)
+        resolve(u, hit, ack, serverNow, true)
+      },
       visual(id, seq, form, aim) {
         if (!armed || retrying || !available()) return
         const u = roster.find((p) => p.id === id)
@@ -294,18 +345,19 @@ export function multiplayer({
         const move = streetStrike(form)
         attackFx(u.pose, ground.floorAt(x, z, level), u.fight.gear, move?.side, move?.move, aim)
       },
-      motion(id, tick, pose, ping, seq) {
+      motion(id, tick, pose, ping, seq, stamp) {
         if (id === myId || match.paused || retrying) return
         const u = roster.find((p) => p.id === id)
         if (!applyMotion(roster, u, tick, pose, seq)) return
         const oneWay = Math.min(180, (ping ?? 0) / 2)
-        peers.motion(u, oneWay)
+        peers.motion(u, oneWay, stamp)
         if (u.trip)
           car.motion(
             roster,
             roster.find((p) => p.id === myId),
             u,
             oneWay,
+            stamp,
           )
         if (dialog.open && performance.now() - listedAt > 150) updateList()
         const target = nearby.find((p) => p.remote === id)
@@ -317,6 +369,7 @@ export function multiplayer({
       ready(reply, secret, initial, sentRide, timing, sentRace) {
         if (timing) {
           attackWindow = timing.attackWindow
+          hop = timing.ping == null ? timing.oneWay : Math.min(180, timing.ping / 2)
           const transport =
             timing.transport === 'WebSocket'
               ? '服务器 WebSocket' + (timing.ping == null ? '' : ' 往返 ' + timing.ping + ' ms')
@@ -329,6 +382,7 @@ export function multiplayer({
         roster = reply.players
         myId = reply.self
         const others = roster.filter((u) => u.id !== myId)
+        for (const id of seen.keys()) if (!others.some((p) => p.id === id)) seen.delete(id)
         if (
           !reply.match.paused &&
           lastRound === reply.match.round &&
@@ -344,6 +398,7 @@ export function multiplayer({
               applyMotion(roster, u, recent.motionAt, recent.pose, recent.motionSeq)
           }
         }
+        if (lastRound !== reply.match.round) trail.clear()
         lastRound = reply.match.round
         const paused = match.paused,
           playing = match.active
@@ -366,32 +421,24 @@ export function multiplayer({
               const [x, z, , , , level = 0] = u.pose
               return { remote: u.id, x, z, level, hp: u.fight.hp, y: ground.floorAt(x, z, level) }
             })
-          if (self.strike && previous.find((u) => u.id === myId)?.strike?.at !== self.strike.at)
-            sent.add(self.strike.at)
+        }
+        if (
+          active &&
+          self.strike &&
+          (!match.active || self.strike.aim) &&
+          previous.find((u) => u.id === myId)?.strike?.at !== self.strike.at
+        ) {
+          sent.add(self.strike.at)
           if (sent.size > 6) sent.delete(sent.values().next().value)
         }
-        if (active && armed && !initial) {
-          for (const u of others) {
-            const ack = u.fight?.receipt
-            if (!match.active && ack?.to === myId && sent.delete(ack.at)) confirmed(u.id, ack.result)
-            const hit = u.strike
-            if (!hit || previous.find((p) => p.id === u.id)?.strike?.at === hit.at) continue
-            const [x, z, , , , level = 0] = hit.pose
-            const move = streetStrike(hit.form)
-            if (!peers.previewed(u))
-              attackFx(hit.pose, ground.floorAt(x, z, level), hit.gear, move?.side, move?.move, hit.aim)
-            if (hit.target && hit.target !== myId) continue
-            const result = receive(hit.pose, hit.gear, hit.form, hit.aim)
-            if (!result) continue
-            if (match.active) toast(u.name + ' 击中你 · 体力 ' + hero.hp + '/100')
-            else {
-              // Acknowledgements only drive the attacker's effects. The
-              // defender alone resolves collision, a held guard or a dodge.
-              receipt = { until: updated + streetWindow, value: { to: u.id, at: hit.at, result } }
-              client.wake()
-            }
-          }
-        }
+        for (const u of others)
+          resolve(
+            u,
+            u.strike,
+            u.fight?.receipt,
+            self.tick + (reply.serverMs ?? 0),
+            active && armed && !initial,
+          )
         armed = active
         if (initial) {
           room = secret
@@ -619,13 +666,15 @@ export function multiplayer({
         ? nearby
         : []
     },
-    punch(target, angles) {
+    punch(target, angles, click) {
       if (myId && !retrying && available()) {
+        const now = performance.now()
         pending = {
-          time: performance.now(),
+          time: now,
+          aimedAt: click?.time ?? now,
           angles,
           match: match.active,
-          pose: match.active ? undefined : sample(),
+          pose: click?.pose ?? (match.active && !angles ? undefined : sample()),
           form: hero.form,
           target,
         }
@@ -640,6 +689,8 @@ export function multiplayer({
     step(now) {
       if (myId) car.step(now)
       if ((pending || armed) && !available()) suspendCombat()
+      if (armed && match.active && hero.hp > 0)
+        trail.record(performance.now(), current(), hero.guard > 0)
       client?.step(now)
     },
     draw(now, dt) {

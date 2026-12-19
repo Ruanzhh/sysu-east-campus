@@ -24,14 +24,26 @@ function observe(page) {
       channel.addEventListener('open', () => state.open++)
       channel.addEventListener('close', () => state.open--)
       channel.addEventListener('message', ({ data }) => {
-        const [type, n] = JSON.parse(data)
-        if (type === 'move') state.received++
+        const [type, n, , , pose, stamp] = JSON.parse(data)
+        if (type === 'move') {
+          state.received++
+          if (pose[3] && Number.isSafeInteger(stamp)) state.running = true
+          if (!pose[3] && state.running) state.stopped = true
+        }
         if (type === 'swing') state.swings.push(n)
       })
       const send = channel.send.bind(channel)
       channel.send = (data) => {
         if (state.drop) return
-        if (JSON.parse(data)[0] === 'move') state.sent++
+        const [type, , , , pose] = JSON.parse(data)
+        if (type === 'move') {
+          state.sent++
+          if (pose[3]) state.walked = true
+          else if (state.loseStop && state.walked) {
+            state.loseStop = false
+            return
+          }
+        }
         send(data)
       }
       return channel
@@ -48,15 +60,15 @@ const measured = (page, type) =>
     .filter({ hasText: /\d+ ms/ })
     .first()
     .waitFor()
-async function walk(page, duration = 1700) {
+async function walk(page, duration = 1700, key = 'w') {
   await page.locator('#backToGame').click()
   await page.bringToFront()
   if (await page.locator('#pause').isVisible()) await page.locator('#unpause').click()
-  await page.keyboard.down('w')
+  await page.keyboard.down(key)
   try {
     await page.waitForTimeout(duration)
   } finally {
-    await page.keyboard.up('w')
+    await page.keyboard.up(key)
   }
   await show(page)
 }
@@ -108,8 +120,20 @@ await withFriends(
     })
     await host.waitForFunction(() => !!window.linkTest.resume)
     try {
+      await guest.evaluate(() => {
+        window.linkTest.stopped = window.linkTest.running = false
+      })
+      await host.evaluate(() => {
+        window.linkTest.loseStop = true
+        window.linkTest.walked = false
+      })
       const start = await distance()
-      await walk(host, 1100)
+      // Back away from the NPC targeted by the previous kick. Walking
+      // directly into that pedestrian can leave the rounded distance unchanged.
+      await walk(host, 1250, 's')
+      await guest.waitForFunction(() => window.linkTest.stopped, null, { timeout: 2000 })
+      assert.equal(await host.evaluate(() => window.linkTest.loseStop), false)
+      console.log('丢弃首个静止帧后，直连对端仍在房间快照恢复前收到刹停')
       const end = await distance()
       console.log('暂缓房间同步时，好友面板的实际距离从', start, '变为', end, '米')
       assert.notEqual(start, end)

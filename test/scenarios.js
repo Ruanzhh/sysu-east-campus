@@ -4,6 +4,7 @@ import { supplies } from './supplies.js'
 import { trajectory, behindCover } from './ordnance.js'
 import { wingDoor } from './thirdRooms.js'
 import { companions } from './companions.js'
+import { shotHistory, rewindDelay } from './shotHistory.js'
 import { tunnelLocal } from './tunnel.js'
 import { bridgePath, streetPath } from './bridge.js'
 import { frame as localFrame, stairs3, porches } from './diningPlan.js'
@@ -250,6 +251,53 @@ function runScenarios() {
       street.receive(me, shooter, 'sniper', 0, aimShot) && hero.hp === 35,
       '准星偏离人物朝向仍按鼠标指向命中',
     )
+    // At 8 m/s the target has crossed more than two metres by the time the
+    // confirmed shot arrives. Intersect the defender's own history only once.
+    const trail = shotHistory()
+    const delay = rewindDelay({ at: 800, age: 94, gear: 'sniper', aim: aimShot }, 880, 94)
+    const moved = { ...me, x: me.x + 0.008 * delay }
+    for (let ms = -40; ms <= delay; ms += 10)
+      trail.record(1000 + ms, { ...me, x: me.x + 0.008 * ms }, false)
+    const then = trail.pose(1000 + delay, delay)
+    hero.guard = 0
+    hero.hp = 100
+    const wounds = hero.wounds
+    expect(!street.receive(moved, shooter, 'sniper', 0, aimShot), '横移后准星已偏离')
+    expect(!street.receive(me, shooter, 'sniper', 0, aimShot, moved), '回溯脱靶不能重判当前位置')
+    expect(
+      !street.receive(moved, shooter, 'sniper', 0, aimShot, { ...then, guarded: true }),
+      '回溯保留闪避',
+    )
+    expect(
+      !street.receive(moved, shooter, 'sniper', 0, aimShot, { ...then, y: then.y + 3 }),
+      '回溯不能跨层',
+    )
+    expect(
+      street.receive(moved, shooter, 'sniper', 0, aimShot, then) &&
+        hero.hp === 35 &&
+        hero.wounds === wounds + 65 &&
+        moved.x === me.x + 0.008 * delay,
+      '回溯命中且不挪动角色',
+    )
+    for (const ranged of [false, true]) {
+      let shots = 0
+      const test = createEncounters([], {
+        floorAt,
+        roadHeight,
+        collision,
+        sound() {},
+        ranged: () => ranged,
+        punch: () => shots++,
+      })
+      test.setSurvival(true)
+      test.input('KeyF')
+      for (let i = 0; i < 25; i++) {
+        test.step(1 / 60, me, false, 0)
+        test.resolve(1 / 60, me, false)
+        if (!i) expect(shots === Number(ranged), '枪械首帧发射，近战保留前摇')
+      }
+      expect(shots === 1, '同一出招只触发一次')
+    }
     equipRifle(walker, true)
     expect(walker.rifle.visible, '狙击枪模型')
     equipRifle(walker, false)
@@ -266,7 +314,7 @@ function runScenarios() {
     street.setSurvival(false)
     choose()
     // Exercise remote animation and map pins locally, without joining a room.
-    const peers = companions({ bike, brake }, { roadHeight, floorAt, pitch, wrap })
+    const peers = companions({ bike, brake }, { roadHeight, floorAt, pitch })
     const peopleBefore = scene.children.length
     const guest = { id: 'guest', seat: 1, tick: 1, name: '访客', pose: [1, -87, 0, 2, 0] }
     peers.update([guest], 100)

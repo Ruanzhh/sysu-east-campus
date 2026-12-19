@@ -41,15 +41,15 @@ function tick(action, dt) {
   action.progress = min(1, action.progress + dt / action.seconds)
   if (action.progress > 1 - 1e-8) action.progress = 1
 }
-function contact(action) {
-  if (action.contact || action.progress < contactTime) return false
+function contact(action, instant = false) {
+  if (action.contact || (!instant && action.progress < contactTime)) return false
   action.contact = true
   return true
 }
 
 export function createEncounters(
   npcs,
-  { floorAt, roadHeight, collision, sound, punch, opponents, traffic, bodies },
+  { floorAt, roadHeight, collision, sound, punch, ranged, opponents, traffic, bodies },
 ) {
   const locals = npcs
   const hero = {}
@@ -233,23 +233,24 @@ export function createEncounters(
       act(other, 'startled', 0.48)
     }
   }
-  function retaliate(me, n, remote = false, gear = 'hand', form) {
+  function retaliate(me, n, remote = false, gear = 'hand', form, target = me) {
     const sniper = hero.survival && gear === 'sniper'
     const spark = hero.survival && gear === 'spark'
     const glove = hero.survival && gear === 'glove'
     const strike = !hero.survival && streetStrike(form)
     const range = sniper ? 120 : spark ? 26 : glove ? 2.5 : (strike?.reach ?? 1.42)
     const cone = sniper
-      ? Math.atan2(0.46, distance(me, n)) + 0.008
+      ? Math.atan2(0.46, distance(target, n)) + 0.008
       : spark
-        ? Math.atan2(0.85, distance(me, n)) + 0.045
+        ? Math.atan2(0.85, distance(target, n)) + 0.045
         : 1.1
     if (
       hero.guard > 0 ||
       hero.action?.kind === 'down' ||
-      distance(me, n) > range ||
-      abs(turn(bearing(n, me), n.yaw)) > cone ||
-      !clear(n, me)
+      target.guarded ||
+      distance(target, n) > range ||
+      abs(turn(bearing(n, target), n.yaw)) > cone ||
+      !clear(n, target)
     )
       return
     const sparring = remote && !hero.survival
@@ -537,7 +538,7 @@ export function createEncounters(
   // Only commit contact after the host has resolved movement against walls.
   function resolve(dt, me, autoCamera) {
     const a = hero.action
-    if (a?.kind === 'punch' && contact(a)) {
+    if (a?.kind === 'punch' && contact(a, hero.survival && ranged?.())) {
       hit(me, a.target, a)
       punch?.(a.target?.remote)
     }
@@ -621,12 +622,16 @@ export function createEncounters(
         for (const n of locals) n.p.visible = false
       }
     },
-    receive(me, [x, z, yaw, , ride, level = 0], gear, form, angles) {
+    receive(me, [x, z, yaw, , ride, level = 0], gear, form, angles, past) {
       if (ride || (me.riding && !hero.survival)) return
       const source = { x, z, yaw, level, y: floorAt(x, z, level) }
       if (hero.survival && isRanged(gear) && angles) {
         source.yaw = angles[0]
-        if (!verticalHit(source, me, angles[1], gear)) return
+        const target = past ?? me
+        if (!verticalHit(source, target, angles[1], gear)) return
+        // Change only the intersection test. Reactions and knockback happen
+        // at the current position and a miss never gets a second chance.
+        return retaliate(me, source, true, gear, form, target)
       }
       return retaliate(me, source, true, gear, form)
     },

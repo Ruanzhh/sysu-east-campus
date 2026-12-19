@@ -1270,7 +1270,7 @@ test('双武器独立弹药，切换、满槽替换、最后一发和瞄准方�
   await send(b)
   let sequence = 1,
     now = 1500
-  const sync = (u, match, pose = [0, -90, 0, 0, 0], aim) =>
+  const sync = (u, match, pose = [0, -90, 0, 0, 0], aim, input) =>
     send(
       {
         ...u,
@@ -1279,7 +1279,7 @@ test('双武器独立弹药，切换、满槽替换、最后一发和瞄准方�
         sequence: ++sequence,
         match,
         pose,
-        fight: { hp: 100, punch: !!aim, aim },
+        fight: { hp: 100, punch: !!aim, aim, ...input },
       },
       200,
       now,
@@ -1293,31 +1293,43 @@ test('双武器独立弹药，切换、满槽替换、最后一发和瞄准方�
     return (await sync(a, { round, pick: p.id }, [p.x, p.z, 0, 0, 0])).match
   }
   const slot = async (slot) => (await sync(a, { round, slot })).match
-  const shot = async () => {
+  const shot = async (input) => {
     now += 1300
-    return sync(a, { round }, undefined, [1.1, -0.15])
+    return sync(a, { round }, undefined, [1.1, -0.15], input)
   }
   assert.equal((await take('sniper')).slot, 1)
   assert.equal((await slot(2)).slot, 1)
-  await shot()
+  const atPose = [1, -90, 0.5, 0, 0, 0]
+  await shot({ atPose, age: 84 })
   const enemy = (await sync(b, { round })).players[0]
   assert.deepEqual(enemy.strike.aim, [1.1, -0.15])
+  assert.deepEqual(enemy.strike.pose, atPose)
+  assert.equal(enemy.strike.age, 84)
   assert.equal(enemy.pose[2], 0)
   const second = await take('spark')
   assert.deepEqual([second.slot, second.gear, second.spare, second.spareAmmo], [2, 'spark', 'sniper', 4])
-  await shot()
+  const invalid = (await shot({ atPose: [30, -90, 1, 0, 0], age: 999999 })).players[0]
+  assert.deepEqual(invalid.strike.pose, invalid.pose)
+  assert.equal(invalid.strike.age, 240)
   assert.equal((await slot(1)).ammo, 4)
   assert.equal((await slot(2)).ammo, 11)
   const third = await take('glove')
   assert.deepEqual([third.slot, third.gear, third.spare, third.spareAmmo], [2, 'glove', 'sniper', 4])
   assert.equal((await slot(1)).gear, 'sniper')
-  for (let i = 0; i < 3; i++) await shot()
+  const upstairs = (await shot({ atPose: [1, -90, 0, 0, 0, 3], age: -500 })).players[0]
+  assert.deepEqual(upstairs.strike.pose, upstairs.pose)
+  assert.equal(upstairs.strike.age, undefined)
+  for (let i = 0; i < 2; i++) await shot()
   const last = await shot()
   assert.equal(last.players[0].strike.gear, 'sniper')
   assert.deepEqual(
     [last.match.slot, last.match.gear, last.match.spare, last.match.ammo],
     [2, 'glove', 'hand', 0],
   )
+  const melee = (await shot({ atPose, age: 120 })).players[0]
+  assert.deepEqual(melee.strike.pose, melee.pose)
+  assert.equal(melee.strike.aim, null)
+  assert.equal(melee.strike.age, undefined)
 })
 
 test('高延迟时限制攻击等待和移动预测，近期峰值随新样本过期', async () => {

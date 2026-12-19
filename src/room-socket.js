@@ -3,7 +3,7 @@ import { roomLinks } from './room-links.js'
 
 // RPC replies, private to the sender, can arrive in a different order from
 // motion, roster changes and other RPCs (for instance, a hand and a sync).
-export function roomSocket({ channel, room, session, wake, motion, visual, changed, stop }) {
+export function roomSocket({ channel, room, session, wake, motion, visual, combat, changed, stop }) {
   const url = new URL('/api/room/ws', location.href)
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
   const pending = new Map()
@@ -60,7 +60,7 @@ export function roomSocket({ channel, room, session, wake, motion, visual, chang
     }
     timer = setTimeout(disconnect, 5000)
     ws.onopen = () => {
-      if (socket === ws) ws.send(JSON.stringify(['auth', room, session, links.capability]))
+      if (socket === ws) ws.send(JSON.stringify(['auth', room, session, links.capability, 'combat.v1']))
     }
     ws.onclose = (e) => {
       if (socket === ws) disconnect(e.code)
@@ -82,8 +82,9 @@ export function roomSocket({ channel, room, session, wake, motion, visual, chang
       }
       if (!ready) return
       if (key === 'refresh') return wake()
+      if (key === 'combat') return combat?.(status, latency)
       if (key === 'peer') return links.receive(status, body)
-      if (key === 'move') return links.relay(status, body, packet[3], latency)
+      if (key === 'move') return links.relay(status, body, packet[3], latency, packet[4])
       if (key === 'pong') {
         latency = Math.round(performance.now() - pingAt)
         return
@@ -131,11 +132,13 @@ export function roomSocket({ channel, room, session, wake, motion, visual, chang
     move(pose, sequence) {
       // Drop a superseded transform under backpressure instead of queuing it.
       if (!this.ready) return false
-      const direct = links.move(pose, sequence)
+      // Only the spacing between these samples is meaningful to another peer.
+      const stamp = Math.round(performance.now())
+      const direct = links.move(pose, sequence, stamp)
       if (!direct) return true
       if (socket.bufferedAmount > 4096) return false
       try {
-        socket.send(JSON.stringify(direct.length ? ['move', pose, direct] : ['move', pose]))
+        socket.send(JSON.stringify(['move', pose, direct, stamp]))
         return true
       } catch {
         disconnect()

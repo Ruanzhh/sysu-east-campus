@@ -1,5 +1,6 @@
 import { encodeEntities, sharedEntities } from './entities.js'
 import { validPose, validAim } from '../src/room-motion.js'
+import { maxShotAge, shotWindow } from '../src/shotHistory.js'
 import { droppedItems, speedLimit } from '../src/supplies.js'
 import { activeThrows } from '../src/ordnance.js'
 import { circuitSync } from './skyRace.js'
@@ -85,18 +86,21 @@ function linkSeats(players, rows, cutoff) {
   }
 }
 
-// A roaming contact may wait behind a room sync. Preserve the position,
-// direction and move as a unit, even if the next sample is already a block.
-function streetContact(pose, f, seq) {
+// A shot or melee contact may wait behind a room sync. Accept the original
+// position only within a short distance of the submitted player on this floor.
+function contactPose(pose, f) {
   const at = f.atPose
   const close =
     validPose(at) &&
     !at[4] &&
     Math.hypot(at[0] - pose[0], at[1] - pose[1]) <= 3 &&
     Math.abs((at[5] || 0) - (pose[5] || 0)) <= 0.54
+  return close ? at : pose
+}
+function streetContact(pose, f, seq) {
   return JSON.stringify({
     seq,
-    pose: close ? at : pose,
+    pose: contactPose(pose, f),
     form: streetMove(f.form) ? f.form : undefined,
     target: isMember(f.target) ? f.target : undefined,
   })
@@ -107,12 +111,13 @@ function strikeFor(p, inMatch) {
   const hit = Array.isArray(data) ? { pose: data } : data
   return { at: p.strike_at, ...hit, gear: inMatch ? (hit.gear ?? 'hand') : 'hand' }
 }
-function streetReceipt(receipt, now) {
+function combatReceipt(receipt, now, round) {
   if (
     isMember(receipt?.to) &&
     Number.isSafeInteger(receipt.at) &&
     receipt.at <= now &&
-    now - receipt.at < 2 * streetWindow &&
+    now - receipt.at < 2 * (round ? shotWindow : streetWindow) &&
+    (!round || receipt.result !== 'block') &&
     ['hit', 'block', 'down'].includes(receipt.result)
   ) {
     return { to: receipt.to, at: receipt.at, result: receipt.result }
@@ -237,7 +242,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
             (!msg.match?.round && ['block', 'roll'].includes(f.action))
               ? f.action
               : null,
-          receipt: !msg.match?.round ? streetReceipt(f.receipt, now) : undefined,
+          receipt: combatReceipt(f.receipt, now, msg.match?.round),
         })
       : null
   const strike = fight && !pose[4] && f.hp && f.punch === true ? now : 0
@@ -327,6 +332,18 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
         : '?>strike_at+350'
     const ranged = !!(strike && msg.match?.round)
     const aim = ranged && validAim(f.aim) ? f.aim : null
+    // The pre-shot weapon in D1 decides whether to use the click origin.
+    // Accept only a nearby point on this floor and a bounded elapsed time.
+    const age =
+      aim && Number.isSafeInteger(f.age) && f.age >= 0 ? Math.min(maxShotAge, f.age) : undefined
+    const projectile =
+      ranged &&
+      JSON.stringify({
+        pose: aim ? contactPose(pose, f) : pose,
+        seq: sequence,
+        aim,
+        age,
+      })
     batch.push(
       sql(
         `UPDATE players SET pose=${
@@ -337,7 +354,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
         ) THEN pose ELSE ? END`
             : '?'
         },nickname=?,updated=?,sequence=?,reading=?,entities=?,fight=?,trip=${riding ? claimSeat : '?'},
-        strike_pose=CASE WHEN ? IS NULL THEN NULL WHEN ${shot} THEN ${ranged ? "json_object('pose',json(?),'gear',gear,'aim',json(?),'seq',?)" : '?'} ELSE strike_pose END,
+        strike_pose=CASE WHEN ? IS NULL THEN NULL WHEN ${shot} THEN ${ranged ? "json_set(CASE WHEN gear IN ('sniper','spark') THEN ? ELSE ? END,'$.gear',gear)" : '?'} ELSE strike_pose END,
         ${
           ranged
             ? `ammo=CASE WHEN ${shot} THEN max(0,ammo-1) ELSE ammo END,
@@ -371,8 +388,8 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
           : [trip]),
         fight,
         strike,
-        strike && !msg.match?.round ? streetContact(pose, f, sequence) : data,
-        ...(ranged ? [JSON.stringify(aim), sequence, strike, strike] : []),
+        strike && !msg.match?.round ? streetContact(pose, f, sequence) : projectile || data,
+        ...(ranged ? [JSON.stringify({ pose, seq: sequence, aim: null }), strike, strike] : []),
         strike,
         strike,
         id,
@@ -453,13 +470,17 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
       self.fight &&
       p.fight &&
       p.strike_pose &&
-      now - p.strike_at < (participating(p) ? 950 : streetWindow)
+      now - p.strike_at < (participating(p) ? shotWindow : streetWindow)
         ? strikeFor(p, participating(p))
         : null,
     tick: p.updated,
     seq: p.sequence,
     host: !!p.host,
   }))
+  for (const p of players) {
+    const receipt = p.fight?.receipt
+    if (receipt && p.id !== self.uid && receipt.to !== self.uid) delete p.fight.receipt
+  }
   linkSeats(players, rows, cutoff)
   const circuit = await circuitSync(
     sql,

@@ -73,8 +73,8 @@ async function fixture(t, url) {
       send,
       receive,
       command,
-      async auth(link) {
-        send('auth', seat.room, seat.session, ...(link ? [link] : []))
+      async auth(link, combat = false) {
+        send('auth', seat.room, seat.session, ...(link ? [link] : []), ...(combat ? ['combat.v1'] : []))
         await receive('ready')
       },
       sync: (overrides) => command({ op: 'sync', sequence: n + 1, pose, ...overrides }),
@@ -103,8 +103,9 @@ test('邀请入座后走 WebSocket，静止端无需轮询即可看到运动，�
   await Promise.all([host.sync(), guest.sync()])
   const p = [4, -89, 1.5, 6, 0]
   const start = performance.now()
-  host.send('move', p)
-  const [, id, tick, at] = await guest.receive('move')
+  host.send('move', p, [], 2050)
+  const [, id, tick, at, stamp] = await guest.receive('move')
+  assert.equal(stamp, 2050)
   assert.equal(id, a.id)
   assert.ok(tick > 0)
   assert.deepEqual(at, p)
@@ -151,6 +152,65 @@ test('跨站、错误房间、未入座和伪造房主均不能通过推送通�
   assert.deepEqual(listening.inbox, [])
   const closed = once(listening.ws, 'close')
   listening.send('move', pose)
+  assert.equal((await closed)[0], 1008)
+})
+
+test('出招与回执无需对方拉取，旧端刷新，旁观者、重试和冷却期不会收到额外战斗事件', async (t) => {
+  const f = await fixture(t, process.env.CAMPUS_URL)
+  const a = await f.enter(),
+    b = await f.enter(),
+    c = await f.enter(),
+    d = await f.enter()
+  const host = await f.connect(a),
+    guest = await f.connect(b)
+  const observer = await f.connect(c),
+    legacy = await f.connect(d)
+  const seats = [host, guest, observer, legacy]
+  const fight = { hp: 3 }
+  async function drain() {
+    for (const ws of seats) ws.send('ping')
+    await Promise.all(seats.map((ws) => ws.receive('pong')))
+    for (const ws of seats) {
+      assert.equal(
+        ws.inbox.some(([op]) => op === 'combat'),
+        false,
+      )
+      ws.inbox.length = 0
+    }
+  }
+  for (const ws of seats) {
+    await ws.auth('ws', ws !== legacy)
+    await ws.sync({ fight })
+  }
+  await drain()
+  const attack = { fight: { ...fight, punch: true, form: 4, target: b.id } }
+  const reply = await host.sync(attack)
+  const [, event] = await guest.receive('combat')
+  assert.equal(event.from, a.id)
+  assert.equal(event.round, 0)
+  assert.ok(event.sent >= event.hit.at)
+  assert.deepEqual(event.hit, reply.players.find((p) => p.id === a.id).strike)
+  assert.equal(event.hit.target, b.id)
+  await legacy.receive('refresh')
+  assert.deepEqual(guest.inbox, [])
+  await host.sync({ ...attack, sequence: reply.sequence })
+  if (!process.env.CAMPUS_URL) {
+    const cooldown = await host.sync(attack)
+    assert.equal(cooldown.players.find((p) => p.id === a.id).strike.at, event.hit.at)
+  }
+  await drain()
+  const receipt = { to: a.id, at: event.hit.at, result: 'block' }
+  await guest.sync({ fight: { ...fight, receipt } })
+  const [, ack] = await host.receive('combat')
+  assert.equal(ack.from, b.id)
+  assert.deepEqual(ack.ack, receipt)
+  assert.equal(ack.hit, undefined)
+  await guest.sync({ fight: { ...fight, receipt } })
+  const state = await observer.sync({ fight })
+  assert.equal(state.players.find((p) => p.id === b.id).fight.receipt, undefined)
+  await drain()
+  const closed = once(observer.ws, 'close')
+  observer.send('combat', event)
   assert.equal((await closed)[0], 1008)
 })
 

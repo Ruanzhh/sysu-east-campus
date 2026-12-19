@@ -610,6 +610,7 @@
     #reticle.hipfire {width:23vh;height:23vh;border:1px dashed #ffffffaa}
     #reticle:before,#reticle:after {content:"";position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:25px;height:2px;background:#ff624d;box-shadow:0 0 2px #181818}
     #reticle:after {width:2px;height:25px}
+    #hitMark {position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);opacity:0;filter:drop-shadow(0 0 1px #000)}
     #scope {position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at var(--x) var(--y),transparent 36vmin,#001019ca 37vmin);z-index:1}
     body:has(#reticle:not([hidden])) #game canvas {cursor:none}
     #matchHud {
@@ -1034,7 +1035,11 @@
     </div>
   </div>
   <div id="scope" hidden></div>
-  <div id="reticle" hidden></div>
+  <div id="reticle" hidden>
+    <svg id="hitMark" aria-hidden="true" width="38" height="38" viewBox="0 0 38 38">
+      <path d="M4 4l8 8m14 14 8 8M34 4l-8 8M12 26l-8 8" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
+    </svg>
+  </div>
   <button id="mjDoor" hidden>竹影牌室 · R 打川麻</button>
   <button id="liftCall" hidden>R · 乘坐电梯</button>
   <dialog id="bulletin" aria-labelledby="bulletinTitle">

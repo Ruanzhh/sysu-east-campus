@@ -27,6 +27,7 @@ export function traffic(page) {
     ws.on('framereceived', ({ payload }) => {
       const [id, status, body, pose] = JSON.parse(payload)
       if (typeof id === 'number') reply(body, status)
+      if (id === 'combat') events.emit('combat', status)
       if (id === 'move') events.emit('relay', status)
       if (id === 'move' && latest) {
         const u = latest.players.find((p) => p.id === status)
@@ -82,6 +83,11 @@ export async function control(page) {
     server.onMessage((raw) => {
       const frame = JSON.parse(raw)
       const [id, , body] = frame
+      if (
+        id === 'combat' &&
+        hooks.combat?.(frame[1], () => client.send(JSON.stringify(frame))) === false
+      )
+        return
       const pair = inflight.get(id)
       if (!pair) return client.send(raw)
       inflight.delete(id)

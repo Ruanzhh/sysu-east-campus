@@ -33,9 +33,12 @@ export function nextDelay(hidden, group, active, elapsed, socket = false, realti
 
 // Limit both elapsed prediction time and distance so a fast car cannot jump
 // across a street when packets are delayed.
-export function leadDistance(speed, age, lag) {
-  const seconds = Math.max(0, age) + lag / 1000
-  return Math.sign(speed) * Math.min(9, Math.abs(speed) * Math.min(0.34, seconds))
+export function leadDistance(speed, age, lag, metres = 9) {
+  const limit = Math.min(0.26, metres / Math.max(1, Math.abs(speed)))
+  // Reserve a packet interval for motion between arrivals. Spending the
+  // whole distance budget on ping alone makes a fast vehicle stop at 20 Hz.
+  const transit = Math.min(lag / 1000, Math.max(0, limit - 0.055))
+  return speed * Math.min(limit, transit + Math.max(0, age))
 }
 
 export function snapshotLag(tick, remoteTick, oneWay = 0) {

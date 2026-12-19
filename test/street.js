@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { withFriends } from './friends.js'
+import { waitPacket } from './roomTraffic.js'
 
 const close = (a, b) =>
   a.fight && b.fight && Math.hypot(a.pose[0] - b.pose[0], a.pose[1] - b.pose[1]) < 1.91
@@ -23,8 +24,12 @@ await withFriends('v', async ({ host, guest, wait, photo }) => {
       other.fight.receipt?.to === me.id &&
       other.fight.receipt.result === 'block',
   )
+  const direct = waitPacket(host, (e) => !!e.hit, ['combat'])
+  const reply = waitPacket(guest, (e) => e.ack?.result === 'block', ['combat'])
   await guest.locator('[data-key="KeyK"]').tap()
-  await block
+  const [hit, ack] = await Promise.all([direct, reply, block])
+  assert.equal(hit.hit.at, ack.ack.at)
+  assert.equal(hit.from, ack.ack.to)
   console.log('手机旋风腿被正面格挡，双方确认未扣体力')
   await wait(guest, (me) => !me.strike)
   const sweep = wait(

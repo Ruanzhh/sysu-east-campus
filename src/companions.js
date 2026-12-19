@@ -1,7 +1,8 @@
 import { decorate, follower } from './accessories.js'
-import { leadDistance, snapshotLag } from './roomTiming.js'
+import { snapshotLag } from './roomTiming.js'
+import { motionTrack } from './motionTrack.js'
 import { equipGloves, equipRifle } from './attackFx.js'
-import { T, $, cam, scene, V, pi, sin, cos, abs, min, hypot } from './engine.js'
+import { T, $, cam, scene, V, pi, abs, min, hypot } from './engine.js'
 import { lookFor, outfitParts } from './looks.js'
 import { colors } from './room-protocol.js'
 import { seatRider } from './actors.js'
@@ -45,6 +46,7 @@ function avatar({ bike, brake }, user) {
     yaw,
     phase: 0,
     updated: 0,
+    track: motionTrack(),
     tick: -1,
     remove() {
       scene.remove(scooter, seated, walking)
@@ -59,7 +61,7 @@ function avatar({ bike, brake }, user) {
   }
 }
 
-export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
+export function companions(models, { roadHeight, floorAt, pitch }) {
   const peers = new Map()
   const projected = V()
   function swing(id, seq, form) {
@@ -71,8 +73,8 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
     p.strike = streetStrike(form)
     return true
   }
-  function previewed(u) {
-    return u.strike?.seq != null && u.strike.seq <= peers.get(u.id)?.preview
+  function previewed(u, hit = u.strike) {
+    return hit?.seq != null && hit.seq <= peers.get(u.id)?.preview
   }
   function update(users, now, roster = users, self, oneWay = 0) {
     const tick = roster.find((u) => u.id === self)?.tick
@@ -121,9 +123,9 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         p.tick = u.tick
         // A delayed room reply carrying the same direct pose must not replace
         // its measured peer latency with a server round trip.
-        if (u.motionSeq == null) {
+        if (!p.updated || (u.motionSeq == null && !u.motionAt)) {
           p.updated = now
-          p.lag = snapshotLag(tick, u.motionAt ?? u.tick, oneWay)
+          p.track.push(u.pose, now, snapshotLag(tick, u.motionAt ?? u.tick, oneWay))
         }
         const action = u.fight?.action
         const state = action === 'block' ? '格挡' : action === 'down' ? '倒地' : '体力'
@@ -137,27 +139,24 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
       }
     }
   }
-  function motion(user, oneWay) {
+  function motion(user, oneWay, stamp) {
     const p = peers.get(user.id)
     if (!p) return
     p.user = user
     p.updated = performance.now()
-    p.lag = oneWay
+    p.track.push(user.pose, p.updated, oneWay, stamp, true)
   }
   function draw(now, dt, me, car, throws) {
     if (car) car.cabin = null
     for (const p of peers.values()) {
-      const [x, z, yaw, v, ride, level = 0, , extra = 0, effect = 0, steer = 0] = p.user.pose
+      const [, , , , ride, level = 0, , extra = 0, effect = 0, steer = 0] = p.user.pose
       const heli = isHeli(p.user.pose)
       const slip = ride === 2 && !heli ? extra : 0
       const age = (now - p.updated) / 1000
-      // Predict only a small part of the next network tick. Stop when stale
-      // and snap large scene jumps instead of riding through buildings.
-      const k = hypot(p.x - x, p.z - z) > 12 ? 1 : 1 - Math.exp(-dt * 13)
-      const lead = leadDistance(v, age, p.lag ?? 0)
-      p.x += (x + sin(yaw - slip) * lead - p.x) * k
-      p.z += (z + cos(yaw - slip) * lead - p.z) * k
-      p.yaw += wrap(yaw - p.yaw) * k
+      const frame = p.track.sample(now, dt, p.x, p.z, p.yaw)
+      p.x = frame.x
+      p.z = frame.z
+      p.yaw = frame.yaw
       // Use the exact same interpolated transform as the passenger camera.
       if (p.carryingMe && car?.driver) [p.x, p.z, p.yaw] = me
       const d = hypot(me[0] - p.x, me[1] - p.z)
@@ -196,7 +195,7 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
           p.yaw,
           heli ? p.flight.pitch : pitch(p.x, p.z, p.yaw, upper),
           heli ? p.flight.bank : bankAt(roadHeight, p.x, p.z, p.yaw, upper),
-          age > 0.65 ? 0 : v,
+          frame.v,
           steer,
           slip,
           effect < 0,
@@ -209,7 +208,7 @@ export function companions(models, { roadHeight, floorAt, pitch, wrap }) {
         p.scooter.rotation.set(pitch(p.x, p.z, p.yaw), p.yaw, 0, 'YXZ')
         seatRider(p.scooter, p.seated)
       } else {
-        const speed = age > 0.65 ? 0 : v
+        const speed = frame.v
         p.phase += speed * dt * 3
         p.walking.position.set(p.x, y, p.z)
         p.walking.rotation.y = p.yaw

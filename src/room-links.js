@@ -78,7 +78,7 @@ export function roomLinks({ signal, motion, visual, changed }) {
       return
     p.rtc.last = n
     p.rtc.moved = performance.now()
-    motion(p.id, undefined, pose, p.rtc.rtt, seq)
+    motion(p.id, undefined, pose, p.rtc.rtt, seq, message[5])
   }
   function begin(p, key, offer) {
     p.rtc = { started: performance.now(), last: 0 }
@@ -180,11 +180,11 @@ export function roomLinks({ signal, motion, visual, changed }) {
       if (type === 'ice') p.channel.ice(data)
       if (type === 'stop') fallback(p, false)
     },
-    relay(id, tick, pose, serverPing) {
+    relay(id, tick, pose, serverPing, stamp) {
       const p = peers.get(id)
       // Ignore a delayed duplicate from the previous path during handover.
       if (p?.direct && performance.now() - p.rtc.moved < 350) return
-      motion(id, tick, pose, p?.ws?.rtt ?? serverPing)
+      motion(id, tick, pose, p?.ws?.rtt ?? serverPing, undefined, stamp ?? tick)
     },
     swing(sequence, form, aim) {
       if (!local?.pose || local.pose[4]) return
@@ -192,10 +192,10 @@ export function roomLinks({ signal, motion, visual, changed }) {
       for (const p of peers.values())
         if (p.direct && p.state.round === local.round && p.state.pose) p.channel.send(message)
     },
-    move(pose, sequence) {
+    move(pose, sequence, stamp) {
       const direct = []
       if (local && canMove(local, pose)) {
-        const message = ['move', ++frame, local.round, sequence, pose]
+        const message = ['move', ++frame, local.round, sequence, pose, stamp]
         for (const p of peers.values()) {
           if (p.direct && p.state.round === local.round && p.channel.send(message)) direct.push(p.id)
         }

@@ -1,4 +1,5 @@
-import { leadDistance, snapshotLag } from './roomTiming.js'
+import { snapshotLag } from './roomTiming.js'
+import { motionTrack } from './motionTrack.js'
 import { $ } from './engine.js'
 import { isHeli, airborne, readFlight } from './flight.js'
 import { boardingRadius, rideTimeout } from './room-protocol.js'
@@ -7,12 +8,13 @@ import { boardingRadius, rideTimeout } from './room-protocol.js'
 // Never create another GT on a passenger's machine. The driver's normal room
 // model supplies the car, both occupants and the wheel / exhaust animation.
 export function passengerSeat(
-  { gt, allowed, enter, exit, wrap, roadHeight, deck, sound },
+  { gt, allowed, enter, exit, roadHeight, deck, sound },
   sample,
   wake,
   toast,
 ) {
   const prompt = $('boardCar')
+  const track = motionTrack()
   const swap = document.querySelector('#mobile [data-key="KeyV"]')
   const seat = $('gtSeat')
   let cars = [],
@@ -24,8 +26,6 @@ export function passengerSeat(
     guest,
     inside = false,
     updated = 0,
-    driverAt = 0,
-    driverLag = 0,
     lastSafe,
     requestTime = 0
   function message() {
@@ -70,6 +70,7 @@ export function passengerSeat(
     const seated = driver
     driver = requested = null
     flight = null
+    track.reset()
     inside = false
     $('rideView').textContent = '车内视角'
     if (seated) exit(lastSafe, seated.pose[2])
@@ -124,12 +125,11 @@ export function passengerSeat(
         }
       })
   }
-  function motion(players, self, car, oneWay) {
+  function motion(players, self, car, oneWay, stamp) {
     locateCars(players, self)
     if (driver?.id !== car.id || driver.trip !== car.trip) return
     driver = car
-    driverAt = performance.now()
-    driverLag = oneWay
+    track.push(car.pose, performance.now(), oneWay, stamp, true)
   }
   function sync(players, self, sent, oneWay) {
     updated = performance.now()
@@ -172,8 +172,7 @@ export function passengerSeat(
         !driver ||
         (car.motionSeq == null && (driver.motionAt ?? driver.tick) !== (car.motionAt ?? car.tick))
       ) {
-        driverAt = updated
-        driverLag = snapshotLag(self.tick, car.motionAt ?? car.tick, oneWay)
+        track.push(car.pose, updated, snapshotLag(self.tick, car.motionAt ?? car.tick, oneWay))
       }
       prompt.hidden = true
       driver = car
@@ -204,23 +203,14 @@ export function passengerSeat(
     }
   }
   function follow(x, z, yaw, dt) {
-    const [a, b, h, v] = driver.pose
+    const [a, b] = driver.pose
     flight = readFlight(flight, driver.pose, dt)
     if (flight) {
       const spot = gt.sky.probe(a, b)
       flight.ground = spot?.ground ?? roadHeight(a, b, true)
       flight.pad = !!spot?.pad
     }
-    const slip = flight ? 0 : driver.pose[7]
-    const age = Math.max(0, (performance.now() - driverAt) / 1000)
-    const lead = leadDistance(v, age, driverLag)
-    const k = Math.hypot(x - a, z - b) > 12 ? 1 : 1 - Math.exp(-13 * dt)
-    return {
-      x: x + (a + Math.sin(h - slip) * lead - x) * k,
-      z: z + (b + Math.cos(h - slip) * lead - z) * k,
-      yaw: yaw + wrap(h - yaw) * k,
-      v: age > 0.65 ? 0 : v,
-    }
+    return track.sample(performance.now(), dt, x, z, yaw)
   }
   return {
     get flight() {

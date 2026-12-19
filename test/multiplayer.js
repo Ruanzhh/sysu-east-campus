@@ -354,8 +354,10 @@ try {
       assert.equal(rect.y + rect.height / 2, 310)
       const fired = waitPacket(a, (r) => r.fight?.aim, ['command'])
       await a.mouse.click(x, 310)
-      const aim = (await fired).fight.aim
+      const { aim, atPose, age } = (await fired).fight
       assert.ok(aim.every(Number.isFinite))
+      assert.ok(atPose.every(Number.isFinite) && !atPose[4])
+      assert.ok(Number.isSafeInteger(age) && age >= 0 && age <= 240)
       await a.keyboard.up('z')
     }
     log('双武器切换、流光球准星和狙击枪开镜瞄准通过')

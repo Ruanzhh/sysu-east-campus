@@ -69,7 +69,7 @@ function send(ws, packet) {
   }
 }
 
-function snapshot(state, reply) {
+function snapshot(state, reply, now) {
   const p = reply.players.find((u) => u.id === reply.self)
   const { round, paused } = reply.match
   state.until = p.tick + silence
@@ -92,8 +92,6 @@ function snapshot(state, reply) {
     !p.pose[4] && p.pose[7],
     p.fight?.hp,
     p.fight?.action,
-    p.fight?.receipt?.at,
-    p.strike?.at,
     round,
     paused,
     reply.theatre,
@@ -101,7 +99,32 @@ function snapshot(state, reply) {
   ])
   const notify = state.changes !== undefined && state.changes !== changed
   state.changes = changed
-  return notify
+  // Read exclusively from the accepted room transaction. A retry of the same
+  // sync, a rejected shot or a lingering hit in the roster is not a new event.
+  const hit = p.strike
+  const ack = p.fight?.receipt
+  const strike = hit && hit.seq === reply.sequence && hit.at === now && hit.at !== state.hitAt
+  const receipt = ack && p.tick === now && (ack.at !== state.ackAt || ack.to !== state.ackTo)
+  if (strike) state.hitAt = hit.at
+  if (receipt) {
+    state.ackAt = ack.at
+    state.ackTo = ack.to
+  }
+  return { notify, strike: strike ? hit : null, receipt: receipt ? ack : null }
+}
+
+function pushCombat(ws, peer, state, reply, events) {
+  const { strike, receipt } = events
+  if ((!strike && !receipt) || !state.pose || peer.round !== state.round || !peer.pose) return
+  const id = peer.member.slice(0, 16)
+  // The sender's personalized roster already applies the round/visibility
+  // rules. A private confirmation goes only to the player who made contact.
+  const target = reply.players.find((p) => p.id === id)
+  if (!target?.fight || target.down || target.ghost || target.driver) return
+  const hit = strike && (!strike.target || strike.target === id) ? strike : undefined
+  const ack = receipt?.to === id ? receipt : undefined
+  if (hit || ack)
+    send(ws, ['combat', { from: reply.self, round: state.round, sent: Date.now(), hit, ack }])
 }
 
 // Each instance has a single room's sockets. Only identity and permissions
@@ -161,6 +184,7 @@ export class RoomHub {
       if (ws.readyState !== 1) return
       this.pending.delete(ws)
       if (packet[3] === 'rtc' || packet[3] === 'ws') member.link = packet[3]
+      member.combat = packet[4] === 'combat.v1'
       ws.serializeAttachment(member)
       this.peers(ws, (other, peer) => {
         if (peer.member === member.member) other.close(4001, 'replaced')
@@ -175,6 +199,7 @@ export class RoomHub {
       if (!canMove(state, data) || now - (this.lastMotion.get(ws) || 0) < 35) return
       this.lastMotion.set(ws, now)
       const event = ['move', state.member.slice(0, 16), now, data]
+      if (Number.isSafeInteger(packet[3]) && packet[3] >= 0) event.push(packet[3])
       const direct = Array.isArray(packet[2]) ? packet[2].slice(0, 5) : []
       this.peers(ws, (other, peer) => {
         if (peer.round !== state.round || other.bufferedAmount > 8192) return
@@ -198,7 +223,7 @@ export class RoomHub {
       const response = await roomCommand(data, this.db, state, now)
       const body = await response.json()
       if (response.ok && data.op === 'sync' && ws.readyState === 1) {
-        const notify = snapshot(state, body)
+        const events = snapshot(state, body, now)
         ws.serializeAttachment(state)
         const connected = new Set([body.self])
         if (state.link) body.links = {}
@@ -206,7 +231,13 @@ export class RoomHub {
           const id = peer.member.slice(0, 16)
           connected.add(id)
           if (body.links) body.links[id] = peer.link || 'legacy'
-          if (notify || data.yellow?.action) send(other, ['refresh'])
+          if (peer.combat) pushCombat(other, peer, state, body, events)
+          if (
+            events.notify ||
+            data.yellow?.action ||
+            (!peer.combat && (events.strike || events.receipt))
+          )
+            send(other, ['refresh'])
         })
         // A client without a socket still relies on frequent committed poses.
         body.streaming = body.players.every((u) => connected.has(u.id))

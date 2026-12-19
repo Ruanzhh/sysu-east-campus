@@ -3,6 +3,7 @@ import { setupBulletin } from './bulletin.js'
 import { follower } from './accessories.js'
 import { speedLimit } from './supplies.js'
 import { isRanged, shotAngles } from './rangedAim.js'
+import { maxShotAge } from './shotHistory.js'
 import { clubTable } from './clubTable.js'
 import { clubs } from './clubRules.js'
 import { poker } from './poker.js'
@@ -408,13 +409,17 @@ const street = createEncounters(npcs, {
   opponents: () => team?.opponents(),
   bodies: () => team?.bodies(),
   traffic: () => team?.car.traffic,
+  ranged: () => isRanged(team?.match.loot.gear),
   punch: (target) => {
     const gear = team?.match.loot.gear
-    const click = clickAim
+    const click =
+      clickAim && clickAim.gear === gear && performance.now() - clickAim.time < maxShotAge
+        ? clickAim
+        : null
     clickAim = null
     if (gear === 'sniper' && !team.match.loot.fire()) return
     const angles = isRanged(gear)
-      ? click?.gear === gear && performance.now() - click.time < 650
+      ? click
         ? click.angles
         : shotAngles(cam, cursor, playerHere(), team.targets(), gear, !!keys.KeyZ)
       : undefined
@@ -426,7 +431,7 @@ const street = createEncounters(npcs, {
       street.hero.action.move,
       angles,
     )
-    team?.punch(target, angles)
+    team?.punch(target, angles, click)
   },
 })
 function playerHere() {
@@ -2369,6 +2374,7 @@ gl.domElement.onpointerup = (e) => {
       clickAim = {
         gear: team.match.loot.gear,
         time: performance.now(),
+        pose: [x, z, wrap(yaw), 0, 0, indoorY],
         angles: shotAngles(cam, cursor, playerHere(), team.targets(), team.match.loot.gear, !!keys.KeyZ),
       }
     }
@@ -2549,7 +2555,6 @@ if (__ROOMS__) {
     flight,
     transport: {
       gt,
-      wrap,
       roadHeight,
       deck: () => onDeck,
       sound,
@@ -2686,7 +2691,7 @@ if (__ROOMS__) {
       if (map) showMap(true)
     },
     models: { bike, brake },
-    ground: { roadHeight, floorAt, pitch, wrap, collision },
+    ground: { roadHeight, floorAt, pitch, collision },
     sample: () => {
       const pose = samplePlayer()
       if (!pose[4] && closet.outfit) return [...pose.slice(0, 5), pose[5] ?? 0, closet.id, closet.outfit]
@@ -2701,7 +2706,9 @@ if (__ROOMS__) {
       !theatre.active &&
       race < 0 &&
       (team?.match.active || (!pause && !map && !document.hidden)),
-    receive: (pose, gear, form, angles) => street.receive(playerHere(), pose, gear, form, angles),
+    current: playerHere,
+    receive: (pose, gear, form, angles, past) =>
+      street.receive(playerHere(), pose, gear, form, angles, past),
     confirmed: (id, result) => street.confirmed(playerHere(), id, result),
     theatre,
     arrive: meet,

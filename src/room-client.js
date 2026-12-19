@@ -41,6 +41,7 @@ export function connectRoom({
   ready,
   motion,
   visual,
+  combat,
   linksChanged,
   status,
   stopped,
@@ -61,6 +62,7 @@ export function connectRoom({
     viaSocket,
     lastPose,
     lastMotion = 0,
+    stopCopies = 0,
     streaming = false
   const changed = (p, old) => !old || p.length !== old.length || p.some((v, i) => v !== old[i])
   function request(data) {
@@ -176,6 +178,7 @@ export function connectRoom({
           wake,
           motion,
           visual,
+          combat,
           stop,
           changed(reroute) {
             if (reroute) lastPose = null
@@ -299,7 +302,15 @@ export function connectRoom({
         lastMotion = now
         const p = sample()
         if (changed(p, lastPose)) {
-          if (socket.move(p, sequence)) lastPose = p
+          if (socket.move(p, sequence)) {
+            stopCopies = lastPose?.[3] && !p[3] ? 2 : 0
+            lastPose = p
+          }
+        } else if (stopCopies > 0) {
+          // An unreliable channel can lose the last brake frame. Repeat
+          // only to direct peers, without another room update or WS relay.
+          socket.links.move(p, sequence, Math.round(performance.now()))
+          stopCopies--
         }
         // A new vehicle/outfit, dismount or case event needs a prompt
         // authoritative update before peers can apply subsequent poses.
