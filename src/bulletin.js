@@ -1,5 +1,6 @@
 // UTC commit timestamps in seconds. Keep the wording player-facing.
 export const updates = [
+  [1797664039, '天台', '修复直升机俯视图书馆时的白块闪烁，统一屋檐、天窗和天台落脚高度。'],
   [1797656636, '直升机跳机', '空中按 V 跳机，按 L 自动降落。改善远处建筑高层的闪烁。'],
   [
     1797654504,

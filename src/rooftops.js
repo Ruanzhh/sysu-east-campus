@@ -20,7 +20,9 @@ export function rooftop(x, z, near = Infinity, margin = 0) {
     if (near === Infinity || Math.abs(y - near) < 0.235) return y
   }
   nearby ??= spatialIndex(
-    blocks.filter((b) => b.h >= 4 && b.w >= 3 && b.d >= 3 && !b.name?.includes('看台')),
+    blocks
+      .map((b) => b.customRoof || b)
+      .filter((b) => !b.wallOnly && b.h >= 4 && b.w >= 3 && b.d >= 3 && !b.name?.includes('看台')),
   )
   let top = 0
   for (const p of nearby(x, z)) {

@@ -73,7 +73,7 @@ export function floorPlate(p, f, color = 0xe3d5bd, top = 0xf8f1de, customSlab) {
     }
     slab(left, p.w, -p.d, p.d)
   }
-  if (f.i === p.levels.length - 1 && (!p.openRoof || p.stairs?.length)) {
+  if (!p.customRoof && f.i === p.levels.length - 1 && (!p.openRoof || p.stairs?.length)) {
     const old = placement.level
     placement.level = p.h
     const cuts = [...(p.stairs || [])].sort((a, b) => a.x - b.x)

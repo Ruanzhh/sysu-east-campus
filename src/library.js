@@ -1,3 +1,4 @@
+import { libraryRoof } from './libraryRoof.js'
 import { buildSouthEntrance, inSouthEntry, southHeight, southRear } from './southEntrance.js'
 import {
   T,
@@ -59,13 +60,21 @@ export function buildLibrary() {
     pane = 0x244450,
     alloy = 0xa9b5b5,
     lip = 0xe2c0a2
-  readingRooms(rise + floorH)
+  const plan = readingRooms(rise + floorH)
+  const { halfWidth, north, south, height, thickness } = libraryRoof
+  // The main plan already handles the stairs. Only add collision for the overhangs.
+  for (const [a, b] of [
+    [north, plan.z - plan.d],
+    [plan.z + plan.d, south],
+  ]) {
+    block(0, (a + b) / 2, 2 * halfWidth, b - a, thickness, '图书馆屋檐', height - thickness)
+  }
   // Keep the stairwell clear through the upper stacks.
   for (const j of [-1, 1])
     box(0x815044, j * 46.94, 31.63, (southRear + 5) / 2, 0.12, 7.14, southRear - 5)
   for (const j of [-1, 1]) {
-    block(30 * j, 1, 34, 7, 36)
-    block(j * 28.1, (southRear + 91) / 2, 37.8, 91 - southRear, 37)
+    block(30 * j, 1, 34, 7, 36).wallOnly = true
+    block(j * 28.1, (southRear + 91) / 2, 37.8, 91 - southRear, 37).wallOnly = true
     box(0x815044, j * 28.05, 14.9, (southRear + 91) / 2, 37.7, 40.6, 91 - southRear)
   }
   box(0x493637, 0, 21.15, 4.94, 87, 26.6, 0.3)
@@ -73,32 +82,62 @@ export function buildLibrary() {
   box(0x393738, 0, 2.24, 3.1, 86, 4.5, 0.9)
   box(sandstone, 0, 4.2, 0.8, 86, 1.45, 6)
   box(0xe0aa86, 0, 4.91, 0.85, 86, 0.1, 6.2)
-  // Masonry roof lintel and an open circular skylight above the recessed entrance
+  // One roof surface. Cut the actual stair footprint out of the sandstone.
   const roof = new T.Shape()
-  roof.moveTo(-47, 7)
-  roof.lineTo(47, 7)
-  roof.lineTo(47, -91)
-  roof.lineTo(-47, -91)
+  roof.moveTo(-halfWidth, -north)
+  roof.lineTo(halfWidth, -north)
+  roof.lineTo(halfWidth, -south)
+  roof.lineTo(-halfWidth, -south)
   roof.closePath()
   const eye = new T.Path()
   eye.absellipse(0, -4.6, 10.05, 10.05, 0, tau, true)
   const hatch = new T.Path()
-  hatch.moveTo(-20.45, -35.5)
-  hatch.lineTo(-15.35, -35.5)
-  hatch.lineTo(-15.35, -28.78)
-  hatch.lineTo(-20.45, -28.78)
+  const stair = plan.stairs[0]
+  const left = stair.x - stair.half,
+    right = stair.x + stair.half
+  const start = -(plan.z + stair.z),
+    end = start - stair.dir * stair.depth
+  hatch.moveTo(left, start)
+  hatch.lineTo(right, start)
+  hatch.lineTo(right, end)
+  hatch.lineTo(left, end)
   hatch.closePath()
   roof.holes.push(eye, hatch)
-  const rg = new T.ExtrudeGeometry(roof, { depth: 1.85, bevelEnabled: false, curveSegments: 48 })
-  mesh(rg, sandstone, 0, 34.6, 0, 1, 1, 1, 0, -pi / 2)
+  const rg = new T.ExtrudeGeometry(roof, { depth: thickness, bevelEnabled: false, curveSegments: 48 })
+  const top = height - rise
+  mesh(rg, sandstone, 0, top - thickness, 0, 1, 1, 1, 0, -pi / 2)
+  // Keep the deep cornice outside the eighth-floor headroom.
+  const trim = 1.85 - thickness
+  for (const j of [-1, 1]) {
+    box(
+      sandstone,
+      j * (halfWidth - 0.09),
+      top - thickness - trim / 2,
+      (south + north) / 2,
+      0.18,
+      trim,
+      south - north,
+    )
+    box(
+      sandstone,
+      0,
+      top - thickness - trim / 2,
+      j < 0 ? north + 0.09 : south - 0.09,
+      2 * halfWidth - 0.36,
+      trim,
+      0.18,
+    )
+  }
+  // Load-bearing glass at the same elevation as the surrounding roof.
+  mesh(new T.CylinderGeometry(10.05, 10.05, 0.14, 96), 0x54808a, 0, top - 0.07, 4.6, 1, 1, 1)
   box(0xc28b72, 0, 36.56, -6.91, 94, 0.22, 0.36)
   for (let i = -45; i <= 45; i += 1.8) box(0x95614c, i, 35.51, -7.01, 0.032, 1.81, 0.03)
   for (let i = -9; i <= 9; i++) {
     const length = 2 * Math.sqrt(100 - i * i)
-    box(steel, i, 36, 4.6, 0.073, 0.09, length)
-    box(steel, 0, 36, 4.6 + i, length, 0.09, 0.073)
+    box(steel, i, top - 0.035, 4.6, 0.073, 0.09, length)
+    box(steel, 0, top - 0.035, 4.6 + i, length, 0.09, 0.073)
   }
-  const skylight = mesh(new T.TorusGeometry(10, 0.18, 8, 64), alloy, 0, 34.58, 4.6, 1, 1, 1, 0, pi / 2)
+  mesh(new T.TorusGeometry(10, 0.18, 8, 64), alloy, 0, top - 0.12, 4.6, 1, 1, 1, 0, pi / 2)
   // Curtain wall with recessed floor bands and mullions
   box(0x224754, 0, 18.93, 3.88, 22.4, 22.04, 0.52)
   for (let k = 1; k < 5; k++) {

@@ -73,7 +73,7 @@ export function lintel(f, x, z, w, clearance) {
   f.lintels ??= []
   f.lintels.push({ x, z, w: w / 2, d: 0.16, clearance })
 }
-export function partition(f, c, x, z, w, d, h = f.height) {
+export function partition(f, c, x, z, w, d, h = f.wallHeight ?? f.height) {
   barrier(f, x, z, w, d, h)
   box(c, x, h / 2, z, w, h, d)
 }

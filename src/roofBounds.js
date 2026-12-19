@@ -1,10 +1,14 @@
+import { libraryRoof } from './libraryRoof.js'
 // Campus collision footprints in metres: centre, half extents, yaw, slab elevation.
 export const roofBounds = [
-  [0, 38.5, 47, 35.5, 0, 41.65], // 图书馆
-  [-30, 1, 17, 3.5, 0, 36], //
-  [-28.1, 82.5, 18.9, 8.5, 0, 37], //
-  [30, 1, 17, 3.5, 0, 36], //
-  [28.1, 82.5, 18.9, 8.5, 0, 37], //
+  [
+    0,
+    (libraryRoof.north + libraryRoof.south) / 2,
+    libraryRoof.halfWidth,
+    (libraryRoof.south - libraryRoof.north) / 2,
+    0,
+    libraryRoof.height,
+  ], // 图书馆
   [134.54545, -247.27273, 47.27273, 6.06061, 0, 24.2], // 公教楼 A 栋
   [133.33333, -204.24242, 46.06061, 6.66667, 0, 24.2], // 公教楼 B 栋
   [129.69697, -156.9697, 42.42424, 6.66667, 0, 24.2], // 公教楼 C 栋

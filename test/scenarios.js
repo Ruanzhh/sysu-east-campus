@@ -660,9 +660,50 @@ function runScenarios() {
       leap()
       if (indoorY || x < p.x + p.w) throw Error('公教楼连廊未跳至庭院 ' + p.name)
     }
-    place(31, 4.4, pi, 41.65)
+    // Sample rendered faces as well as the physics height. Coplanar slabs
+    // from separate instances used to alternate as the camera moved.
+    const slabs = scene.children.filter(
+      (m) =>
+        m.isInstancedMesh ||
+        m.geometry?.type === 'ExtrudeGeometry' ||
+        m.geometry?.type === 'CylinderGeometry',
+    )
+    for (const m of slabs) m.updateMatrixWorld()
+    for (const [a, b] of [
+      [31, 1],
+      [-30, 82],
+      [0.4, 4.9],
+      [0, 46],
+      [44, 42],
+      [-44, 40],
+      [17.5, 31.3],
+    ]) {
+      const ray = new T.Raycaster(new T.Vector3(a, 50, b), new T.Vector3(0, -1, 0), 0, 8.5)
+      const hits = ray.intersectObjects(slabs, false)
+      const faces = new Set(hits.map((hit) => hit.object.id + '/' + hit.instanceId))
+      if (faces.size !== 1 || abs(hits[0].point.y - rooftop(a, b)) > 0.001)
+        throw Error('图书馆屋顶重叠或高度错位 ' + [a, b, faces.size, hits.map((h) => h.point.y)])
+    }
+    for (const [a, b] of [
+      [31, 1],
+      [-30, 82],
+      [0, 4.6],
+      [0, 46],
+    ]) {
+      place(a, b, pi, 41.65)
+      if (
+        feetY() !== 41.65 ||
+        gt.sky.probe(a, b)?.ground !== feetY() ||
+        abs(walker.p.position.y - feetY()) > 0.001
+      )
+        throw Error(
+          '图书馆天台、停机面与脚底高度不一致 ' +
+            [a, b, feetY(), gt.sky.probe(a, b)?.ground, walker.p.position.y],
+        )
+    }
+    place(31, 7, pi, 41.65)
     leap()
-    if (indoorY !== 36) throw Error('未能降落在图书馆低屋顶')
+    if (indoorY !== 41.65 || z >= 3) throw Error('跳至北侧屋檐时高度异常 ' + [indoorY, z])
     place(45, 41, pi / 2, 41.65)
     leap()
     if (indoorY || feetY() > 4) throw Error('图书馆天台外跳未落地')

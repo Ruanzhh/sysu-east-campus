@@ -1,3 +1,4 @@
+import { libraryRoof } from './libraryRoof.js'
 import {
   T,
   abs,
@@ -327,13 +328,26 @@ function service(f) {
 }
 export function readingRooms(north) {
   const levels = [southHeight(southRear), north, ...[1, 2, 3, 4, 5, 6].map((i) => north + i * 4.56)]
-  const p = buildingPlan(0, (southRear + 3) / 2, 94, southRear - 3, '图书馆', levels, 41.65)
+  const p = buildingPlan(0, (southRear + 3) / 2, 94, southRear - 3, '图书馆', levels, libraryRoof.height)
+  // Keep walls below the slab, and index the full roof separately from the rooms.
+  p.floors.at(-1).wallHeight = p.floors.at(-1).height - libraryRoof.thickness
   p.portals = [
     [0, -p.d, pi],
     [-7.81, p.d, 0],
     [7.81, p.d, 0],
   ]
   stairsFor(p, [stair(-17.9, -3, -1, 4.48)])
+  const z = (libraryRoof.north + libraryRoof.south) / 2
+  p.customRoof = {
+    x: p.x,
+    z,
+    c: p.c,
+    s: p.s,
+    w: libraryRoof.halfWidth,
+    d: (libraryRoof.south - libraryRoof.north) / 2,
+    h: p.h,
+    stairs: p.stairs.map((s) => ({ ...s, z: s.z + p.z - z })),
+  }
   roundHall(p)
   buildFloors(p, (f) => {
     floorPlate(p, f, 0xe5dccc, ivory, f.i === 1 ? perforatedFloor : null)
@@ -419,4 +433,5 @@ export function readingRooms(north) {
   viewpoint(p, '图书馆阅览区', 22.96, -30.67, 23, 2)
   viewpoint(p, '图书馆书库', 23.07, -19, 34, 4)
   viewpoint(p, '图书馆电梯', 17.68, -5.21, 180, 2)
+  return p
 }
