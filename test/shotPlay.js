@@ -23,6 +23,7 @@ if (!process.env.CAMPUS_URL)
         await p.locator('#joinMatch').click()
         if (p === guest) await p.locator('#backToGame').click()
       }
+      await host.selectOption('#battleMode', 'classic')
       await host.locator('#startMatch').click()
       for (const p of [host, guest]) await p.locator('#matchHud').filter({ hasText: '存活 2' }).waitFor()
       const state = await waitPacket(guest, (r) => r.match?.round && r.players.every((u) => u.fight))
@@ -100,6 +101,8 @@ if (!process.env.CAMPUS_URL)
       assert.equal(event.round, state.match.round)
       assert.equal(reply.ack.at, event.hit.at)
       assert.equal(reply.ack.to, event.from)
+      assert.equal(reply.ack.loss, 65)
+      assert.equal(await host.locator('#shotDamage').textContent(), '65')
       assert.ok(event.hit.age >= 0 && event.hit.age <= 240)
       delete a.receive
       delete b.receive

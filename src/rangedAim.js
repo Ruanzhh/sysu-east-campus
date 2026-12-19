@@ -1,17 +1,17 @@
+import { gun, spreadAngles, shotRange } from './arsenal.js'
 import { Raycaster, Vector3 } from 'three'
 const raycaster = new Raycaster()
 const point = new Vector3()
-export const isRanged = (gear) => gear === 'sniper' || gear === 'spark'
+export const isRanged = (gear) => !!gun(gear) || gear === 'spark'
 
 // A chase camera sits behind the muzzle. Converge on the body under the
 // pointer when possible, otherwise project to the weapon's maximum range.
-export function shotAngles(camera, cursor, shooter, bodies, gear, scoped = true) {
+export function shotAngles(camera, cursor, shooter, bodies, gear, scoped = true, heat = 0) {
   raycaster.setFromCamera(cursor, camera)
   const ray = raycaster.ray
   const { origin, direction } = ray
   const horizontal = direction.x ** 2 + direction.z ** 2
-  let depth =
-    origin.distanceTo(point.set(shooter.x, shooter.y + 1.21, shooter.z)) + (gear === 'sniper' ? 120 : 26)
+  let depth = origin.distanceTo(point.set(shooter.x, shooter.y + 1.21, shooter.z)) + shotRange(gear)
   const hipfire = gear === 'sniper' && !scoped
   for (const p of hipfire ? [] : bodies) {
     const t = ((p.x - origin.x) * direction.x + (p.z - origin.z) * direction.z) / horizontal
@@ -25,15 +25,8 @@ export function shotAngles(camera, cursor, shooter, bodies, gear, scoped = true)
     z = point.z - shooter.z
   const yaw = Math.atan2(x, z),
     pitch = Math.atan2(point.y - shooter.y - 1.21, Math.hypot(x, z))
-  if (!hipfire) return [yaw, pitch]
-  // Uniform disk of angular error, sampled once for both the tracer and hit test.
-  const theta = Math.random() * Math.PI * 2,
-    radius = Math.sqrt(Math.random()) * 0.145
-  const h = yaw + radius * Math.cos(theta)
-  return [
-    Math.atan2(Math.sin(h), Math.cos(h)),
-    Math.max(-Math.PI / 2, Math.min(Math.PI / 2, pitch + radius * Math.sin(theta))),
-  ]
+  const w = gun(gear)
+  return w ? spreadAngles([yaw, pitch], w, scoped, shooter.speed || 0, heat) : [yaw, pitch]
 }
 export function verticalHit(shooter, player, pitch, gear) {
   const distance = Math.hypot(player.x - shooter.x, player.z - shooter.z)

@@ -61,7 +61,7 @@ export function combatTick(pose, match, now, id, member) {
   const distance2 = `(${dx}*${dx}+${dz}*${dz})`
   const due = `(json_extract(e.value,'$.at')+${fuse})`
   return {
-    query: `SELECT clock,elapsed,coalesce((
+    query: `SELECT clock,elapsed,json_extract(events,'$.air') AS air,coalesce((
       SELECT sum(80-cast(70*${distance2}/${radius2} AS INTEGER))
       FROM json_each(events) e
       WHERE e.key GLOB 't[0-5]_*' AND json_extract(e.value,'$.kind')='frag'

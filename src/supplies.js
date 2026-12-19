@@ -1,3 +1,4 @@
+import { guns, fieldGuns } from './arsenal.js'
 // Walkable world coordinates around the outdoor landmarks and race route.
 // Fixed rare slots replace only the bonus item in their cluster.
 const points = [
@@ -166,7 +167,16 @@ const bonus = supplies
       ![1, 4, 9, 13, 17, 21, 25].includes(Math.floor(id / 4)),
   )
   .map(({ id }) => id)
-export function kindAt(id, round) {
+// The clustered outdoor pads are graph-coloured so every route offers
+// three distinct ranges. The armaments rotate together each round.
+const padGroup = new Map(
+  [
+    [8, 104, 40, 88, 60, 28, 72],
+    [100, 44, 12, 20, 56, 76, 32],
+    [4, 0, 52, 92, 24, 36],
+  ].flatMap((ids, group) => ids.map((id) => [id, group])),
+)
+export function kindAt(id, round, tactical = false) {
   const group = Math.floor(id / 4)
   if (rifles.has(id)) return 'sniper'
   if (cars.has(id)) return 'car'
@@ -175,6 +185,13 @@ export function kindAt(id, round) {
     return index < 0 ? 'bike' : ['smoke', 'armor', 'frag'][(index + round) % 3]
   }
   const slot = ((id % 4) + group + round) % 3
+  if (tactical) {
+    if (id % 4 === 0) return fieldGuns[(round + (padGroup.get(id) ?? group)) % fieldGuns.length]
+    // Upstairs rooms offer a way back into the fight after losing a drop.
+    if (supplies[id]?.floor >= 2 && id % 4 === 2) return fieldGuns[(group + round) % fieldGuns.length]
+    if (id % 4 === 1) return 'kit'
+    return slot === 0 ? 'glove' : 'spark'
+  }
   return kinds[slot]
 }
 export const zonePeriod = 3000,
@@ -182,7 +199,8 @@ export const zonePeriod = 3000,
   heal = 35
 export const names = {
   hand: '徒手',
-  sniper: '狙击枪',
+  ...Object.fromEntries(Object.entries(guns).map(([k, w]) => [k, w.name])),
+  cargo: '战术空投',
   glove: '星能拳套',
   spark: '流光球',
   kit: '医疗包',
@@ -201,9 +219,17 @@ export function droppedItems(loot) {
   for (const [key, bag] of Object.entries(loot)) {
     if (!/^d[0-5]$/.test(key)) continue
     for (const slot of dropSlots) {
-      const [kind, amount] = bag[slot] ?? []
-      if (!kind || kind === 'hand' || (!amount && kind !== 'glove')) continue
-      items.push({ id: key + slot, x: bag.x, z: bag.z, level: bag.level, kind, amount })
+      const [kind, amount, reserve = 0] = bag[slot] ?? []
+      if (!kind || kind === 'hand' || (!amount && !reserve && kind !== 'glove')) continue
+      items.push({
+        id: key + slot,
+        x: bag.x,
+        z: bag.z,
+        level: bag.level,
+        kind,
+        amount,
+        ...(reserve ? { reserve } : {}),
+      })
     }
   }
   return items

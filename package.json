@@ -14,6 +14,7 @@
     "test:online": "node --test test/poker.test.js test/room.test.js test/socket.test.js test/netcode.test.js test/mahjong.test.js test/ordnance.test.js && node test/multiplayer.js",
     "test:socket": "node --test test/socket.test.js && node test/socketPlay.js",
     "test:rtc": "node --test test/socket.test.js && node test/rtcPlay.js",
+    "test:battle": "node --test test/battle.test.js && node test/armory.js && node test/airPlay.js",
     "test:equipment": "node --test test/ordnance.test.js && node test/equipment.js && node test/shotPlay.js",
     "test": "node --test test/shift.test.js test/seventh.test.js test/yellow.test.js test/gtDrive.test.js test/flight.test.js test/skyDrive.test.js test/skyItems.test.js test/duel.test.js test/ballGame.test.js test/pool.test.js && node test/run.js",
     "test:sports": "node test/sports.js",

@@ -1,6 +1,7 @@
 import { decorate, follower } from './accessories.js'
 import { snapshotLag } from './roomTiming.js'
 import { motionTrack } from './motionTrack.js'
+import { gun } from './arsenal.js'
 import { equipGloves, equipRifle } from './attackFx.js'
 import { T, $, cam, scene, V, pi, abs, min, hypot } from './engine.js'
 import { lookFor, outfitParts } from './looks.js'
@@ -112,7 +113,7 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
         equipGloves(p.walkRig, u.fight?.gear === 'glove')
         equipArmor(p.walkRig, u.fight?.armored && !u.pose[4])
         equipArmor(p.rideRig, u.fight?.armored && u.pose[4] === 1)
-        equipRifle(p.walkRig, u.fight?.gear === 'sniper')
+        equipRifle(p.walkRig, u.fight?.gear)
         if (p.user?.pose[6] !== u.pose[6]) {
           const { style } = lookFor(u.pose[6])
           p.walkRig.setStyle(style)
@@ -146,7 +147,7 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
     p.updated = performance.now()
     p.track.push(user.pose, p.updated, oneWay, stamp, true)
   }
-  function draw(now, dt, me, car, throws) {
+  function draw(now, dt, me, car, throws, field) {
     if (car) car.cabin = null
     for (const p of peers.values()) {
       const [, , , , ride, level = 0, , extra = 0, effect = 0, steer = 0] = p.user.pose
@@ -168,6 +169,7 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
       p.jumpY = frame.y != null ? y : undefined
       const visible =
         (p.carryingMe || (heli && p.flight.air) || d > (p.user.fight && !ride ? 0.28 : 0.72)) &&
+        !p.user.flight &&
         d < 165 &&
         age < 24 &&
         !throws?.obscured({ x: p.x, y, z: p.z })
@@ -183,6 +185,17 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
         (a, b) => floorAt(a, b, level),
         dt,
       )
+      if (p.user.flight) {
+        const drop = field.remote(p.user, now)
+        p.label.hidden = true
+        p.walking.visible = !!drop
+        if (drop) {
+          p.walking.position.set(drop.x, drop.y, drop.z)
+          p.walking.rotation.y = drop.yaw
+          animatePerson(p.walkRig, 0, 0, null, now / 1000, 0, -5)
+        }
+        continue
+      }
       if (!visible) {
         p.label.hidden = true
         continue
@@ -226,12 +239,21 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
                 ? { kind: 'punch', side: 1, ...p.strike, progress }
                 : null
         const toss = throws?.action(p.user.seat)
-        if (p.walkRig.rifle) p.walkRig.rifle.visible = !toss && p.user.fight?.gear === 'sniper'
+        if (p.walkRig.rifle) {
+          const gear = !toss && p.user.fight?.gear
+          const load = p.user.fight?.reload
+          equipRifle(
+            p.walkRig,
+            gear,
+            Math.max(0, 1 - (now - (p.punched ?? 0)) / 170),
+            load && gun(gear) ? 1 - load / gun(gear).reload : 0,
+          )
+        }
         animatePerson(
           p.walkRig,
           p.phase,
           speed,
-          action || toss,
+          (action?.kind === 'punch' && gun(p.user.fight?.gear) ? null : action) || toss,
           now / 1000,
           0,
           frame.vy,
@@ -243,6 +265,7 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
         .set(p.x, y + labelY + (ride === 2 ? (p.gt.lift || 0) * 1.24 : 0) + d * 0.015, p.z)
         .project(cam)
       const on =
+        !(p.user.playing && field?.tactical) &&
         !p.carryingMe &&
         p.user.id !== car?.target &&
         d < 95 &&
@@ -299,6 +322,7 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
       if (
         !u ||
         u.ghost ||
+        u.flight ||
         u.down ||
         u.fight?.action === 'down' ||
         u.fight?.hp === 0 ||

@@ -1,3 +1,5 @@
+import { gun, guns, decay, addKick } from './arsenal.js'
+import { cargoTime, routeForBattle } from './battleRules.js'
 import { makeGT } from './gtModel.js'
 import { rifleModel, throwableModel } from './attackFx.js'
 import { $, T, scene } from './engine.js'
@@ -5,7 +7,7 @@ import { supplies, kindAt, names, capacity, dropSlots } from './supplies.js'
 
 const colors = {
   car: 0xffd240,
-  sniper: 0xff5353,
+  ...Object.fromEntries(Object.entries(guns).map(([name, w]) => [name, w.tint])),
   glove: 0xffad34,
   spark: 0x9d77ff,
   kit: 0x33ddae,
@@ -61,10 +63,10 @@ function model(kind, bike) {
       add(new T.BoxGeometry(0.44, 0.13, 0.03), white, 0, 0.42, z)
       add(new T.BoxGeometry(0.13, 0.44, 0.03), white, 0, 0.42, z)
     }
-  } else if (kind === 'sniper') {
-    const rifle = rifleModel()
-    rifle.scale.setScalar(1.6)
-    rifle.position.set(0, 0.68, -0.68)
+  } else if (gun(kind)) {
+    const rifle = rifleModel(kind)
+    rifle.scale.setScalar(1.45)
+    rifle.position.set(0, 0.73, (-1.45 * (rifle.userData.muzzle + rifle.userData.rear)) / 2)
     root.add(rifle)
   } else if (kind === 'spark') {
     add(new T.IcosahedronGeometry(0.33, 1), paint, 0, 0.62, 0)
@@ -89,17 +91,66 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
     near,
     request = {},
     state
-  let nextShot = 0
+  let nextShot = 0,
+    heat = 0,
+    lastShot = 0,
+    swappedUntil = 0,
+    cargo
+  const reload = $('reloadGun')
+  const currentHeat = () =>
+    gun(state?.gear) ? decay(gun(state.gear), heat, performance.now() - lastShot) : 0
+  function loadMag() {
+    const w = gun(state?.gear)
+    if (
+      !w ||
+      !state?.reserve ||
+      state.reload ||
+      request.reload ||
+      state.paused ||
+      sample()[4] ||
+      state.ammo >= w.mag
+    )
+      return false
+    request.reload = true
+    wake(true)
+    return true
+  }
+  reload.onclick = loadMag
   const map = $('lootMap'),
     direction = $('lootDirection')
-  let filter = ''
+  let filter = '',
+    safeOnly = false
+  const safe = $('safeLoot')
+  safe.onclick = () => {
+    safeOnly = !safeOnly
+    safe.setAttribute('aria-pressed', String(safeOnly))
+    refreshMap()
+  }
   const filters = new Map()
   function track(kind) {
     filter = kind === filter ? '' : kind
     refreshMap()
   }
-  $('allLoot').onclick = () => track('')
-  for (const kind of ['smoke', 'frag', 'armor', 'kit', 'sniper', 'spark', 'glove', 'bike', 'car']) {
+  $('allLoot').onclick = () => {
+    safeOnly = false
+    safe.setAttribute('aria-pressed', 'false')
+    track('')
+  }
+  for (const kind of [
+    'rifle',
+    'smg',
+    'pump',
+    'sniper',
+    'dmr',
+    'smoke',
+    'frag',
+    'armor',
+    'kit',
+    'spark',
+    'glove',
+    'bike',
+    'car',
+  ]) {
     const b = document.createElement('button')
     b.dataset.supply = kind
     b.style.setProperty('--dot', '#' + colors[kind].toString(16))
@@ -110,8 +161,12 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
   }
   const reset = () => {
     filter = ''
+    safeOnly = false
+    safe.setAttribute('aria-pressed', 'false')
     map.hidden = true
-    nextShot = 0
+    nextShot = heat = lastShot = swappedUntil = 0
+    cargo = null
+    reload.hidden = true
     group.clear()
     items = []
     state = near = null
@@ -120,7 +175,8 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
     pickup.hidden = true
   }
   function take() {
-    if (!near) return toast('步行靠近物资后按 R 拾取')
+    if (!state || state.paused) return
+    if (!near) return loadMag() || toast('步行靠近物资后按 R 拾取')
     request.pick = near.id
     wake()
   }
@@ -131,7 +187,7 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
     wake()
   }
   function select(slot) {
-    if (!state || slot === state.slot || state.spare === 'hand') return
+    if (!state || state.paused || slot === state.slot || state.spare === 'hand') return
     request.slot = slot
     wake()
   }
@@ -142,6 +198,7 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
   return {
     reset,
     select,
+    reload: loadMag,
     take,
     use,
     get car() {
@@ -158,8 +215,10 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
     },
     update(m) {
       if (!state) {
+        if (m.tactical) cargo = routeForBattle(m.round).box
+        for (const [k, b] of filters) b.hidden = !m.tactical && !!gun(k) && k !== 'sniper'
         items = supplies.map((p) => {
-          const kind = kindAt(p.id, m.round)
+          const kind = kindAt(p.id, m.round, m.tactical)
           const mesh = templates[kind].clone()
           mesh.position.set(p.x, p.level ?? ground.floorAt(p.x, p.z, 0), p.z)
           group.add(mesh)
@@ -176,7 +235,31 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
       else if (m.armor > state.armor) toast('穿上防弹衣 · 护甲 ' + m.armor)
       else if (m.smoke > state.smoke) toast('获得烟雾弹 · 3 投掷')
       else if (m.frag > state.frag) toast('获得手雷 · 4 投掷')
+      if (state?.gear !== m.gear || state?.slot !== m.slot) {
+        heat = 0
+        if (state?.gear !== m.gear) {
+          nextShot = 0
+          swappedUntil = performance.now() + (m.swapDelay || 0)
+        }
+      }
+      const w = gun(m.gear)
+      const hasNext = m.nextRadius > 0
+      safe.hidden = !m.tactical || !hasNext
+      if (!hasNext) safeOnly = false
       $('battleBelt').hidden = false
+      const guide = w
+        ? (w.auto ? '按住开火' : '单发') +
+          '　右键 / Z 瞄准　' +
+          (m.tactical ? 'T 换弹　' : '') +
+          'R 拾取　M 标点　Q / E 横移　X 锁鼠'
+        : 'R 拾取　 F 攻击　 C 闪避　 V 换乘　 M 地图　 按住 3 / 4 预览落点'
+      if ($('gunGuide').textContent !== guide) $('gunGuide').textContent = guide
+      if (w && m.tactical) {
+        reload.disabled = m.paused || !!m.reload || !m.reserve || m.ammo >= w.mag
+        const text = m.reload ? '换弹 ' + (Math.ceil(m.reload / 100) / 10).toFixed(1) + ' s' : '换弹'
+        if (reload.textContent !== text) reload.textContent = text
+        reload.style.setProperty('--loaded', m.reload ? 100 * (1 - m.reload / w.reload) + '%' : '0%')
+      }
       map.hidden = false
       buttons.forEach((b, i) => {
         const active = m.slot === i + 1
@@ -184,13 +267,17 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
           ammo = active ? m.ammo : m.spareAmmo
         b.disabled = gear === 'hand'
         b.setAttribute('aria-pressed', String(active))
-        const title = b.disabled && !active ? '空位' : names[gear]
-        const content =
-          '<kbd>' + (i + 1) + '</kbd><span>' + title + '</span><b>' + (ammo ? '×' + ammo : '') + '</b>'
+        const weapon = gun(gear)
+        const reserve = active ? m.reserve : m.spareReserve
+        const title = b.disabled && !active ? '空位' : weapon && m.tactical ? weapon.family : names[gear]
+        b.title = names[gear]
+        const tally = weapon && m.tactical ? ammo + ' / ' + reserve : ammo ? '×' + ammo : ''
+        const content = '<kbd>' + (i + 1) + '</kbd><span>' + title + '</span><b>' + tally + '</b>'
         if (b.innerHTML !== content) b.innerHTML = content
       })
       const changed = state && state.taken.length !== m.taken.length
       state = m
+      if (w && !m.ammo) loadMag()
       const bags = new Map(m.drops?.map((p) => [p.id, p]))
       items = items.filter((p) => {
         if (typeof p.id === 'number') return true
@@ -214,10 +301,34 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
       heal.disabled = !m.kits || m.health >= 100
       heal.querySelector('b').textContent = '×' + m.kits
     },
+    get switching() {
+      return performance.now() < swappedUntil
+    },
+    get heat() {
+      return currentHeat()
+    },
+    get reloadProgress() {
+      return state?.reload ? 1 - state.reload / gun(state.gear).reload : 0
+    },
     fire() {
-      const now = performance.now()
-      if (now < nextShot) return false
-      nextShot = now + 1250
+      const now = performance.now(),
+        w = gun(state?.gear)
+      if (
+        !w ||
+        !state.ammo ||
+        state.paused ||
+        request.reload ||
+        state.reload ||
+        request.pick != null ||
+        request.slot ||
+        now < nextShot
+      )
+        return false
+      // A small allowance for frame quantisation keeps successive shots
+      // inside the server rate cap on steady connections.
+      nextShot = now + w.interval + 7
+      heat = addKick(w, currentHeat())
+      lastShot = now
       return true
     },
     get gear() {
@@ -227,6 +338,7 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
       if (!state) return
       const [x, z, , , ride, level] = sample()
       near = null
+      reload.hidden = !!ride || !state.tactical || !gun(state.gear)
       let best = 2.95
       for (const p of items) {
         const d = Math.hypot(x - p.x, z - p.z)
@@ -246,7 +358,22 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
           near = p
         }
       }
+      if (
+        cargo &&
+        !state.cargoTaken &&
+        state.elapsed >= cargoTime &&
+        !ride &&
+        !level &&
+        Math.hypot(x - cargo.x, z - cargo.z) <= 3
+      )
+        near = { id: 'cargo', kind: 'cargo' }
       pickup.hidden = !near
+      if (near?.kind === 'cargo') {
+        pickup.textContent =
+          'R 空投 · 星轨精确步枪 + 满甲 + 医疗包' +
+          (state.spare !== 'hand' ? ' · 替换 ' + state.slot + ' 号位' : '')
+        return
+      }
       if (near)
         pickup.textContent =
           'R 拾取' +
@@ -256,7 +383,7 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
             : near.amount && !['car', 'bike'].includes(near.kind)
               ? ' ×' + near.amount
               : '') +
-          (state.spare !== 'hand' && ['glove', 'spark', 'sniper'].includes(near.kind)
+          (state.spare !== 'hand' && (['glove', 'spark'].includes(near.kind) || gun(near.kind))
             ? ' · 替换 ' + state.slot + ' 号位'
             : '')
     },
@@ -268,7 +395,8 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
         distance = Infinity
       c.save()
       for (const p of items) {
-        if (p.taken) continue
+        if (p.taken || (safeOnly && Math.hypot(p.x - state.nextX, p.z - state.nextZ) > state.nextRadius))
+          continue
         if (full) counts[p.kind] = (counts[p.kind] || 0) + 1
         const rare = p.kind === 'car' || p.kind === 'sniper'
         if (full && rare) {
@@ -332,9 +460,11 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
         if (b.lastChild.textContent !== count) b.lastChild.textContent = count
         b.setAttribute('aria-pressed', String(filter === kind))
       }
-      $('allLoot').disabled = !filter
+      $('allLoot').disabled = !filter && !safeOnly
       let message = filter
-        ? names[filter] + '已被捡完'
+        ? safeOnly
+          ? '下一圈内没有' + names[filter]
+          : names[filter] + '已被捡完'
         : '我 · 当前位置　狙 · 狙击枪　车 · 跑车。选择物资查看最近点位。'
       if (nearest) {
         const angle = Math.atan2(nearest.x - x, z - nearest.z)
@@ -348,6 +478,7 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
           (nearest.floor ? ' · ' + nearest.floor + ' 楼' : nearest.level ? ' · 楼内' : '') +
           '。小地图黄线指向最近的物资。'
       }
+      if (safeOnly) message = '仅统计下一圈 · ' + message
       if (direction.textContent !== message) direction.textContent = message
     },
   }

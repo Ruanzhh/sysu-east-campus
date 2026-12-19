@@ -1,3 +1,5 @@
+import { guns, gun } from '../src/arsenal.js'
+import { autoExit, glideMs, cargoTime, routeForBattle, battleArrival } from '../src/battleRules.js'
 import { newShift, difficultyIndex } from '../src/shift/rules.js'
 import { nightMove } from './night.js'
 import { combatTick, launch } from './equipment.js'
@@ -13,6 +15,21 @@ import {
   zoneDamage,
   heal,
 } from '../src/supplies.js'
+// All case expressions use static weapon definitions. Never interpolate a packet.
+export function weaponSQL(prop, fallback = 0, field = 'gear') {
+  return (
+    'CASE ' +
+    field +
+    Object.entries(guns)
+      .map(([k, w]) => " WHEN '" + k + "' THEN " + w[prop])
+      .join('') +
+    ' ELSE ' +
+    fallback +
+    ' END'
+  )
+}
+const magSize = weaponSQL('mag')
+const reloadMs = weaponSQL('reload')
 // Run these statements inside the room batch, before replacing the previous pose.
 export function survival(batch, sql, id, member, msg, now, expiry) {
   const { sequence, pose, match } = msg
@@ -28,6 +45,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
   const ready = match?.ready === true ? mode + (shift ? difficulty : 0) : 0
   batch.push(sql('UPDATE players SET ready=? WHERE ' + fresh + ' AND ready<>?', ready, ...args, ready))
   if (match?.start === true) {
+    const tactical = !night && match.tactical === true
     batch.push(
       sql(
         `UPDATE rooms SET started=?,paused_at=0,paused_ms=0,finished=0,winner=NULL,loot=?
@@ -39,7 +57,9 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
           ? JSON.stringify(newShift(now, 0, 0, null, difficulty))
           : night
             ? JSON.stringify({ night: 1, done: 0, escaped: 0 })
-            : '{}',
+            : tactical
+              ? JSON.stringify({ air: 1 })
+              : '{}',
         id,
         member,
         now,
@@ -62,12 +82,14 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
     batch.push(
       sql(
         `UPDATE players SET entered=?,pose=${shift ? "json_set(pose,'$[4]',0,'$[3]',0,'$[5]',0)" : night ? "json_set(pose,'$[4]',0,'$[3]',0)" : 'pose'},spawn=json_extract(?, '$['||seat||']'),
+     reserve=0,spare_reserve=0,reload_until=0,drop_at=?,strike_at=0,
      eliminated=0,exposure=0,ready=0,health=100,wounds=0,kits=?,smoke=?,frag=?,armor=0,throw_seq=0,throw_at=0,blast_ms=0,
      scooter=0,car_fuel=0,ram_at=0,gear='hand',ammo=0,spare='hand',spare_ammo=0,weapon_slot=1,fight=NULL,strike_pose=NULL,trip=NULL
      WHERE room=? AND ready BETWEEN ? AND ? AND updated>? AND EXISTS
      (SELECT 1 FROM rooms WHERE id=? AND owner=? AND started=?)`,
         now,
-        JSON.stringify(slots),
+        JSON.stringify(tactical ? slots.slice(0, 6).map((_, i) => (i + slots[0]) % 3) : slots),
+        tactical ? autoExit : 0,
         night ? 1 : 0,
         night ? 0 : 1,
         night ? 0 : 1,
@@ -139,6 +161,37 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
           msg.nickname === 'administer' && match.unrestricted === true,
         )
     } else {
+      const plan = routeForBattle(match.round)
+      // During insertion the server owns the clock. No early pickups, attacks
+      // or damage, even if an outdated client sends an ordinary sync.
+      if (Number.isInteger(match.land) && match.land >= 0 && match.land < 3) {
+        batch.push(
+          sql(
+            `UPDATE players SET spawn=?,drop_at=CASE WHEN ? THEN max(1,elapsed) ELSE drop_at END
+          FROM (SELECT ?-paused_ms-started AS elapsed FROM rooms WHERE id=?)
+          WHERE ${filter} AND drop_at=? AND elapsed<?`,
+            match.land,
+            match.jump === true ? 1 : 0,
+            now,
+            id,
+            ...binding,
+            autoExit,
+            autoExit,
+          ),
+        )
+      }
+      batch.push(
+        sql(
+          `UPDATE players SET updated=?,sequence=?,fight=NULL,strike_pose=NULL,eliminated=?
+        WHERE ${filter} AND drop_at>0 AND EXISTS(SELECT 1 FROM rooms WHERE id=players.room
+        AND ?-paused_ms-started<players.drop_at+${glideMs})`,
+          now,
+          sequence,
+          match.out === true ? 1 : 0,
+          ...binding,
+          now,
+        ),
+      )
       const ticks = `CASE WHEN exposure>0 AND outside THEN max(0,cast((clock-exposure)/${zonePeriod} AS INTEGER)) ELSE 0 END`
       const tick = combatTick(pose, match, now, id, member)
       batch.push(
@@ -146,15 +199,19 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
           `UPDATE players SET pose=CASE WHEN ${pose[4] === 2 ? 'car_fuel>0' : pose[4] === 1 ? 'scooter>0' : '1'} THEN ? ELSE pose END,
       health=max(0,health-max(0,max(0,?-wounds)+blast-armor)-${zoneDamage}*(${ticks})),
       armor=max(0,armor-max(0,?-wounds)-blast),blast_ms=max(blast_ms,elapsed),
+      ammo=CASE WHEN reload_until>0 AND reload_until<=elapsed THEN min(${magSize},ammo+reserve) ELSE ammo END,
+      reserve=CASE WHEN reload_until>0 AND reload_until<=elapsed THEN max(0,ammo+reserve-${magSize}) ELSE reserve END,
+      reload_until=CASE WHEN reload_until<=elapsed THEN 0 ELSE reload_until END,
       wounds=max(wounds,?),exposure=CASE WHEN NOT outside THEN 0 WHEN exposure=0 THEN clock ELSE exposure+${zonePeriod}*(${ticks}) END,
       eliminated=?
-      FROM (SELECT *,elapsed>=? AS outside FROM (${tick.query})) AS timer
+      FROM (SELECT *,elapsed>=CASE WHEN air THEN ? ELSE ? END AS outside FROM (${tick.query})) AS timer
       WHERE ${filter}`,
           JSON.stringify(pose),
           wounds,
           wounds,
           wounds,
           match.out === true ? 1 : 0,
+          battleArrival(plan, pose[0], pose[1]),
           zoneArrival(distance),
           ...tick.params,
           ...binding,
@@ -164,7 +221,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
       if (match.slot === 1 || match.slot === 2) {
         batch.push(
           sql(
-            `UPDATE players SET gear=spare,ammo=spare_ammo,spare=gear,spare_ammo=ammo,weapon_slot=?
+            `UPDATE players SET gear=spare,ammo=spare_ammo,reserve=spare_reserve,spare=gear,spare_ammo=ammo,spare_reserve=reserve,reload_until=0,weapon_slot=?
           WHERE ${filter} AND health>0 AND spare<>'hand' AND weapon_slot<>?`,
             match.slot,
             ...binding,
@@ -224,47 +281,60 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
         typeof match.pick === 'string' &&
         /^d[0-5].$/.test(match.pick) &&
         dropSlots.includes(match.pick[2])
-      if (!pose[4] && (dropped || item)) {
-        const path = dropped ? '$.' + match.pick.slice(0, 2) : '$.s' + item.id
+      const cargo = match.pick === 'cargo'
+      if (!pose[4] && pose[8] == null && (dropped || item || cargo)) {
+        const path = dropped ? '$.' + match.pick.slice(0, 2) : cargo ? '$.cargo' : '$.s' + item.id
         const slot = dropped ? path + '.' + match.pick[2] : path
-        const kind = item && kindAt(item.id, match.round)
+        const location = cargo ? plan.box : item
+        function bundle(air) {
+          const kind = cargo ? 'dmr' : kindAt(item.id, match.round, air)
+          const w = gun(kind)
+          return JSON.stringify([
+            kind,
+            w?.mag ?? tank[kind] ?? capacity[kind] ?? (kind === 'kit' ? 1 : 0),
+            air && w ? w.reserve : 0,
+          ])
+        }
         const source = dropped
           ? 'json_extract(loot,?) AS bundle,json_extract(loot,?) AS x,json_extract(loot,?) AS z,json_extract(loot,?) AS level'
-          : 'json_array(?,?) AS bundle,? AS x,? AS z,? AS level'
+          : "CASE WHEN json_extract(loot,'$.air') THEN ? ELSE ? END AS bundle,? AS x,? AS z,? AS level"
         const params = dropped
           ? [slot, path + '.x', path + '.z', path + '.level']
-          : [
-              kind,
-              tank[kind] ?? capacity[kind] ?? (kind === 'kit' ? 1 : 0),
-              item.x,
-              item.z,
-              item.level ?? 0,
-            ]
-        const weapon = "kind IN ('glove','spark','sniper')"
+          : [bundle(true), bundle(false), location.x, location.z, location.level ?? 0]
+        const weapon =
+          "kind IN ('glove','spark'," +
+          Object.keys(guns)
+            .map((k) => "'" + k + "'")
+            .join(',') +
+          ')'
         const fill = weapon + " AND gear<>'hand' AND spare='hand'"
         batch.push(
           sql(
             `UPDATE players SET
           scooter=CASE WHEN kind='bike' THEN amount ELSE scooter END,
           car_fuel=CASE WHEN kind='car' THEN amount ELSE car_fuel END,
-          kits=kits+CASE WHEN kind='kit' THEN amount ELSE 0 END,
+          kits=kits+CASE WHEN kind='kit' THEN amount ELSE 0 END + ${cargo ? 1 : 0},
           smoke=smoke+CASE WHEN kind='smoke' THEN amount ELSE 0 END,
           frag=frag+CASE WHEN kind='frag' THEN amount ELSE 0 END,
-          armor=CASE WHEN kind='armor' THEN amount ELSE armor END,
+          armor=CASE WHEN kind='armor' THEN amount ELSE ${cargo ? 50 : 'armor'} END,
+          reload_until=CASE WHEN ${weapon} THEN 0 ELSE reload_until END,
+          spare_reserve=CASE WHEN ${fill} THEN reserve ELSE spare_reserve END,
+          reserve=CASE WHEN ${weapon} THEN stock ELSE reserve END,
           spare=CASE WHEN ${fill} THEN gear ELSE spare END,
           spare_ammo=CASE WHEN ${fill} THEN ammo ELSE spare_ammo END,
           weapon_slot=CASE WHEN ${fill} THEN 3-weapon_slot ELSE weapon_slot END,
           gear=CASE WHEN ${weapon} THEN kind ELSE gear END,
           ammo=CASE WHEN ${weapon} THEN amount ELSE ammo END
-          FROM (SELECT json_extract(bundle,'$[0]') AS kind,json_extract(bundle,'$[1]') AS amount,x,z,level
-          FROM (SELECT ${source} FROM rooms WHERE id=? AND json_extract(loot,?) IS ${dropped ? 'NOT ' : ''}NULL))
-          WHERE ${filter} AND health>0 AND kind<>'hand' AND (amount>0 OR kind='glove')
+          FROM (SELECT json_extract(bundle,'$[0]') AS kind,json_extract(bundle,'$[1]') AS amount,coalesce(json_extract(bundle,'$[2]'),0) AS stock,x,z,level
+          FROM (SELECT ${source} FROM rooms WHERE id=? AND json_extract(loot,?) IS ${dropped ? 'NOT ' : ''}NULL ${cargo ? "AND json_extract(loot,'$.air') AND ?-paused_ms-started>=?" : ''}))
+          WHERE ${filter} AND health>0 AND kind<>'hand' AND (amount>0 OR stock>0 OR kind='glove')
           AND (kind<>'bike' OR scooter=0) AND (kind<>'car' OR car_fuel=0)
           AND (kind<>'armor' OR armor<amount)
           AND abs(level-?)<0.5 AND (x-?)*(x-?)+(z-?)*(z-?)<=9`,
             ...params,
             id,
             slot,
+            ...(cargo ? [now, cargoTime] : []),
             ...binding,
             pose[5] ?? 0,
             pose[0],
@@ -278,6 +348,18 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
             `UPDATE rooms SET loot=${dropped ? 'json_remove(loot,?)' : 'json_set(loot,?,1)'} WHERE id=? AND changes()=1`,
             slot,
             id,
+          ),
+        )
+      }
+      if (match.reload === true && !pose[4] && !match.pick && !match.slot) {
+        batch.push(
+          sql(
+            `UPDATE players SET reload_until=elapsed+${reloadMs}
+          FROM (SELECT ?-paused_ms-started AS elapsed FROM rooms WHERE id=?)
+          WHERE ${filter} AND health>0 AND reserve>0 AND ammo<${magSize} AND reload_until=0`,
+            now,
+            id,
+            ...binding,
           ),
         )
       }

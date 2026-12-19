@@ -1,6 +1,7 @@
 import { buildingTest } from '../test/indoorWalk.js'
 import { escapePath } from './nightPath.js'
 import { supplies } from './supplies.js'
+import { routeForBattle, landingPoint } from './battleRules.js'
 import { trajectory, behindCover } from './ordnance.js'
 import { wingDoor } from './thirdRooms.js'
 import { companions } from './companions.js'
@@ -23,6 +24,20 @@ import {
 } from './xiaoyuanPlan.js'
 function runScenarios() {
   function scan() {
+    const visited = new Set()
+    for (let seed = 1; seed < 350; seed++) {
+      const plan = routeForBattle(seed)
+      if (visited.has(plan.name)) continue
+      visited.add(plan.name)
+      for (const [i, p] of plan.sites.entries()) {
+        for (let seat = 0; seat < 6; seat++) {
+          const a = landingPoint(plan, i, seat)
+          if (collision(a.x, a.z, 0, 0, 0) || abs(floorAt(a.x, a.z) - floorAt(p.x, p.z)) > 0.58)
+            throw Error('空降点阻塞 ' + [plan.name, p.name, seat, a.x, a.z])
+        }
+      }
+    }
+    if (visited.size !== 7) throw Error('没有覆盖所有航线')
     for (const p of supplies)
       if (
         collision(p.x, p.z, 0, 0, p.level ?? 0) ||
@@ -237,6 +252,20 @@ function runScenarios() {
     expect(hero.hp === 50, '换乘保留生命')
     hero.guard = 0
     hero.hp = 100
+    const attacker = [me.x, me.z - 4, 0, 0, 0]
+    const beforeBurst = hero.wounds
+    for (const hp of [77, 54, 31])
+      expect(street.receive(me, attacker, 'rifle', 0, [0, 0]) && hero.hp === hp, '步枪连射独立判伤')
+    expect(
+      !street.receive(me, attacker, 'smg', 0, [0, 0], { ...me, guarded: true }) && hero.hp === 31,
+      '闪避能挡住连射',
+    )
+    expect(
+      !street.receive(me, attacker, 'dmr', 0, [0, 0], { ...me, y: me.y + 4 }) && hero.hp === 31,
+      '不能穿楼层射击',
+    )
+    hero.wounds = beforeBurst
+    hero.hp = 100
     expect(!street.receive(me, [me.x, me.z - 121, 0, 0, 0], 'sniper'), '狙击枪射程上限')
     expect(!street.receive(me, [me.x, me.z - 4, 1, 0, 0], 'sniper'), '狙击枪偏离目标')
     const origin = { x: me.x, y: me.y, z: me.z - 4 }
@@ -280,6 +309,21 @@ function runScenarios() {
         moved.x === me.x + 0.008 * delay,
       '回溯命中且不挪动角色',
     )
+    // Identical endpoints and aim. Only the line of sight changes.
+    for (const obstacle of ['slope', 'bank', 'wall', 'other-level']) {
+      const slope = (x, z) => z * 0.22 + (obstacle === 'bank' && Math.abs(z - 5) < 1 ? 2 : 0)
+      const target = { ...me, x: 0, z: 10, level: obstacle === 'other-level' ? 3 : 0, y: 2.2 }
+      const lane = createEncounters([], {
+        floorAt: slope,
+        roadHeight: slope,
+        collision: (x, z) => obstacle === 'wall' && Math.abs(z - 5) < 0.3,
+        sound() {},
+      })
+      lane.setSurvival(true)
+      lane.hero.guard = 0
+      const hit = lane.receive(target, [0, 0, 0, 0, 0], 'rifle', 0, [0, Math.atan(0.22)])
+      expect(!!hit === (obstacle === 'slope'), '坡道枪线与障碍 ' + obstacle)
+    }
     for (const ranged of [false, true]) {
       let shots = 0
       const test = createEncounters([], {
@@ -299,9 +343,23 @@ function runScenarios() {
       }
       expect(shots === 1, '同一出招只触发一次')
     }
-    equipRifle(walker, true)
-    expect(walker.rifle.visible, '狙击枪模型')
-    equipRifle(walker, false)
+    for (const kind of ['smg', 'rifle', 'pump', 'dmr', 'sniper']) {
+      const previous = walker.rifle
+      equipRifle(walker, kind)
+      const model = walker.rifle
+      expect(
+        model.visible && model.userData.kind === kind && model.parent === walker.body,
+        '持枪模型 ' + kind,
+      )
+      expect(!previous?.parent, '切枪收回上一把')
+      equipRifle(walker, kind, 0, 0.5)
+      expect(
+        model.rotation.z < 0 && (kind === 'pump' || model.children[1].position.y < 0),
+        '换弹动画 ' + kind,
+      )
+    }
+    equipRifle(walker, 'hand')
+    expect(!walker.rifle.visible, '徒手收枪')
     equipArmor(walker, true)
     expect(walker.vest.visible && walker.vest.parent === walker.body, '护甲跟随躯干')
     equipArmor(walker, false)

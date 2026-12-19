@@ -1,10 +1,11 @@
+import { gun } from './arsenal.js'
 // All samples use this defender's monotonic clock. The sender cannot select
 // a target position, set a wall clock or rewind beyond a short local window.
 export const maxRewind = 320
 export const maxShotAge = 240
 export const shotWindow = 950
 export function rewindDelay(hit, serverNow, oneWay) {
-  if (!hit.aim || (hit.gear !== 'sniper' && hit.gear !== 'spark')) return 0
+  if (!hit.aim || (!gun(hit.gear) && hit.gear !== 'spark')) return 0
   const hop = Math.min(180, Math.max(0, oneWay || 0))
   const before = Number.isSafeInteger(hit.age) ? Math.min(maxShotAge, Math.max(0, hit.age)) : hop
   return Math.min(maxRewind, before + Math.max(0, serverNow - hit.at) + hop)

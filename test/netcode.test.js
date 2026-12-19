@@ -7,7 +7,8 @@ import { maxRewind, rewindDelay, shotHistory } from '../src/shotHistory.js'
 
 test('射击时钟只用同一时钟域内的耗时，旧端保守估计，近战和无准星攻击不回溯', () => {
   const shot = { gear: 'sniper', aim: [0, 0], at: 902000, age: 94 }
-  assert.equal(rewindDelay(shot, 902080, 94), 268)
+  for (const gear of ['smg', 'rifle', 'pump', 'dmr', 'sniper'])
+    assert.equal(rewindDelay({ ...shot, gear }, 902080, 94), 268)
   assert.equal(rewindDelay({ ...shot, gear: 'spark', age: undefined }, 902080, 40), 160)
   assert.equal(rewindDelay({ ...shot, age: 9999999 }, 902000, 0), 240)
   assert.equal(rewindDelay(shot, 903000, 400), maxRewind)

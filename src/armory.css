@@ -1,0 +1,401 @@
+#armory {
+  --ink: #ffc876;
+  color: #eef5f6;
+  background: #101f28;
+  width: min(1020px, 94vw);
+  max-width: none;
+  max-height: 93dvh;
+  padding: clamp(14px, 2.7vw, 28px);
+  border: 1px solid #b1d5e144;
+  border-radius: 22px;
+  box-shadow: 0 22px 90px #04121ad6;
+  touch-action: pan-y;
+  overflow: auto;
+}
+#armory::backdrop {
+  background: #03151fc9;
+  backdrop-filter: blur(8px);
+}
+#armory header,
+#armory nav,
+.armTools,
+#gunStats div,
+#gunDetails label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#armory h2,
+#armory h3,
+#armory p {
+  margin: 0;
+}
+#armory h2 {
+  font-size: 26px;
+  margin-top: 4px;
+}
+#armory h3 {
+  font-size: 23px;
+}
+#armory small,
+#gunNote,
+.armTools {
+  color: #b0c8d1;
+  font-size: 12px;
+  line-height: 1.6;
+}
+#armory header small {
+  letter-spacing: 2px;
+}
+#armory button {
+  font-weight: 700;
+  border-radius: 9px;
+  background: #203541;
+  color: #deedf2;
+  border: 1px solid #97bac122;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+#armory button:hover {
+  background: #304d5e;
+}
+#armory #rangeOpen {
+  margin-left: auto;
+  background: var(--ink);
+  color: #10222e;
+  border: 0;
+  font-size: 14px;
+}
+#armory #rangeOpen[aria-pressed='true'] {
+  background: #304859;
+  color: #fff;
+}
+#armory:not(.training) :is(#rangeInfo, #rangeTools, #rangeCursor),
+#armory.training :is(#inspectTools, #specTag) {
+  display: none;
+}
+#armory.training #turntable {
+  cursor: none;
+}
+#rangeInfo {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 10px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+#rangeInfo > * {
+  background: #071922cf;
+  padding: 7px 11px;
+  font-size: 13px;
+  border-radius: 7px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+#rangeInfo b[data-hit='true'] {
+  color: #ffe57d;
+  background: #712d1fde;
+}
+#rangeCursor {
+  position: absolute;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  width: 17px;
+  height: 17px;
+  border: 1px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #18344899;
+}
+#rangeCursor.focused {
+  border: 0;
+  box-shadow: none;
+}
+#rangeCursor::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  height: 5px;
+  width: 5px;
+  background: #ff3613;
+  border: 1px solid white;
+  box-shadow: 0 0 3px black;
+  border-radius: 50%;
+}
+#rangeTools span {
+  color: white;
+  text-shadow: 0 1px 4px #000;
+}
+#armory #rangeTools button {
+  background: #092232e8;
+  border: 1px solid #c0e9ff42;
+}
+#armory #rangeAim[aria-pressed='true'] {
+  color: #ffe28d;
+}
+#armory #armClose {
+  font-size: 22px;
+  padding: 4px 12px;
+}
+#armory nav {
+  margin: 18px 0;
+}
+#armory nav button {
+  text-align: left;
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+}
+#armory nav small {
+  display: block;
+  font:
+    600 11px ui-monospace,
+    monospace;
+  margin-top: 5px;
+}
+#armory nav [aria-pressed='true'] {
+  border-color: var(--ink);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 8%, #14252e);
+}
+.armLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 282px;
+  gap: 26px;
+}
+#bench {
+  position: relative;
+  min-height: 320px;
+  background:
+    linear-gradient(#91bbd00b 1px, transparent 1px) center / 28px 28px,
+    linear-gradient(90deg, #91bbd00b 1px, transparent 1px) center / 28px 28px,
+    radial-gradient(ellipse at 48% 43%, #375161, #192f3c 63%, #10212b);
+  border: 1px solid #accbdc26;
+  overflow: hidden;
+  border-radius: 13px;
+}
+#turntable {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+}
+#turntable:active {
+  cursor: grabbing;
+}
+#turntable canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#specTag {
+  position: absolute;
+  left: 20px;
+  top: 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 12px;
+  color: #d7eef4;
+  pointer-events: none;
+}
+#specTag b {
+  font:
+    900 23px ui-monospace,
+    monospace;
+  letter-spacing: 1px;
+  color: var(--ink);
+}
+.armTools {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  left: 16px;
+}
+.armTools span {
+  margin-right: auto;
+}
+#armory .armTools button {
+  font-size: 13px;
+  padding: 6px 10px;
+}
+#armory #gunNote {
+  margin: 8px 0 17px;
+}
+#gunStats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 18px;
+}
+#gunStats div {
+  font-size: 12px;
+  color: #afd0d9;
+  position: relative;
+  padding-bottom: 7px;
+  white-space: nowrap;
+}
+#gunStats b {
+  font:
+    700 12px ui-monospace,
+    monospace;
+  color: #fff;
+}
+#gunStats i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--ink) var(--r), #97bbc229 var(--r));
+}
+#gunDetails label {
+  margin-top: 21px;
+  padding-top: 14px;
+  border-top: 1px solid #a4c4da22;
+  font-size: 13px;
+}
+#damageTest {
+  color: var(--ink);
+  font-weight: 700;
+}
+#estimate {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: space-between;
+  margin-top: 10px;
+  font-size: 12px;
+  color: #e8f4f5;
+  font-variant-numeric: tabular-nums;
+}
+#armory #testArmor {
+  font-size: 12px;
+  padding: 6px 9px;
+  color: #e0f2f7;
+}
+#armory #testArmor[aria-pressed='true'] {
+  color: #9fddfd;
+  border-color: #5985ab;
+}
+#rangeTest {
+  width: 100%;
+  margin: 10px auto;
+  accent-color: var(--ink);
+  cursor: pointer;
+  touch-action: none;
+}
+#armoryRoom {
+  width: 100%;
+  margin: 10px auto;
+  padding: 10px;
+  font-size: 14px;
+  background: #45655a;
+  color: #fff5ce;
+}
+.inMatch #armoryRoom {
+  display: none;
+}
+@media (max-width: 760px) {
+  .armLayout {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+  #bench {
+    min-height: clamp(190px, 50vw, 270px);
+  }
+  .training #bench {
+    min-height: 245px;
+  }
+  #rangeTools span {
+    display: none;
+  }
+  #rangeTools {
+    justify-content: flex-end;
+  }
+  #rangeInfo {
+    left: 6px;
+    right: 6px;
+    top: 6px;
+  }
+  #rangeInfo > * {
+    padding: 6px;
+    font-size: 11px;
+  }
+  #armory #rangeOpen {
+    font-size: 12px;
+    padding: 8px;
+  }
+  #armory header small {
+    font-size: 10px;
+    letter-spacing: 1px;
+  }
+  #armory nav {
+    gap: 4px;
+    margin: 12px auto;
+  }
+  #armory nav button {
+    font-size: 11px;
+    text-align: center;
+    padding: 7px 1px;
+  }
+  #armory h2,
+  #armory h3 {
+    font-size: 20px;
+  }
+  #specTag {
+    top: 9px;
+    left: 12px;
+  }
+  #specTag b {
+    font-size: 18px;
+  }
+  .armTools {
+    bottom: 6px;
+  }
+  #armory .armTools button {
+    padding: 4px 9px;
+  }
+  #gunStats {
+    gap: 9px 16px;
+  }
+  #armory #gunNote {
+    margin: 4px 0 10px;
+  }
+  #gunDetails label {
+    margin-top: 13px;
+    padding-top: 10px;
+  }
+}
+@media (max-height: 530px) and (min-width: 761px) {
+  #armory {
+    padding: 12px 20px;
+  }
+  #armory header small {
+    display: none;
+  }
+  #armory nav {
+    margin: 8px 0;
+  }
+  #armory nav small {
+    display: none;
+  }
+  #bench {
+    min-height: 240px;
+  }
+  #gunStats {
+    gap: 8px 20px;
+  }
+  #gunDetails label {
+    margin-top: 8px;
+    padding-top: 6px;
+  }
+  #armory #gunNote {
+    margin: 4px 0 8px;
+  }
+}

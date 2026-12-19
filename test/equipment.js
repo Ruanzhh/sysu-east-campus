@@ -26,6 +26,7 @@ async function play({ host: a, guest: b, photo }) {
     await p.locator('#joinMatch').click()
     if (p === b) await p.locator('#backToGame').click()
   }
+  await a.selectOption('#battleMode', 'classic')
   await a.locator('#startMatch').click()
   for (const p of [a, b]) {
     await p.locator('#matchHud').filter({ hasText: '存活 2' }).waitFor()

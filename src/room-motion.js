@@ -93,7 +93,8 @@ export function validPose(p) {
 }
 
 export function movement(player, match) {
-  const locked = player.driver || player.ghost || player.down || (player.playing && match.paused)
+  const locked =
+    player.driver || player.flight || player.ghost || player.down || (player.playing && match.paused)
   const adminTravel =
     player.playing &&
     match.night &&

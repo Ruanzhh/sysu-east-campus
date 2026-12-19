@@ -2,6 +2,8 @@ import { shiftGame } from './shift/index.js'
 import { rooftop } from './rooftops.js'
 import { setupBulletin } from './bulletin.js'
 import { follower } from './accessories.js'
+import { armory } from './armory.js'
+import { gun, aimedFov } from './arsenal.js'
 import { speedLimit } from './supplies.js'
 import { isRanged, shotAngles } from './rangedAim.js'
 import { maxShotAge } from './shotHistory.js'
@@ -426,7 +428,7 @@ const street = createEncounters(npcs, {
         ? clickAim
         : null
     clickAim = null
-    if (gear === 'sniper' && !team.match.loot.fire()) return
+    if (gun(gear)) return
     const angles = isRanged(gear)
       ? click
         ? click.angles
@@ -443,6 +445,76 @@ const street = createEncounters(npcs, {
     team?.punch(target, angles, click)
   },
 })
+let centeredAim = false
+const mouseLook = () => centeredAim
+const sideStep = () => {
+  const left = keys.KeyQ || (mouseLook() && keys.KeyA)
+  const right = keys.KeyE || (mouseLook() && keys.KeyD)
+  return (Number(!!left) - Number(!!right)) * (keys.KeyZ ? 2.2 : 3.6)
+}
+// A quick click during the previous item's follow-through must not be lost.
+// Remember just one edge, scoped to this weapon and the original aim ray.
+let trigger
+function fireGun(clicked = false) {
+  const now = performance.now()
+  const gear = team?.match.loot.gear
+  if (trigger && (trigger.gear !== gear || now >= trigger.until)) trigger = null
+  if (
+    !gun(gear) ||
+    jump ||
+    riding ||
+    map ||
+    pause ||
+    team.showing ||
+    team.match.paused ||
+    team.match.ghost ||
+    team.match.throws.aiming ||
+    team.match.throws.action() ||
+    street.hero.hp <= 0
+  ) {
+    trigger = null
+    return
+  }
+  if (!clicked && !trigger && !(keys.KeyF && gun(gear).auto)) return
+  const winding = street.hero.action?.kind === 'punch'
+  if (street.locked && !winding) {
+    trigger = null
+    return
+  }
+  if (!team.readyToFire || winding || team.match.loot.switching) {
+    if (clicked) {
+      const limit = winding ? 520 : team.match.loot.switching ? 390 : 150
+      trigger = {
+        gear,
+        time: now,
+        until: now + limit,
+        pose: [x, z, wrap(yaw), v, 0, indoorY],
+        angles: shotAngles(
+          cam,
+          cursor,
+          playerHere(),
+          team.targets(),
+          gear,
+          !!keys.KeyZ,
+          team.match.loot.heat,
+        ),
+      }
+    }
+    return
+  }
+  const click = trigger
+  trigger = null
+  const heat = team.match.loot.heat
+  if (!team.match.loot.fire()) return
+  const shooter = playerHere()
+  shooter.speed = hypot(v, sideStep())
+  const angles =
+    click?.angles ?? shotAngles(cam, cursor, shooter, team.targets(), gear, !!keys.KeyZ, heat)
+  const pose = click?.pose ?? [x, z, wrap(yaw), v, 0, indoorY]
+  team.punch(undefined, angles, { time: click?.time ?? now, pose })
+  attackFx(pose, feetY(), gear, 1, undefined, angles)
+  team.match.field.gunshot(gear)
+}
 function playerHere() {
   return {
     x,
@@ -882,6 +954,7 @@ let tilt = 0,
   turnTime = 0
 const cruise = 17
 function steering() {
+  if (mouseLook()) return Number(!!keys.ArrowLeft) - Number(!!keys.ArrowRight)
   return Number(!!(keys.KeyA || keys.ArrowLeft)) - Number(!!(keys.KeyD || keys.ArrowRight))
 }
 // The floor hint is a route through stacked stairs and slabs. It must never
@@ -1052,18 +1125,20 @@ function drive(dt) {
   if (riding && team?.match.active && !team.match.unrestricted) v = min(v, speedLimit.bike)
   if (careful) v = clamp(v, -2.1, 2.9)
   const turnRate = riding ? lerp(2.66, 1.61, clamp(abs(v) / 24, 0, 1)) : 3.65
-  yaw += steer * turnRate * dt * (keys.KeyZ && team?.match.loot.gear === 'sniper' ? 0.12 : 1)
+  if (!riding && gun(team?.match.loot.gear) && keys.KeyZ) v = clamp(v, -2, 3)
+  yaw += steer * turnRate * dt * (keys.KeyZ && gun(team?.match.loot.gear) ? 0.23 : 1)
   return steer
 }
 function followHeading(heading, dt) {
   const base = view - lookOffset
-  lookOffset = sideView(keys, lookOffset, dt)
+  lookOffset = !riding && gun(team?.match.loot.gear) ? 0 : sideView(keys, lookOffset, dt)
   const target = heading + (lookOffset ? 0 : orbit)
   view = base + wrap(target - base) * (1 - Math.exp(-9 * dt)) + lookOffset
 }
 function simulate(dt) {
   onDeck = upperLane(x, z, onDeck)
   t += dt
+  if (team?.match.field.airborne) return
   if (team?.match.ghost) {
     const target = team.match.watching
     if (target) {
@@ -1086,16 +1161,20 @@ function simulate(dt) {
   if (race > 0) elapsed += dt
   if (t > toastTime) $('toast').style.opacity = 0
   const driver = team?.car.driver
+  const weapon = gun(team?.match.loot.gear)
+  const firing = keys.KeyF && !weapon
+  if (trigger || (keys.KeyF && weapon?.auto)) fireGun()
   const blocking = !jump && !riding && !team?.match.active && keys.KeyX
   const locked =
-    (team?.match.night && street.hero.hp <= 0) || (!riding && (street.locked || keys.KeyF || blocking))
+    (team?.match.night && street.hero.hp <= 0) || (!riding && (street.locked || firing || blocking))
   if (locked || (team?.car.busy && !driver)) v = 0
   const steer = locked || gt.active || team?.car.busy ? 0 : drive(dt)
   const me = playerHere()
-  const hero = street.step(dt, me, keys.KeyF, steering(), blocking)
+  const hero = street.step(dt, me, firing, steering(), blocking)
   yaw = me.yaw
-  const dx = sin(yaw) * v * dt + hero.dx,
-    dz = cos(yaw) * v * dt + hero.dz
+  const strafe = weapon && !riding && !jump && !locked ? sideStep() : 0
+  const dx = (sin(yaw) * v + cos(yaw) * strafe) * dt + hero.dx,
+    dz = (cos(yaw) * v - sin(yaw) * strafe) * dt + hero.dz
   const prevX = x,
     prevZ = z
   function pass(a, b) {
@@ -1190,7 +1269,7 @@ function simulate(dt) {
     animatePerson(
       walker,
       walkPhase,
-      v,
+      strafe && !v ? Math.abs(strafe) : v,
       hero.action || team?.match.throws.action(),
       t,
       hero.ready,
@@ -1239,13 +1318,24 @@ function draw(now = performance.now(), dt = 1 / 60) {
   const inCar = gt.active || !!team?.car.driver
   const flight = flightHere()
   const liftY = gt.active ? gt.lift : team?.car.driver?.pose[11] ? team.car.cabin?.lift || 0 : 0
+  const weapon = gun(team?.match.loot.gear)
+  if (
+    mouseLook() &&
+    (!weapon || riding || team?.match.ghost || team?.match.paused || team.showing || map)
+  )
+    unlockAim()
+  const shouldered = weapon && !riding && !throwing && !jump
+  const offset = shouldered ? (cam.aspect < 0.85 ? 0.18 : 0.31) : 0
   const shoulder = view + 1.06 * close - 0.25 * throwView
   const dx = sin(shoulder),
     dz = cos(shoulder),
     mobile = cam.aspect < 0.85,
     follow = inCar
       ? 6.52 + 1.12 * liftY + (mobile ? (innerWidth <= 370 ? 2.8 : 2.2) : 0) + abs(v) * 0.025
-      : (riding ? 5.8 : 4.65) + (mobile ? 1.9 : 0) + abs(v) * 0.068 - close * (mobile ? 2.87 : 1.65)
+      : (riding ? 5.8 : shouldered ? 3.1 : 4.65) +
+        (mobile ? (shouldered ? 1.02 : 1.9) : 0) +
+        abs(v) * 0.068 -
+        close * (mobile ? 2.87 : 1.65)
   const standY = standHeight(x, z)
   const entry = isEntry(x, z)
   let groundY = standY
@@ -1299,11 +1389,15 @@ function draw(now = performance.now(), dt = 1 / 60) {
   const atSchool = !rooftop(x, z, indoorY) && nearXiaoyuan(x, z)
   const inside = !rooftop(x, z, indoorY) && indoorY && interiorAt(x, z, indoorY)
   const eyeBase = jump || atSchool || inside || libraryEntry(x, z) ? groundY : standY + indoorY
+  // Sweep the offset shoulder ray too, so the camera retracts against the
+  // same wall as the crosshair instead of seeing through a corner.
+  const eyeX = dx - dz * offset,
+    eyeZ = dz + dx * offset
   let r = follow
   for (let i = 0.5; !flight && i <= follow; i += 0.25) {
     const height = max(0.54, 1.48 + eyeBase + i * min(0.36, lift))
-    const bx = x - dx * i,
-      bz = z - dz * i
+    const bx = x - eyeX * i,
+      bz = z - eyeZ * i
     const floor = indoorHeight(bx, bz, indoorY)
     if (
       collision(bx, bz, height) ||
@@ -1321,8 +1415,8 @@ function draw(now = performance.now(), dt = 1 / 60) {
   }
   // Retract immediately at walls but ease back out when a railing clears.
   if (stairCamera) r = stairCamera.r = min(r, lerp(stairCamera.r, r, 1 - Math.exp(-5 * dt)))
-  const bx = x - dx * r,
-    bz = z - dz * r
+  const bx = x - eyeX * r,
+    bz = z - eyeZ * r
   const behindY = lensY + r * lift
   // A sloping bridge can bring the trailing camera into a hanging sign.
   // Measure the clearance at the lens, not under the player's feet. Keep
@@ -1386,6 +1480,8 @@ function draw(now = performance.now(), dt = 1 / 60) {
     lerp(lensY + 0.14 * r - 4 * Math.tan(angle), groundY + 1.06, close) - chaseDrop,
     z + cos(shoulder + 0.36 * throwView) * ahead + cos(yaw) * nearTarget,
   )
+  if (shouldered && r > 2.08)
+    cam.lookAt(x + dx * 16, groundY + 1.36 + 16 * Math.tan(tilt - 0.115), z + dz * 16)
   if (flight) chaseHelicopter(flight, x, z, view, tilt, mobile, gt.sky, dt)
   else if (team?.car.inside) {
     const glance = lookOffset ? lookOffset * 0.55 : orbit
@@ -1401,15 +1497,15 @@ function draw(now = performance.now(), dt = 1 / 60) {
       tilt,
     )
   }
-  const scoped =
-    team?.match.loot.gear === 'sniper' && !team.match.ghost && !riding && keys.KeyZ && !throwing
+  const scoped = weapon && !team.match.ghost && !riding && keys.KeyZ && !throwing
   if (scoped) {
     walker.p.visible = false
     cam.position.set(x, groundY + 1.5, z)
-    cam.lookAt(x + sin(yaw), groundY + 1.5, z + cos(yaw))
+    cam.lookAt(x + sin(yaw), groundY + 1.5 + Math.tan(tilt - 0.115), z + cos(yaw))
   }
-  if (scoped ? cam.fov !== 24 : cam.fov === 24) {
-    cam.fov = scoped ? 24 : 65
+  const fov = scoped ? aimedFov(weapon) : 65
+  if (cam.fov !== fov && (weapon || cam.fov < 65)) {
+    cam.fov = fov
     cam.updateProjectionMatrix()
   }
   const aiming =
@@ -1423,8 +1519,17 @@ function draw(now = performance.now(), dt = 1 / 60) {
     !riding
   $('reticle').hidden = !aiming
   $('reticle').classList.toggle('hipfire', !!aiming && !scoped && team.match.loot.gear === 'sniper')
-  $('scope').hidden = !scoped || !aiming
-  $('zoom').hidden = team?.match.loot.gear !== 'sniper' || riding || team.match.ghost
+  const scope = $('scope')
+  scope.hidden = !scoped || !aiming
+  const optic = scoped ? (weapon.zoom >= 2 ? 'tube' : weapon.pellets ? 'ring' : 'reflex') : ''
+  if (scope.dataset.optic !== optic || (scoped && scope.dataset.zoom !== weapon.zoom + '×')) {
+    scope.dataset.optic = optic
+    scope.dataset.zoom = scoped ? weapon.zoom + '×' : ''
+    $('reticle').dataset.optic = optic
+  }
+  $('zoom').hidden = !weapon || riding || team.match.ghost
+  const heat = weapon ? team.match.loot.heat : 0
+  $('reticle').style.scale = heat > 0.04 ? String(1 + heat * 0.19) : ''
   sky.position.copy(cam.position)
   clouds.position.copy(cam.position)
   let X = Math.round(x / 5) * 5,
@@ -1455,7 +1560,12 @@ function draw(now = performance.now(), dt = 1 / 60) {
   const protectedPlayer = battle && street.hero.armor > 0
   equipArmor(walker, protectedPlayer && !riding)
   equipArmor(rider, protectedPlayer && riding)
-  equipRifle(walker, team?.match.loot.gear === 'sniper' && !team.match.throws.action())
+  equipRifle(
+    walker,
+    !throwing && team?.match.loot.gear,
+    heat,
+    weapon ? team.match.loot.reloadProgress : 0,
+  )
   petFollower.step(!riding && !team?.match.active ? closet.pet : 0, x, z, yaw, floorAt, dt)
   team?.draw(now, dt)
   // Read the actual moving cabin after the remote pose has been interpolated.
@@ -1494,11 +1604,20 @@ function draw(now = performance.now(), dt = 1 / 60) {
     )
       bike.visible = false
   }
+  const airborne = team?.match.field.airborne
+  if (team?.match.active && !team.match.night) team.match.field.draw(now, walker, view, dt)
   const density = scene.fog?.density
+  if (airborne) {
+    marker.visible = bike.visible = false
+    sky.position.copy(cam.position)
+    clouds.position.copy(cam.position)
+    updateTiles(cam.position.x, cam.position.z, true, 340)
+    if (density) scene.fog.density = 0.0029
+  }
   if (flight?.air && density)
     scene.fog.density = density * clamp(1 - (flight.y - flight.ground) * 0.006, 0.6, 1)
   drawCampus(inCar && team?.connected)
-  if (flight?.air && density) scene.fog.density = density
+  if ((airborne || flight?.air) && density) scene.fog.density = density
   // The library's south lobby is a second check-in for the same landmark.
   const nearSouth = !flight && aim === poi[0] && abs(x) < 11 && z >= southRear && z < 110
   const underRoof =
@@ -1574,6 +1693,10 @@ function draw(now = performance.now(), dt = 1 / 60) {
   chart(false)
 }
 function chart(full) {
+  const a = team?.match.field.focus
+  renderChart(full, a?.x ?? x, a?.z ?? z, a?.yaw ?? view, a?.yaw ?? yaw, !!a)
+}
+function renderChart(full, x, z, view, yaw, airborne) {
   const el = full ? $('chart') : $('mini')
   const detail = !full && indoorY > 0 && interiorAt(x, z, indoorY)
   const schoolDetail = !detail && !full && indoorY > 0 && locateSchool(x, z, indoorY)
@@ -1598,7 +1721,15 @@ function chart(full) {
   }
   const w = el.width,
     h = el.height,
-    s = full ? min(w / (mwid * S), h / (mhei * S)) : detail ? 5.7 : schoolDetail ? 3.36 : 1.44,
+    s = full
+      ? min(w / (mwid * S), h / (mhei * S))
+      : airborne
+        ? 0.61
+        : detail
+          ? 5.7
+          : schoolDetail
+            ? 3.36
+            : 1.44,
     c = el.getContext('2d')
   c.save()
   c.fillStyle = '#53795f'
@@ -1783,6 +1914,8 @@ function chart(full) {
 }
 
 function showMap(on) {
+  if (on) unlockAim()
+  trigger = null
   if (on) team?.match.throws.cancel()
   street.release()
   if (!on && closet.open) closet.close()
@@ -1874,6 +2007,8 @@ $('chart').onclick = (e) => {
     s = min(el.clientWidth / (mwid * S), el.clientHeight / (mhei * S))
   let a = (e.offsetX - el.clientWidth / 2) / s + U(610),
     b = (e.offsetY - el.clientHeight / 2) / s + W(775)
+  if (map && team?.match.active && !team.match.night && !team.match.paused)
+    return team.match.field.pin(a, b)
   if (team?.match.unrestricted && !team.match.paused && map) {
     const target = team.match.horror.destinations.find((p) => hypot(p.x - a, p.z - b) * s < 12)
     if (target) return nightTeleport(target.x, target.z, target.level, yaw, 0.115)
@@ -2425,6 +2560,7 @@ function chooseVehicle(battle = false) {
 $('vehicleCancel').onclick = () => picker.close()
 function press(k) {
   if (arena.active || shift.active) return
+  if (k === 'Escape' && mouseLook()) return unlockAim()
   if (k === 'KeyN' && !gt.active && !team?.match.active) return openShift()
   if (team?.match.active) {
     if (k === 'Escape' || k === 'KeyV') team.match.throws.cancel()
@@ -2443,6 +2579,7 @@ function press(k) {
     showMap(!map)
     return
   }
+  if (team?.match.field.airborne) return team.match.field.key(k)
   if (k === 'KeyT' && !team?.match.active) {
     const kind = !map && !gt.active && !indoorY && nearCourt(mu(x), mw(z))
     return kind ? arena.courts(kind) : toast('按 M 打开地图，先前往足球场或篮球场')
@@ -2514,6 +2651,14 @@ function press(k) {
       return
     else if (k === 'Digit1' || k === 'Digit2') return team.match.loot.select(Number(k.at(-1)))
     else if (k === 'KeyR') return team.match.loot.take()
+    else if (k === 'KeyT') return team.match.loot.reload()
+    else if (k === 'KeyX' && gun(team.match.loot.gear) && !riding && !team.match.throws.aiming)
+      return toggleAim()
+    else if (k === 'KeyF' && gun(team.match.loot.gear)) {
+      keys.KeyF = true
+      fireGun(true)
+      return
+    }
     if (k === 'KeyB') return team.match.loot.use()
     if (k === 'KeyV' && !riding && !team.match.night) {
       if (team.match.loot.car && team.match.loot.scooter) return chooseVehicle(true)
@@ -2551,6 +2696,7 @@ function press(k) {
   keys[k] = true
 }
 addEventListener('keydown', (e) => {
+  if (bench.showing) return
   if (shift.active) return
   if (picker.open) {
     if (e.code === 'KeyV' && !e.repeat) picker.close()
@@ -2601,6 +2747,7 @@ addEventListener('keydown', (e) => {
     return
   }
   if (e.code === 'KeyJ' && !e.repeat && team) {
+    unlockAim()
     team.open()
     return
   }
@@ -2619,6 +2766,8 @@ setupBulletin(() => {
   drag = mouseTap = null
 })
 addEventListener('blur', () => {
+  unlockAim()
+  trigger = null
   if (flight.active) return flight.blur()
   team?.match.throws.cancel()
   gt.silence()
@@ -2644,7 +2793,56 @@ for (let b of document.querySelectorAll('[data-key]')) {
 let mouseTap = null,
   clickAim = null
 const cursor = new T.Vector2()
+function setMouseLook(active) {
+  if (active === centeredAim) return
+  centeredAim = active
+  document.body.classList.toggle('centerAim', active)
+  if (active) {
+    cursor.set(0, 0)
+    $('reticle').style.left = $('reticle').style.top = '50%'
+    $('scope').style.setProperty('--x', '50%')
+    $('scope').style.setProperty('--y', '50%')
+    toast('鼠标转向 · A / D 横移 · X 或 Esc 释放')
+  }
+  trigger = drag = mouseTap = null
+  keys.KeyF = keys.KeyZ = false
+  shootingPointer = scopePointer = null
+}
+function unlockAim() {
+  setMouseLook(false)
+  if (document.pointerLockElement === gl.domElement) document.exitPointerLock()
+}
+function toggleAim() {
+  if (mouseLook()) return unlockAim()
+  setMouseLook(true)
+  // Relative motion inside the viewport still works on browsers without
+  // capture. Keep the mode local to this document and release it on blur.
+  const limited = () => {
+    if (mouseLook()) toast('窗口内转向 · 边缘可用方向键 · X 退出')
+  }
+  try {
+    gl.domElement.requestPointerLock()?.catch(limited)
+  } catch {
+    limited()
+  }
+}
+document.addEventListener('pointerlockchange', () => {
+  if (document.pointerLockElement === gl.domElement) {
+    if (!mouseLook()) document.exitPointerLock()
+  } else setMouseLook(false)
+})
+document.addEventListener('mousemove', (e) => {
+  if (!mouseLook() || map || pause || team?.showing || team?.match.paused) return
+  const w = gun(team?.match.loot.gear)
+  if (!w) return
+  const rate = 0.0031 / (keys.KeyZ ? w.zoom : 1)
+  yaw = wrap(yaw - e.movementX * rate)
+  view = yaw
+  orbit = 0
+  tilt = clamp(tilt - e.movementY * rate, -0.46, 1.02)
+})
 function moveCursor(e) {
+  if (mouseLook()) return
   if (
     e.pointerType !== 'mouse' ||
     !isRanged(team?.match.loot.gear) ||
@@ -2664,9 +2862,31 @@ function moveCursor(e) {
 }
 window.addEventListener('pointermove', moveCursor)
 
+gl.domElement.oncontextmenu = (e) => {
+  if (gun(team?.match.loot.gear)) e.preventDefault()
+}
+let shootingPointer, scopePointer
 gl.domElement.onpointerdown = (e) => {
   if (team?.match.paused) return
   if (theatre.active) return theatre.pointer(e)
+  if (
+    e.pointerType === 'mouse' &&
+    gun(team?.match.loot.gear) &&
+    !riding &&
+    !jump &&
+    [0, 2].includes(e.button)
+  ) {
+    moveCursor(e)
+    if (document.pointerLockElement !== gl.domElement) gl.domElement.setPointerCapture(e.pointerId)
+    if (e.button === 2) {
+      scopePointer = e.pointerId
+      keys.KeyZ = true
+    } else {
+      shootingPointer = e.pointerId
+      press('KeyF')
+    }
+    return
+  }
   mouseTap =
     e.pointerType === 'mouse' && e.button === 0 && !riding
       ? { x: e.clientX, y: e.clientY, id: e.pointerId }
@@ -2679,6 +2899,15 @@ gl.domElement.onpointermove = (e) => {
   if (team?.match.paused) return
   if (theatre.active) return theatre.pointer(e)
   if (drag !== null) {
+    if (gun(team?.match.loot.gear) && !riding) {
+      yaw = wrap(yaw - (e.clientX - drag) * (keys.KeyZ ? 0.002 : 0.006))
+      view = yaw
+      orbit = 0
+      tilt = clamp(tilt - (e.clientY - dragY) * (keys.KeyZ ? 0.0017 : 0.004), -0.46, 1.02)
+      drag = e.clientX
+      dragY = e.clientY
+      return
+    }
     if (mouseTap && hypot(e.clientX - mouseTap.x, e.clientY - mouseTap.y) < 5) return
     mouseTap = null
     const dx = (e.clientX - drag) * 0.009
@@ -2689,7 +2918,41 @@ gl.domElement.onpointermove = (e) => {
     hold = t + 1.7
   }
 }
+function releaseTrigger(e) {
+  if (e.pointerId === shootingPointer && !(e.buttons & 1)) {
+    shootingPointer = null
+    keys.KeyF = false
+  }
+  if (e.pointerId === scopePointer && !(e.buttons & 2)) {
+    scopePointer = null
+    keys.KeyZ = false
+  }
+}
+// A second mouse button emits mousedown/up but no second pointerdown.
+gl.domElement.addEventListener('mousedown', (e) => {
+  if (!gun(team?.match.loot.gear) || riding || jump || team.match.paused) return
+  if (e.button === 0 && shootingPointer == null && scopePointer != null) {
+    shootingPointer = scopePointer
+    press('KeyF')
+  }
+  if (e.button === 2 && scopePointer == null && shootingPointer != null) {
+    scopePointer = shootingPointer
+    keys.KeyZ = true
+  }
+})
+gl.domElement.addEventListener('mouseup', (e) => {
+  if (e.button === 0 && shootingPointer != null) {
+    keys.KeyF = false
+    shootingPointer = null
+  }
+  if (e.button === 2 && scopePointer != null) {
+    keys.KeyZ = false
+    scopePointer = null
+  }
+})
+gl.domElement.addEventListener('pointermove', releaseTrigger)
 gl.domElement.onpointerup = (e) => {
+  releaseTrigger(e)
   if (team?.match.paused) return
   if (theatre.active) return theatre.pointer(e)
   if (
@@ -2714,13 +2977,15 @@ gl.domElement.onpointerup = (e) => {
     keys.KeyF = false
   }
 }
-gl.domElement.onlostpointercapture = () => {
+gl.domElement.onlostpointercapture = (e) => {
+  releaseTrigger({ pointerId: e.pointerId, buttons: 0 })
   drag = null
   mouseTap = null
 }
 addEventListener('resize', () => {
   if (map) chart(true)
 })
+const bench = armory(sound)
 home()
 // A name is stable when collaborators add or reorder camera positions.
 function linkedView() {
@@ -2731,6 +2996,10 @@ function linkedView() {
   if (label === '机甲' || label === '车库') return hangar.show()
   if (label === '道具战' || (label === '飞车' && link.get('mode') === 'items'))
     return flight.open(false, link.get('track') || undefined, true)
+  if (label === '武器库' || label === '试射') {
+    if (!team?.match.active) bench.open(label === '试射')
+    return
+  }
   if (label === '飞车') return flight.open(false, link.get('track') || undefined)
   if (label === '东校街道赛') return flight.open(false, 'campus')
   if (label === '谷河回旋') return flight.open(false, 'river')
@@ -3011,7 +3280,8 @@ if (__ROOMS__) {
       playing: () => !map && !document.hidden && !team.showing,
       audio: () => (state.sound ? ac : null),
     },
-    enter(slot, night, seat = 0) {
+    enter(slot, night, seat = 0, air = false) {
+      if (bench.showing) bench.close()
       clickAim = null
       cursor.set(0, 0)
       $('reticle').style.left = $('reticle').style.top = '50%'
@@ -3025,7 +3295,7 @@ if (__ROOMS__) {
       $('party').close()
       paused(false)
       showMap(false)
-      ;({ x, z } = poi[slot])
+      ;({ x, z } = poi[air ? 0 : slot])
       onDeck = false
       indoorY = orbit = v = 0
       lookOffset = 0
@@ -3051,7 +3321,19 @@ if (__ROOMS__) {
       $('chapter').textContent = '校园大逃杀'
       $('target').textContent = '前往中央草坪'
       $('detail').textContent = 'R 拾取 · B 治疗 · V 换乘 · F 攻击'
-      toast('大逃杀开始 · 向中央草坪移动')
+      if (!air) toast('大逃杀开始 · 向中央草坪移动')
+    },
+    land(p) {
+      if (map) showMap(false)
+      x = p.x
+      z = p.z
+      yaw = view = p.yaw
+      v = orbit = lookOffset = indoorY = 0
+      keys = {}
+      onDeck = false
+      walker.p.visible = true
+      walker.p.position.set(x, floorAt(x, z, 0), z)
+      walker.p.rotation.y = yaw
     },
     spectral(on) {
       for (const [part, mat] of parts) part.material = on ? ghostMat : mat
@@ -3109,6 +3391,8 @@ if (__ROOMS__) {
     arrive: meet,
     toast,
     release() {
+      unlockAim()
+      trigger = null
       street.release()
       gt.silence()
       keys = {}
@@ -3190,7 +3474,14 @@ function start() {
       requestAnimationFrame(frame)
       return
     }
-    if (!map && !pause && !liftPanel.open && !team?.match.paused && !gl.getContext().isContextLost()) {
+    if (
+      !bench.showing &&
+      !map &&
+      !pause &&
+      !liftPanel.open &&
+      !team?.match.paused &&
+      !gl.getContext().isContextLost()
+    ) {
       if (theatre.active && !theatre.needsFrame(now)) {
         requestAnimationFrame(frame)
         return

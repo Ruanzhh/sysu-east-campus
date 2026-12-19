@@ -9,6 +9,377 @@ body:has(#shade:not([hidden]), #party[open], #roomPause:not([hidden]))
 #lootMap {
   margin-top: 18px;
 }
+/* Keep combat controls clear of the room modal, map and spectator banner. */
+body:has(#shade:not([hidden]), #party[open], #roomPause:not([hidden]))
+  :is(#reloadGun, #flightCard, #battleBearing, #battleCompass, #battleSignal, #damageArc),
+.inFlight :is(#mobile, #throwHint, #battleBelt, #names, #mjDoor, #place, #toast, #liftCall),
+.inBattle :is(#hangarOpen, #looksBtn, #armoryMap, #mjDoor),
+#lootKinds button[hidden] {
+  display: none !important;
+}
+.inFlight #lootMap > :not(#tactics),
+.inFlight #mapZone {
+  display: none;
+}
+#battleChoice {
+  font-size: 13px;
+  margin: 10px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#battleChoice[hidden] {
+  display: none;
+}
+#battleChoice select {
+  font-size: 13px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #21413f;
+  color: #fff4bf;
+  border: 1px solid #699583;
+}
+#flightCard,
+#battleCompass,
+#battleSignal,
+#battleBearing,
+#damageArc,
+#reloadGun {
+  position: fixed;
+  z-index: 2;
+  color: #f7fffe;
+  font-variant-numeric: tabular-nums;
+}
+#flightCard {
+  width: min(540px, calc(100vw - 32px));
+  left: 50%;
+  bottom: 5%;
+  transform: translateX(-50%);
+  background: linear-gradient(125deg, #092337ed, #14393bf5);
+  border: 1px solid #a4e8e13b;
+  box-shadow: 0 8px 30px #071b2870;
+  border-radius: 18px;
+  padding: 16px;
+  pointer-events: auto;
+}
+#approach {
+  text-align: center;
+  color: #daeeed;
+  font-size: 15px;
+  font-weight: 700;
+}
+#landingSites {
+  display: flex;
+  gap: 6px;
+  margin: 13px 0 8px;
+}
+#landingSites button {
+  flex: 1;
+  background: #264754;
+  color: #eef5f1;
+  font-size: 14px;
+  padding: 11px 4px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+}
+#landingSites button[aria-pressed='true'] {
+  color: #ffdc87;
+  background: #463f2df2;
+  border-color: #ecc461;
+}
+#landingSites button:disabled {
+  opacity: 1;
+}
+#landingSites span {
+  display: block;
+  font-size: 12px;
+  margin-top: 6px;
+}
+#bail {
+  width: 100%;
+  font-weight: 800;
+  font-size: 16px;
+  padding: 10px;
+  color: #192a35;
+  background: #ffce63;
+  border-radius: 10px;
+}
+#battleCompass,
+#battleSignal,
+#battleBearing,
+#damageArc {
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+#battleCompass {
+  top: 8px;
+  width: clamp(235px, 28vw, 352px);
+  filter: drop-shadow(0 1px 3px #091b27);
+  background: linear-gradient(90deg, transparent, #10232d8f 13%, #071323a6 87%, transparent);
+  mask-image: linear-gradient(90deg, transparent, black 12%, black 88%, transparent);
+}
+#battleCompass canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+#battleSignal,
+#battleBearing {
+  white-space: nowrap;
+  top: 66px;
+  color: #fff0c4;
+  border-radius: 16px;
+  background: #142433cc;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 11px;
+}
+#battleBearing {
+  top: 99px;
+  color: #ffe095;
+}
+#damageArc {
+  top: 50%;
+  width: min(54vw, 330px);
+  height: min(54vw, 330px);
+  border-radius: 50%;
+  background: conic-gradient(from -28deg, transparent, #ff2d13 28deg, transparent 56deg);
+  mask-image: radial-gradient(circle, transparent 46%, #000 63%, transparent 70%);
+}
+#reloadGun {
+  right: var(--battle-pad);
+  bottom: 105px;
+  border: 1px solid #a7e5ed80;
+  border-radius: 15px;
+  padding: 10px 15px;
+  background: linear-gradient(to right, #27665a var(--loaded), #0a2b39ee var(--loaded));
+  font-size: 14px;
+  pointer-events: auto;
+}
+#reloadGun:disabled {
+  opacity: 0.86;
+}
+#shotDamage {
+  position: absolute;
+  left: calc(50% + 20px);
+  bottom: calc(50% + 12px);
+  white-space: nowrap;
+  color: #ffefaf;
+  opacity: 0;
+  font:
+    bold 18px system-ui,
+    sans-serif;
+  text-shadow:
+    0 1px 4px #132332,
+    1px 0 4px #000;
+}
+#shotDamage.shield {
+  color: #92edff;
+}
+#safeLoot {
+  font-size: 12px;
+  border-radius: 7px;
+  color: #cce9e5;
+  background: #ffffff15;
+  padding: 6px 9px;
+}
+#safeLoot[aria-pressed='true'] {
+  background: #9bffec;
+  color: #153c43;
+}
+#tactics button {
+  padding: 8px 12px;
+  margin: 4px;
+  background: #426158;
+  color: #f9ebbc;
+  border-radius: 6px;
+}
+#aside #tactics p {
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0;
+  color: #d2efec;
+}
+#tactics {
+  margin: 0 0 13px;
+  padding: 9px 12px;
+  background: #09232a72;
+  border-radius: 10px;
+}
+#aside #mapZone {
+  color: #fff1a8 !important;
+  margin: 0 0 4px !important;
+}
+#scope[data-optic='reflex'],
+#scope[data-optic='ring'] {
+  background: radial-gradient(circle at var(--x) var(--y), transparent 29vmin, #17293644 72vmin);
+}
+#scope::after {
+  content: attr(data-zoom);
+  position: absolute;
+  left: clamp(4px, calc(var(--x) + 24px), calc(100% - 57px));
+  top: min(calc(var(--y) + 14px), calc(100% - 25px));
+  color: #ffeaac;
+  font: 600 12px monospace;
+  text-shadow:
+    0 1px 3px #071921,
+    0 0 3px #071921;
+}
+#scope[data-optic='tube'] #scopeMarks {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: 72vmin;
+  height: 72vmin;
+  transform: translate(-50%, -50%);
+  border: 3px solid #0e1925;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 6px #182e39aa,
+    inset 0 0 18px #09202ba1,
+    inset 0 0 0 3px #acdaca66;
+  background:
+    linear-gradient(
+        90deg,
+        #19292f 12%,
+        #19292f 12%,
+        #19292f99 15% 46%,
+        transparent 46% 54%,
+        #19292f99 54% 85%,
+        #19292f 88%
+      )
+      center/100% 1.5px no-repeat,
+    linear-gradient(0deg, #19292f 12%, #19292f99 15% 46%, transparent 46% 54%, #19292f99 54%)
+      center/1.5px 100% no-repeat;
+}
+#scope[data-optic='tube'] #scopeMarks::before {
+  content: '';
+  position: absolute;
+  top: 53%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 12px;
+  height: 31%;
+  background: repeating-linear-gradient(transparent 0 4vmin, #16242acc 4vmin calc(4vmin + 2px));
+}
+#reticle[data-optic='reflex'],
+#reticle[data-optic='tube'] {
+  border: none;
+  box-shadow: none;
+}
+#reticle[data-optic='reflex']::before,
+#reticle[data-optic='tube']::before {
+  width: 5px;
+  height: 5px;
+  background: #ff4029;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px #fffada,
+    0 0 4px #541e05;
+}
+#reticle[data-optic='reflex']::after,
+#reticle[data-optic='tube']::after {
+  display: none;
+}
+#reticle[data-optic='ring'] {
+  width: 6.2vmin;
+  height: 6.2vmin;
+  border: 2px solid #ffb754;
+}
+#reticle[data-optic='ring']::before {
+  width: 8px;
+}
+#reticle[data-optic='ring']::after {
+  height: 8px;
+}
+@media (max-width: 1050px) {
+  #battleCompass {
+    left: 60%;
+    width: 24vw;
+  }
+  #battleSignal {
+    top: 74px;
+  }
+  #battleBearing {
+    top: 104px;
+  }
+}
+@media (max-width: 680px), (pointer: coarse) and (orientation: portrait) {
+  #flightCard {
+    padding: 11px;
+    bottom: max(22px, env(safe-area-inset-bottom));
+  }
+  #landingSites button {
+    font-size: 12px;
+  }
+  #landingSites span {
+    font-size: 10px;
+  }
+  #battleCompass {
+    width: 57vw;
+    top: 92px;
+    left: 36%;
+  }
+  #battleSignal,
+  #battleBearing {
+    font-size: 11px;
+    top: 132px;
+    left: 36%;
+    padding: 5px 8px;
+  }
+  #battleBearing {
+    top: 163px;
+  }
+  #reloadGun {
+    bottom: calc(var(--battle-bar) + 63px);
+    right: 76px;
+    font-size: 12px;
+    padding: 9px 11px;
+  }
+}
+@media (max-height: 530px) and (orientation: landscape) {
+  #flightCard {
+    width: min(440px, 58vw);
+    padding: 10px;
+    bottom: 7px;
+  }
+  #landingSites {
+    margin: 5px 0;
+  }
+  #landingSites button {
+    font-size: 12px;
+    padding: 6px 3px;
+  }
+  #landingSites span {
+    font-size: 11px;
+    margin-top: 2px;
+  }
+  #bail {
+    padding: 7px;
+    font-size: 14px;
+  }
+  #battleCompass {
+    top: 5px;
+    left: 60%;
+    width: 26vw;
+  }
+  #battleSignal,
+  #battleBearing {
+    top: 42px;
+    left: 60%;
+    font-size: 10px;
+  }
+  #battleBearing {
+    top: 69px;
+  }
+  #reloadGun {
+    bottom: 40%;
+    font-size: 11px;
+    padding: 8px 11px;
+  }
+}
 #lootMap strong {
   color: #ffda64;
   font-size: 15px;

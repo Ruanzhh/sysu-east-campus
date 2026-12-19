@@ -1,3 +1,4 @@
+import { gun, impact as bulletImpact } from './arsenal.js'
 import { isRanged, verticalHit } from './rangedAim.js'
 import { absorb } from './ordnance.js'
 import { closesGap, carContact } from './bodyContact.js'
@@ -117,20 +118,23 @@ export function createEncounters(
 
   // Check the floor and the space between the two actors. Tests on screen
   // position alone would allow hits through walls or on a different storey.
-  function clear(a, b) {
-    if (abs(a.y - b.y) > 0.54) return false
+  function clear(a, b, impactY) {
+    const ray = impactY != null
+    if (ray) {
+      // Floors remain opaque. Outdoors a slope can be traversed by an
+      // unobstructed shot, even when ground heights differ substantially.
+      if (abs((a.level || 0) - (b.level || 0)) > 0.54) return false
+      if (!b.jumping && abs(floorAt(b.x, b.z, b.level || 0) - b.y) > 0.54) return false
+    } else if (abs(a.y - b.y) > 0.54) return false
     const samples = Math.ceil(distance(a, b) / 0.31)
-    for (let i = 1; i <= samples; i++)
-      if (
-        collision(
-          lerp(a.x, b.x, i / samples),
-          lerp(a.z, b.z, i / samples),
-          0,
-          -0.34,
-          b.level || a.level || 0,
-        )
-      )
-        return false
+    const level = b.level || a.level || 0
+    for (let i = 1; i <= samples; i++) {
+      const t = i / samples,
+        x = lerp(a.x, b.x, t),
+        z = lerp(a.z, b.z, t)
+      if (collision(x, z, 0, -0.34, level)) return false
+      if (ray && i < samples && floorAt(x, z, level) > lerp(a.y + 1.21, impactY, t) + 0.08) return false
+    }
     return true
   }
   function pick(me, range, people = npcs) {
@@ -233,14 +237,16 @@ export function createEncounters(
       act(other, 'startled', 0.48)
     }
   }
-  function retaliate(me, n, remote = false, gear = 'hand', form, target = me) {
-    const sniper = hero.survival && gear === 'sniper'
+  function retaliate(me, n, remote = false, gear = 'hand', form, target = me, shotLoss, impactY) {
+    const weapon = hero.survival && gun(gear)
     const spark = hero.survival && gear === 'spark'
     const glove = hero.survival && gear === 'glove'
     const strike = !hero.survival && streetStrike(form)
-    const range = sniper ? 120 : spark ? 26 : glove ? 2.5 : (strike?.reach ?? 1.42)
-    const cone = sniper
-      ? Math.atan2(0.46, distance(target, n)) + 0.008
+    const range = weapon ? weapon.reach : spark ? 26 : glove ? 2.5 : (strike?.reach ?? 1.42)
+    const cone = weapon
+      ? shotLoss != null
+        ? Math.PI
+        : Math.atan2(0.46, distance(target, n)) + 0.008
       : spark
         ? Math.atan2(0.85, distance(target, n)) + 0.045
         : 1.1
@@ -250,7 +256,7 @@ export function createEncounters(
       target.guarded ||
       distance(target, n) > range ||
       abs(turn(bearing(n, target), n.yaw)) > cone ||
-      !clear(n, target)
+      !clear(n, target, impactY)
     )
       return
     const sparring = remote && !hero.survival
@@ -266,11 +272,25 @@ export function createEncounters(
       flash(n, me, false, true)
       return 'block'
     }
-    const loss = hero.survival ? (sniper ? 65 : spark ? 14 : glove ? 24 : 12) : 1
+    const loss = hero.survival
+      ? weapon
+        ? (shotLoss ?? weapon.damage)
+        : spark
+          ? 14
+          : glove
+            ? 24
+            : 12
+      : 1
     if (hero.survival) {
       hero.wounds += loss
       absorb(hero, loss)
     } else hero.hp = Math.max(0, hero.hp - loss)
+    // A bullet hit must not confer melee invulnerability for the next burst.
+    // Keep dodge immunity, but do not stunlock someone returning fire.
+    if (weapon && hero.hp) {
+      flash(n, me, true)
+      return 'hit'
+    }
     hero.guard = sparring ? 0.35 : 0.75
     rest = 5
     chain = 0
@@ -628,11 +648,19 @@ export function createEncounters(
       if (hero.survival && isRanged(gear) && angles) {
         source.yaw = angles[0]
         const target = past ?? me
+        if (gun(gear)) {
+          const d = distance(source, target)
+          const y = source.y + 1.21 + Math.tan(angles[1]) * d
+          const loss = bulletImpact(gear, d, turn(bearing(source, target), source.yaw), y - target.y)
+          if (!loss) return
+          return retaliate(me, source, true, gear, form, target, loss, y)
+        }
         if (!verticalHit(source, target, angles[1], gear)) return
         // Change only the intersection test. Reactions and knockback happen
         // at the current position and a miss never gets a second chance.
         return retaliate(me, source, true, gear, form, target)
       }
+      if (hero.survival && gun(gear)) return
       return retaliate(me, source, true, gear, form)
     },
     confirmed(me, id, result) {

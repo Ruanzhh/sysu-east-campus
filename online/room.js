@@ -9,7 +9,9 @@ import { yellowSync } from './yellow.js'
 import { places as yellowPlaces } from '../src/yellow/dossier.js'
 import { duelRequest, duelSummary } from './duel.js'
 import { tableRequest, tableOps } from './mahjong.js'
-import { survival, zoneAt } from './survival.js'
+import { survival, zoneAt, weaponSQL } from './survival.js'
+import { guns } from '../src/arsenal.js'
+import { battleZone, routeForBattle, glideMs } from '../src/battleRules.js'
 import { scope } from '../src/seventhRules.js'
 import {
   boardingRadius,
@@ -22,6 +24,17 @@ import {
   validName,
 } from '../src/room-protocol.js'
 import { streetMove, streetWindow } from '../src/streetMoves.js'
+
+// Swapping doesn't inherit the new gun's full post-shot cycle. Keep a
+// common draw delay, including when returning to a gun via the spare slot.
+const drawMs = 350
+const battleCooldown =
+  "CASE WHEN json_extract(strike_pose,'$.gear')<>gear THEN " +
+  drawMs +
+  ' ELSE ' +
+  weaponSQL('interval', 350) +
+  ' END'
+const rangedKinds = ["'spark'", ...Object.keys(guns).map((k) => "'" + k + "'")].join(',')
 
 export const lifetime = 6 * 60 * 60 * 1000
 export const silence = 24000
@@ -123,7 +136,16 @@ function combatReceipt(receipt, now, round) {
     (!round || receipt.result !== 'block') &&
     ['hit', 'block', 'down'].includes(receipt.result)
   ) {
-    return { to: receipt.to, at: receipt.at, result: receipt.result }
+    // Cosmetic only. The shooter's confirmation cannot change anyone's HP.
+    const loss =
+      round && Number.isInteger(receipt.loss) && receipt.loss > 0 && receipt.loss <= 150
+        ? receipt.loss
+        : undefined
+    const armor =
+      loss && Number.isInteger(receipt.armor) && receipt.armor > 0 && receipt.armor <= Math.min(loss, 50)
+        ? receipt.armor
+        : undefined
+    return { to: receipt.to, at: receipt.at, result: receipt.result, loss, armor }
   }
 }
 
@@ -341,7 +363,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
     // SQLite evaluates these assignments against the same pre-shot row, including the last round.
     const shot =
       strike && msg.match?.round
-        ? "?>strike_at+CASE WHEN gear='sniper' THEN 1200 ELSE 350 END"
+        ? `?>strike_at+(${battleCooldown})-1 AND reload_until=0 AND (ammo>0 OR gear IN ('hand','glove')) AND eliminated=0 AND health>0 AND entered>0 AND EXISTS (SELECT 1 FROM rooms r WHERE r.id=players.room AND r.started=players.entered AND r.finished=0 AND r.paused_at=0 AND json_extract(r.loot,'$.night') IS NULL)`
         : '?>strike_at+350'
     const ranged = !!(strike && msg.match?.round)
     const aim = ranged && validAim(f.aim) ? f.aim : null
@@ -371,16 +393,17 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
         ) THEN pose ELSE ? END`
               : '?'
         },nickname=?,updated=?,sequence=?,reading=?,entities=?,fight=?,trip=${riding ? claimSeat : '?'},
-        strike_pose=CASE WHEN ? IS NULL THEN NULL WHEN ${shot} THEN ${ranged ? "json_set(CASE WHEN gear IN ('sniper','spark') THEN ? ELSE ? END,'$.gear',gear)" : '?'} ELSE strike_pose END,
+        strike_pose=CASE WHEN ? IS NULL THEN NULL WHEN ${shot} THEN ${ranged ? `json_set(CASE WHEN gear IN (${rangedKinds}) THEN ? ELSE ? END,'$.gear',gear)` : '?'} ELSE strike_pose END,
         ${
           ranged
             ? `ammo=CASE WHEN ${shot} THEN max(0,ammo-1) ELSE ammo END,
-        gear=CASE WHEN ${shot} AND ammo=1 THEN 'hand' ELSE gear END,`
+        gear=CASE WHEN ${shot} AND ammo=1 AND reserve=0 THEN 'hand' ELSE gear END,`
             : ''
         }
         strike_at=CASE WHEN ${shot} THEN ? ELSE strike_at END
       WHERE room=? AND member=? AND sequence<? AND updated>?
-        AND EXISTS (SELECT 1 FROM rooms WHERE id=? AND expires>?)`,
+        AND EXISTS (SELECT 1 FROM rooms WHERE id=? AND expires>?)
+        ${ranged ? 'AND entered=?' : ''}`,
         ...(adminTravel && (pose[4] || isDrop(pose)) ? [msg.match.round] : []),
         data,
         nickname,
@@ -416,12 +439,13 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
         now - silence,
         id,
         now,
+        ...(ranged ? [Number.isSafeInteger(msg.match.round) ? msg.match.round : -1] : []),
       ),
     )
     if (ranged)
       batch.push(
         sql(
-          `UPDATE players SET gear=spare,ammo=spare_ammo,spare='hand',spare_ammo=0,weapon_slot=3-weapon_slot
+          `UPDATE players SET gear=spare,ammo=spare_ammo,reserve=spare_reserve,spare='hand',spare_ammo=0,spare_reserve=0,reload_until=0,weapon_slot=3-weapon_slot
       WHERE room=? AND member=? AND sequence=? AND gear='hand' AND spare<>'hand'`,
           id,
           member,
@@ -433,7 +457,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
     elect(),
     sql(
       `SELECT p.entities,p.sequence,r.paused_at,r.paused_ms,r.loot,p.health,p.wounds,p.kits,p.smoke,p.frag,p.armor,p.throw_seq,p.throw_at,
-       p.ammo,p.spare,p.spare_ammo,p.weapon_slot,p.gear,p.car_fuel,p.scooter,r.started,r.finished,r.winner,p.ready,p.entered,p.spawn,p.eliminated,p.exposure,p.fight,p.strike_at,p.strike_pose,p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
+       p.ammo,p.reserve,p.spare_reserve,p.reload_until,p.drop_at,p.spare,p.spare_ammo,p.weapon_slot,p.gear,p.car_fuel,p.scooter,r.started,r.finished,r.winner,p.ready,p.entered,p.spawn,p.eliminated,p.exposure,p.fight,p.strike_at,p.strike_pose,p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
      p.trip, substr(p.member,1,16) AS uid, r.owner=p.member AS host, r.theatre, CASE WHEN p.member=? THEN r.duel END AS duel,
       CASE WHEN p.member=? THEN r.circuit END AS circuit,
       p.reading, CASE WHEN p.member=? AND p.reading IS NOT NULL THEN r.yellow END AS yellow
@@ -461,7 +485,13 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
     !round ||
     (!participating(self) && !participating(p)) ||
     (participating(self) && participating(p) && !self.eliminated && !p.eliminated)
+  const elapsed = clock - round
+  const air = !!(round && loot.air)
   const players = rows.map((p) => ({
+    flight:
+      air && participating(p) && !p.eliminated && p.drop_at && elapsed < p.drop_at + glideMs
+        ? [p.spawn, p.drop_at]
+        : undefined,
     id: p.uid,
     entities: sharedEntities(p, now, round, loot.night),
     ready: p.ready === 1,
@@ -480,7 +510,12 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
         ? {
             ...JSON.parse(p.fight),
             ...(participating(p)
-              ? { hp: p.health, gear: p.gear, armored: p.armor > 0 || undefined }
+              ? {
+                  hp: p.health,
+                  gear: p.gear,
+                  armored: p.armor > 0 || undefined,
+                  ...(air && p.reload_until > elapsed ? { reload: p.reload_until - elapsed } : {}),
+                }
               : {}),
           }
         : null,
@@ -534,8 +569,22 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
       finished: self.finished,
       winner: self.winner,
       paused: !!(round && self.paused_at),
-      elapsed: clock - round,
-      ...zoneAt(clock - round),
+      elapsed,
+      swapDelay:
+        self.strike_pose && self.strike_at + drawMs > now && strikeFor(self, true).gear !== self.gear
+          ? self.strike_at + drawMs - now
+          : undefined,
+      ...(air
+        ? {
+            ...battleZone(routeForBattle(round), elapsed),
+            tactical: true,
+            cargoTaken: !!loot.cargo,
+            exit: self.drop_at,
+            reserve: self.reserve,
+            spareReserve: self.spare_reserve,
+            reload: Math.max(0, self.reload_until - elapsed),
+          }
+        : zoneAt(elapsed)),
       spawn: self.spawn,
       exposure: self.exposure ? Math.max(0, clock - self.exposure) : 0,
       health: self.health,
@@ -563,7 +612,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
       taken:
         !loot.night && participating(self)
           ? Object.keys(loot)
-              .filter((k) => k.startsWith('s'))
+              .filter((k) => /^s\d+$/.test(k))
               .map((k) => Number(k.slice(1)))
           : [],
     },

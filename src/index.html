@@ -944,6 +944,15 @@
         <circle cx="12" cy="10" r="2.7" /></svg
       ><span id="count"></span>
     </button>
+    <section id="flightCard" hidden>
+      <div id="approach"></div><div id="landingSites"></div>
+      <button id="bail">空格　跳伞</button>
+    </section>
+    <div id="battleCompass" hidden><canvas width="660" height="100"></canvas></div>
+    <div id="battleSignal" hidden></div>
+    <div id="battleBearing" hidden></div>
+    <div id="damageArc" hidden></div>
+    <button id="reloadGun" hidden></button>
     <button id="pickup" hidden></button>
     <div id="nightHint" hidden></div>
     <div id="battleBelt" hidden>
@@ -960,7 +969,7 @@
         <kbd>B</kbd><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="15" rx="3"/><path d="M8 6V3h8v3M12 10v7M8.5 13.5h7"/></svg>
         <span>医疗包</span><b></b>
       </button>
-      <small>R 拾取　 F 攻击　 C 闪避　 V 换乘　 M 地图　 按住 3 / 4 预览落点</small>
+      <small id="gunGuide">R 拾取　F 攻击　C 闪避　V 换乘　M 地图　按住 3 / 4 预览落点</small>
     </div>
     <div id="throwHint" hidden></div>
     <div id="blastWarning" hidden></div>
@@ -1022,14 +1031,14 @@
       <canvas id="chart"></canvas>
       <section id="aside">
         <div class="row">
-          <h2>东校园地图</h2><button id="hangarOpen" title="座驾车库 (U)">车库</button><button id="looksBtn">形象库</button>
+          <h2>东校园地图</h2><button id="armoryMap" title="武器库">武器库</button><button id="hangarOpen" title="座驾车库 (U)">车库</button><button id="looksBtn">形象库</button>
           <button id="close">×</button>
         </div>
         <div id="lootMap" hidden>
-          <div class="row"><strong>物资追踪</strong><button id="allLoot">显示全部</button></div>
+          <div id="tactics"><p id="mapZone">青线是安全区边界，白色虚线是下一圈。</p><button id="cargoPin" hidden>追踪空投</button><button id="clearPin" hidden>清除标记</button><p id="pinText">点击地图标记目的地。地图打开时比赛继续。</p></div>
+          <div class="row"><strong>物资追踪</strong><button id="safeLoot" aria-pressed="false">仅看圈内</button><button id="allLoot">显示全部</button></div>
           <div id="lootKinds"></div>
           <p id="lootDirection"></p>
-          <p>青线是安全区边界，白色虚线是下一圈。打开地图时比赛继续。</p>
         </div>
         <p id="activeRoute" class="row" hidden>
           <strong id="routeName"></strong>
@@ -1070,8 +1079,9 @@
       </section>
     </div>
   </div>
-  <div id="scope" hidden></div>
+  <div id="scope" aria-hidden="true" hidden><span id="scopeMarks"></span></div>
   <div id="reticle" hidden>
+    <span id="shotDamage" aria-hidden="true"></span>
     <svg id="hitMark" aria-hidden="true" width="38" height="38" viewBox="0 0 38 38">
       <path d="M4 4l8 8m14 14 8 8M34 4l-8 8M12 26l-8 8" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
     </svg>
@@ -1116,6 +1126,7 @@
       <button id="saveName" hidden>修改</button>
     </div>
     <p id="adminHint" role="status" hidden></p>
+    <button id="armoryRoom">武器库 · 检视与单人试射</button>
     <div id="createBox">
       <p>最多 6 人，房间有效期 6 小时。邀请链接仅发给信任的朋友，RTC 直连时对方可能看到你的公网 IP。</p>
       <button id="createRoom" class="primary wide">创建房间</button>
@@ -1148,8 +1159,11 @@
         <div class="row"><button id="joinNight">报名逃亡</button><button id="startNight" hidden>房主开启逃亡</button></div>
       </div>
 
+      <label id="battleChoice">开局方式
+        <select id="battleMode"><option value="air">战术空降 · 动态圈</option><option value="classic">地标速开 · 经典圈</option></select>
+      </label>
       <div class="row" id="battleCard"><button id="joinMatch">报名大逃杀</button><button class="primary" id="startMatch" hidden>房主开局</button></div>
-      <small id="battleHelp">3 烟雾弹 · 4 手雷　按住预览，松开投掷。烟雾能遮挡视线，子弹仍可穿过。手雷也会伤到自己。防弹衣最多吸收 50 点伤害，圈外仍会扣血。</small>
+      <small id="battleHelp">战术空降可以选择落点，抢空投，争夺变化的安全区。地标速开直接落地，保留原始物资和中央草坪决赛圈。由房主选择。</small>
       <button class="primary wide" id="pauseMatch" hidden>暂停比赛</button><p id="matchInfo"></p>
       <label class="field" for="invite">邀请链接 · 直连好友可能看到你的公网 IP</label>
       <div class="row">

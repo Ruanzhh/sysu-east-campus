@@ -350,6 +350,7 @@ try {
     await a.keyboard.press('j')
     await a.selectOption('#roomMode', 'battle')
     await a.locator('#joinMatch').click()
+    await a.selectOption('#battleMode', 'classic')
     await a.locator('#startMatch').click()
     const hud = a.locator('#matchHud')
     await hud.filter({ hasText: '存活 3' }).waitFor()

@@ -1,3 +1,4 @@
+import { battlefield } from './battlefield.js'
 import { challenge } from './shift/rules.js'
 import { pursuit } from './nightRules.js'
 import { celebrate } from './victory.js'
@@ -19,6 +20,7 @@ export function survival({
   sample,
   spectral,
   enter,
+  land,
   leave,
   wake,
   toast,
@@ -77,6 +79,7 @@ export function survival({
   let night = false,
     shifted = false
   const variant = () => (shifted ? 'shift' : night ? 'night' : 'battle')
+  const field = battlefield({ ground, sample, wake, toast, refreshMap, land, audio: nightScene.audio })
   const loot = drops({ bike, ground, sample, wake, toast, refreshMap })
   const throws = equipment({
     ground,
@@ -158,6 +161,7 @@ export function survival({
         : '1～6 人 · 在凌晨两点的东校调查三处异象。'
     $('modePicker').hidden = $('modeHelp').hidden = active
     $('nightCard').hidden = !showNight
+    $('battleChoice').hidden = showNight || active
     $('battleCard').hidden = info.hidden = showNight && !active
   }
   picker.onchange = () => {
@@ -221,6 +225,7 @@ export function survival({
     host = paused = false
     panel.hidden = control.hidden = true
     loot.reset()
+    field.reset()
     throws.reset()
     hud.hidden = true
     join.textContent = '报名大逃杀'
@@ -231,6 +236,7 @@ export function survival({
   }
   return {
     loot,
+    field,
     throws,
     horror,
     get ending() {
@@ -275,13 +281,16 @@ export function survival({
         difficulty: shifted && !round ? Number(difficulty.value) : undefined,
         unrestricted: unrestricted || undefined,
         pause,
+        tactical: (start && !night && $('battleMode').value === 'air') || undefined,
         ...(round && !ghost
           ? {
               ...(shifted
                 ? { act: shift.command(), voice: shift.voice }
                 : night
                   ? horror.message()
-                  : { ...loot.message(), ...throws.message() }),
+                  : field.airborne
+                    ? field.message()
+                    : { ...loot.message(), ...throws.message() }),
               wounds: hero.wounds,
             }
           : {}),
@@ -365,7 +374,7 @@ export function survival({
         declined = out = !signed || night !== !!m.night || shifted !== !!m.night?.shift || !canEnter()
         signed = false
         if (!out) {
-          enter(m.spawn ?? 0, night, me.seat)
+          enter(m.spawn ?? 0, night, me.seat, !!m.tactical)
           if (shifted) shift.begin(m, me, wake)
           else if (night) horror.begin(round, me)
         } else {
@@ -420,6 +429,7 @@ export function survival({
             (m.night ? horror.ending(m.night) + ' · ' : '') +
             count +
             '/6 人报名 · 可单人。20 分钟内调查三处异象，找到出口。含血迹、追逐与突发音效。'
+      $('battleChoice').hidden = picker.value !== 'battle' || !!m.round || !me.host
       start.hidden = !me.host || !!m.round
       start.disabled = night || !me.ready || n < 2
       join.hidden = !!m.round && (!round || me.ghost)
@@ -446,11 +456,12 @@ export function survival({
           observing ? '正在观战 · 点击切换视角' : me.escaped ? '成功逃出 · 观战' : '已淘汰 · 幽灵观战',
         )
       }
+      if (!night) field.update(m, me, players)
       if (!ghost) {
         hero.hp = m.health
         hero.armor = m.armor || 0
         absorb(hero, Math.max(0, hero.wounds - m.wounds))
-        if (!night) loot.update(m)
+        if (!night && !field.airborne) loot.update(m)
       }
       if (shifted) {
         hud.hidden = true
@@ -477,13 +488,20 @@ export function survival({
             ' · 点击切换'
         return
       }
+      if (field.airborne) {
+        hud.hidden = true
+        wall.visible = false
+        return
+      }
       throws.update(m, ghost, oneWay)
       nextRadius = m.nextRadius
       radius = m.radius
       wall.visible = radius > 0
+      wall.position.set(m.x ?? 0, 14, m.z ?? -90)
       wall.scale.set(radius, 1, radius)
       const [x, z] = sample(),
-        d = Math.hypot(x, z + 90)
+        d = Math.hypot(x - wall.position.x, z - wall.position.z)
+      const nextDistance = Math.hypot(x - (m.nextX ?? 0), z - (m.nextZ ?? -90))
       const closed = m.phase === 'closed'
       const danger = closed || d > radius
       hud.hidden = false
@@ -508,7 +526,7 @@ export function survival({
             ? '全图扣血'
             : danger
               ? '距安全区 ' + Math.ceil(d - radius) + 'm'
-              : nextRadius > 0 && d > nextRadius
+              : nextRadius > 0 && nextDistance > nextRadius
                 ? '需转移'
                 : '安全') +
           (danger ? ' · ' + Math.ceil((zonePeriod - m.exposure) / 1000) + 's 后扣 ' + zoneDamage : '') +
@@ -521,33 +539,8 @@ export function survival({
       if (!round || declined) return
       if (shifted) return
       if (night) return horror.mark(c, s, full)
-      const [x, z] = sample(),
-        d = Math.hypot(x, z + 90)
-      c.save()
       loot.mark(c, s, full)
-      c.strokeStyle = '#33ffff'
-      c.lineWidth = 4 / s
-      c.beginPath()
-      c.arc(0, -90, radius, 0, Math.PI * 2)
-      c.stroke()
-      if (nextRadius > 0) {
-        c.save()
-        c.strokeStyle = '#fff'
-        c.lineWidth = 3 / s
-        c.setLineDash([10 / s, 6 / s])
-        c.beginPath()
-        c.arc(0, -90, nextRadius, 0, Math.PI * 2)
-        c.stroke()
-        c.restore()
-      }
-      if (!full && d > 10 && radius > 0) {
-        const k = Math.min(1, 108 / d)
-        c.beginPath()
-        c.moveTo(x, z)
-        c.lineTo(x * (1 - k), z - (z + 90) * k)
-        c.stroke()
-      }
-      c.restore()
+      field.mark(c, s, full)
     },
   }
 }
