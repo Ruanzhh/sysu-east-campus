@@ -326,8 +326,8 @@ export function windowView(wall, water, seed = 123, progress = 0) {
         ink(c, id, w / 2, 173, 154, '#ffe7b6', 'monospace')
       }
       sign(wall)
-      for (let i = 0; i < 2; i++) {
-        const x = 336 + i * 96
+      for (let i = 0; i < 3; i++) {
+        const x = 288 + i * 96
         rect(c, '#13222a', x - 40, 24, 80, 46)
         rect(c, i < progress ? '#9effcb' : '#8d4634', x - 30, 34, 60, 26)
       }

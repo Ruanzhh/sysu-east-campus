@@ -1,4 +1,4 @@
-import { layout } from '../src/shift/layout.js'
+import { layout, field } from '../src/shift/layout.js'
 import { advance, person } from '../src/shift/rules.js'
 import { deadline } from '../src/nightRules.js'
 
@@ -34,7 +34,7 @@ export async function shiftMove(batch, sql, id, member, msg, now, expiry) {
   if (elapsed < 0 || elapsed >= deadline) return
   const s = JSON.parse(me.state),
     version = s.rev
-  const map = layout(match.round, s.level)
+  const map = field(layout(match.round, s.level), s)
   const actors = rows.map((p) =>
     person(p.seat, p.mine ? msg.pose : JSON.parse(p.pose), map, p.health, p.kits),
   )
@@ -43,9 +43,17 @@ export async function shiftMove(batch, sql, id, member, msg, now, expiry) {
   if (bag) {
     const live = transmitter.hp > 0 && transmitter.present && !bag.hidden && !bag.waiting
     // Only opt-in and a short-lived sound are replicated. Audio is direct-only.
-    if (live && (match.voice === 1 || match.voice === 2)) {
-      bag.voice = elapsed / 1000 + 2.5
-      if (match.voice === 2) bag.speech = elapsed / 1000 + 0.52
+    // 1-2 proximity, 3-6 also consent to same-round walkie-talkie.
+    // T remains proximity-only, Y is the separate battery-powered press.
+    const code = match.voice
+    delete bag.tuned
+    delete bag.tx
+    if (live && Number.isInteger(code) && code >= 1 && code <= 6) {
+      const t = elapsed / 1000
+      bag.voice = t + 2.5
+      if (code >= 3 && bag.power > 0) bag.tuned = true
+      if (bag.tuned && (code === 4 || code === 5)) bag.tx = t + 0.55
+      if (code === 2 || code === 6 || (code === 4 && bag.tuned)) bag.speech = t + 0.52
     } else delete bag.voice
   }
   const command = match.act && { ...match.act, seat: me.seat }

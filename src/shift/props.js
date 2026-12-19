@@ -65,7 +65,12 @@ export function cabin(kit, level) {
     )
   }
   kit.panel(
-    plate('↓  ' + locations[nextFloor(level)].number, '等 待 同 行　 /　 WAIT', '#ffc664', '#191d19'),
+    plate(
+      '↓  ' + (locations[nextFloor(level)]?.number ?? '换乘'),
+      '等 待 同 行　 /　 WAIT',
+      '#ffc664',
+      '#191d19',
+    ),
     cabinX,
     2.515,
     -1.421,
@@ -147,15 +152,19 @@ export function props(round, map, world, kit) {
   if (map.level < lastFloor) {
     const entry = mount(map.start - map.w, 0)
     const y = kit.height - 0.46
-    for (const u of [-0.69, 0.69]) entry.box(u, y + 0.34, 0.34, 0.025, 0.4, 0.025, 0x252720)
-    entry.box(0, y, 0.34, 1.73, 0.47, 0.119, 0x272b25)
-    entry.box(0, y, 0.406, 1.61, 0.39, 0.016, 0x0a1212)
-    const symbols = ['02:17', '↑ ↑ ↑', map.order.map((i) => doorNames[i]).join(' ')]
+    const time = map.level === 0
+    const width = time ? 3.05 : 1.73
+    for (const u of [-width * 0.4, width * 0.4])
+      entry.box(u, y + 0.34, 0.34, 0.025, 0.4, 0.025, 0x252720)
+    entry.box(0, y, 0.34, width, time ? 0.63 : 0.47, 0.119, 0x272b25)
+    entry.box(0, y, 0.406, width - 0.12, time ? 0.57 : 0.39, 0.016, 0x0a1212)
+    const symbols = [map.times, '↑ ↑ ↑', map.order.map((i) => doorNames[i]).join(' ')]
     const face = pic('indicator', () =>
       plate(symbols[map.level], '', ['#ffc172', '#8be4da', '#e7e1b9'][map.level], '#131c19'),
     )
-    entry.image(face, -0.2, y, 0.422, 1.12, 0.355)
-    const targets = map.tasks.filter((n) => n.type !== 'clock' || n.minute === 17)
+    entry.image(face, -0.2, y, 0.422, time ? 2.35 : 1.18, time ? 0.56 : 0.355)
+    const targets =
+      map.level === 0 ? map.bells.map((v) => map.tasks.find((n) => n.minute === v)) : map.tasks
     function lights(f, offset, level, z) {
       for (const [index, target] of targets.entries()) {
         const lamp = new T.Mesh(
@@ -168,7 +177,7 @@ export function props(round, map, world, kit) {
         world.add(lamp)
       }
     }
-    lights(entry, 0.565, y, 0.418)
+    lights(entry, time ? 1.16 : 0.565, y, 0.418)
     lights(mount(map.gate, map.exit.face), -0.995, 1.85, 0.246)
   }
   const isTunnel = map.level === lastFloor
@@ -290,7 +299,8 @@ export function props(round, map, world, kit) {
         image(
           tag(
             '↓　' + locations[nextFloor(map.level)].number,
-            ['02:17', '↑ ↑ ↑', map.order.map((i) => doorNames[i]).join(' · ')][map.level],
+            [map.times, '↑ ↑ ↑', map.order?.map((i) => doorNames[i]).join(' · ')][map.level] ??
+              locations[nextFloor(map.level)].title,
             '#cafbd9',
             '#153d35',
           ),
@@ -339,7 +349,7 @@ export function props(round, map, world, kit) {
       lamp.material.color.set(checked(s, target) ? 0x63f3ad : 0x9e4933)
     for (const { n, lamp } of pool) {
       const done = n.type === 'gate' ? open : n.type === 'supply' ? p.taken & (1 << n.id) : checked(s, n)
-      const wrong = done && n.type === 'clock' && n.minute !== 17
+      const wrong = n.type === 'clock' && s.rejected === n.id && s.fault > s.at
       lamp.material.color.set(wrong ? 0xfb3a1c : done ? 0x4ef1bb : 0xff9631)
       lamp.scale.setScalar(done ? 1 : 1 + Math.sin(t * 4) * 0.18)
     }
@@ -353,13 +363,13 @@ export function props(round, map, world, kit) {
     wave?.(s, a, t)
     if (sign && lap !== s.lap) {
       lap = s.lap
-      const mirrors = reflection(round, lap)
+      const mirrors = reflection(round, s.done)
       sign.material.map?.dispose()
       sign.material.map = windowView(mirrors.wall, mirrors.water, round, s.done)
       sign.material.needsUpdate = true
     }
     const index = at(map, a)
-    const showing = p.guide > s.at + 6
+    const showing = s.difficulty === 0 && p.guide > s.at + 6 && s.level < lastFloor
     const key = (s.markVersion || 0) + ':' + (showing ? index + '_' + s.done : '-')
     if (last === key) return
     last = key

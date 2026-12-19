@@ -1,3 +1,5 @@
+import { departure } from './shift/departure.js'
+import { ending } from './shift/operations.js'
 import css from './nightScenes.css' with { type: 'text' }
 
 // View through the rain-streaked rear window of the last campus shuttle.
@@ -12,9 +14,14 @@ export function endingScene(choose) {
  <footer><button data-place="watch">观战队友</button><button data-place="campus">返回校园</button><button data-place="room">回到联机房间</button></footer></section>`
   document.body.append(dialog)
   const c = dialog.querySelector('canvas').getContext('2d')
-  let frame, start, success
+  let frame, start, success, route
   function paint(now) {
     const t = Math.min(1, (now - start) / 4900)
+    if (route) {
+      departure(c, route, t)
+      if (t < 1) frame = requestAnimationFrame(paint)
+      return
+    }
     const sky = c.createLinearGradient(0, 0, 0, 540)
     sky.addColorStop(0, '#080b13')
     sky.addColorStop(0.55, success ? '#784442' : '#851c20')
@@ -96,6 +103,10 @@ export function endingScene(choose) {
     show(escaped, count, active, night) {
       if (!dialog.open) {
         success = escaped
+        route = success && night?.shift ? ending(night).id : 0
+        dialog.querySelector('small').textContent =
+          '东校异闻录　/　' +
+          (night?.shift ? (route === 4 ? '谷河' : route === 8 ? '北站' : '错层') : '末班车')
         dialog.showModal()
         start = performance.now()
         paint(start + (matchMedia('(prefers-reduced-motion: reduce)').matches ? 4900 : 0))
@@ -103,13 +114,9 @@ export function endingScene(choose) {
       let title = escaped ? '你上了末班车' : count ? '有人走出了校园' : '麻将桌又坐满了'
       let note = active ? '仍有人留在校内' : '本局结束'
       if (night?.shift) {
-        const together = escaped && night.archive === 7
-        title = together ? '多出的一张票' : escaped ? '赶上末班车' : '还在下一层'
-        note = together
-          ? '司机接过校卡，多撕了一张票。后排的空座上传来一声「何迟，到！」'
-          : escaped
-            ? '司机把失物箱推给你，里面空空如也。'
-            : '电梯显示屏又跳回了 02:17。'
+        const end = ending(night)
+        title = escaped ? end.title : '还在下一层'
+        note = escaped ? end.copy : '电梯显示屏又跳回了 02:17。'
       }
       dialog.querySelector('h2').textContent = title
       dialog.querySelector('p').textContent = note + '　·　已撤离 ' + count + ' 人'

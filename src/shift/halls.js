@@ -1,5 +1,7 @@
+import { finishSurface, facade, floorDetail, heights } from './interior.js'
+import { skin, hub, district } from './wings.js'
 import { T } from '../engine.js'
-import { tile, point, landing, lastFloor, directions, randomFor } from './layout.js'
+import { tile, point, landing, directions, randomFor } from './layout.js'
 import { surface, stacks, plate, notice, windowView } from './art.js'
 
 // Bake ceiling spill and contact shadows into the corridor vertices. The only
@@ -7,7 +9,8 @@ import { surface, stacks, plate, notice, windowView } from './art.js'
 export function halls(map, world) {
   const level = map.level,
     half = tile / 2,
-    height = [2.82, 3.65, 3.14, 3.4, 3.82][level]
+    height = heights[level],
+    theme = skin(level)
   const rand = randomFor(map.gate + map.start)
   const lit = new T.MeshLambertMaterial(),
     glow = new T.MeshBasicMaterial()
@@ -18,15 +21,18 @@ export function halls(map, world) {
   const fixtures = new Set(
     map.cells.filter(
       (i) =>
-        i === map.start || map.nodes.some((n) => n.i === i) || rand() < [0.6, 0.5, 0.38, 0.75, 1][level],
+        i === map.start ||
+        map.nodes.some((n) => n.i === i) ||
+        rand() < [0.6, 0.5, 0.38, 0.75, 1, 0.88, 0.34, 0.56, 0.58, 0.78, 0.68, 0.4][level],
     ),
   )
   fixtures.add(map.start - map.w)
-  const floor = surface(level, 'floor'),
-    wall = surface(level, 'wall'),
-    ceiling = surface(level, 'ceiling')
+  const tx = (kind) => finishSurface(level, kind) ?? surface(level, kind)
+  const floor = tx('floor'),
+    wall = tx('wall'),
+    ceiling = level === district ? null : tx('ceiling')
   const pages = new Map()
-  const muted = level === 2
+  const muted = theme === 2
   function sheet(kind, tx, x, y, z, w, h, turn, intensity, occlusion = 0) {
     if (!pages.has(kind)) pages.set(kind, { pos: [], uv: [], rgb: [], idx: [], tx })
     const { pos, uv, rgb, idx } = pages.get(kind)
@@ -188,8 +194,8 @@ export function halls(map, world) {
     const on = fixtures.has(i)
     const spill = map.links[i].filter((j) => fixtures.has(j)).length
     const light = on
-      ? [1.02, 0.73, 0.68, 0.85, 1][level]
-      : [0.27, 0.165, 0.09, 0.25, 0.8][level] + spill * 0.09
+      ? [1.02, 0.73, 0.68, 0.85, 1, 1, 0.63, 0.66, 0.84, 1.16, 0.77, 1][level]
+      : [0.27, 0.165, 0.09, 0.25, 0.8, 0.59, 0.21, 0.21, 0.23, 0.74, 0.37, 0.74][level] + spill * 0.09
     let occlusion = 0
     for (let side = 0; side < 4; side++) {
       if (map.open[i + map.delta[side]]) continue
@@ -199,7 +205,12 @@ export function halls(map, world) {
       sheet('wall', wall, a, height / 2, b, tile, height, f.angle, light)
       f.box(0, 0.072, 0.028, 3.605, 0.145, 0.059, level === 0 ? 0x62513b : 0x364647)
       f.box(0, height - 0.047, 0.033, 3.605, 0.105, 0.07, level === 0 ? 0xbca572 : 0x485455)
-      if (wallSides.has(i * 4 + side)) continue
+      const used = wallSides.has(i * 4 + side)
+      if (level >= hub && !muted) {
+        facade(map, i, f, { pic, height }, rand, used)
+        continue
+      }
+      if (used) continue
       if (level === 0) {
         if (rand() < 0.24) classroom(f, i)
         else if (rand() < 0.12)
@@ -230,17 +241,20 @@ export function halls(map, world) {
         f.box(0, 0.81, 0.18, 3.6, 0.07, 0.16, 0x433937)
       }
     }
-    sheet('ceiling', ceiling, x, height, z, tile, tile, 0, light * 0.78, occlusion)
+    if (level >= hub) floorDetail(map, i, { block, height }, light)
+    if (level !== district)
+      sheet('ceiling', ceiling, x, height, z, tile, tile, 0, light * 0.78, occlusion)
     sheet('floor', floor, x, 0, z, tile, tile, 0, light * 0.8, occlusion)
     if (level === 1 && map.dry.has(i)) {
       block(x, 0.039, z, 3.58, 0.12, 3.58, 0xd89f22, 0, 1.1)
       block(x, 0.106, z, 3.34, 0.018, 3.34, 0x7a847c, 0, light)
       for (let k = -8; k <= 8; k++) block(x, 0.119, z + k * 0.18, 3.14, 0.012, 0.018, 0x47585a, 0, light)
     }
+    if (level === district) continue
     if (on || rand() < 0.47) {
       const cross = map.links[i].includes(i + 1) && !map.links[i].includes(i - map.w)
       const a = cross ? Math.PI / 2 : 0
-      const color = [0xffefc5, 0xa1f2ff, 0xfcd5a0, 0xffccb0, 0xfff7e4][level]
+      const color = [0xffefc5, 0xa1f2ff, 0xfcd5a0, 0xffccb0, 0xfff7e4][theme]
       block(x, height - 0.07, z, 0.52, 0.132, 1.65, 0x4f554e, a, light)
       for (const k of [-0.12, 0.12])
         block(

@@ -1,3 +1,7 @@
+import { makePerson, animatePerson } from '../people.js'
+import { lookFor } from '../looks.js'
+import { colors } from '../room-protocol.js'
+import { dorm, gym } from './wings.js'
 import { T } from '../engine.js'
 import { paint } from './art.js'
 
@@ -345,6 +349,123 @@ export function apparition(level) {
         wrist.rotation.z = -d * (0.155 + 0.21 * Math.sin(2.4 * s) + 0.58 * swingUp)
         grasp.rotation.x = 0.25 + 0.485 * Math.sin(2.59 * s + d) + 0.47 * windup
       }
+    },
+  }
+}
+
+export function sentinel(level) {
+  const root = new T.Group()
+  const shadow = contactShadow()
+  shadow.position.y = 0.019
+  root.add(shadow)
+  if (level === dorm) {
+    const body = makePerson()
+    body.p.rotation.y = Math.PI
+    root.add(body.p)
+    const badge = new T.Mesh(
+      new T.OctahedronGeometry(0.087),
+      new T.MeshBasicMaterial({ color: 0xf14427 }),
+    )
+    badge.position.set(0, 2.02, 0)
+    root.add(badge)
+    // The impostor has a crossed tag during a scan, even in monochrome.
+    const mark = new T.Group()
+    mark.position.copy(badge.position)
+    for (const sign of [-1, 1]) {
+      const arm = new T.Mesh(new T.BoxGeometry(0.38, 0.069, 0.04), badge.material)
+      arm.rotation.z = (sign * Math.PI) / 4
+      mark.add(arm)
+    }
+    root.add(mark)
+    let style
+    return {
+      root,
+      dispose() {
+        root.remove(body.p)
+        body.p.traverse((node) => node.skeleton?.dispose())
+      },
+      pose(h, t, a, crew, scan) {
+        const target = crew.find((q) => q.seat !== a.seat && q.present && q.hp) ?? a
+        if (style !== (target.look ?? 0)) {
+          style = target.look ?? 0
+          body.setStyle(lookFor(style).style)
+        }
+        badge.material.color.set(scan ? 0xff4433 : colors[target.seat])
+        mark.visible = !!scan
+        mark.rotation.y = Math.atan2(a.x - h.x, a.z - h.z) + h.yaw
+        badge.visible = !scan && Math.hypot(a.x - h.x, a.z - h.z) < 12
+        body.p.scale.set(1, h.attack ? 1 + h.attack * 0.55 : 1, 1)
+        animatePerson(
+          body,
+          h.walk * 2.55,
+          h.mode === 'still' ? 0 : h.mode === 'hunt' ? 4 : h.mode === 'shadow' ? 3.15 : 1.9,
+        )
+      },
+    }
+  }
+  const hall = level === gym
+  function add(geometry, color, x, y, z, lit = false, parent = root) {
+    const mesh = new T.Mesh(
+      geometry,
+      lit ? new T.MeshBasicMaterial({ color }) : new T.MeshLambertMaterial({ color }),
+    )
+    mesh.position.set(x, y, z)
+    parent.add(mesh)
+    return mesh
+  }
+  const pivot = new T.Group()
+  root.add(pivot)
+  pivot.position.y = hall ? 2.73 : 2.3
+  const legs = []
+  for (const k of [-1, 1]) {
+    const joint = new T.Group()
+    joint.position.set(0.22 * k, 1.61, 0)
+    root.add(joint)
+    legs.push(joint)
+    add(new T.CylinderGeometry(0.12, 0.063, 1.61, 7), 0x172126, 0, -0.8, 0, false, joint)
+    add(new T.BoxGeometry(0.21, 0.113, 0.45), 0x181918, 0, -1.53, -0.11, false, joint)
+    add(
+      new T.BoxGeometry(0.1, 1.75, 0.085),
+      hall ? 0x2b3632 : 0x261423,
+      k * 0.45,
+      -0.64,
+      0.03,
+      false,
+      pivot,
+    ).rotation.z = k * 0.126
+  }
+  add(new T.CylinderGeometry(0.32, 0.51, 1.48, 9), hall ? 0x263d35 : 0x241825, 0, 1.8, 0)
+  if (hall) {
+    for (let i = 0; i < 7; i++)
+      add(new T.BoxGeometry(0.69, 0.083, 0.51), 0xeee4da, 0, -0.47 + i * 0.151, 0, false, pivot)
+    add(new T.BoxGeometry(1.6, 0.78, 0.7), 0x232624, 0, 0.185, 0, false, pivot)
+  } else {
+    add(new T.ConeGeometry(1.24, 0.475, 12), 0x692c2a, 0, 0.64, 0, false, pivot)
+    for (let k = 0; k < 12; k++)
+      add(
+        new T.BoxGeometry(0.024, 0.43, 0.026),
+        0x9c4f36,
+        1.14 * Math.sin(k * 0.5236),
+        0.25,
+        1.14 * Math.cos(k * 0.5236),
+        false,
+        pivot,
+      )
+  }
+  const eye = add(new T.SphereGeometry(0.233, 13, 9), 0xffd25b, 0, 0.17, -0.382, true, pivot)
+  add(new T.TorusGeometry(0.273, 0.026, 6, 22), 0xe1c392, 0, 0.163, -0.393, false, pivot)
+  return {
+    root,
+    pose(h, t) {
+      const walk = h.mode === 'still' ? 0 : Math.sin(h.walk * 2)
+      legs[0].rotation.x = walk * 0.46
+      legs[1].rotation.x = -walk * 0.46
+      pivot.rotation.z = Math.sin(t * 1.83) * 0.043
+      pivot.rotation.x = -h.attack * 0.68
+      pivot.position.y = (hall ? 2.73 : 2.3) + 0.052 * Math.sin(t * 2.11)
+      eye.material.color.setHex(
+        h.mode === 'hunt' || h.attack ? 0xff431d : h.mode === 'still' ? 0x6bf5b3 : 0xffc154,
+      )
     },
   }
 }

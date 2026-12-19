@@ -1,19 +1,29 @@
+import { wingPlan, hub, lab, dorm, stacks, gym, canal, district } from './wings.js'
+
 // The same metre grid drives rendering, foot collision, visibility, interaction and sound.
 export const tile = 3.6
 export const reach = 2.45
+// The motion protocol uses slot 5 for a floor in [0,10] unless standing
+// on a real roof. Reserve zero for the campus and half-steps for new wings.
+// Keep the original five integer IDs so old checkpoints can still resume.
+export const floorHint = (level) => (level < hub ? level + 1 : level - hub + 0.5)
 export const lastFloor = 3
 export const landing = 4
-export const itinerary = [0, 1, landing, 2, lastFloor]
-export const nextFloor = (level) => itinerary[itinerary.indexOf(level) + 1]
-export function reflection(round, lap) {
-  const rand = randomFor(round ^ Math.imul(lap + 3, 0x97563))
-  const digit = 1 + Math.floor(rand() * 8)
-  const same = rand() < 0.5
-  return {
-    wall: 'D50' + digit,
-    water: 'D50' + (same ? digit : ((digit + 2) % 8) + 1),
-    right: same ? 0 : 1,
-  }
+export { hub, lab, dorm, stacks, gym, canal, district }
+// First five indices match the old linear save. Repeated hub visits do not
+// count as new rooms in the practice menu.
+export const itinerary = [0, 1, landing, 2, lastFloor, hub, lab, dorm, stacks, gym, canal, district]
+export const termini = [lastFloor, canal, district]
+export const nextFloor = (level) =>
+  [hub, landing, hub, undefined, hub, undefined, dorm, hub, gym, hub][level]
+export const mirrorSteps = 3
+export function reflection(round, step) {
+  const rand = randomFor(round ^ 0x97563)
+  // Six equally likely mixed paths. A mistake rewinds the SAME sequence.
+  const path = 1 + Math.floor(rand() * 6)
+  const digit = 1 + Math.floor(randomFor(round + step * 9239)() * 8)
+  const right = (path >> step) & 1
+  return { wall: 'D50' + digit, water: 'D50' + (right ? ((digit + 2) % 8) + 1 : digit), right }
 }
 export const directions = [
   [0, -1],
@@ -27,8 +37,8 @@ export const locations = [
     title: '公教 · 滞课回廊',
     number: 'B1',
     threat: '听写员',
-    task: '找出两只停在 02:17 的钟，取下点名条',
-    rule: '听写员没有眼睛。走路很轻，冲刺、按错钟和投出的铃铛会引它过来。别碰到它。',
+    task: '依次取下吊牌上两个时刻的点名条',
+    rule: '听写员没有眼睛。蹲行能消声，拿错会重置。被跟到柜边要尽快换地方。',
   },
   {
     title: '谷河 · 倒灌泵房',
@@ -55,8 +65,57 @@ export const locations = [
     title: '谷河 · 双影连廊',
     number: 'B½',
     threat: '静默区',
-    task: '核对两次门牌与倒影。相同就前行，不同就回头',
+    task: '连续核对三次门牌与倒影。相同就前行，不同就回头',
     rule: '这里没有追逐者，能慢慢恢复清醒。朝远处的门走是前行，入口处的门是回头。根据水中倒影选择一端，靠近后开门。',
+  },
+  {
+    title: '候车厅 · 零点站',
+    number: '◎',
+    threat: '安全区',
+    task: '完成任意一线，去筱园取通行证',
+    rule: '亮灯可通行。按 R 选站，全队到同一道门。多跑一条线，试试扫描检修墙。',
+  },
+  {
+    title: '物理楼 · 分光实验室',
+    number: 'C1',
+    threat: '脉冲',
+    task: '扫描西侧光谱台，按序校准东侧接收器',
+    rule: '西台扫描后供电，留在台前再按一次能传图。东台沿线从上往下读，按下排的顺序输入。单人可调扫描记录。',
+  },
+  {
+    title: '至善园 · 错寝',
+    number: 'C2',
+    threat: '替床人',
+    task: '连续两轮找出晾衣架或鞋子不同的寝室',
+    rule: '手电能驱退跟随者，红灯巡过时要关灯。扫描核验身份，青菱是真人，红叉是假。',
+  },
+  {
+    title: '图书馆 · 密集书架',
+    number: 'D1',
+    threat: '归架',
+    task: '摇动手轮，找出两列能通往深处的巷道',
+    rule: '扫描手轮旁的索引。每转一次，下一列书架让出通道。人还在架下就不能移动。',
+  },
+  {
+    title: '体育馆 · 夜点操',
+    number: 'D2',
+    threat: '监场哨',
+    task: '按记分牌的图形次序触碰三面墙钟',
+    rule: '红灯时站定，绿灯才走。灯换前有预备哨。拿错要从第一拍开始。',
+  },
+  {
+    title: '谷河 · 潜流',
+    number: 'E1',
+    threat: '缺氧',
+    task: '逐段泄压，穿过两条水下涵洞抵达浮艇',
+    rule: '蓝色管道自动下潜，留意氧气。到黄台换气，按 R 操作闸柄。',
+  },
+  {
+    title: '大学城 · 无人环线',
+    number: 'E2',
+    threat: '夜巡',
+    task: '点亮两座站牌，等校巴停靠北站',
+    rule: '夜间躲在亮灯的站棚或路灯下。校巴亮灯停靠时，每人自行上车。',
   },
 ]
 
@@ -218,12 +277,14 @@ export function layout(round, level) {
   const key = round + '/' + level
   if (cache.has(key)) return cache.get(key)
   const rand = randomFor((round >>> 0) ^ Math.imul(level + 1, 0x91da0271))
-  const w = [19, 17, 21, 13, 5][level],
-    h = [17, 19, 17, 47, 8][level]
+  const wing = level >= hub ? wingPlan(level, rand) : undefined
+  const w = wing?.w ?? [19, 17, 21, 13, 5][level],
+    h = wing?.h ?? [17, 19, 17, 47, 8][level]
   const open = new Uint8Array(w * h)
-  const start = level === landing ? 4 * w + 2 : (h - 2) * w + (Math.floor(w / 2) | 1)
+  const start = wing?.start ?? (level === landing ? 4 * w + 2 : (h - 2) * w + (Math.floor(w / 2) | 1))
   const map = { w, h, open, start, level, delta: [-w, 1, w, -1], nodes: [], dry: new Set(), signs: [] }
-  if (level === landing) {
+  if (wing) wing.carve(map)
+  else if (level === landing) {
     for (let z = 1; z < h - 1; z++) open[z * w + 2] = 1
     map.gate = w + 2
   } else if (level === lastFloor) tunnel(map, rand)
@@ -273,6 +334,13 @@ export function layout(round, level) {
     map.dry.add(i)
     return node
   }
+  if (wing) {
+    wing.install(map, place)
+    map.toExit = flood(map, map.gate)
+    map.patrol = map.cells.filter((i) => d[i] > 3 && map.links[i].length > 1)
+    cachePlan(key, map)
+    return map
+  }
   map.gate ??= choose()
   map.exit = level === landing ? place('choice', map.gate, { index: 0 }, 0) : place('gate', map.gate)
   map.toExit = flood(map, map.gate)
@@ -295,7 +363,9 @@ export function layout(round, level) {
       }
       return list
     }
-    const clocks = mix([17, 17, 12, 27])
+    const clocks = mix([17, 22, 12, 27])
+    map.bells = [17, clocks.find((n) => n !== 17)]
+    map.times = map.bells.map((n) => '02:' + n).join(' → ')
     const order = mix([0, 1, 2]),
       digits = mix([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
     map.order = order
@@ -346,13 +416,35 @@ export function layout(round, level) {
       }
     }
   }
-  if (cache.size >= 24) cache.delete(cache.keys().next().value)
-  cache.set(key, map)
+  cachePlan(key, map)
   return map
 }
+function cachePlan(key, map) {
+  if (cache.size >= 24) cache.delete(cache.keys().next().value)
+  cache.set(key, map)
+}
 
-export function spawn(map, seat) {
-  const p = point(map, map.start)
+// Cache only immutable floor variants. One room's moving shelves cannot
+// change another room or the walkability of a later visit.
+export function field(map, s) {
+  const base = map.base || map
+  if (!base.barriers) return base
+  const mask = base.barriers.reduce((bits, b, i) => bits | (+b.closed(s) << i), 0)
+  if (!mask) return base
+  const versions = (base.versions ??= new Map())
+  if (!versions.has(mask)) {
+    const open = base.open.slice()
+    base.barriers.forEach((b, i) => {
+      if (mask & (1 << i)) open[b.i] = 0
+    })
+    const links = base.links.map((row, i) => (open[i] ? row.filter((j) => open[j]) : []))
+    versions.set(mask, { ...base, base, links, open })
+  }
+  return versions.get(mask)
+}
+
+export function spawn(map, seat, s) {
+  const p = point(map, map.level === lab && s?.east & (1 << seat) ? map.east : map.start)
   return {
     ...p,
     x: p.x + ((seat % 3) - 1) * 0.76,

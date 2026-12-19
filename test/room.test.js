@@ -1,4 +1,16 @@
-import { itinerary, landing, layout, point, reflection, spawn } from '../src/shift/layout.js'
+import { shortRoute, fullRoute, tour, orderedClocks } from './shiftRoute.js'
+import {
+  hub,
+  floorHint,
+  lab,
+  district,
+  mirrorSteps,
+  landing,
+  layout,
+  point,
+  reflection,
+  spawn,
+} from '../src/shift/layout.js'
 import { checked, pump } from '../src/shift/rules.js'
 import { gridCar, rival, order, stepCar } from '../src/skyDrive.js'
 import { botInput, startBattle, stepBattle } from '../src/skyItems.js'
@@ -2315,7 +2327,7 @@ test('错层 · 独立报名、同场同步、按人防重放、暂停、换层�
   assert.equal(r.match.night.shift, 1)
   const pos = (p, m, i) => {
     const { x, z } = point(m, i)
-    p.pose = [x, z, 0, 0, 0, m.level + 1]
+    p.pose = [x, z, 0, 0, 0, floorHint(m.level)]
   }
   let m = layout(round, 0)
   pos(a, m, m.start)
@@ -2350,23 +2362,32 @@ test('错层 · 独立报名、同场同步、按人防重放、暂停、换层�
   r = await update(b, { act: light })
   assert.equal(state().people[1].lamp, true)
   assert.ok(state().at < 2)
-  for (const level of itinerary) {
+  for (const [step, level] of shortRoute.entries()) {
     m = layout(round, level)
     assert.equal(state().level, level)
     assert.equal(state().difficulty, 2)
     pos(a, m, m.start)
     pos(b, m, m.start)
+    if (level === hub) {
+      const n = m.tasks.find((t) => t.to === shortRoute[step + 1])
+      for (const [i, player] of [a, b].entries()) {
+        pos(player, m, n.i)
+        r = await update(player, { act: cmd(i, n) })
+        if (i === 0) assert.equal(state().people[0].board, n.id)
+      }
+      continue
+    }
     if (level === landing) {
-      for (let i = 0; i < 2; i++) {
-        const n = m.nodes[reflection(round, state().lap).right]
-        const p = i === 0 ? a : b
+      for (let i = 0; i < mirrorSteps; i++) {
+        const n = m.nodes[reflection(round, state().done).right]
+        const p = i % 2 === 0 ? a : b
         pos(p, m, n.i)
-        r = await update(p, { act: cmd(i, n) })
+        r = await update(p, { act: cmd(i % 2, n) })
       }
       continue
     }
     if (level < 3) {
-      const tasks = m.tasks.filter((n) => n.type !== 'clock' || n.minute === 17)
+      const tasks = level === 0 ? orderedClocks(m) : m.tasks
       for (const [i, n] of tasks.entries()) {
         const p = i % 2 ? b : a
         pos(p, m, n.i)
@@ -2475,4 +2496,114 @@ test('最终阶段从四周按距离补足五只，单只离开也立即补位',
     )
   }
   assert.equal(sectors.size, 8)
+})
+
+test('错层 · 双端积攒三枚线路章，跨区换乘、双台断电与重接、隐蔽出口和逐人上车', async (t) => {
+  const send = await service(t),
+    a = participant()
+  a.room = (await send(a)).room
+  const b = participant(a.room)
+  await send(b)
+  let now = 2000,
+    round = 0,
+    state,
+    map,
+    reply
+  const sync = async (p, options = {}, delay = 50) => {
+    reply = await send(
+      {
+        ...p,
+        op: 'sync',
+        sequence: ++p.sequence,
+        match: { night: true, shift: true, round, ...options },
+      },
+      200,
+      (now += delay),
+    )
+    state = reply.match.night
+  }
+  const shift = (p, i) => {
+    const { x, z } = point(map, i)
+    p.pose = [x, z, 0, 0, 0, floorHint(map.level)]
+  }
+  const input = (p, type, arg) =>
+    sync(p, {
+      act: { id: (state.people[p === a ? 0 : 1]?.ack || 0) + 1, type, level: state.level, arg },
+    })
+  const use = async (p, n, answer) => {
+    shift(p, n.i)
+    await input(p, 'use', { id: n.id, lap: state.lap, answer })
+  }
+  await sync(b, { ready: true })
+  await sync(a, { ready: true, start: true, difficulty: 0 })
+  round = reply.match.round
+  const path = [...fullRoute.slice(0, -1), district]
+  for (const [j, l] of path.entries()) {
+    assert.equal(state.level, l)
+    map = layout(round, l)
+    shift(a, map.start)
+    shift(b, map.east ?? map.start)
+    await sync(a)
+    await sync(b)
+    if (l === hub) {
+      const target = map.tasks.find((n) => n.to === path[j + 1])
+      if (target.hidden) {
+        assert.equal(state.stamps, 7)
+        assert.equal(state.pass, true)
+        await use(a, target)
+        assert.equal(state.people[0].waiting, false)
+        await input(a, 'scan')
+      }
+      await use(a, target)
+      assert.equal(state.people[0].board, target.id)
+      await use(
+        b,
+        map.tasks.find((n) => n.bit && n !== target),
+      )
+      assert.equal(state.people[1].waiting, false)
+      await use(b, target)
+      continue
+    }
+    if (l === lab) {
+      assert.equal(state.east, 2)
+      assert.equal(state.split, true)
+      const [west, east] = map.tasks,
+        answer = map.leads.map((i) => map.spectrum[i]).join('')
+      await input(a, 'scan')
+      await use(a, west)
+      await use(a, west)
+      assert.ok(state.sent > state.at)
+      shift(a, map.start)
+      await sync(a)
+      await use(b, east, answer)
+      assert.equal(state.done, 0)
+      assert.equal(state.link, 0)
+      await use(a, west)
+      await use(b, east, answer)
+      assert.equal(state.done, 1)
+    } else {
+      const targets = tour(round, map, path[j + 1]).filter(
+        (n) => !['seam', 'gate', 'bus'].includes(n.type),
+      )
+      for (const [i, n] of targets.entries()) {
+        let answer = ''
+        if (n.type === 'valve')
+          for (let d = 0; d < 3; d++) while (pump(round, n.index, answer)[d]) answer += d
+        await use(i % 2 ? b : a, n, answer)
+      }
+      if (l === landing) continue
+      if (l === district) {
+        await use(a, map.exit)
+        assert.equal(state.escaped, 0)
+        for (let i = 0; i < 15; i++) await sync(i % 2 ? b : a, {}, 1000)
+      }
+    }
+    await use(a, map.exit, map.code)
+    assert.equal(state.level, l)
+    if (l === district) assert.equal(state.escaped, 1)
+    else assert.ok(state.people[0].waiting)
+    await use(b, map.exit, map.code)
+  }
+  assert.equal(state.escaped, 2)
+  assert.equal(reply.match.round, 0)
 })

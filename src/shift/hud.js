@@ -1,6 +1,14 @@
 import { $ } from '../engine.js'
 import {
   at,
+  hub,
+  lab,
+  dorm,
+  stacks,
+  gym,
+  canal,
+  district,
+  mirrorSteps,
   doorNames,
   landing,
   heading,
@@ -28,6 +36,20 @@ import {
   maxTime,
   pump,
 } from './rules.js'
+import {
+  stationOpen,
+  routes,
+  seals,
+  glyphs,
+  signCode,
+  whistle,
+  nightfall,
+  ward,
+  busTime,
+  arrived,
+} from './wings.js'
+import { ending, offered, names, goods, covered, scanning, underwater } from './operations.js'
+import { departure } from './departure.js'
 import { colors } from '../room-protocol.js'
 import css from './shift.css' with { type: 'text' }
 
@@ -43,6 +65,9 @@ const digits = (map, s) =>
 // Original single-stroke pictograms. Keep the accessible names on each button,
 // including when the controls are dimmed or the player uses the keyboard.
 const paths = {
+  scanner: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M3 12h18M9 8h6m-6 8h6',
+  bag: 'M5 21h14V9a7 7 0 0 0-14 0v12M9 21v-7h6v7M10 7h4M5 10h14',
+  radio: 'M6 8h12v13H6zM8 8V2M10 12h4m-4 4h4M14 3q3 0 3 2M14 1q6 0 6 5',
   note: 'M5 3h14v18H5zM8 3v18M11 8h5M11 12h4',
   room: 'M4 20v-1a6 6 0 0 1 12 0v1M10 4a3.5 3.5 0 1 0 0 7a3.5 3.5 0 0 0 0-7M16 5a3 3 0 0 1 0 6m2 3q4 1 4 6',
   pause: 'M8 5v14M16 5v14',
@@ -88,6 +113,7 @@ const instructions = [
   ['KeyE', '留箭头', 'E', 'mark'],
   ['Digit1', '凉茶', '1', 'drink'],
   ['Digit2', '电池', '2', 'power'],
+  ['KeyV', '扫描', 'V', 'scanner'],
 ]
 const stats = [
   ['生命', 'hp'],
@@ -97,9 +123,41 @@ const stats = [
 ]
 const choice = (key, text, id = '') =>
   '<button ' + (id ? 'id="' + id + '"' : '') + ' data-shift="' + key + '">' + text + '</button>'
-function label(n, s, m) {
+function label(n, s, m, p, a) {
   if (!n) return ''
   switch (n.type) {
+    case 'station':
+      if (n.hidden && !(s.revealed & (1 << n.index)) && !scanning(s, p))
+        return stationOpen(s, n.to) ? (touch ? '点扫描仪' : '扫描 · V') : ''
+      return n.name + (stationOpen(s, n.to) ? '' : ' · 锁')
+    case 'charger':
+      return '充电'
+    case 'drop':
+      return '拾取' + names[n.index]
+    case 'scope':
+      return s.link === a.seat + 1
+        ? '发送图样'
+        : scanning(s, p) || p.read
+          ? '接通光谱台'
+          : touch
+            ? '点扫描仪'
+            : '扫描 · V'
+    case 'receiver':
+      return '接收器'
+    case 'room':
+      return '敲门 · ' + (301 + n.index)
+    case 'crank':
+      return '移动书架 ' + (n.index ? '乙' : '甲')
+    case 'drum':
+      return '击钟 ' + glyphs[n.index]
+    case 'sluice':
+      return '泄压 · ' + (n.index + 1)
+    case 'beacon':
+      return '点亮站牌'
+    case 'raft':
+      return '登艇'
+    case 'bus':
+      return arrived(s) ? '上车' : '北站'
     case 'seam':
       return '穿过微光'
     case 'locker':
@@ -135,26 +193,37 @@ function signal(s, m, p, a, crew, time, ghost) {
   if (a.hp === 0) return ['hp', Math.max(0, 20 - Math.floor(a.downTime || 0)), '等待救援']
   if (p.waiting)
     return ['room', crew.filter((b) => s.people[b.seat]?.waiting).length + ' / ' + crew.length, '电梯内']
-  if (p.hidden) return
+  if (p.hidden) return p.knock > s.at ? ['threat', Math.ceil(p.knock - s.at), '柜门松动'] : null
   if (s.level === landing) return
   if (s.level === lastFloor) {
     if (s.at - s.born < 11) return ['run', Math.ceil(11 - s.at + s.born), '冲刺']
     if (margin(s, m, a) < 17) return ['threat', '↓', '封路潮']
     return
   }
+  if (s.level === gym && s.done < 3 && whistle(s) > 4.3)
+    return ['threat', whistle(s) < 5.8 ? '…' : 'Ⅱ', '准备停步']
+  if (s.level === dorm && ward(s) > 8 && p.lamp) return ['lamp', '×', '查寝灯']
+  if (s.level === district && nightfall(s) >= 16 && nightfall(s) < 18 && !covered(m, a))
+    return ['lamp', '↓', '快到灯下']
+  if (s.level === district && s.done === 3 && covered(m, a))
+    return ['room', arrived(s) ? '↑' : Math.ceil(14 - busTime(s)), '校巴']
+  if (s.level === canal && (underwater(m, a) || p.air < 99))
+    return ['air', 'O₂ ' + Math.ceil(p.air), '氧气']
   const h = s.hunter
-  if (h.attack && h.victim === a.seat) return ['threat', dir(a, h), '攻击']
+  if (h?.attack && h.victim === a.seat) return ['threat', dir(a, h), '攻击']
   const shock = voltage(s)
   if (shock <= 5) return ['shock', shock ? Math.ceil(shock) : '', isDry(m, a) ? '绝缘' : '放电']
-  if (p.guide > s.at + 6) {
+  if (p.guide > s.at + 6 && s.difficulty === 0) {
     const target = objective(s, m, a)
     const path = route(m, at(m, a), target.i)
     return ['sonar', dir(a, path.length > 1 ? point(m, path[1]) : target), '铃声']
   }
+  if (!h || (s.level === district && nightfall(s) < 18)) return
+  if (s.level === dorm && h.mode === 'shadow' && !scanning(s, p)) return
   if (h.victim === a.seat && h.mode === 'hunt')
     return [s.level === 2 ? 'eye' : 'sound', dir(a, h), '追逐']
   if (distance(a, h) < 9 && h.mode !== 'rest' && h.mode !== 'still')
-    return ['sound', dir(a, h), ['脚步', '水声', '翻页'][s.level]]
+    return ['sound', dir(a, h), ['脚步', '水声', '翻页'][s.level] ?? '脚步']
   if (time < 5) return ['threat', Math.ceil(time), '即将结束']
 }
 
@@ -181,7 +250,8 @@ function sketch(canvas, m, s, a, seen, crew) {
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   for (const n of m.nodes) {
-    if (!seen.has(n.i)) continue
+    if (!seen.has(n.i) || (n.hidden && !(s.revealed & (1 << n.index)) && !scanning(s, s.people[a.seat])))
+      continue
     const icon = {
       seam: '◊',
       locker: '柜',
@@ -191,10 +261,23 @@ function sketch(canvas, m, s, a, seen, crew) {
       valve: '阀',
       supply: '+',
       choice: '门',
+      station: n.line,
+      charger: '电',
+      scope: '光',
+      receiver: '收',
+      room: n.index + 1,
+      crank: '轮',
+      drum: glyphs[n.index],
+      sluice: '闸',
+      beacon: '灯',
+      bus: '站',
+      raft: '艇',
     }[n.type]
     ctx.fillStyle = ['clock', 'file', 'valve'].includes(n.type) && checked(s, n) ? '#89a292' : '#ffe2a1'
     ctx.fillText(icon, (n.i % m.w) + 0.5, Math.floor(n.i / m.w) + 0.56)
   }
+  for (const d of s.drops || []) if (seen.has(at(m, d))) dot(at(m, d), '#ffb851')
+  for (const g of m.barriers || []) if (seen.has(g.i) && g.closed(s)) dot(g.i, '#df915c')
   for (const item of s.marks) {
     ctx.save()
     ctx.translate((item.i % m.w) + 0.5, Math.floor(item.i / m.w) + 0.5)
@@ -215,6 +298,51 @@ function sketch(canvas, m, s, a, seen, crew) {
   ctx.fill()
   ctx.restore()
 }
+// A plug in the lower row reads the signal from one of the upper sockets.
+// Keep the path visible with no hovering, including on a touch screen.
+function cables(leads) {
+  const shade = ['#efbd7e', '#9bdacf', '#c7acff']
+  const paths = leads.map((from, to) => {
+    const start = 50 + from * 100,
+      end = 50 + to * 100
+    const d =
+      'M' +
+      start +
+      ' 6 C ' +
+      start +
+      ' ' +
+      (41 + from * 8) +
+      ' ' +
+      end +
+      ' ' +
+      (5 + from * 8) +
+      ' ' +
+      end +
+      ' 70'
+    const color = shade[from]
+    return `<g stroke="${color}" fill="none" stroke-width="3.6">
+      <path d="${d}" stroke="#101b1b" stroke-width="11"/><path d="${d}"/>
+      <circle cx="${start}" cy="6" r="4"/><circle cx="${end}" cy="70" r="4"/>
+      </g>`
+  })
+  const description = leads.map((from, to) => '输入' + (from + 1) + '接输出' + (to + 1)).join('，')
+  return `<svg viewBox="0 0 300 76" preserveAspectRatio="none" role="img" aria-label="${description}">${paths.join('')}</svg>`
+}
+function sockets(id, values) {
+  const el = $(id)
+  const label = typeof values === 'string' ? values : values.join('  ')
+  if (el.textContent === label) return
+  if (typeof values === 'string') {
+    el.textContent = label
+    return
+  }
+  const parts = values.map((v) => {
+    const slot = document.createElement('span')
+    slot.textContent = v
+    return slot
+  })
+  el.replaceChildren(parts[0], '  ', parts[1], '  ', parts[2])
+}
 export function headsUp(action, control, turn) {
   const style = document.createElement('style')
   style.textContent = css
@@ -228,12 +356,14 @@ export function headsUp(action, control, turn) {
       <span id="shiftStage" class="sReader" role="status"></span>
       <strong id="shiftTime"></strong>
       <div class="sHead">
+        ${controlButton('KeyG', 'bag', '背包 · G', 'shiftBag')}
         ${controlButton('Tab', 'note', '手记 · Tab', 'shiftTab')}
         ${controlButton('KeyP', 'pause', '暂停 · P', 'shiftP')}
         ${controlButton('KeyJ', 'room', '房间 · J', 'shiftRoom')}
         <div id="shiftRadio" hidden>
           ${controlButton('voice', 'off', '开启近讲', 'shiftVoice')}
           <button id="shiftSay" hidden aria-keyshortcuts="T" title="按住说话，松开停止"></button>
+          <button id="shiftFar" hidden aria-label="按住使用对讲机" title="按住 Y · 对讲机"></button>
           <span id="shiftSpeaker" hidden></span>
         </div>
       </div>
@@ -298,22 +428,50 @@ export function headsUp(action, control, turn) {
     pad.firstElementChild.style.transform = ''
     control(0, 0)
   }
-  const mic = $('shiftSay')
-  let finger
-  mic.onpointerdown = (e) => {
-    if (e.button !== 0 || finger !== undefined) return
-    finger = captured(e, mic).id
-    action('KeyT')
+  const mic = $('shiftSay'),
+    far = $('shiftFar')
+  function pushToTalk(button, key) {
+    let finger
+    button.onpointerdown = (e) => {
+      if (e.button !== 0 || finger !== undefined) return
+      finger = captured(e, button).id
+      action('Key' + key)
+    }
+    button.onpointerup =
+      button.onpointercancel =
+      button.onlostpointercapture =
+        (e) => {
+          if (finger !== e.pointerId) return
+          finger = undefined
+          action('release' + key)
+        }
+    button.oncontextmenu = (e) => e.preventDefault()
   }
-  mic.onpointerup =
-    mic.onpointercancel =
-    mic.onlostpointercapture =
-      (e) => {
-        if (finger !== e.pointerId) return
-        finger = undefined
-        action('releaseT')
-      }
-  mic.oncontextmenu = (e) => e.preventDefault()
+  pushToTalk(mic, 'T')
+  pushToTalk(far, 'Y')
+  function walkie() {
+    open(
+      'walkie',
+      `<article><small>仅本局　/　耗电</small><h2>远距对讲</h2>
+      <p>按住 ${touch ? '对讲键' : 'Y'} 才发送到本层所有同样开启对讲的直连队友。松开即停。近讲仍有距离限制。</p>
+      <p>说话会引来追逐者。游戏不录音。背包可关闭。</p>
+      <div class="sMenu">${choice('tuned', '同意并开启对讲', 'sTune')}${choice('close', '只用近讲')}</div></article>`,
+    )
+  }
+  function bag(s, map, p, a, online, talk) {
+    const d = offered(s, map, a)
+    open(
+      'bag',
+      `<article><div class="sStrip"><small>物资　 /　 ⚡ ${Math.ceil(p.power)}%</small>${choice('close', '×')}</div>
+      <div class="sMenu sGears">
+        ${choice('KeyV', touch ? '扫描' : '扫描　·　V')}
+        ${goods.map((g, i) => choice('Digit' + (i + 1), i + 1 + '　放下' + names[i] + '　× ' + p[g])).join('')}
+        ${d ? choice('take', '拾取' + names[d.index], 'sPick') : ''}
+        ${online ? choice('tune', !talk.enabled ? '语音　·　关闭' : talk.tuned ? '关闭远距对讲' : '启用远距对讲', 'sRadioKit') : ''}
+        ${choice('Tab', '手记　↗')}
+      </div></article>`,
+    )
+  }
   function consent() {
     open(
       'voice',
@@ -336,12 +494,17 @@ export function headsUp(action, control, turn) {
       button.innerHTML = icon(radio.enabled ? 'mic' : 'off')
     }
     mic.hidden = !radio.enabled
+    far.hidden = !radio.tuned
+    if (radio.tuned) {
+      words('shiftFar', (touch ? '对讲 ' : 'Y　') + radio.count())
+      far.classList.toggle('on', radio.transmitting)
+    }
     const speakers = radio.speakers()
     $('shiftSpeaker').hidden = !speakers
     if (speakers) words('shiftSpeaker', speakers)
     if (radio.enabled) {
       words('shiftSay', radio.label(touch))
-      mic.classList.toggle('on', radio.pressed)
+      mic.classList.toggle('on', radio.pressed && !radio.transmitting)
     }
   }
   root.onclick = (e) => {
@@ -395,7 +558,7 @@ export function headsUp(action, control, turn) {
       ${cleared ? choice('practice', '分层练习　·　' + cleared + ' / ' + itinerary.length, 'shiftPractice') : ''}
       ${onlineAvailable ? choice('online', '好友联机　·　1–6 人', 'shiftOnline') : ''}
       ${choice('exit', '返回校园', 'shiftBack')}</div>
-      <small>${touch ? '点手掌互动　·　书本查看手记' : 'R 互动　·　Tab 手记'}　/　20 分钟${record.endings ? '　·　结局 ' + (record.endings === 3 ? 2 : 1) + '/2' : ''}</small>
+      <small>${touch ? '点手掌互动　·　书本查看手记' : 'R 互动　·　Tab 手记'}　/　20 分钟${record.endings ? '　·　结局 ' + [1, 2, 4, 8].filter((i) => record.endings & i).length + '/4' : ''}</small>
       </article>`,
     )
     setDifficulty(record.difficulty)
@@ -405,7 +568,7 @@ export function headsUp(action, control, turn) {
       'practice',
       '<article><small>重访已完成的区域</small><h2>分层练习</h2><p>使用新布局，练习不影响整局存档。</p><div class="sMenu">' +
         itinerary
-          .slice(0, record.unlocked)
+          .filter((i) => record.cleared & (1 << i))
           .map((i) => choice('practice' + i, locations[i].number + '　' + locations[i].title))
           .join('') +
         choice('home', '返回') +
@@ -413,20 +576,18 @@ export function headsUp(action, control, turn) {
     )
   }
   function result(s, won, why, practice) {
-    const together = s.archive === 7
-    const desc = practice ? '练习完成' : together ? '多出的一张票' : '末班车'
-    const copy = practice
-      ? '路线已走通。'
-      : together
-        ? '司机接过校卡，多撕了一张票。后排的空座上传来一声「何迟，到！」'
-        : '车门合上了。司机问你有没有捡到一张校卡，后视镜里还有一张空座。'
+    const result = ending(s)
+    const escaped = won && !practice
+    const desc = practice ? '练习完成' : result.title
+    const copy = practice ? '路线已走通。' : result.copy
     open(
       'result',
-      `<article class="sCover"><div class="sSub">东 校 异 闻 录　/　${mmss(s.at)}　 ·　${locations[s.level].title}</div>
+      `${escaped ? '<div class="sDeparture"><canvas width="1120" height="540" aria-hidden="true"></canvas></div>' : ''}<article class="sCover"><div class="sSub">东 校 异 闻 录　/　${mmss(s.at)}　 ·　${locations[s.level].title}</div>
       <h2>${won ? desc : '仍在错层'}</h2><p>${won ? copy : why + '。' + locations[s.level].rule}</p>
       <div class="sMenu">${!won || practice ? choice('retry', practice ? '重试本层' : s.difficulty === 2 ? '从公教楼重新开始' : '从本层入口重试', 'shiftRetry') : ''}
         ${choice('home', '回到档案')}${choice('exit', '返回校园')}</div></article>`,
     )
+    if (escaped) departure(layer.querySelector('.sDeparture canvas').getContext('2d'), result.id, 1)
   }
 
   function guide(s, m, online, practice) {
@@ -445,9 +606,9 @@ export function headsUp(action, control, turn) {
       <details><summary>线索</summary><p id="shiftTask"></p><p>${loc.rule}</p><small id="sEvidence"></small></details>
       <details><summary>操作</summary>
       <p>${touch ? '拖动转身。点手掌调查、躲藏或救人。跑、蹲再点一次取消。' : 'WASD 移动，拖动转身。R 调查、躲藏或救人。Shift 冲刺，X 蹲行。'}</p>
-      <p>听铃会指路，也会暴露位置。掷铃引开追逐者。粉笔留箭头，再用一次擦除。凉茶恢复清醒和生命。</p>
-      ${online ? '<p>只有双方开启近讲且直连，才能按住说话。说话会暴露位置。</p>' : ''}</details>
-      ${online ? choice('KeyJ', '房间') : choice('home', practice ? '退出练习' : s.difficulty === 2 ? '放弃本局' : '返回档案')}</section></div>
+      <p>听铃辨方向，会暴露位置。初探有箭头。扫描显影。背包可放下物资，靠近按 R 拾取。</p>
+      ${online ? (touch ? '<p>点麦克风同意近讲，按住说话。在背包另开对讲机可远距通话。</p>' : '<p>直连队友同意后，T 近讲。背包另开对讲机，按住 Y 远距通话。</p>') : ''}</details>
+      ${choice('KeyG', touch ? '背包' : '背包 · G')}${online ? choice('KeyJ', '房间') : choice('home', practice ? '退出练习' : s.difficulty === 2 ? '放弃本局' : '返回档案')}</section></div>
     </article>`,
     )
   }
@@ -462,7 +623,20 @@ export function headsUp(action, control, turn) {
         '</div></article>',
     )
   }
-  function examine(s, m, n, round) {
+  function examine(s, m, n, round, p) {
+    if (n.type === 'receiver') {
+      puzzle = { node: n, kind: n.type, input: '', owner: p.read }
+      open(
+        'puzzle',
+        `<article class="keypad">
+      <div class="sStrip"><small>接收器　↓</small>${p.read ? '<button id="sCapture" aria-pressed="false" data-shift="KeyM">扫描记录' + (touch ? '' : ' · M') + '</button>' : ''}<button data-shift="close" aria-label="离开">×</button></div>
+      <div class="sGlass sCircuit"><div id="sBand"></div>${cables(m.leads)}<strong id="sAnswer" aria-live="polite"></strong></div>
+      <div id="shiftGlyphs">${glyphs.map((g, i) => choice('Digit' + (i + 1), g + '<small>' + (i + 1) + '</small>')).join('')}</div>
+      <div class="sStrip"><small id="sClock"></small>${choice('clear', '重置')}${choice('Enter', '确认')}</div></article>`,
+      )
+      input('clear')
+      return
+    }
     const valve = n.type === 'valve'
     puzzle = { node: n, round, input: '', kind: n.type, angles: [] }
     const surface = valve
@@ -506,6 +680,24 @@ export function headsUp(action, control, turn) {
     const { node, round, kind } = puzzle
     const key = /^(Digit|Numpad)\d$/.test(code) ? Number(code.at(-1)) : -1
     if (code === 'clear') puzzle.input = ''
+    if (kind === 'receiver') {
+      if (code === 'KeyM' && puzzle.owner) {
+        puzzle.recall = !puzzle.recall
+        $('sCapture').setAttribute('aria-pressed', String(puzzle.recall))
+        return
+      }
+      if (key >= 1 && key <= 4 && puzzle.input.length < 3) puzzle.input += key - 1
+      if (code === 'Backspace') puzzle.input = puzzle.input.slice(0, -1)
+      sockets(
+        'sAnswer',
+        puzzle.input
+          .padEnd(3, '-')
+          .split('')
+          .map((i) => glyphs[i] ?? '–'),
+      )
+      if (code === 'Enter' && puzzle.input.length === 3) return { id: node.id, answer: puzzle.input }
+      return
+    }
     if (kind === 'valve') {
       if (key > 0 && key < 4 && puzzle.input.length < 36) puzzle.input += key - 1
       const result = pump(round, node.index, puzzle.input)
@@ -547,6 +739,7 @@ export function headsUp(action, control, turn) {
       }
     }
     const readings = [a.hp, p.air, p.focus, p.power]
+    const airLabel = l === canal ? '氧气' : stats[1][0]
     const suffix = [
       p.lamp ? '开' : '',
       p.guide > s.at ? Math.ceil(p.guide - s.at) : '',
@@ -554,11 +747,34 @@ export function headsUp(action, control, turn) {
       '',
       p.bottles,
       p.cells,
+      scanning(s, p) ? Math.ceil(p.scan - s.at) : '',
     ]
     if (panel === 'guide') {
       words('sWatch', mmss(Math.ceil(remaining)))
-      words('sReadings', stats.map(([name], i) => name + ' ' + Math.ceil(readings[i])).join('　'))
-      words('shiftTask', l < lastFloor && unlocked(s, m) ? '电梯已通电' : locations[l].task)
+      words(
+        'sReadings',
+        stats.map(([name], i) => (i === 1 ? airLabel : name) + ' ' + Math.ceil(readings[i])).join('　'),
+      )
+      words(
+        'shiftTask',
+        l === hub
+          ? s.pass
+            ? seals(s) === 3
+              ? '检修口 Ⅱ、Ⅲ 都可扫描'
+              : seals(s) === 2
+                ? '扫描检修口 Ⅱ'
+                : '东隧道已开。多盖一枚章，扫描检修墙。'
+            : s.stamps
+              ? '筱园书库已开'
+              : locations[hub].task
+          : l === 0
+            ? m.times
+            : l === gym
+              ? signCode(m.rhythm)
+              : [1, 2, lab, dorm, stacks].includes(l) && unlocked(s, m)
+                ? '电梯已通电'
+                : locations[l].task,
+      )
       for (const [i, label] of suffix.entries()) {
         const el = $('sPack').children[i].lastElementChild
         if (el.textContent !== String(label)) el.textContent = label
@@ -567,15 +783,28 @@ export function headsUp(action, control, turn) {
       const files =
         l === 2
           ? digits(m, s)
-          : l === 0
-            ? m.tasks.filter((n) => n.minute === 17 && checked(s, n)).length + ' / 2'
-            : l === lastFloor
-              ? ''
-              : (l === landing ? s.done : count(s)) + ' / 2'
+          : l === landing
+            ? s.done + ' / ' + mirrorSteps
+            : l === gym
+              ? s.done + ' / 3'
+              : l === dorm
+                ? s.done + ' / 2'
+                : l === lab
+                  ? p.read || s.sent > s.at
+                    ? signCode(m.spectrum)
+                    : '○ ○ ○'
+                  : l === hub || l === lastFloor
+                    ? ''
+                    : count(s) + ' / 2'
       const evidence = ['校卡', '背面', '座位号'].map(
         (name, i) => ((s.archive >> i) & 1 ? '✓ ' : '○ ') + name,
       )
-      words('shiftClues', (files ? files + '\n' : '') + evidence.join('　'))
+      const pass =
+        routes
+          .slice(0, 3)
+          .map((r) => (s.stamps & r.bit ? '● ' : '○ ') + r.line)
+          .join('　') + (s.pass ? '　✓ 证' : '')
+      words('shiftClues', (files ? files + '\n' : '') + (l === 0 ? evidence.join('　') : pass))
       words(
         'sEvidence',
         ['校卡上写着何迟。', '背面有一行字，车上少算了一人。', '末班车的空座号与校卡相同。']
@@ -605,7 +834,22 @@ export function headsUp(action, control, turn) {
     }
     if (panel === 'puzzle') {
       words('sClock', mmss(Math.ceil(remaining)))
-      const solved = puzzle.kind === 'gate' ? s.decoded : checked(s, puzzle.node)
+      if (puzzle.kind === 'receiver') {
+        sockets(
+          'sBand',
+          !s.link
+            ? '×　断电'
+            : puzzle.recall || s.sent > s.at
+              ? m.spectrum.map((i) => glyphs[i])
+              : '◉　连通',
+        )
+      }
+      const solved =
+        puzzle.kind === 'gate'
+          ? s.decoded
+          : puzzle.kind === 'receiver'
+            ? s.done
+            : checked(s, puzzle.node)
       if (solved) say(puzzle.kind === 'gate' ? '已开锁' : '已校准', t)
       if (solved || ghost || !a.hp || paused || (p.hurt && p.hurt > s.at - 0.35)) open('')
     }
@@ -616,10 +860,12 @@ export function headsUp(action, control, turn) {
       : p.hidden
         ? '出柜'
         : p.waiting
-          ? '离开电梯'
+          ? l === hub
+            ? '取消选站'
+            : '离开电梯'
           : friend && a.kits
             ? '扶起 ' + friend.name
-            : label(node, s, m)
+            : label(node, s, m, p, a)
     const action = $('shiftUse')
     action.hidden = !use || (!a.hp && !ghost)
     const target = friend && a.kits ? friend : node
@@ -629,12 +875,17 @@ export function headsUp(action, control, turn) {
     $('shiftTime').hidden = remaining > 60
     words('shiftTime', mmss(Math.ceil(remaining)))
     $('shiftRoom').hidden = !online
+    $('shiftBag').hidden = !!ghost || !a.hp || !!p.hidden || p.waiting
+    root.classList.toggle('sScan', scanning(s, p) && !p.waiting && !p.hidden)
+    root.classList.toggle('sWet', underwater(m, a))
     $('shiftP').hidden = online && !a.host
     root.classList.toggle(
       'sRisk',
       !p.waiting &&
         !p.hidden &&
         ((!!s.hunter?.attack && s.hunter.victim === a.seat) ||
+          s.fault > s.at ||
+          (l === dorm && ward(s) >= 10 && p.lamp) ||
           (p.hurt > 0 && s.at - p.hurt < 0.8) ||
           (voltage(s) === 0 && !isDry(m, a)) ||
           (l === lastFloor && s.at - s.born > 11 && margin(s, m, a) < 10)),
@@ -664,7 +915,12 @@ export function headsUp(action, control, turn) {
     ]
     readings.forEach((v, i) => {
       const bar = $('sBar' + i)
-      bar.parentNode.parentNode.hidden = (quiet && i > 0) || !show[i]
+      const meter = bar.parentElement.parentElement
+      meter.hidden = (quiet && i > 0) || !show[i]
+      if (i === 1 && meter.title !== airLabel) {
+        meter.title = airLabel
+        meter.firstElementChild.textContent = airLabel
+      }
       const percent = Math.ceil(v)
       if ($('sVal' + i).textContent === String(percent)) return
       bar.style.width = percent + '%'
@@ -673,7 +929,7 @@ export function headsUp(action, control, turn) {
     })
     const tray = $('shiftItems'),
       items = tray.children
-    const next = [p.taken, p.lamp, p.guide, p.bells, p.bottles, p.cells, s.markVersion].join('/')
+    const next = [p.taken, p.lamp, p.guide, p.bells, p.bottles, p.cells, s.markVersion, p.scan].join('/')
     if (gear !== next) {
       if (gear) gearUntil = t + 1.8
       gear = next
@@ -684,6 +940,7 @@ export function headsUp(action, control, turn) {
       if (items[i].lastChild.textContent !== label) items[i].lastChild.textContent = label
     }
     items[0].classList.toggle('on', p.lamp)
+    items[6].classList.toggle('on', scanning(s, p))
   }
   return {
     root,
@@ -700,6 +957,8 @@ export function headsUp(action, control, turn) {
     input,
     draw,
     consent,
+    walkie,
+    bag,
     talk,
     get panel() {
       return panel

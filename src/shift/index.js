@@ -1,5 +1,18 @@
 import { $ } from '../engine.js'
-import { layout, spawn, point, move, distance, lastFloor, itinerary, locations } from './layout.js'
+import { ending, offered } from './operations.js'
+import {
+  layout,
+  spawn,
+  point,
+  move,
+  distance,
+  lastFloor,
+  itinerary,
+  locations,
+  field,
+  hub,
+  floorHint,
+} from './layout.js'
 import {
   advance,
   difficulties,
@@ -48,7 +61,7 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
     crouch = false,
     playing = false
   const sound = acoustics(audio)
-  let record = { unlocked: 0, difficulty: 1 }
+  let record = { unlocked: 0, cleared: 0, difficulty: 1 }
   try {
     const stored = JSON.parse(localStorage.getItem(slot))
     if (
@@ -58,6 +71,10 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
       stored.unlocked <= itinerary.length
     ) {
       record = stored
+      record.cleared = Number.isInteger(record.cleared)
+        ? record.cleared & 4095
+        : itinerary.slice(0, Math.min(5, record.unlocked)).reduce((n, i) => n | (1 << i), 0)
+      record.unlocked = itinerary.filter((i) => record.cleared & (1 << i)).length
       record.difficulty = difficultyIndex(stored.difficulty)
       const s = stored.save
       if (
@@ -153,12 +170,13 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
     pending = null
     const seat = me?.seat ?? 0
     const m = layout(round, level)
-    const incoming = restore && person(seat, restore, m)
-    const position = incoming?.present ? incoming : spawn(m, seat)
+    const incoming = restore && person(seat, restore, field(m, state))
+    const position = incoming?.present ? incoming : spawn(m, seat, state)
     hero = {
       ...position,
       seat,
       name: me?.name || '你',
+      look: me?.pose?.[6] || 0,
       present: true,
       hp: hero?.hp ?? 100,
       kits: hero?.kits ?? 1,
@@ -166,11 +184,11 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
       pitch: -0.06,
     }
     state.people[seat] ??= belongings()
-    if (m !== map || !world) {
+    if (m !== (map?.base ?? map) || !world) {
       world?.dispose()
-      map = m
       world = buildWorld(round, m, online)
     }
+    map = field(m, state)
     ui.reset()
     if (state.lap && !restore) sound.chime(state.mistake)
     playing = true
@@ -197,6 +215,9 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
       round,
       level,
       archive,
+      stamps: state.stamps,
+      pass: state.pass,
+      revealed: state.revealed,
       elapsed,
       difficulty,
       hp: hero.hp,
@@ -219,9 +240,16 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
     )
     clock = data.elapsed || 0
     if (difficulty === 0 && !drill)
-      clock = Math.min(clock, maxTime - [720, 540, 300, 90, 360][data.level])
+      clock = Math.min(clock, maxTime - ([840, 600, 330, 90, 430, 720][data.level] ?? 480))
     state = newShift(round, data.level, clock, null, difficulty)
     state.archive = (data.archive || 0) & 7
+    state.stamps = (data.stamps ?? ([2, 3].includes(data.level) ? 1 : 0)) & 7
+    state.pass = data.pass === true
+    state.revealed = (data.revealed || 0) & 96
+    if (drill && data.level === hub) {
+      state.stamps = 7
+      state.pass = true
+    }
     hero = undefined
     station(state.level)
     // Persist carry-in resources, never positions, pending actions or attacks.
@@ -236,7 +264,8 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
   }
   function unlocked(level) {
     if (practice || me?.ghost) return
-    record.unlocked = Math.max(record.unlocked, itinerary.indexOf(level) + 1)
+    record.cleared |= 1 << level
+    record.unlocked = itinerary.filter((i) => record.cleared & (1 << i)).length
     save()
   }
   function result(won) {
@@ -244,7 +273,7 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
     if (won) {
       if (!practice) {
         if (state.difficulty !== 2) delete record.save
-        record.endings = (record.endings || 0) | (state.archive === 7 ? 2 : 1)
+        record.endings = (record.endings || 0) | ending(state).id
         unlocked(state.level)
       }
       sound.chime()
@@ -254,7 +283,7 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
     playing = false
     const why =
       clock >= maxTime
-        ? '四点的末班车已经离开'
+        ? '零点站已经封闭'
         : '你倒在了' +
           locations[state.level].title +
           '，最后一次受伤来自' +
@@ -272,6 +301,7 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
     const old = state
     const lap = state.lap
     state = advance(state, round, [hero], clock, cmd)
+    if (old.level === state.level) map = field(map, state)
     if (hero.escaped) return result(true)
     if (hero.hp <= 0 || clock >= maxTime) return result(false)
     if (old.level !== state.level) {
@@ -315,6 +345,7 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
     me = user
     const previous = state
     state = m.night
+    if (previous.level === state.level) map = field(map, state)
     clock = m.elapsed / 1000
     if (previous.level !== state.level || previous.lap !== state.lap) {
       if (previous.level !== state.level) unlocked(previous.level)
@@ -344,8 +375,8 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
   function finish(escaped, outcome) {
     if (finished) return
     if (escaped) {
-      record.endings = (record.endings || 0) | (outcome.archive === 7 ? 2 : 1)
-      unlocked(lastFloor)
+      record.endings = (record.endings || 0) | ending(outcome).id
+      unlocked(outcome.level)
     }
     talk.disable()
     finished = true
@@ -364,7 +395,7 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
   }
 
   function action(k) {
-    if (k === 'releaseT') return talk.drop()
+    if (k === 'releaseT' || k === 'releaseY') return talk.drop()
     if (!active || finished || team()?.showing) return
     unlock()
     if (online && k === 'KeyJ') {
@@ -388,7 +419,11 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
           practice,
         )
       if (k === 'practice') return ui.practice(record)
-      if (/^practice[0-4]$/.test(k)) return solo({ level: Number(k.at(-1)), round: seed() }, true)
+      if (/^practice\d{1,2}$/.test(k)) {
+        const level = Number(k.slice(8))
+        if (itinerary.includes(level) && record.cleared & (1 << level))
+          return solo({ level, round: seed() }, true)
+      }
       if (k === 'online') {
         reset()
         team().open()
@@ -420,7 +455,22 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
         panel()
         return talk.enable()
       }
+      if (k === 'tune' && ui.panel === 'bag') {
+        if (talk.tuned) {
+          panel()
+          talk.tune(false)
+          return ui.say('对讲机已关', clock)
+        }
+        if (!talk.enabled) return ui.consent()
+        return ui.walkie()
+      }
+      if (k === 'tuned' && ui.panel === 'walkie' && talk.enabled) {
+        panel()
+        talk.tune(true)
+        return
+      }
       if (k === 'KeyT' && !ui.panel) return talk.press()
+      if (k === 'KeyY' && !ui.panel) return talk.press(true)
     }
     if (k === 'Escape' || k === 'KeyP') {
       if (ui.panel) return panel()
@@ -438,6 +488,30 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
       }
       return
     }
+    if (!me?.ghost && hero.hp) {
+      if (k === 'KeyG' && (!ui.panel || ui.panel === 'guide' || ui.panel === 'bag')) {
+        if (ui.panel === 'bag') return panel()
+        releaseControls()
+        return ui.bag(state, map, state.people[hero.seat], hero, online, talk)
+      }
+      if (ui.panel === 'bag') {
+        const item = /^(Digit|Numpad)[123]$/.test(k) ? +k.at(-1) - 1 : -1
+        if (item !== -1) {
+          panel()
+          return send('drop', item)
+        }
+        if (k === 'take') {
+          const d = offered(state, map, hero)
+          panel()
+          if (d) send('take', d.id)
+          return
+        }
+        if (k === 'KeyV') {
+          panel()
+          return send('scan')
+        }
+      }
+    }
     if (k === 'Tab' || k === 'KeyM') return panel(ui.panel === 'guide' ? '' : 'guide')
     if (ui.panel || !hero.hp || me?.ghost) {
       if (me?.ghost && k === 'KeyR') watch++
@@ -450,6 +524,7 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
     }
     const kind = {
       KeyB: 'rescue',
+      KeyV: 'scan',
       KeyE: 'mark',
       KeyQ: 'guide',
       KeyC: 'ring',
@@ -465,10 +540,11 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
       if (!n) return ui.say('够不到', clock, 1)
       if (
         n.type === 'valve' ||
+        n.type === 'receiver' ||
         (n.type === 'gate' && state.level === 2 && !state.decoded && state.done === 7)
       ) {
         releaseControls()
-        return ui.examine(state, map, n, round)
+        return ui.examine(state, map, n, round, p)
       }
     }
     send('use', { id: n?.id, lap: state.lap })
@@ -496,7 +572,7 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
   )
   window.addEventListener('keyup', (e) => {
     if (active) keys[e.code] = false
-    if (e.code === 'KeyT') talk.drop()
+    if (e.code === 'KeyT' || e.code === 'KeyY') talk.drop()
   })
   window.addEventListener('pagehide', talk.disable)
   window.addEventListener('blur', () => {
@@ -535,7 +611,7 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
   }
   function frame(dt) {
     if (finished || pause) return
-    const live = playing && (online || !['guide', 'pause'].includes(ui.panel))
+    const live = playing && (online || !['guide', 'pause', 'bag'].includes(ui.panel))
     if (live) {
       if (online) {
         players()
@@ -577,7 +653,7 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
       round3(hero.yaw),
       round3(hero.speed),
       0,
-      state.level + 1,
+      floorHint(state.level),
     ],
     command: () => pending,
     receive: talk.receive,

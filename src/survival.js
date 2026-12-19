@@ -154,7 +154,7 @@ export function survival({
     $('nightTitle').textContent = entering ? '东校异闻录　·　错层' : '东校异闻录　·　凌晨两点的东校'
     if (!active && !signed)
       $('nightInfo').textContent = entering
-        ? '1～6 人 · 第一人称合作逃生。听脚步，找错层，赶上末班车。'
+        ? '1～6 人 · 20 分钟。分头探索，在零点站换乘。'
         : '1～6 人 · 在凌晨两点的东校调查三处异象。'
     $('modePicker').hidden = $('modeHelp').hidden = active
     $('nightCard').hidden = !showNight

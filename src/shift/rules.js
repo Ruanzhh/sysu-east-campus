@@ -2,6 +2,16 @@ import {
   at,
   tile,
   landing,
+  field,
+  mirrorSteps,
+  hub,
+  floorHint,
+  lab,
+  dorm,
+  stacks,
+  gym,
+  canal,
+  district,
   nextFloor,
   reflection,
   visible,
@@ -16,9 +26,23 @@ import {
   randomFor,
   flood,
   nearer,
+  move,
   space,
   reach,
 } from './layout.js'
+
+import {
+  aimed,
+  powered,
+  exitDoor,
+  equipment,
+  station,
+  handoff,
+  covered,
+  underwater,
+  offered,
+} from './operations.js'
+import { ward, nightfall, whistle } from './wings.js'
 
 export const maxTime = 1200
 // Difficulty never changes a puzzle answer or the geometry of an escape.
@@ -55,9 +79,11 @@ export const checked = (s, n) => !!(s.done & bit(n))
 export const count = (s) => [1, 2, 4, 8].filter((k) => s.done & k).length
 export function unlocked(s, map) {
   if (s.level === landing) return false
-  if (s.level === 0) return map.tasks.every((n) => n.minute !== 17 || checked(s, n))
-  if (s.level === 1) return s.done === 3
-  return s.level === 3 || s.decoded
+  if (s.level === 0) return count(s) === 2
+  if (s.level === lab) return !!s.done
+  if (s.level === dorm) return s.done === 2
+  if ([gym, stacks, canal, district, 1].includes(s.level)) return s.done === 3
+  return s.level === lastFloor || s.decoded
 }
 export function voltage(s) {
   if (s.level !== 1 || s.done === 3) return Infinity
@@ -83,7 +109,7 @@ export function pump(round, index, steps) {
 }
 export function person(seat, pose, map, hp = 100, kits = 1) {
   const [x, z, yaw, speed, ride, level] = pose
-  const present = !ride && level === map.level + 1 && space(map, x, z, 0.56)
+  const present = !ride && level === floorHint(map.level) && space(map, x, z, 0.56)
   return { seat, hp, kits, present, ...(present ? { x, z, yaw, speed } : spawn(map, seat)) }
 }
 export function walkingSpeed(who, sprint, crouched, level) {
@@ -98,6 +124,7 @@ export function belongings(previous = {}) {
     power: Math.min(100, (previous.power ?? 80) + 20),
     focus: Math.min(100, (previous.focus ?? 80) + 20),
     air: 100,
+    scan: 0,
     bottles: previous.bottles ?? 1,
     cells: previous.cells ?? 1,
     bells: Math.max(1, previous.bells ?? 1),
@@ -123,13 +150,17 @@ export function newShift(round, level = 0, seconds = 0, previous, difficulty = p
     escaped: 0,
     lap: 0,
     archive: previous?.archive ?? 0,
+    stamps: previous?.stamps ?? 0,
+    pass: previous?.pass ?? false,
+    revealed: previous?.revealed ?? 0,
+    ...(level === stacks ? { turns: [0, 0] } : {}),
     born: seconds,
     at: seconds,
     people: {},
     marks: [],
     decoded: false,
     hunter:
-      level === lastFloor || level === landing
+      m.hunter === undefined
         ? null
         : {
             ...point(m, m.hunter),
@@ -151,20 +182,25 @@ export function nearbyFriend(map, actors, a) {
     (b) => b.seat !== a.seat && b.hp === 0 && b.present && distance(a, b) < reach && visible(map, a, b),
   )
 }
-export const usable = (s, p, n) =>
-  n.type === 'supply'
-    ? !(p.taken & (1 << n.id))
-    : n.type === 'locker' ||
-      n.type === 'choice' ||
-      n.type === 'gate' ||
-      n.type === 'seam' ||
-      !checked(s, n)
-export const interactable = (s, map, p, a) => near(map, a, (n) => usable(s, p, n))
+export function usable(s, p, n) {
+  if (n.type === 'supply') return !(p.taken & (1 << n.id))
+  if (n.type === 'room') return s.done < 2
+  if (n.type === 'drum') return s.done < 3
+  if (n.type === 'scope' || n.type === 'receiver') return !s.done
+  if (n.type === 'clock' && count(s) === 2) return false
+  if (['clock', 'file', 'valve', 'sluice', 'beacon'].includes(n.type)) return !checked(s, n)
+  return true
+}
+export const interactable = (s, map, p, a) => near(map, a, (n) => usable(s, p, n)) ?? offered(s, map, a)
 export function objective(s, m, a) {
   if (s.level === landing) return m.exit
+  const focus = aimed(m, s, a)
+  if (focus) return focus
   if (s.level === lastFloor || unlocked(s, m) || (s.level === 2 && s.done === 7)) return m.exit
   const d = flood(m, at(m, a))
-  return m.tasks.filter((n) => !checked(s, n)).sort((u, v) => d[u.i] - d[v.i])[0] ?? m.exit
+  return (
+    m.tasks.filter((n) => d[n.i] >= 0 && usable(s, {}, n)).sort((u, v) => d[u.i] - d[v.i])[0] ?? m.exit
+  )
 }
 
 function noise(s, m, position, duration, error = false) {
@@ -175,9 +211,11 @@ function handle(s, m, round, actors, a, p, type, arg) {
     if (type !== 'use') return p.waiting ? '请先离开电梯' : '请先出柜'
     if (p.waiting) {
       p.waiting = false
+      delete p.board
       return ''
     }
     p.hidden = 0
+    p.knock = 0
     return ''
   }
   if (type === 'use' || type === 'rescue') {
@@ -191,6 +229,8 @@ function handle(s, m, round, actors, a, p, type, arg) {
     }
     if (type === 'rescue') return a.kits ? '靠近倒地队友再救援' : '急救包已用完'
   }
+  const change = equipment(s, m, p, a, type, arg)
+  if (change !== undefined) return change
   if (s.level === landing && type !== 'use') return ''
   if (s.level === lastFloor && type !== 'use') return ''
   if (type === 'lamp') {
@@ -252,11 +292,15 @@ function handle(s, m, round, actors, a, p, type, arg) {
   const node = interactable(s, m, p, a)
   if (!node) return '距离太远'
   if (arg?.id !== node.id) return '目标已变化'
+  if (node.type === 'drop') return equipment(s, m, p, a, 'take', node.id)
+  const outcome = station(s, m, actors, a, p, node, arg)
+  if (outcome !== undefined) return outcome
   if (node.type === 'choice') {
     if (arg.lap !== s.lap) return '连廊已经变化'
-    const correct = reflection(round, s.lap).right === node.index
+    const correct = reflection(round, s.done).right === node.index
     s.lap++
-    if (correct) s.done++
+    s.done = correct ? s.done + 1 : 0
+    if (!correct) s.fault = s.at + 1.5
     s.mistake = !correct
     return ''
   }
@@ -269,7 +313,16 @@ function handle(s, m, round, actors, a, p, type, arg) {
   }
   if (node.type === 'locker') {
     if (actors.some((b) => b.hp > 0 && s.people[b.seat].hidden === node.id + 1)) return '柜里已有一个人'
+    const repeated = p.lastLocker === node.id && p.lastHide + 55 > s.at
+    const h = s.hunter
+    const tracked = h && h.victim === a.seat && distance(h, a) < 10 && visible(m, h, a)
     p.hidden = node.id + 1
+    p.lastLocker = node.id
+    p.lastHide = s.at
+    if (h && (repeated || tracked)) {
+      h.inspect = { ...point(m, node.i), seat: a.seat, locker: p.hidden, until: s.at + 19 }
+      h.next = 0
+    }
     p.lamp = false
     return ''
   }
@@ -302,10 +355,13 @@ function handle(s, m, round, actors, a, p, type, arg) {
   }
   if (node.type === 'valve' && !pump(round, node.index, arg.answer)?.every((v) => v === 0))
     return '阀盘尚未全部向上'
-  s.done |= bit(node)
-  const wrong = node.type === 'clock' && node.minute !== 17
+  const wrong = node.type === 'clock' && node.minute !== m.bells[count(s)]
+  if (!wrong) s.done |= bit(node)
   noise(s, m, a, 4.5, wrong)
   if (wrong) {
+    s.done = 0
+    s.rejected = node.id
+    s.fault = s.at + 2
     p.focus = Math.max(0, p.focus - 10)
     return ''
   }
@@ -338,6 +394,17 @@ function pursue(s, map, actors, dt) {
   const candidates = actors.filter(
     (a) => a.hp && a.present && !s.people[a.seat].hidden && !s.people[a.seat].waiting,
   )
+  // The night patrol leaves the lit platforms alone. The gym punishes
+  // movement during its red interval, not the act of waiting for the whistle.
+  if (
+    (s.level === district && nightfall(s) < 18) ||
+    (s.level === gym && (whistle(s) < 5.8 || s.done === 3))
+  ) {
+    h.mode = 'still'
+    h.attack = 0
+    h.victim = -1
+    return
+  }
   let soundPath
   for (const a of candidates) {
     const p = s.people[a.seat],
@@ -347,9 +414,17 @@ function pursue(s, map, actors, dt) {
     let detected = sight && d < (s.level === 1 && !p.lamp ? 1.38 : 1.8)
     const steps = s.level !== 0 ? 0 : Math.abs(a.speed) > 4 ? 26 : Math.abs(a.speed) > 2 ? 4.1 : 0
     const radius = p.speech > t ? Math.max(steps, 18) : steps
-    if (d < radius && (sight || (soundPath ??= flood(map, i))[at(map, a)] * tile <= radius))
-      detected = true
+    if (d < radius) {
+      const hops = sight ? 0 : (soundPath ??= flood(map, i))[at(map, a)]
+      if (hops >= 0 && hops * tile <= radius) detected = true
+    }
     if (sight && (s.level === 2 || (s.level === 1 && p.lamp))) detected = true
+    if (s.level === dorm) {
+      if (sight && p.lamp && lookedAt(a, h) && d < 12) watched = true
+      detected = (sight && d < 14) || detected
+    }
+    if (s.level === district) detected = !covered(map, a)
+    if (s.level === gym) detected = p.foul > t
     if (detected && d < best) {
       best = d
       victim = a
@@ -357,10 +432,50 @@ function pursue(s, map, actors, dt) {
   }
   // A returned gaze arrests the third hunter even while a teammate works the lock.
   if (watched) {
+    if (s.level === dorm) {
+      h.yaw = rounding(heading(h, actors.find((a) => a.hp && a.present && s.people[a.seat].lamp) ?? h))
+      const away = map.links[i]
+        .map((j) => point(map, j))
+        .sort(
+          (a, b) =>
+            Math.min(...candidates.map((c) => distance(b, c))) -
+            Math.min(...candidates.map((c) => distance(a, c))),
+        )[0]
+      if (away) {
+        const step = Math.min(1, (dt * 2) / Math.max(0.01, distance(h, away)))
+        move(map, h, (away.x - h.x) * step, (away.z - h.z) * step)
+        h.x = rounding(h.x)
+        h.z = rounding(h.z)
+      }
+    }
     h.mode = 'still'
     h.attack = 0
     h.victim = -1
     return
+  }
+  if (h.inspect) {
+    const q = h.inspect,
+      p = s.people[q.seat],
+      player = actors.find((a) => a.seat === q.seat)
+    if (!p || !player?.hp || p.hidden !== q.locker || t > q.until) delete h.inspect
+    else if (distance(h, q) < 1.32 && !(s.lure?.end > t) && !victim) {
+      h.mode = 'knock'
+      h.victim = -1
+      h.attack = 0
+      q.openAt ??= t + 2.7
+      p.knock = q.openAt
+      if (t >= q.openAt) {
+        p.hidden = 0
+        p.knock = 0
+        harm(s, player, p, 18, '柜门被拉开')
+        h.rest = t + 1.4
+        delete h.inspect
+      }
+      return
+    } else {
+      p.knock = 0
+      delete q.openAt
+    }
   }
   const lure = s.lure?.end > t && distance(s.lure, h) < 28
   const recent = s.noise?.end > t
@@ -371,9 +486,13 @@ function pursue(s, map, actors, dt) {
     h.mode = 'lure'
   } else if (victim) {
     target = victim
-    h.mode = 'hunt'
+    // The impostor matches the pace of a walking teammate before lunging.
+    h.mode = s.level === dorm && best > 4.6 ? 'shadow' : 'hunt'
     h.victim = victim.seat
     h.last = t + 3.6
+  } else if (h.inspect) {
+    target = h.inspect
+    h.mode = 'search'
   } else if (recent) {
     target = s.noise
     h.mode = 'listen'
@@ -421,7 +540,14 @@ function pursue(s, map, actors, dt) {
     // Rejoin the corridor's centre before turning a blind corner.
     if (!visible(map, h, goal)) goal = point(map, i)
   }
-  const v = { hunt: [5.25, 4.4, 5.05][s.level], lure: 4.1, listen: 3.6, search: 3.2, roam: 1.95 }[h.mode]
+  const v = {
+    hunt: { 0: 5.25, 1: 4.4, 2: 5.05, [dorm]: 3.78, [gym]: 7.4, [district]: 5.86 }[s.level],
+    shadow: walking,
+    lure: 4.1,
+    listen: 3.6,
+    search: 3.2,
+    roam: 1.95,
+  }[h.mode]
   const n = distance(h, goal)
   if (n < 0.025) return
   h.yaw = rounding(heading(h, goal))
@@ -433,7 +559,10 @@ function pursue(s, map, actors, dt) {
 
 function breathe(s, map, actors, a, p, dt) {
   if (!a.hp || !a.present || p.waiting) return
-  if (s.level === landing) {
+  const drain = (p.tx > s.at ? 2.2 : 0) + (p.lamp ? 0.83 : 0)
+  if (drain) p.power = Math.max(0, rounding(p.power - drain * dt))
+  if (!p.power) p.lamp = false
+  if (s.level === landing || s.level === hub) {
     p.focus = Math.min(100, rounding(p.focus + dt * 1.5))
     p.air = 100
     return
@@ -443,15 +572,31 @@ function breathe(s, map, actors, a, p, dt) {
     return
   }
   const sprint = !p.hidden && Math.abs(a.speed) > 4
+  if (s.level === dorm && ward(s) >= 10 && p.lamp && !p.hidden) {
+    p.exposed = (p.exposed || 0) + dt
+    if (p.exposed > 0.84) {
+      harm(s, a, p, 22, '查寝灯')
+      p.lamp = false
+    }
+  } else if (p.exposed) p.exposed = 0
+  if (s.level === gym && whistle(s) > 6 && s.done !== 3 && Math.abs(a.speed) > 0.14) {
+    if (!(p.foul > s.at)) harm(s, a, p, 12, '抢跑')
+    p.foul = s.at + 1.5
+  }
+  if (s.level === canal) {
+    if (underwater(map, a)) {
+      p.air = Math.max(0, rounding(p.air - (sprint ? 14 : 9.2) * dt))
+      if (!p.air) harm(s, a, p, 18, '缺氧')
+    } else p.air = Math.min(100, rounding(p.air + dt * 32))
+    return
+  }
   const company = actors.some(
     (b) => b !== a && b.hp && !s.people[b.seat].hidden && distance(a, b) < 6 && visible(map, a, b),
   )
-  if (p.lamp) p.power = Math.max(0, rounding(p.power - dt * 0.83))
-  if (!p.power) p.lamp = false
   p.air = rounding(Math.min(100, Math.max(0, p.air + dt * (sprint ? -18.5 : 10))))
   if (!p.air) p.wind = true
   if (p.air > 47) p.wind = false
-  const panic = s.hunter.mode === 'hunt' && s.hunter.victim === a.seat
+  const panic = s.hunter?.mode === 'hunt' && s.hunter.victim === a.seat
   const change = p.hidden ? 1.8 : (p.lamp ? -0.04 : -0.34) + (company ? 0.24 : 0) - (panic ? 1.85 : 0)
   p.focus = rounding(
     Math.min(100, Math.max(0, p.focus + dt * change * (change < 0 ? challenge(s).decay : 1))),
@@ -463,16 +608,41 @@ function breathe(s, map, actors, a, p, dt) {
 // Seconds on the room clock, excluding pauses. The same reducer runs solo and in
 // the server transaction. Only the sender can act, but all footsteps affect pursuit.
 export function advance(s, round, actors, elapsed, command) {
-  const m = layout(round, s.level)
+  // A disconnected player can retain their inventory, never a claim on a door or a console.
+  if (s.level === hub) {
+    for (const [seat, p] of Object.entries(s.people)) {
+      if (p.waiting && !actors.some((a) => a.seat === Number(seat) && a.hp > 0 && a.present)) {
+        p.waiting = false
+        delete p.board
+      }
+    }
+  }
+  if (s.level === lab && s.split && !s.done) {
+    if (s.link && !powered(s, layout(round, s.level), actors)) {
+      s.link = 0
+      s.sent = 0
+    }
+    const live = actors.filter((a) => a.hp > 0)
+    if (!live.some((a) => s.east & (1 << a.seat)) || !live.some((a) => !(s.east & (1 << a.seat))))
+      s.split = false
+  }
+  const m = field(layout(round, s.level), s)
   for (const a of actors) {
     const p = (s.people[a.seat] ??= belongings())
-    if (p.voice <= s.at) delete p.voice
+    if (p.voice <= s.at) {
+      delete p.voice
+      delete p.tuned
+    }
     if (p.speech <= s.at) delete p.speech
     if (p.hidden) {
       const locker = m.nodes[p.hidden - 1]
-      if (!locker || distance(locker, a) > reach || !visible(m, a, locker)) p.hidden = 0
+      if (!locker || !a.hp || !a.present || distance(locker, a) > reach || !visible(m, a, locker))
+        p.hidden = p.knock = 0
     }
-    if (p.waiting && distance(m.exit, a) > reach) p.waiting = false
+    if (p.waiting && (!a.hp || !a.present || distance(exitDoor(m, p), a) > reach)) {
+      p.waiting = false
+      delete p.board
+    }
   }
   const end = Math.min(maxTime, Math.max(elapsed, s.at))
   // Never replay minutes of attacks after suspending a tab. Substep ordinary latency.
@@ -494,14 +664,11 @@ export function advance(s, round, actors, elapsed, command) {
     }
   }
   s.rev++
-  if (
-    s.level === landing
-      ? s.done === 2
-      : s.level !== lastFloor &&
-        actors.length &&
-        actors.every((a) => a.hp > 0 && s.people[a.seat].waiting)
-  ) {
-    return newShift(round, nextFloor(s.level), s.at, s)
+  const allInside =
+    actors.length && actors.every((a) => a.hp > 0 && a.present && s.people[a.seat].waiting)
+  if (s.level === landing ? s.done === mirrorSteps : allInside) {
+    const next = s.level === hub ? exitDoor(m, s.people[actors[0].seat]).to : nextFloor(s.level)
+    if (next !== undefined) return handoff(s, newShift(round, next, s.at, s), actors)
   }
   return s
 }

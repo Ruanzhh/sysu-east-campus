@@ -1,3 +1,5 @@
+import { shortRoute, orderedClocks } from './shiftRoute.js'
+import { ending } from '../src/shift/operations.js'
 import { proximity } from '../src/shift/radio.js'
 import { gameApp } from '../online/app.js'
 import { test } from 'node:test'
@@ -6,7 +8,17 @@ import {
   landing,
   reflection,
   nextFloor,
+  hub,
+  floorHint,
   itinerary,
+  lab,
+  dorm,
+  stacks,
+  gym,
+  canal,
+  district,
+  field,
+  mirrorSteps,
   layout,
   spawn,
   visible,
@@ -37,7 +49,7 @@ function solve(round, n) {
   for (let i = 0; i < 3; i++) while (pump(round, n.index, path)[i]) path += i
   return path
 }
-const pose = (map, i = map.start) => [...Object.values(point(map, i)), 0, 0, 0, map.level + 1]
+const pose = (map, i = map.start) => [...Object.values(point(map, i)), 0, 0, 0, floorHint(map.level)]
 test('错层 · 250 个种子四层连通，出生点与机关可达，泵房有就近避险点，暗门确实缩短路程', () => {
   for (let round = 22000; round < 22250; round++) {
     for (let level = 0; level < 4; level++) {
@@ -59,7 +71,7 @@ test('错层 · 250 个种子四层连通，出生点与机关可达，泵房有
       const seam = m.nodes.find((n) => n.type === 'seam')
       assert.ok(route(m, seam.i, seam.other).length > 3)
       assert.ok(!visible(m, point(m, seam.i), point(m, seam.other)))
-      if (level === 0) assert.equal(m.tasks.filter((n) => n.minute === 17).length, 2)
+      if (level === 0) assert.equal(new Set(orderedClocks(m)).size, 2)
       if (level === 1) {
         const pads = [...m.dry].map((i) => flood(m, i))
         assert.ok(m.cells.every((i) => pads.some((d) => d[i] <= 2)))
@@ -86,11 +98,26 @@ test('错层 · 冲刺不能穿过隔墙，隐藏通路由交互触发，错误�
   assert.equal(s.archive, 1)
   assert.equal(s.people[0].warp.i, n.other)
 })
+test('错层 · 十二个房间同步位置时互相隔离，兼容原先的五个楼层号', () => {
+  assert.deepEqual([0, 1, 2, 3, 4].map(floorHint), [1, 2, 3, 4, 5])
+  assert.equal(new Set(itinerary.map(floorHint)).size, 12)
+  for (const level of itinerary) {
+    const m = layout(7113, level)
+    const packet = pose(m)
+    for (const from of itinerary) {
+      packet[5] = floorHint(from)
+      assert.ok(packet[5] > 0 && packet[5] <= 10)
+      assert.equal(person(0, packet, m).present, from === level)
+    }
+    packet[5] = 0
+    assert.equal(person(0, packet, m).present, false)
+  }
+})
 test('错层 · 机关状态可重演，不能从锁门、错误时间或伪造输入跳关，每人单独乘车', () => {
   for (let round = 6666; round < 6690; round++) {
     let s = newShift(round),
       time = 0
-    for (const level of itinerary) {
+    for (const [step, level] of shortRoute.entries()) {
       assert.equal(s.level, level)
       const m = layout(round, level)
       function use(n, answer) {
@@ -104,22 +131,41 @@ test('错层 · 机关状态可重演，不能从锁门、错误时间或伪造�
         })
         return a
       }
+      if (level === hub) {
+        const n = m.tasks.find((t) => t.to === shortRoute[step + 1])
+        if (!s.pass) {
+          use(m.tasks.find((t) => t.to === 3))
+          assert.equal(s.level, hub)
+        }
+        use(n)
+        assert.equal(s.level, n.to)
+        continue
+      }
       if (level === landing) {
-        use(m.nodes[1 - reflection(round, s.lap).right])
+        use(m.nodes[1 - reflection(round, s.done).right])
         assert.equal(s.done, 0)
         assert.ok(s.mistake)
-        for (let j = 0; j < 2; j++) use(m.nodes[reflection(round, s.lap).right])
+        for (let j = 0; j < mirrorSteps; j++) use(m.nodes[reflection(round, s.done).right])
         assert.equal(s.level, nextFloor(landing))
         continue
       }
       if (level === 3) {
         assert.ok(use(m.exit).escaped)
         assert.equal(s.escaped, 1)
+        assert.equal(ending(s).id, 1)
         break
       }
       use(m.exit, m.code)
       assert.equal(s.level, level)
-      for (const n of m.tasks) {
+      if (!level) {
+        const [a, b] = orderedClocks(m)
+        use(a)
+        assert.ok(checked(s, a))
+        use(m.tasks.find((n) => n !== a && n !== b))
+        assert.equal(s.done, 0)
+        assert.ok(s.noise.error)
+      }
+      for (const n of level === 0 ? orderedClocks(m) : m.tasks) {
         if (n.type === 'valve') {
           for (const text of [null, '__', '3', '012'.repeat(14)]) {
             use(n, text)
@@ -128,7 +174,7 @@ test('错层 · 机关状态可重演，不能从锁门、错误时间或伪造�
         }
         use(n, n.type === 'valve' ? solve(round, n) : undefined)
         assert.ok(checked(s, n))
-        if (n.type === 'clock') assert.equal(s.noise.error, n.minute !== 17)
+        if (n.type === 'clock') assert.equal(s.noise.error, false)
       }
       if (level === 2) {
         use(m.exit, '111')
@@ -305,4 +351,328 @@ test('错层 · 难度改变清醒消耗、受击和追赶速度，不改变机�
     assert.ok(entries[i].hp < entries[i - 1].hp)
   }
   assert.equal(newShift(918, 0, 0, null, 99).difficulty, 1)
+})
+
+test('错层 · 一万组连廊都要求两种动作，同一扇门连选也走不通', () => {
+  const variety = new Set()
+  for (let round = 1; round <= 10000; round++) {
+    const path = Array.from({ length: mirrorSteps }, (_, i) => {
+      const cue = reflection(round, i)
+      assert.equal(cue.right, Number(cue.wall !== cue.water))
+      return cue.right
+    })
+    variety.add(path.join(''))
+    assert.equal(new Set(path).size, 2)
+  }
+  assert.equal(variety.size, 6)
+  const r = 91,
+    m = layout(r, landing),
+    a = person(0, pose(m), m)
+  let s = newShift(r, landing)
+  for (const [id, step] of [0, 1, 2].entries()) {
+    const door = m.nodes[reflection(r, step).right ^ (step === 2 ? 1 : 0)]
+    Object.assign(a, point(m, door.i))
+    s = advance(s, r, [a], s.at + 0.15, {
+      seat: 0,
+      type: 'use',
+      level: landing,
+      id: id + 1,
+      arg: { id: door.id, lap: s.lap },
+    })
+  }
+  assert.equal(s.done, 0)
+  assert.equal(s.level, landing)
+  assert.ok(s.mistake)
+  const n = m.nodes[reflection(r, 0).right]
+  Object.assign(a, point(m, n.i))
+  advance(s, r, [a], s.at + 0.1, {
+    seat: 0,
+    type: 'use',
+    level: landing,
+    id: 4,
+    arg: { id: n.id, lap: 0 },
+  })
+  assert.equal(s.done, 0)
+  assert.equal(s.lap, 3)
+})
+
+test('错层 · 100 组新区域的机关均可达，活动墙、人体和视线使用同一张图', () => {
+  for (let r = 0; r < 100; r++)
+    for (const l of [hub, lab, dorm, stacks, gym, canal, district]) {
+      const m = layout(r, l),
+        s = newShift(r, l)
+      const d = flood(m, m.start)
+      for (const n of m.nodes) {
+        assert.ok(d[n.i] >= 0)
+        assert.equal(m.open[n.i + m.delta[n.face]], 0, n.type + ' 须贴墙')
+        assert.equal(interactable(s, m, {}, point(m, n.i)), n)
+      }
+      for (let k = 0; k < 6; k++) {
+        const start = spawn(m, k, { east: 42 })
+        assert.ok(space(m, start.x, start.z))
+        if (l === lab) assert.equal(at(m, start), k % 2 ? m.east : m.start)
+      }
+      if (l === lab) {
+        assert.deepEqual([...m.leads].sort(), [0, 1, 2])
+        assert.notDeepEqual(m.leads, [0, 1, 2])
+        assert.equal(new Set(m.spectrum).size, 3)
+      }
+      if (!m.barriers) continue
+      s.split = l === lab
+      const wall = field(m, s)
+      for (const b of m.barriers) {
+        const { x, z } = point(m, b.i),
+          horizontal = l === lab
+        const p = { x: x - (horizontal ? tile : 0), z: z - (horizontal ? 0 : tile) }
+        const q = { x: x + (horizontal ? tile : 0), z: z + (horizontal ? 0 : tile) }
+        assert.equal(space(wall, x, z), !b.closed(s))
+        assert.equal(visible(wall, p, q), !b.closed(s))
+        move(wall, p, q.x - p.x, q.z - p.z)
+        assert.equal(at(wall, p) === at(wall, q), !b.closed(s))
+      }
+      assert.ok(flood(wall, m.start)[m.gate] < 0)
+      const opened = field(wall, {
+        ...s,
+        done: 3,
+        turns: m.through?.map((k, i) => (k + 3 - m.lanes[i]) % 3),
+      })
+      assert.ok(flood(opened, m.start)[m.gate] > 0)
+      assert.equal(field(opened, s), wall)
+      assert.ok(flood(wall, m.start)[m.gate] < 0)
+    }
+})
+
+function encounter(level, count = 1, round = 630) {
+  const map = layout(round, level),
+    s = newShift(round, level)
+  const party = Array.from({ length: count }, (_, i) => person(i, pose(map), map))
+  const tick = (dt = 0.1, cmd) => advance(s, round, party, s.at + dt, cmd)
+  tick()
+  const act = (seat, type, arg) => tick(0.04, { seat, level, type, arg, id: s.people[seat].ack + 1 })
+  const use = (seat, n, answer) => {
+    Object.assign(
+      party.find((a) => a.seat === seat),
+      point(map, n.i),
+    )
+    return act(seat, 'use', { id: n.id, answer, lap: s.lap })
+  }
+  return { map, s, party, tick, act, use }
+}
+
+test('错层 · 装备交接按数量扣减，无法穿墙、超载、重复领取或挤在同一落点', () => {
+  const { map, s, party, act } = encounter(0, 2)
+  const n = map.nodes.find((n) => n.type === 'seam')
+  Object.assign(party[0], point(map, n.i))
+  Object.assign(party[1], point(map, n.other))
+  const a = s.people[0],
+    b = s.people[1]
+  act(0, 'drop', 1)
+  const first = s.drops[0].id
+  assert.equal(a.cells, 0)
+  act(1, 'take', first)
+  assert.equal(b.cells, 1)
+  Object.assign(party[1], point(map, n.i))
+  b.cells = 4
+  act(1, 'take', first)
+  assert.equal(s.drops.length, 1)
+  b.cells = 1
+  act(0, 'drop', 0)
+  act(1, 'take', first)
+  act(1, 'take', first)
+  assert.equal(b.cells, 2)
+  act(0, 'drop', 2)
+  assert.equal(new Set(s.drops.map((d) => d.x)).size, 2)
+  b.bottles = 4
+  act(1, 'take', s.drops[1].id)
+  assert.equal(b.bells, 2)
+  assert.equal(s.drops.length, 1)
+  act(1, 'scan')
+  assert.equal(b.power, 92)
+  act(1, 'scan')
+  assert.equal(b.power, 92)
+  b.power = 0
+  b.scan = 0
+  act(1, 'scan')
+  assert.equal(b.scan, 0)
+})
+
+test('错层 · 换乘锁定同一站，掉线释放占用，通行证和扫描仪各有作用', () => {
+  const { s, map, party, act, use, tick } = encounter(hub, 2)
+  const [rain, light, , archive, , boat, city] = map.tasks
+  use(0, archive)
+  assert.equal(s.people[0].waiting, false)
+  s.stamps = 3
+  use(0, boat)
+  assert.equal(s.people[0].waiting, false)
+  s.pass = true
+  use(0, boat)
+  assert.equal(s.people[0].waiting, false)
+  act(0, 'scan')
+  assert.equal(s.people[0].power, 100)
+  use(0, city)
+  assert.equal(s.people[0].waiting, false)
+  use(0, boat)
+  assert.equal(s.people[0].board, boat.id)
+  use(1, rain)
+  assert.equal(s.people[1].waiting, false)
+  party.shift()
+  tick()
+  assert.equal(s.people[0].waiting, false)
+  const q = use(1, light)
+  assert.equal(q.level, lab)
+  assert.equal(q.split, false)
+})
+
+test('错层 · 分光实验室须同时在岗，离开台前断电，另一侧失去行动能力后可自救', () => {
+  const { s, map, party, tick, use, act } = encounter(lab, 2)
+  const [scope, receiver] = map.tasks
+  const answer = map.leads.map((i) => map.spectrum[i]).join('')
+  s.split = true
+  s.east = 2
+  use(0, scope)
+  assert.ok(!s.link)
+  act(0, 'scan')
+  use(0, scope)
+  assert.equal(s.link, 1)
+  use(0, scope)
+  assert.ok(s.sent > s.at)
+  Object.assign(party[0], point(map, map.start))
+  use(1, receiver, answer)
+  assert.equal(s.done, 0)
+  assert.ok(!s.link && !s.sent)
+  use(0, scope)
+  use(1, receiver, map.spectrum.join(''))
+  assert.equal(s.done, 0)
+  assert.ok(s.people[1].focus < 100)
+  party[0].hp = 0
+  tick()
+  assert.equal(s.split, false)
+  assert.ok(flood(field(map, s), map.start)[map.east] > 0)
+  act(1, 'scan')
+  // The first interaction at the downed operator is a rescue.
+  use(1, scope)
+  assert.equal(party[0].hp, 50)
+  use(1, scope)
+  use(1, receiver, answer)
+  assert.equal(s.done, 1)
+})
+
+test('错层 · 移架有人时不会关门，打通两列后再移动会重新锁门', () => {
+  const { s, map, party, use } = encounter(stacks, 2)
+  const [first, second] = map.tasks
+  const gate = map.barriers.find((g) => !g.closed(s))
+  Object.assign(party[1], point(map, gate.i))
+  use(0, first)
+  assert.deepEqual(s.turns, [0, 0])
+  assert.match(s.people[0].note, /有人/)
+  Object.assign(party[1], point(map, map.start))
+  for (const n of [first, second]) for (let i = 0; i < 2 && !checked(s, n); i++) use(0, n)
+  assert.ok(unlocked(s, map))
+  use(0, second)
+  assert.ok(!unlocked(s, map))
+})
+
+test('错层 · 同一衣柜反复躲藏会被搜查，先敲门预警再破门', () => {
+  const { map, s, use, tick, party } = encounter(0)
+  const n = map.nodes.find((n) => n.type === 'locker')
+  use(0, n)
+  assert.equal(s.hunter.inspect, undefined)
+  use(0, n)
+  use(0, n)
+  assert.ok(s.hunter.inspect)
+  Object.assign(s.hunter, point(map, n.i))
+  tick(13)
+  assert.equal(s.hunter.mode, 'knock')
+  assert.ok(s.people[0].knock > s.at)
+  for (let i = 0; i < 6; i++) tick(0.5)
+  assert.equal(s.people[0].hidden, 0)
+  assert.equal(party[0].hp, 82)
+})
+
+test('错层 · 替床人先以同伴步速尾随，靠近后才追击，灯照到才会退', () => {
+  const { s, map, party, act, tick } = encounter(dorm)
+  const a = party[0],
+    h = s.hunter
+  Object.assign(h, { x: a.x, z: a.z - 9 })
+  a.yaw = Math.PI
+  tick(13)
+  assert.equal(h.mode, 'shadow')
+  tick(0.84)
+  assert.equal(h.mode, 'hunt')
+  act(0, 'lamp')
+  tick()
+  assert.notEqual(h.mode, 'still')
+  a.yaw = 0
+  tick()
+  assert.equal(h.mode, 'still')
+  assert.ok(space(map, h.x, h.z))
+})
+test('错层 · 错寝选错会从头判断，手电驱退替床人，红灯时持续亮灯会被发现', () => {
+  const { map, s, tick, party, use, act } = encounter(dorm)
+  const a = party[0],
+    h = s.hunter
+  use(0, map.tasks[map.rooms[0]])
+  use(0, map.tasks[map.rooms[0]])
+  assert.equal(s.done, 0)
+  assert.ok(s.mistake)
+  Object.assign(a, point(map, map.start))
+  Object.assign(h, { x: a.x, z: a.z - 2 })
+  a.yaw = 0
+  tick(14.1)
+  act(0, 'lamp')
+  const before = h.z
+  tick(0.32)
+  assert.equal(h.mode, 'still')
+  assert.ok(h.z < before)
+  tick(10.5)
+  tick(0.7)
+  assert.ok(!s.people[0].lamp)
+  assert.ok(a.hp < 100)
+})
+
+test('错层 · 体育馆红灯停步安全，抢跑受伤，红灯不能敲钟', () => {
+  const { map, s, tick, party, use } = encounter(gym)
+  const a = party[0],
+    n = map.tasks[map.rhythm[0]]
+  tick(15.1)
+  assert.equal(a.hp, 100)
+  use(0, n)
+  assert.equal(s.done, 0)
+  a.speed = 3
+  tick(0.2)
+  assert.ok(a.hp < 100)
+  a.speed = 0
+  tick(2.9)
+  use(0, n)
+  assert.equal(s.done, 1)
+  use(0, n)
+  assert.equal(s.done, 0)
+  assert.equal(s.beat.wrong, true)
+})
+test('错层 · 泄压要按顺序，入水消耗氧气，上岸恢复。北站车未停稳时不能上车', () => {
+  const q = encounter(canal),
+    [first, second] = q.map.tasks
+  q.use(0, second)
+  assert.equal(q.s.done, 0)
+  q.use(0, first)
+  Object.assign(q.party[0], point(q.map, [...q.map.flooded][0]))
+  q.s.people[0].power = 1
+  q.act(0, 'lamp')
+  assert.equal(q.s.people[0].lamp, true)
+  for (let i = 0; i < 14; i++) q.tick(0.84)
+  assert.equal(q.s.people[0].air, 0)
+  assert.equal(q.s.people[0].power, 0)
+  assert.equal(q.s.people[0].lamp, false)
+  assert.ok(q.party[0].hp < 100)
+  q.use(0, second)
+  q.tick(1)
+  assert.ok(q.s.people[0].air > 0)
+  assert.ok(q.use(0, q.map.exit).escaped)
+  const { map, s, tick, use } = encounter(district)
+  for (const n of map.tasks) use(0, n)
+  use(0, map.exit)
+  assert.equal(s.escaped, 0)
+  tick(14)
+  use(0, map.exit)
+  assert.equal(s.escaped, 1)
 })

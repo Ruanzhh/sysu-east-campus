@@ -1,9 +1,26 @@
 import assert from 'node:assert/strict'
 import { withFriends } from './friends.js'
 import { waitPacket } from './roomTraffic.js'
-import { layout, point, route, itinerary, landing, lastFloor, locations } from '../src/shift/layout.js'
+import {
+  layout,
+  floorHint,
+  field,
+  gym,
+  district,
+  canal,
+  termini,
+  point,
+  route,
+  hub,
+  lab,
+  dorm,
+  landing,
+  lastFloor,
+  locations,
+} from '../src/shift/layout.js'
 import { pump } from '../src/shift/rules.js'
-import { tour } from './shiftRoute.js'
+import { signCode } from '../src/shift/wings.js'
+import { tour, fullRoute } from './shiftRoute.js'
 import { prepareVoice, probe } from './shiftVoice.js'
 
 // A slower integration check that follows the public room snapshot at
@@ -31,7 +48,7 @@ const prepare = async (page) => {
       return deliver.apply(this, arguments)
     }
     const $ = (id) => document.getElementById(id)
-    window.follow = async ({ targets, run, level }) =>
+    window.follow = async ({ targets, run, hint, traffic }) =>
       new Promise((resolve, reject) => {
         const keys = new Set()
         const tap = (code, on) =>
@@ -70,7 +87,16 @@ const prepare = async (page) => {
               ),
             )
           }
-          if (p?.[5] === level + 1) {
+          if (p?.[5] === hint) {
+            if (
+              traffic &&
+              !$('shiftWarning').hidden &&
+              $('shiftWarning').getAttribute('aria-label') === '准备停步'
+            ) {
+              steer([])
+              moved = now
+              return requestAnimationFrame(frame)
+            }
             const [x, z] = p
             while (
               targets.length &&
@@ -145,12 +171,30 @@ await withFriends(
       )
       return state.match.night
     }
-    for (const level of itinerary) {
-      const m = layout(round, level)
+    const line = process.argv.includes('--city')
+      ? [...fullRoute.slice(0, -1), district]
+      : [
+          0,
+          hub,
+          1,
+          landing,
+          hub,
+          lab,
+          dorm,
+          hub,
+          2,
+          hub,
+          process.argv.includes('--river') ? canal : lastFloor,
+        ]
+    for (const [step, level] of line.entries()) {
+      const m = layout(round, level),
+        hint = floorHint(level),
+        terminal = termini.includes(level)
+      let phase = { turns: [0, 0], done: 0 }
       await both((p) => see(p, level))
-      await wait(host, (a, b) => a.pose[5] === level + 1 && b.pose[5] === level + 1)
+      await wait(host, (a, b) => a.pose[5] === hint && b.pose[5] === hint)
       await photo(guest, 'party-stage' + level)
-      if (m.tasks) {
+      if (level < 3) {
         await bothKeys('r')
         await waitPacket(
           host,
@@ -172,7 +216,7 @@ await withFriends(
               .waitFor({ timeout: 8000 }),
           )
         const walkTo = (p, target) =>
-          p.evaluate((arg) => window.follow(arg), { targets: [target], run: false, level })
+          p.evaluate((arg) => window.follow(arg), { targets: [target], hint })
         await both(async (p) => {
           await p.locator('#shiftVoice').click()
           await p.locator('#shiftConsent').click()
@@ -198,26 +242,119 @@ await withFriends(
         assert.equal(back.requests, 1)
         assert.equal(back.sent, outside.sent)
         await host.keyboard.up('t')
+        const tune = async (page) => {
+          await page.keyboard.press('g')
+          await page.locator('#sRadioKit').click()
+          await page.locator('#sTune').click()
+          await page.locator('#shiftFar').waitFor({ timeout: 4000 })
+        }
+        await tune(host)
+        await host.keyboard.press('y')
+        assert.equal((await probe(host)).requests, back.requests)
+        await tune(guest)
+        await both((p) => p.locator('#shiftFar').filter({ hasText: '1' }).waitFor({ timeout: 6000 }))
+        await both((p, i) => walkTo(p, m.nodes[i]))
+        await nearby(0)
+        const start = (await waitPacket(host, (r) => r.match?.night?.people[1]?.tuned)).match.night
+        const heard = (await probe(guest)).played
+        await host.keyboard.down('y')
+        try {
+          await guest.waitForFunction((n) => window.voiceProbe.played > n + 3, heard, { timeout: 6500 })
+          await waitPacket(
+            guest,
+            (r) =>
+              r.match?.night?.people[0]?.power < start.people[0].power &&
+              r.match.night.people[0].speech > r.match.night.at,
+          )
+          await photo(guest, 'party-walkie')
+        } finally {
+          await host.keyboard.up('y')
+        }
+        assert.equal((await probe(host)).stops, back.stops + 1)
+        await both((p) => walkTo(p, point(m, m.start)))
+        console.log('错层 · 两人分别同意才开启对讲，超过 18 米仍能通话，按键耗电、松开停麦')
         await both((p) => p.locator('#shiftVoice').click())
         console.log('错层 · 走出近讲范围自动停麦，未松键折返也不会重新采集')
       }
-      let current = m.start
-      for (const n of tour(round, m)) {
-        const targets = route(m, current, n.i).map((i) => point(m, i))
+      if (level === lab) {
+        await both((p) => waitPacket(p, (r) => r.match?.night?.split && r.match.night.east === 2))
+        const walk = (p, from, to) =>
+          p.evaluate((arg) => window.follow(arg), {
+            targets: route(m, from, to).map((cell) => point(m, cell)),
+            run: false,
+            hint,
+          })
+        await both((p, i) => walk(p, i ? m.east : m.start, m.tasks[i].i))
+        await host.keyboard.press('v')
+        await waitPacket(host, (r) => r.match?.night?.people[0]?.scan > r.match?.night?.at)
+        await host.keyboard.press('r')
+        await waitPacket(guest, (r) => r.match?.night?.link === 1)
+        await guest.keyboard.press('r')
+        await guest.locator('#sBand').filter({ hasText: '连通' }).waitFor({ timeout: 4500 })
+        await host.keyboard.press('r')
+        await guest
+          .locator('#sBand')
+          .filter({ hasText: signCode(m.spectrum) })
+          .waitFor({ timeout: 5000 })
+        await photo(guest, 'party-relay')
+        for (const src of m.leads) await guest.keyboard.press(String(m.spectrum[src] + 1))
+        await guest.keyboard.press('Enter')
         await both((p) =>
-          p.evaluate((arg) => window.follow(arg), { targets, run: level === lastFloor, level }),
+          waitPacket(p, (r) => r.match?.night?.level === level && r.match.night.done === 1),
+        )
+        await both((p, i) => walk(p, m.tasks[i].i, m.gate))
+        console.log('错层 · 隔断两侧分工，无语音发送图样、东台解锁后汇合')
+      }
+      let current = level === lab ? m.gate : m.start
+      for (const n of level === lab ? [m.exit] : tour(round, m, line[step + 1])) {
+        const path = route(field(m, phase), current, n.i)
+        assert.equal(path.at(-1), n.i)
+        const targets = path.map((i) => point(m, i))
+        await both((p) =>
+          p.evaluate((arg) => window.follow(arg), {
+            targets,
+            run: level === lastFloor,
+            hint,
+            traffic: level === gym,
+          }),
         )
         await host.waitForTimeout(300)
         const player = n.index % 2 === 1 ? guest : host
+        if (n.hidden) await bothKeys('v')
+        if (n.type === 'bus')
+          await waitPacket(host, (r) => {
+            const q = r.match?.night,
+              t = q && (q.at - q.born) % 24
+            return q?.done === 3 && t > 14.45 && t < 19
+          })
+        if (n.type === 'drum')
+          await waitPacket(player, (r) => {
+            const q = r.match?.night
+            return q && (q.at - q.born) % 9 < 4.25
+          })
         const action = await player.locator('#shiftUse').textContent()
         const state = await monitor(locations[level].title + ' · ' + n.type + ' ' + action)
         const ready = () =>
           waitPacket(
             host,
-            (r) => r?.match?.night?.level !== level || r?.match?.night?.done !== state.done,
+            (r) =>
+              r?.match?.night?.level !== level ||
+              r?.match?.night?.done !== state.done ||
+              (n.type === 'crank' && r.match?.night?.turns?.[n.index] !== state.turns[n.index]),
           )
-        if (n.type === 'gate') {
-          const button = level === lastFloor ? '登上末班车' : level === 2 ? '输入档案尾号' : '进入电梯'
+        if (n.type === 'gate' || n.type === 'station' || n.type === 'raft' || n.type === 'bus') {
+          const button =
+            n.type === 'raft'
+              ? '登艇'
+              : n.type === 'bus'
+                ? '上车'
+                : level === hub
+                  ? n.name
+                  : level === lastFloor
+                    ? '登上末班车'
+                    : level === 2
+                      ? '输入档案尾号'
+                      : '进入电梯'
           await both((p) =>
             p.locator('#shiftUse').filter({ hasText: button }).waitFor({ timeout: 4500 }),
           )
@@ -231,7 +368,7 @@ await withFriends(
             for (const d of m.code) await host.keyboard.press(d)
             await host.keyboard.press('Enter')
           }
-          if (level === lastFloor) {
+          if (terminal) {
             await host.locator('#nightEnding').waitFor({ timeout: 6000 })
             await photo(host, 'party-first')
           } else {
@@ -253,13 +390,16 @@ await withFriends(
           )
           const bag = verify.match?.night?.people[1]
           assert.ok(!verify.match.round || verify.match.night.level !== level, bag?.note)
-          if (level === lastFloor) {
+          if (terminal) {
             await both((p) =>
               p.locator('#nightEnding p').filter({ hasText: '已撤离 2 人' }).waitFor({ timeout: 9000 }),
             )
             await guest.waitForTimeout(3000)
             await photo(guest, 'party-end')
-            assert.match(await host.locator('#nightEnding h2').textContent(), /多出的一张票/)
+            assert.equal(
+              await host.locator('#nightEnding h2').textContent(),
+              level === district ? '下一站，校外' : level === canal ? '逆流' : '多出的一张票',
+            )
             await both((p) => p.locator('#nightEnding [data-place="campus"]').click())
             await both((p) => p.locator('#shift').waitFor({ state: 'hidden' }))
           }
@@ -278,8 +418,8 @@ await withFriends(
             for (let j = 0; j < 3; j++) while (pump(round, n.index, digits)[j]) digits += j
             for (const k of digits) await player.keyboard.press(String(+k + 1))
           }
-          await ready()
-          if (n.type === 'choice' && !state.done) {
+          phase = (await ready()).match.night
+          if ((n.type === 'choice' && state.done < 2) || n.type === 'room') {
             // A passage resets both positions and clears held keys. Wait for
             // both clients to acknowledge it before walking in the new hall.
             const start = point(m, m.start)
@@ -293,7 +433,7 @@ await withFriends(
             )
           }
         }
-        current = n.type === 'choice' ? m.start : (n.other ?? n.i)
+        current = n.type === 'choice' || n.type === 'room' ? m.start : (n.other ?? n.i)
       }
     }
     console.log('错层 · 双端实时步行，合作取证、机关、同乘与分别撤离通过')

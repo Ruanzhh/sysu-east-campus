@@ -13,6 +13,8 @@ export function proximity(map, self, peer) {
 export function radio({ status, team, openAudio, say, wake }) {
   let output,
     serial = 0,
+    tuned = false,
+    long = false,
     pending = false,
     stream,
     source,
@@ -43,13 +45,15 @@ export function radio({ status, team, openAudio, say, wake }) {
     voices.clear()
   }
   function disable() {
+    tuned = false
     output = null
     mute()
   }
-  function peers() {
+  function peers(wide = long) {
     const current = status()
     if (!current || !output) return []
     const { map, hero, crew, state } = current
+    if (wide && (!tuned || !(state.people[hero.seat]?.power > 0))) return []
     const near = []
     for (const a of crew) {
       const bag = state.people[a.seat]
@@ -58,15 +62,21 @@ export function radio({ status, team, openAudio, say, wake }) {
         !a.hp ||
         !a.present ||
         !bag?.voice ||
+        (wide && (!bag.tuned || !(bag.power > 0))) ||
         bag.voice <= state.at ||
         bag.hidden ||
         bag.waiting ||
         !team()?.direct(a.id)
       )
         continue
-      const gain = proximity(map, hero, a)
+      const gain = wide ? 0.74 : proximity(map, hero, a)
       if (gain > 0)
-        near.push({ id: a.id, pan: Math.sin(heading(hero, a) - hero.yaw), gain, name: a.name })
+        near.push({
+          id: a.id,
+          pan: wide ? 0 : Math.sin(heading(hero, a) - hero.yaw),
+          gain,
+          name: a.name,
+        })
     }
     return near
   }
@@ -104,15 +114,18 @@ export function radio({ status, team, openAudio, say, wake }) {
     h.setFloat64(0, active.round)
     h.setUint32(8, ++sequence)
     h.setUint8(12, active.state.level)
+    h.setUint8(15, +long)
     h.setUint16(13, Math.floor(active.state.at * 10))
     new Int16Array(frame, head).set(data)
     for (const a of targets) team().voice(a.id, frame)
   }
 
-  async function press() {
+  async function press(wide = false) {
     if (!output || stream || pending || !status()) return
     const ctx = output
-    if (!peers().length) return say('附近暂无直连听众')
+    if (wide && !tuned) return say('G · 先开启对讲机')
+    long = wide
+    if (!peers().length) return say(wide ? '对讲机无信号' : '附近暂无直连听众')
     pending = true
     const request = ++serial
     ctx.resume().catch(() => {})
@@ -154,8 +167,10 @@ export function radio({ status, team, openAudio, say, wake }) {
   function receive(id, frame) {
     const active = status()
     if (!output || !active || !(frame instanceof ArrayBuffer) || frame.byteLength !== bytes) return
-    const peer = peers().find((a) => a.id === id)
     const h = new DataView(frame)
+    if (h.getUint8(15) > 1) return
+    const wide = h.getUint8(15) === 1
+    const peer = peers(wide).find((a) => a.id === id)
     if (
       !peer ||
       active.round !== h.getFloat64(0) ||
@@ -188,7 +203,8 @@ export function radio({ status, team, openAudio, say, wake }) {
     src.start(at)
     item.time = at + samples / hz
     item.last = n
-    item.speaker = peer.name
+    item.wide = wide
+    item.speaker = (wide ? '▥ ' : '') + peer.name
     item.spoke = performance.now() + 320
   }
   return {
@@ -198,6 +214,20 @@ export function radio({ status, team, openAudio, say, wake }) {
     press,
     drop,
     mute,
+    tune(on) {
+      mute()
+      tuned = !!output && on
+      wake()
+    },
+    get tuned() {
+      return tuned
+    },
+    count() {
+      return peers(true).length
+    },
+    get transmitting() {
+      return long && !!(stream || pending)
+    },
     get enabled() {
       return !!output
     },
@@ -212,15 +242,19 @@ export function radio({ status, team, openAudio, say, wake }) {
       }
       if ((pending || stream) && !peers().length) drop()
       if (!voices.size) return
-      const targets = peers()
+      const near = peers(false),
+        far = tuned ? peers(true) : []
       for (const [id, item] of voices)
-        if (!targets.some((t) => t.id === id)) {
+        if (!(item.wide ? far : near).some((t) => t.id === id)) {
           item.bus.disconnect()
           voices.delete(id)
         }
     },
     get code() {
-      return output && status() ? (stream && heard > performance.now() ? 2 : 1) : undefined
+      if (!output || !status()) return
+      const speech = stream && heard > performance.now()
+      if (!tuned) return speech ? 2 : 1
+      return long && stream ? (speech ? 4 : 5) : speech ? 6 : 3
     },
     speakers() {
       if (!output || !voices.size) return ''
@@ -232,9 +266,9 @@ export function radio({ status, team, openAudio, say, wake }) {
     },
     label(touch) {
       if (!status()) return '近讲暂停'
-      if (pending) return '连接中 · 松开取消'
-      if (stream) return heard > performance.now() ? '正在讲话' : '麦克风已开'
-      return (touch ? '按住说话　' : '按住 T　') + peers().length + ' 人'
+      if (pending && !long) return '连接中 · 松开取消'
+      if (stream && !long) return heard > performance.now() ? '正在讲话' : '麦克风已开'
+      return (touch ? '按住说话　' : '按住 T　') + peers(false).length + ' 人'
     },
   }
 }
