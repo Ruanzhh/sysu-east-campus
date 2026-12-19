@@ -194,6 +194,7 @@ try {
     await a.keyboard.up('w')
     await a.keyboard.up('Shift')
     await a.locator('#matchHud').filter({ hasText: '5只追逐' }).waitFor()
+    assert.match(await a.locator('#nightHint').textContent(), /Shift 冲刺 · C 驱散/)
     await a.keyboard.press('j')
     await a.locator('#adminOpen').click()
     await a.locator('#adminFree').click()

@@ -381,7 +381,7 @@ export function nightGame({
       last = entry.kind
       // Masks are already revealed in the final stampede.
       guide.discover(last, false)
-      addMonster(last, entry.x, entry.z, 3, null)
+      addMonster(last, entry.x, entry.z, 0, null)
     }
     monster ??= wave[0]
   }
@@ -634,8 +634,7 @@ export function nightGame({
           ? '按 R 救援'
           : monster && monster.disguise == null
             ? done === 15
-              ? monster.warning +
-                (clock - monster.start < 3 ? '即将追逐 · 准备冲刺' : 'Shift 冲刺 · C 驱散')
+              ? monster.warning + 'Shift 冲刺 · C 驱散'
               : monster.grace === 8 && clock - monster.start < 8
                 ? '首次遭遇 · ' +
                   monster.rule +
