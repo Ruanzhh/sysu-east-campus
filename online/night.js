@@ -6,7 +6,7 @@ import { deadline, routeFor, inReach } from '../src/nightRules.js'
 export function nightMove(batch, sql, id, match, pose, now, fresh, binding, wounds, unrestricted) {
   const live = fresh + ' AND entered=? AND eliminated=0 AND health>0'
   const clock =
-    "started=? AND finished=0 AND paused_at=0 AND json_extract(loot,'$.night')=1 AND ?-started-paused_ms<?"
+    "started=? AND finished=0 AND paused_at=0 AND json_extract(loot,'$.night')=1 AND json_extract(loot,'$.shift') IS NULL AND ?-started-paused_ms<?"
   const args = [match.round, now, deadline]
   const immune = "nickname='administer' AND ?=1"
   batch.push(

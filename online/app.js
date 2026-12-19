@@ -1,3 +1,4 @@
+import { captureScript } from '../src/shift/mic.js'
 import { roomAPI } from './room.js'
 import { socketChannel } from './socket.js'
 
@@ -23,6 +24,14 @@ export function gameApp(html) {
           )
         }
       }
+      if (pathname === '/shift-input.js' && request.method === 'GET')
+        return new Response(captureScript, {
+          headers: {
+            'Content-Type': 'text/javascript; charset=utf-8',
+            'X-Content-Type-Options': 'nosniff',
+            'Cross-Origin-Resource-Policy': 'same-origin',
+          },
+        })
       if (pathname === '/favicon.ico') return new Response(null, { status: 204 })
       if (pathname !== '/' || !['GET', 'HEAD'].includes(request.method))
         return new Response(null, { status: 404 })
@@ -34,8 +43,8 @@ export function gameApp(html) {
           'Cache-Control': 'no-cache',
           'X-Content-Type-Options': 'nosniff',
           'Referrer-Policy': 'no-referrer',
-          'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-          'Content-Security-Policy': `default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ${socket}; form-action 'none'`,
+          'Permissions-Policy': 'camera=(), microphone=(self), geolocation=()',
+          'Content-Security-Policy': `default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'unsafe-inline' ${url.origin}/shift-input.js; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ${socket}; form-action 'none'`,
         },
       })
     },

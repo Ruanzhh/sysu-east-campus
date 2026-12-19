@@ -228,7 +228,9 @@ export function multiplayer({
             : u.playing
               ? '参赛 · '
               : u.nightReady
-                ? '逃亡 · '
+                ? u.shiftReady
+                  ? '错层 · '
+                  : '逃亡 · '
                 : u.ready
                   ? '已报名 · '
                   : '') +
@@ -303,6 +305,7 @@ export function multiplayer({
     $('roomTiming').textContent = '正在测量同步延迟…'
     status('连接中')
     client = connectRoom({
+      voice: nightScene.shift.receive,
       room,
       name: nickname,
       sample,
@@ -673,6 +676,12 @@ export function multiplayer({
     },
     get connected() {
       return !!myId
+    },
+    direct(id) {
+      return client?.connection(id).mode === 'rtc'
+    },
+    voice(id, frame) {
+      client?.voice(id, frame)
     },
     syncPosition() {
       client?.wake(true)

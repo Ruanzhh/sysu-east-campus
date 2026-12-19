@@ -1,3 +1,4 @@
+import { challenge } from './shift/rules.js'
 import { pursuit } from './nightRules.js'
 import { celebrate } from './victory.js'
 import { endingScene } from './nightEnding.js'
@@ -72,7 +73,10 @@ export function survival({
       horror.advanceStage(button === exitSkip)
       admin.close()
     }
-  let night = false
+  const shift = nightScene.shift
+  let night = false,
+    shifted = false
+  const variant = () => (shifted ? 'shift' : night ? 'night' : 'battle')
   const loot = drops({ bike, ground, sample, wake, toast, refreshMap })
   const throws = equipment({
     ground,
@@ -131,22 +135,34 @@ export function survival({
     if (observing) reset()
     else if (canEnter()) {
       observing = true
-      night = picker.value === 'night'
+      night = picker.value !== 'battle'
+      shifted = picker.value === 'shift'
       signed = true
     } else return toast('请先结束其他活动')
     wake()
   }
   let suggestedMode
   const picker = $('roomMode')
+  const difficulty = $('shiftDifficulty')
+  difficulty.onchange = () => {
+    if (signed && shifted) wake(true)
+  }
   function showMode(active = false) {
-    const showNight = picker.value === 'night'
+    const showNight = picker.value !== 'battle'
+    const entering = picker.value === 'shift'
+    $('shiftChoice').hidden = !entering || active
+    $('nightTitle').textContent = entering ? '东校异闻录　·　错层' : '东校异闻录　·　凌晨两点的东校'
+    if (!active && !signed)
+      $('nightInfo').textContent = entering
+        ? '1～6 人 · 第一人称合作逃生。听脚步，找错层，赶上末班车。'
+        : '1～6 人 · 在凌晨两点的东校调查三处异象。'
     $('modePicker').hidden = $('modeHelp').hidden = active
     $('nightCard').hidden = !showNight
     $('battleCard').hidden = info.hidden = showNight && !active
   }
   picker.onchange = () => {
-    if (!round && signed && (picker.value === 'night') !== night) {
-      signed = night = request = false
+    if (!round && signed && picker.value !== variant()) {
+      signed = night = shifted = request = false
       wake()
     }
     showMode()
@@ -156,6 +172,7 @@ export function survival({
     if (!canEnter()) return toast('请先结束其他活动')
     signed = !night || !signed
     night = signed
+    shifted = signed && picker.value === 'shift'
     join.textContent = '报名大逃杀'
     enroll.textContent = signed ? '取消逃亡报名' : '报名逃亡'
     wake()
@@ -175,7 +192,7 @@ export function survival({
     }
     if (!signed && !canEnter()) return toast('请先结束计时赛或剧场')
     signed = night || !signed
-    night = false
+    night = shifted = false
     join.textContent = signed ? '取消报名' : '报名大逃杀'
     wake()
   }
@@ -196,7 +213,8 @@ export function survival({
     spectate.hidden = true
     const was = round
     horror.reset()
-    night = false
+    if (shift.online) shift.reset()
+    night = shifted = false
     round = watch = 0
     signed = request = out = ghost = declined = wall.visible = false
     command = undefined
@@ -253,11 +271,17 @@ export function survival({
       return {
         round,
         night,
+        shift: shifted || undefined,
+        difficulty: shifted && !round ? Number(difficulty.value) : undefined,
         unrestricted: unrestricted || undefined,
         pause,
         ...(round && !ghost
           ? {
-              ...(night ? horror.message() : { ...loot.message(), ...throws.message() }),
+              ...(shifted
+                ? { act: shift.command(), voice: shift.voice }
+                : night
+                  ? horror.message()
+                  : { ...loot.message(), ...throws.message() }),
               wounds: hero.wounds,
             }
           : {}),
@@ -272,6 +296,7 @@ export function survival({
       const eligible =
         me.name === 'administer' &&
         m.night &&
+        !m.night.shift &&
         m.round &&
         me.playing &&
         !me.down &&
@@ -282,13 +307,15 @@ export function survival({
       const reason =
         !m.night || !m.round
           ? '请先报名并开始异闻录。'
-          : m.paused
-            ? '请先恢复游戏。'
-            : !me.playing || me.down || me.ghost
-              ? '仅限本局存活玩家使用。'
-              : m.night.done === 15
-                ? '撤离通道已开放。'
-                : ''
+          : m.night.shift
+            ? '错层中不可跳关或解除限制。'
+            : m.paused
+              ? '请先恢复游戏。'
+              : !me.playing || me.down || me.ghost
+                ? '仅限本局存活玩家使用。'
+                : m.night.done === 15
+                  ? '撤离通道已开放。'
+                  : ''
       exitSkip.disabled = me.name !== 'administer' || !!reason
       skip.disabled = exitSkip.disabled || pursuit(m.night.done).second
       if ($('adminReason').textContent !== reason) $('adminReason').textContent = reason
@@ -297,6 +324,11 @@ export function survival({
       if (observing) me = { ...me, playing: true, ghost: true }
       if (initial && !m.round && me.nightReady) {
         night = signed = true
+        shifted = !!me.shiftReady
+        if (shifted) difficulty.value = String(me.shiftDifficulty ?? 1)
+      }
+      if (initial && me.playing && m.night?.shift && canEnter()) {
+        night = shifted = signed = true
       }
       const waiting = !me.host && signed ? '已报名，等待房主开局。' : ''
       const n = players.filter((p) => p.ready).length
@@ -319,7 +351,8 @@ export function survival({
           if (horror.guide.open) horror.guide.toggle()
           panel.hidden = true
         }
-        ending.show(me.escaped, m.night.escaped, round === m.round)
+        if (shift.online) shift.finish(me.escaped, m.night)
+        ending.show(me.escaped, m.night.escaped, round === m.round, m.night)
         return
       }
       if (round && round !== m.round) {
@@ -329,11 +362,12 @@ export function survival({
       }
       if (me.playing && !round && m.round !== dismissed) {
         round = m.round
-        declined = out = !signed || night !== !!m.night || !canEnter()
+        declined = out = !signed || night !== !!m.night || shifted !== !!m.night?.shift || !canEnter()
         signed = false
         if (!out) {
           enter(m.spawn ?? 0, night, me.seat)
-          if (night) horror.begin(round, me)
+          if (shifted) shift.begin(m, me, wake)
+          else if (night) horror.begin(round, me)
         } else {
           wake()
           return
@@ -341,29 +375,51 @@ export function survival({
         wake()
       }
       alive = players.filter((p) => p.playing && !p.ghost)
-      const count = players.filter((p) => p.nightReady).length
       enroll.hidden = !!m.round
       enroll.textContent = night && signed ? '取消逃亡报名' : '报名逃亡'
       launch.hidden = !!m.round || !me.host
-      launch.disabled = !me.nightReady || !night
-      if (m.round) picker.value = m.night ? 'night' : 'battle'
-      else if (signed) picker.value = night ? 'night' : 'battle'
+      launch.disabled = !me.nightReady || !night || shifted !== !!me.shiftReady
+      if (m.round) picker.value = m.night?.shift ? 'shift' : m.night ? 'night' : 'battle'
+      else if (signed) picker.value = variant()
       else {
         const owner = players.find((p) => p.host)
-        const suggestion = owner?.nightReady ? 'night' : owner?.ready ? 'battle' : null
-        if (initial || (!me.host && suggestion && suggestion !== suggestedMode))
+        const suggestion = owner?.shiftReady
+          ? 'shift'
+          : owner?.nightReady
+            ? 'night'
+            : owner?.ready
+              ? 'battle'
+              : null
+        if (
+          (initial && (!me.host || suggestion)) ||
+          (!me.host && suggestion && suggestion !== suggestedMode)
+        )
           picker.value = suggestion || 'battle'
         suggestedMode = suggestion
       }
+      difficulty.disabled = !me.host
+      if (!me.host) difficulty.value = String(players.find((p) => p.host)?.shiftDifficulty ?? 1)
       showMode(!!m.round)
-      $('nightInfo').textContent = m.round
-        ? '已逃出 ' +
-          (m.night?.escaped || 0) +
-          ' 人 · R 调查或救援，F 手电，C 拍照，Shift 奔跑，M 看地图。护符可挡一次袭击。'
-        : (night ? waiting : '') +
-          (m.night ? horror.ending(m.night) + ' · ' : '') +
-          count +
-          '/6 人报名 · 可单人。20 分钟内调查三处异象，找到出口。含血迹、追逐与突发音效。'
+      const pickingShift = picker.value === 'shift'
+      const count = players.filter((p) => p.nightReady && !!p.shiftReady === pickingShift).length
+      $('nightInfo').textContent = pickingShift
+        ? m.round
+          ? '错层 · ' +
+            challenge(m.night).name +
+            ' · 已登车 ' +
+            m.night.escaped +
+            ' 人。Tab 查看笔记，房主按 P 暂停。'
+          : (night ? waiting : '') +
+            count +
+            '/6 人报名 · 可单人。20 分钟穿过公教、泵房和筱园，冲出隧道。含黑暗、追逐和突然的声音。'
+        : m.round
+          ? '已逃出 ' +
+            (m.night?.escaped || 0) +
+            ' 人 · R 调查或救援，F 手电，C 拍照，Shift 奔跑，M 看地图。护符可挡一次袭击。'
+          : (night ? waiting : '') +
+            (m.night ? horror.ending(m.night) + ' · ' : '') +
+            count +
+            '/6 人报名 · 可单人。20 分钟内调查三处异象，找到出口。含血迹、追逐与突发音效。'
       start.hidden = !me.host || !!m.round
       start.disabled = night || !me.ready || n < 2
       join.hidden = !!m.round && (!round || me.ghost)
@@ -395,6 +451,15 @@ export function survival({
         hero.armor = m.armor || 0
         absorb(hero, Math.max(0, hero.wounds - m.wounds))
         if (!night) loot.update(m)
+      }
+      if (shifted) {
+        hud.hidden = true
+        shift.update(
+          m,
+          me,
+          players.filter((p) => p.playing),
+        )
+        return
       }
       if (night) {
         horror.update(
@@ -454,6 +519,7 @@ export function survival({
     },
     mark(c, s, full) {
       if (!round || declined) return
+      if (shifted) return
       if (night) return horror.mark(c, s, full)
       const [x, z] = sample(),
         d = Math.hypot(x, z + 90)

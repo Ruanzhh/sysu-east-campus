@@ -685,7 +685,11 @@ export function nightGame({
       return 120 + Math.floor(clock / 10)
     },
     ending: (n) =>
-      n.escaped ? '结局 · 末班车带走了 ' + n.escaped + ' 人' : '结局 · 牌桌又坐满了，无人逃出',
+      n.escaped
+        ? '结局 · 末班车带走了 ' + n.escaped + ' 人'
+        : n.shift
+          ? '结局 · 还在下一层'
+          : '结局 · 牌桌又坐满了，无人逃出',
     message() {
       const cmd = stageCommand ?? { clue, rescue, inputs }
       stageCommand = null

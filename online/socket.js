@@ -80,6 +80,8 @@ function snapshot(state, reply, now) {
     p.name,
     p.ready,
     p.nightReady,
+    p.shiftReady,
+    p.shiftDifficulty,
     p.playing,
     p.ghost,
     p.entities?.length,

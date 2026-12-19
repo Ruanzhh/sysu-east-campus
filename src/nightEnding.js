@@ -93,20 +93,26 @@ export function endingScene(choose) {
       return dialog.open
     },
     close,
-    show(escaped, count, active) {
+    show(escaped, count, active, night) {
       if (!dialog.open) {
         success = escaped
         dialog.showModal()
         start = performance.now()
         paint(start + (matchMedia('(prefers-reduced-motion: reduce)').matches ? 4900 : 0))
       }
-      dialog.querySelector('h2').textContent = escaped
-        ? '你上了末班车'
-        : count
-          ? '有人走出了校园'
-          : '麻将桌又坐满了'
-      dialog.querySelector('p').textContent =
-        (active ? '仍有人留在校内' : '本局结束') + '　·　已撤离 ' + count + ' 人'
+      let title = escaped ? '你上了末班车' : count ? '有人走出了校园' : '麻将桌又坐满了'
+      let note = active ? '仍有人留在校内' : '本局结束'
+      if (night?.shift) {
+        const together = escaped && night.archive === 7
+        title = together ? '多出的一张票' : escaped ? '赶上末班车' : '还在下一层'
+        note = together
+          ? '司机接过校卡，多撕了一张票。后排的空座上传来一声「何迟，到！」'
+          : escaped
+            ? '司机把失物箱推给你，里面空空如也。'
+            : '电梯显示屏又跳回了 02:17。'
+      }
+      dialog.querySelector('h2').textContent = title
+      dialog.querySelector('p').textContent = note + '　·　已撤离 ' + count + ' 人'
       dialog.querySelector('[data-place=watch]').hidden = !active
       dialog.querySelector('[data-place=room]').hidden = active
     },

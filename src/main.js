@@ -1,3 +1,4 @@
+import { shiftGame } from './shift/index.js'
 import { rooftop } from './rooftops.js'
 import { setupBulletin } from './bulletin.js'
 import { follower } from './accessories.js'
@@ -366,7 +367,10 @@ const wrap = (a) => atan2(sin(a), cos(a)),
   dist = (o) => hypot(o.x - x, o.z - z),
   pad = (v) => String(v).padStart(2, '0')
 function sound() {
-  if (!state.sound || !window.AudioContext) return
+  if (state.sound) return openAudio()
+}
+function openAudio() {
+  if (!window.AudioContext) return
   ac ??= new AudioContext()
   if (ac.state === 'suspended') ac.resume()
   return ac
@@ -1810,6 +1814,7 @@ function showMap(on) {
   if (gt.flight || jump) $('race').disabled = true
   const helicopter = flightHere()
   $('flightOpen').disabled = $('dojoOpen').disabled = !!helicopter?.air
+  $('shiftOpen').disabled = !!helicopter?.air || !!team?.match.active || race >= 0
   $('groundHelp').hidden = !!helicopter
   $('airHelp').hidden = !helicopter
   for (const b of document.querySelectorAll('[data-venue], #hangarOpen'))
@@ -2412,7 +2417,8 @@ function chooseVehicle(battle = false) {
 }
 $('vehicleCancel').onclick = () => picker.close()
 function press(k) {
-  if (arena.active) return
+  if (arena.active || shift.active) return
+  if (k === 'KeyN' && !gt.active && !team?.match.active) return openShift()
   if (team?.match.active) {
     if (k === 'Escape' || k === 'KeyV') team.match.throws.cancel()
     if (k === 'KeyP') return team.match.togglePause()
@@ -2538,6 +2544,7 @@ function press(k) {
   keys[k] = true
 }
 addEventListener('keydown', (e) => {
+  if (shift.active) return
   if (picker.open) {
     if (e.code === 'KeyV' && !e.repeat) picker.close()
     if (e.code === 'Space') e.preventDefault()
@@ -2807,6 +2814,7 @@ function meet(friend, roster, manual = false) {
   return false
 }
 function samplePlayer() {
+  if (shift.online) return shift.pose()
   if (theatre.playing) return theatre.pose()
   const round = (n) => Math.round(n * 1000) / 1000
   const pose = [
@@ -2847,6 +2855,45 @@ function releaseTable() {
   drag = mouseTap = null
   v = 0
 }
+function openShift() {
+  if (
+    jump ||
+    race >= 0 ||
+    gt.flight?.air ||
+    arena.active ||
+    flight.active ||
+    theatre.active ||
+    team?.match.active ||
+    team?.car.busy ||
+    tableGame?.active ||
+    closet.open ||
+    hangar.open ||
+    team?.showing ||
+    shift.active
+  )
+    return toast('请先结束当前活动')
+  if (map) showMap(false)
+  if (pause) paused(false)
+  if (team?.connected) {
+    team.open()
+    $('roomMode').value = 'shift'
+    $('roomMode').onchange()
+    return
+  }
+  shift.start()
+}
+$('shiftOpen').onclick = openShift
+const shift = shiftGame({
+  unlock: sound,
+  openAudio,
+  audio: () => (state.sound ? ac : null),
+  release() {
+    gt.silence()
+    releaseTable()
+    arena.gate(false)
+  },
+  team: () => team,
+})
 const tables = { pool: poolTable(() => team, releaseTable, sound) }
 tableGame = {
   get active() {
@@ -2928,6 +2975,7 @@ if (__ROOMS__) {
       !theatre.active &&
       race < 0,
     nightScene: {
+      shift,
       superfish,
       releaseVehicle() {
         if (gt.flight?.air || jump?.drop) nightTeleport(0, -90, 0, 0, 0.115)
@@ -3082,6 +3130,11 @@ function start() {
     const frameTime = clamp((now - last) / 1000, 0, 0.25)
     last = now
     team?.step(now)
+    if (shift.active) {
+      if (!gl.getContext().isContextLost()) shift.frame(frameTime)
+      requestAnimationFrame(frame)
+      return
+    }
     if (hangar.open) {
       if (!gl.getContext().isContextLost()) hangar.draw(now, frameTime)
       requestAnimationFrame(frame)

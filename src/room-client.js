@@ -39,6 +39,7 @@ export function connectRoom({
   circuit,
   theatre,
   ready,
+  voice,
   motion,
   visual,
   combat,
@@ -176,6 +177,7 @@ export function connectRoom({
           room,
           session,
           wake,
+          voice,
           motion,
           visual,
           combat,
@@ -230,7 +232,8 @@ export function connectRoom({
       initial = false
       const delay = nextDelay(
         document.hidden,
-        group,
+        // A solo shift still has a server-driven hunter on a short attack clock.
+        reply.match?.night?.shift && realtime ? Math.max(2, group) : group,
         now < activeUntil,
         performance.now() - sentAt,
         streaming,
@@ -265,6 +268,9 @@ export function connectRoom({
     stop,
     connection(id) {
       return socket?.ready && viaSocket ? socket.links.info(id) : { mode: 'http' }
+    },
+    voice(id, frame) {
+      if (socket?.ready && viaSocket) socket.links.voice(id, frame)
     },
     swing(form, aim) {
       if (socket?.ready) socket.links.swing(sequence + 1, form, aim)

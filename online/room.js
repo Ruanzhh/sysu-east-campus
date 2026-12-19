@@ -1,3 +1,4 @@
+import { shiftMove } from './shift.js'
 import { encodeEntities, sharedEntities } from './entities.js'
 import { validPose, validAim, isDrop } from '../src/room-motion.js'
 import { maxShotAge, shotWindow } from '../src/shotHistory.js'
@@ -303,6 +304,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
       ),
     )
   } else {
+    await shiftMove(batch, sql, id, member, msg, now, now - silence)
     survival(batch, sql, id, member, msg, now, now - silence)
     // Advance the sequence without changing frozen positions or retaining attacks.
     batch.push(
@@ -361,7 +363,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
           adminTravel && (pose[4] || isDrop(pose))
             ? `CASE WHEN nickname='administer' AND eliminated=0 AND health>0 AND entered=? AND EXISTS
             (SELECT 1 FROM rooms WHERE id=players.room AND started=players.entered AND finished=0
-            AND paused_at=0 AND json_extract(loot,'$.night')=1) THEN ? ELSE pose END`
+            AND paused_at=0 AND json_extract(loot,'$.night')=1 AND json_extract(loot,'$.shift') IS NULL) THEN ? ELSE pose END`
             : pose[4]
               ? `CASE WHEN EXISTS (
           SELECT 1 FROM rooms WHERE id=players.room AND started=players.entered AND started>0
@@ -463,7 +465,9 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
     id: p.uid,
     entities: sharedEntities(p, now, round, loot.night),
     ready: p.ready === 1,
-    nightReady: p.ready === 2,
+    nightReady: p.ready >= 2 && p.ready <= 5,
+    shiftReady: (p.ready >= 3 && p.ready <= 5) || undefined,
+    shiftDifficulty: p.ready >= 3 && p.ready <= 5 ? p.ready - 3 : undefined,
     escaped: p.eliminated === 2,
     down: !!(loot.night && participating(p) && !p.eliminated && !p.health),
     playing: !!participating(p),

@@ -1,3 +1,5 @@
+import { bytes } from './shift/mic.js'
+
 // One short-lived negotiation per pair. Both browsers agree on stream 0.
 // Only newer poses matter, so never wait for a lost packet to be retransmitted.
 export function dataChannel({ key, signal, opened, received, failed }) {
@@ -28,12 +30,18 @@ export function dataChannel({ key, signal, opened, received, failed }) {
     close()
     throw e
   }
+  channel.binaryType = 'arraybuffer'
   channel.onopen = () => {
     if (!closed) opened()
   }
   channel.onclose = channel.onerror = fail
   channel.onmessage = ({ data }) => {
-    if (closed || typeof data !== 'string' || data.length > 768) return
+    if (closed) return
+    if (data instanceof ArrayBuffer) {
+      if (data.byteLength === bytes) received(data)
+      return
+    }
+    if (typeof data !== 'string' || data.length > 768) return
     let message
     try {
       message = JSON.parse(data)
@@ -76,6 +84,20 @@ export function dataChannel({ key, signal, opened, received, failed }) {
     ice(candidate) {
       if (remote) add(candidate)
       else if (incoming.length < 32) incoming.push(candidate)
+    },
+    // Audio never takes the reliable/relayed fallback, and drops before a
+    // growing queue could interfere with character motion.
+    voice(frame) {
+      if (
+        closed ||
+        channel.readyState !== 'open' ||
+        channel.bufferedAmount > 1500 ||
+        frame.byteLength !== bytes
+      )
+        return
+      try {
+        channel.send(frame)
+      } catch {}
     },
     send(message) {
       if (closed) return false

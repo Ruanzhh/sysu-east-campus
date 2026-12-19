@@ -1,3 +1,5 @@
+import { itinerary, landing, layout, point, reflection, spawn } from '../src/shift/layout.js'
+import { checked, pump } from '../src/shift/rules.js'
 import { gridCar, rival, order, stepCar } from '../src/skyDrive.js'
 import { botInput, startBattle, stepBattle } from '../src/skyItems.js'
 import { zoneAt, zoneArrival } from '../online/survival.js'
@@ -2278,4 +2280,173 @@ test('异闻录解除限制仅对本局管理员生效，关闭后正常扣血',
   const flight = await sync(a, 'administer', cmd, heli)
   assert.deepEqual(flight.players.find((p) => p.id === flight.self).pose, heli)
   assert.equal((await sync(a, 'administer', { round, wounds: 70 }, [0, 0, 0, 0, 0])).match.health, 65)
+})
+
+test('错层 · 独立报名、同场同步、按人防重放、暂停、换层和分别撤离', async (t) => {
+  const send = await service(t)
+  const a = participant()
+  a.room = (await send(a)).room
+  const b = participant(a.room),
+    c = participant(a.room)
+  await send(b)
+  await send(c)
+  let now = 2000,
+    round = 0
+  function update(p, options = {}) {
+    return send(
+      {
+        ...p,
+        nickname: p === c ? 'administer' : '',
+        op: 'sync',
+        sequence: ++p.sequence,
+        match: { night: true, shift: true, round, ...options },
+      },
+      200,
+      (now += 35),
+    )
+  }
+  await update(c, { shift: false, ready: true })
+  await update(b, { ready: true })
+  let r = await update(a, { ready: true, start: true, difficulty: 2 })
+  round = r.match.round
+  assert.equal(r.match.night.difficulty, 2)
+  const roster = r.players.filter((p) => p.playing)
+  assert.equal(roster.length, 2)
+  assert.equal(r.match.night.shift, 1)
+  const pos = (p, m, i) => {
+    const { x, z } = point(m, i)
+    p.pose = [x, z, 0, 0, 0, m.level + 1]
+  }
+  let m = layout(round, 0)
+  pos(a, m, m.start)
+  pos(b, m, m.start)
+  await update(a)
+  r = await update(b)
+  const state = () => r.match.night
+  const cmd = (seat, n, answer) => ({
+    level: m.level,
+    type: 'use',
+    id: state().people[seat].ack + 1,
+    arg: { id: n.id, answer, lap: state().lap },
+  })
+  const supply = m.nodes.find((n) => n.i === m.start)
+  const act = cmd(0, supply)
+  r = await update(a, { act })
+  assert.equal(state().people[0].bells, 2)
+  r = await update(a, { act })
+  assert.equal(state().people[0].bells, 2)
+  const before = state().rev
+  r = await update(c, { act, skipToExit: true })
+  assert.equal(state().rev, before)
+  r = await update(c, { shift: false, skipToExit: true })
+  assert.equal(state().done, 0)
+  await update(a, { pause: true })
+  const light = { id: 1, level: 0, type: 'lamp' }
+  now += 3000
+  r = await update(b, { act: light })
+  assert.equal(state().people[1].lamp, false)
+  assert.equal(r.match.paused, true)
+  await update(a, { pause: false })
+  r = await update(b, { act: light })
+  assert.equal(state().people[1].lamp, true)
+  assert.ok(state().at < 2)
+  for (const level of itinerary) {
+    m = layout(round, level)
+    assert.equal(state().level, level)
+    assert.equal(state().difficulty, 2)
+    pos(a, m, m.start)
+    pos(b, m, m.start)
+    if (level === landing) {
+      for (let i = 0; i < 2; i++) {
+        const n = m.nodes[reflection(round, state().lap).right]
+        const p = i === 0 ? a : b
+        pos(p, m, n.i)
+        r = await update(p, { act: cmd(i, n) })
+      }
+      continue
+    }
+    if (level < 3) {
+      const tasks = m.tasks.filter((n) => n.type !== 'clock' || n.minute === 17)
+      for (const [i, n] of tasks.entries()) {
+        const p = i % 2 ? b : a
+        pos(p, m, n.i)
+        let answer = ''
+        if (level === 1) for (let j = 0; j < 3; j++) while (pump(round, n.index, answer)[j]) answer += j
+        r = await update(p, { act: cmd(i % 2, n, answer) })
+        assert.ok(checked(state(), n))
+      }
+    }
+    pos(a, m, m.gate)
+    r = await update(a, { act: cmd(0, m.exit, m.code) })
+    assert.equal(state().level, level)
+    if (level !== 3) assert.ok(state().people[0].waiting)
+    else {
+      assert.ok(r.players.find((p) => p.id === r.self).escaped)
+      assert.equal(state().escaped, 1)
+      assert.equal(r.match.round, round)
+    }
+    pos(b, m, m.gate)
+    r = await update(b, { act: cmd(1, m.exit, m.code) })
+  }
+  assert.equal(state().escaped, 2)
+  assert.equal(r.match.round, 0)
+})
+
+test('错层 · 六人分别领取补给，近讲标记按席位关闭和过期', async (t) => {
+  const send = await service(t)
+  const owner = participant()
+  owner.room = (await send(owner)).room
+  const team = [owner]
+  while (team.length < seats.length) {
+    const guest = participant(owner.room)
+    await send(guest)
+    team.push(guest)
+  }
+  let now = 1700,
+    round = 0
+  const sync = (p, fields = {}) =>
+    send(
+      {
+        ...p,
+        op: 'sync',
+        sequence: ++p.sequence,
+        match: { night: true, shift: true, round, ...fields },
+      },
+      200,
+      (now += 21),
+    )
+  for (const p of team.slice(1)) await sync(p, { ready: true })
+  const start = await sync(owner, { ready: true, start: true })
+  round = start.match.round
+  assert.equal(start.players.filter((p) => p.playing).length, 6)
+  const m = layout(round, 0)
+  const supply = m.nodes.find((n) => n.i === m.start)
+  const act = { id: 1, level: 0, type: 'use', arg: { id: supply.id } }
+  for (const [i, p] of team.entries()) {
+    const { x, z } = spawn(m, i)
+    p.pose = [x, z, 0, 0, 0, 1]
+    await sync(p)
+  }
+  // A burst of concurrent actions can contend on the revision. Retry the
+  // unconfirmed idempotent action at the next sync, as the clients do.
+  await Promise.all(team.map((p) => sync(p, { act })))
+  for (const [seat, p] of team.entries())
+    await sync(p, { act, voice: seat === 4 ? 2 : seat === 2 ? 1 : undefined })
+  let state = (await sync(owner)).match.night
+  assert.equal(Object.keys(state.people).length, 6)
+  for (const [seat, p] of Object.entries(state.people)) {
+    assert.equal(p.ack, 1)
+    assert.equal(p.bells, 2)
+    assert.equal(p.voice > state.at, seat === '4' || seat === '2')
+    assert.equal(p.speech > state.at, seat === '4')
+  }
+  state = (await sync(team[2])).match.night
+  assert.equal(state.people[2].voice, undefined)
+  now += 650
+  state = (await sync(owner)).match.night
+  assert.ok(state.people[4].voice > state.at)
+  assert.ok(!(state.people[4].speech > state.at))
+  now += 2000
+  state = (await sync(owner)).match.night
+  assert.ok(!Object.values(state.people).some((p) => p.voice > state.at || p.speech > state.at))
 })

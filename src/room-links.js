@@ -4,7 +4,7 @@ import { dataChannel } from './room-rtc.js'
 
 // The WebSocket remains the membership authority. Each pair independently
 // graduates to a data channel after a successful round trip on that channel.
-export function roomLinks({ signal, motion, visual, changed }) {
+export function roomLinks({ signal, motion, visual, changed, voice }) {
   const capability = typeof RTCPeerConnection === 'function' ? 'rtc' : 'ws'
   const peers = new Map()
   let local, timer
@@ -49,7 +49,14 @@ export function roomLinks({ signal, motion, visual, changed }) {
       changed(true)
     }
   }
+  function speaking(p) {
+    return p?.direct && local?.pose && local.round && p.state?.round === local.round && p.state.pose
+  }
   function received(p, message) {
+    if (message instanceof ArrayBuffer) {
+      if (speaking(p)) voice?.(p.id, message)
+      return
+    }
     const [kind, n, round, seq, pose] = message
     if (kind === 'ping' || kind === 'pong') return echo(p, p.rtc, message)
     if (!p.state.pose || round !== local.round || round !== p.state.round) return
@@ -185,6 +192,10 @@ export function roomLinks({ signal, motion, visual, changed }) {
       // Ignore a delayed duplicate from the previous path during handover.
       if (p?.direct && performance.now() - p.rtc.moved < 350) return
       motion(id, tick, pose, p?.ws?.rtt ?? serverPing, undefined, stamp ?? tick)
+    },
+    voice(id, frame) {
+      const peer = peers.get(id)
+      if (speaking(peer)) peer.channel.voice(frame)
     },
     swing(sequence, form, aim) {
       if (!local?.pose || local.pose[4]) return

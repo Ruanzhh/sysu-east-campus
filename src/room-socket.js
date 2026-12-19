@@ -3,7 +3,18 @@ import { roomLinks } from './room-links.js'
 
 // RPC replies, private to the sender, can arrive in a different order from
 // motion, roster changes and other RPCs (for instance, a hand and a sync).
-export function roomSocket({ channel, room, session, wake, motion, visual, combat, changed, stop }) {
+export function roomSocket({
+  channel,
+  room,
+  session,
+  wake,
+  motion,
+  visual,
+  combat,
+  changed,
+  stop,
+  voice,
+}) {
   const url = new URL('/api/room/ws', location.href)
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
   const pending = new Map()
@@ -16,6 +27,7 @@ export function roomSocket({ channel, room, session, wake, motion, visual, comba
   let pingAt = 0,
     latency
   const links = roomLinks({
+    voice,
     motion,
     visual,
     changed,

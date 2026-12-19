@@ -601,6 +601,8 @@
     #roomMode {flex:1;padding:10px;border:1px solid #96bab7;border-radius:10px;background:#e4f4ef;color:#16453f;font:inherit}
     #nightCard {background:linear-gradient(120deg,#101728,#46212b);color:#fff1d9;padding:14px;border-radius:14px;margin:12px 0}
     #party #nightCard p {color:#dacacf;margin:8px 0;font-size:13px}
+    #shiftChoice {display:flex;align-items:center;gap:12px;font-size:13px;margin:12px 0}
+    #shiftDifficulty {min-width:0;flex:1;border:1px solid #ba938766;color:#ffedcd;background:#34232e;padding:7px;border-radius:7px;font:inherit}
     #nightCard strong {font:700 16px serif;letter-spacing:1px}
     #party #nightCard button {background:#efd6bd;color:#381621}
     #nightHint {white-space:pre-line;position:fixed;pointer-events:none;inset:0;box-shadow:inset 0 0 15vw #030311cc;display:flex;justify-content:center;align-items:flex-start;padding:18vh 12px 0;color:#ffe2ce;text-shadow:0 2px 5px black;font:bold clamp(14px,2vw,21px) serif;letter-spacing:2px;text-align:center}
@@ -1033,6 +1035,7 @@
           <button data-venue="校园大富翁">校园大富翁</button>
           <button data-venue="星湖议会">阿瓦隆 · 星湖议会</button>
         </div>
+        <button id="shiftOpen"><span>东校异闻录　错层</span><small>单人 / 组队　N</small></button>
         <button id="flightOpen"><span>东校飞车　双赛道</span><small>竞速 · O</small></button>
         <button id="dojoOpen"><span>东校擂台　1V1</span><small>练习 · 本地双人　B</small></button>
         <select id="scenery" aria-label="选择校园取景点">
@@ -1121,11 +1124,14 @@
       <p id="streetGuide">同房间步行时可直接交手。按住 F 连击，K 旋风腿，按住 X 格挡正面，S + K 扫堂腿破防，W + C 前滚。球赛和牌局请按 M 前往对应场地。</p>
       <button id="flightParty">东校飞车 · 好友竞速</button>
       <label id="modePicker">房间玩法
-        <select id="roomMode"><option value="battle">校园大逃杀</option><option value="night">东校异闻录</option></select>
+        <select id="roomMode"><option value="battle">校园大逃杀</option><option value="night">东校异闻录 · 校园</option><option value="shift">东校异闻录 · 错层</option></select>
       </label>
       <small id="modeHelp">选择玩法后报名，房主负责开局。切换玩法会取消原报名。</small>
       <div id="nightCard" hidden>
-        <strong>东校异闻录　·　凌晨两点的东校</strong>
+        <strong id="nightTitle">东校异闻录　·　凌晨两点的东校</strong>
+        <label id="shiftChoice" hidden>房主难度
+          <select id="shiftDifficulty"><option value="0">初探 · 追逐较慢、受伤较轻</option><option value="1" selected>标准 · 合作逃亡</option><option value="2">失联 · 追逐与消耗加快</option></select>
+        </label>
         <p id="nightInfo"></p>
         <div class="row"><button id="joinNight">报名逃亡</button><button id="startNight" hidden>房主开启逃亡</button></div>
       </div>

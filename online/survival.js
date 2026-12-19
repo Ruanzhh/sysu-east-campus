@@ -1,3 +1,4 @@
+import { newShift, difficultyIndex } from '../src/shift/rules.js'
 import { nightMove } from './night.js'
 import { combatTick, launch } from './equipment.js'
 import { deadline } from '../src/nightRules.js'
@@ -18,25 +19,36 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
   const fresh = 'room=? AND member=? AND sequence<? AND updated>?'
   const args = [id, member, sequence, expiry]
   const night = match?.night === true,
-    mode = night ? 2 : 1
-  const ready = match?.ready === true ? mode : 0
+    shift = night && match.shift === true,
+    mode = shift ? 3 : night ? 2 : 1
+  // Shift uses ready values 3–5 to advertise the selected difficulty in
+  // the lobby. All three enroll in the same match, at the host's setting.
+  const difficulty = difficultyIndex(match?.difficulty)
+  const top = shift ? 5 : mode
+  const ready = match?.ready === true ? mode + (shift ? difficulty : 0) : 0
   batch.push(sql('UPDATE players SET ready=? WHERE ' + fresh + ' AND ready<>?', ready, ...args, ready))
   if (match?.start === true) {
     batch.push(
       sql(
         `UPDATE rooms SET started=?,paused_at=0,paused_ms=0,finished=0,winner=NULL,loot=?
     WHERE id=? AND owner=? AND expires>? AND (started=0 OR finished>0)
-    AND EXISTS(SELECT 1 FROM players WHERE ${fresh} AND ready=?)
-    AND (SELECT count(*) FROM players WHERE room=? AND ready=? AND updated>?)>=?`,
+    AND EXISTS(SELECT 1 FROM players WHERE ${fresh} AND ready BETWEEN ? AND ?)
+    AND (SELECT count(*) FROM players WHERE room=? AND ready BETWEEN ? AND ? AND updated>?)>=?`,
         now,
-        night ? JSON.stringify({ night: 1, done: 0, escaped: 0 }) : '{}',
+        shift
+          ? JSON.stringify(newShift(now, 0, 0, null, difficulty))
+          : night
+            ? JSON.stringify({ night: 1, done: 0, escaped: 0 })
+            : '{}',
         id,
         member,
         now,
         ...args,
         mode,
+        top,
         id,
         mode,
+        top,
         expiry,
         night ? 1 : 2,
       ),
@@ -49,10 +61,10 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
     }
     batch.push(
       sql(
-        `UPDATE players SET entered=?,pose=${night ? "json_set(pose,'$[4]',0,'$[3]',0)" : 'pose'},spawn=json_extract(?, '$['||seat||']'),
+        `UPDATE players SET entered=?,pose=${shift ? "json_set(pose,'$[4]',0,'$[3]',0,'$[5]',0)" : night ? "json_set(pose,'$[4]',0,'$[3]',0)" : 'pose'},spawn=json_extract(?, '$['||seat||']'),
      eliminated=0,exposure=0,ready=0,health=100,wounds=0,kits=?,smoke=?,frag=?,armor=0,throw_seq=0,throw_at=0,blast_ms=0,
      scooter=0,car_fuel=0,ram_at=0,gear='hand',ammo=0,spare='hand',spare_ammo=0,weapon_slot=1,fight=NULL,strike_pose=NULL,trip=NULL
-     WHERE room=? AND ready=? AND updated>? AND EXISTS
+     WHERE room=? AND ready BETWEEN ? AND ? AND updated>? AND EXISTS
      (SELECT 1 FROM rooms WHERE id=? AND owner=? AND started=?)`,
         now,
         JSON.stringify(slots),
@@ -61,6 +73,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
         night ? 0 : 1,
         id,
         mode,
+        top,
         expiry,
         id,
         member,
@@ -111,20 +124,21 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
       batch.push(
         sql(`UPDATE players SET eliminated=1 WHERE ${fresh} AND entered=? AND eliminated=0`, ...binding),
       )
-    if (night)
-      nightMove(
-        batch,
-        sql,
-        id,
-        match,
-        pose,
-        now,
-        fresh,
-        binding,
-        wounds,
-        msg.nickname === 'administer' && match.unrestricted === true,
-      )
-    else {
+    if (night) {
+      if (!shift)
+        nightMove(
+          batch,
+          sql,
+          id,
+          match,
+          pose,
+          now,
+          fresh,
+          binding,
+          wounds,
+          msg.nickname === 'administer' && match.unrestricted === true,
+        )
+    } else {
       const ticks = `CASE WHEN exposure>0 AND outside THEN max(0,cast((clock-exposure)/${zonePeriod} AS INTEGER)) ELSE 0 END`
       const tick = combatTick(pose, match, now, id, member)
       batch.push(
