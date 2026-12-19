@@ -61,8 +61,13 @@ function dorm(name, u, w, n, side, length, angle, color, shop, closed) {
     const z = j * separation,
       face = z + j * (depth / 2),
       inner = z - j * (depth / 2)
-    box(plaster, 0, h, z, width + 1.2, 0.65, depth + 2.69)
-    box(0xb7b4a5, 0, h + 0.36, z, width - 0.6, 0.15, depth - 0.5)
+    // Accessible dorms already have a walkable slab with a stair opening.
+    if (closed) {
+      box(plaster, 0, h, z, width + 1.2, 0.65, depth + 2.69)
+      box(0xb7b4a5, 0, h + 0.36, z, width - 0.6, 0.15, depth - 0.5)
+    } else {
+      box(plaster, 0, h - 0.19, j * 13.78, width + 1.2, 0.42, 0.31)
+    }
     box(0xa3a99e, side * (half - 6.7), h + 1.01, z, 7.2, 1.22, 4)
     box(plaster, 0, 3.32, z, width + 0.57, 0.57, depth + 2.77)
     cover(0, z, width + 0.56, depth + 2.72, 3.025)

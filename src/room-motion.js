@@ -23,6 +23,21 @@ function validJump([x, z, , speed, , level, , , y, vy]) {
   const reach = 0.5 + (8.5 * (jumpSpeed - vy)) / jumpGravity
   return start <= 16 || upperFloorAllowed(x, z, start, reach)
 }
+// A helicopter exit starts with zero vertical velocity. Reconstruct the
+// release height instead of requiring a nearby roof as for a walking jump.
+export function isDrop(p) {
+  return p[4] === 0 && p.length === 11 && p[10] === 0
+}
+function validDrop(p) {
+  const y = p[8],
+    vy = p[9]
+  return (
+    Math.abs(p[3]) <= 8.5 &&
+    vy <= 0 &&
+    y >= (p[5] || -10) - 0.04 &&
+    y + (vy * vy) / (2 * jumpGravity) <= ceiling + 0.01
+  )
+}
 export function validPose(p) {
   if (!Array.isArray(p) || !p.every(Number.isFinite)) return false
   const [x, z, yaw, speed, vehicle, level, look, slip, effect, steer] = p
@@ -66,7 +81,7 @@ export function validPose(p) {
     )
   if (Math.abs(speed) > 35 || (vehicle !== 0 && vehicle !== 1)) return false
   if (p.length === 5) return true
-  const jumping = p.length === 10 && vehicle === 0 && validJump(p)
+  const jumping = (p.length === 10 && vehicle === 0 && validJump(p)) || (isDrop(p) && validDrop(p))
   return (
     ((p.length === 6 && vehicle === 0) ||
       ((p.length === 7 || (vehicle === 0 && (p.length === 8 || jumping) && validOutfit(p[7]))) &&
@@ -87,6 +102,7 @@ export function movement(player, match) {
 export function canMove(state, pose) {
   const base = state.pose
   if (!base || !validPose(pose) || !sameBody(base, pose)) return false
+  if (state.round && isDrop(pose)) return false
   if (state.round && pose[4]) {
     if (pose[11] || Math.abs(pose[3]) > speedLimit[pose[4] === 2 ? 'car' : 'bike']) return false
   }

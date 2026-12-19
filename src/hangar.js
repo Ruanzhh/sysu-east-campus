@@ -237,7 +237,7 @@ export function createHangar({ sound, enter, check, leave }) {
     $('bayDesc').textContent = heli
       ? matchMedia('(pointer: coarse)').matches
         ? '按住上升起飞，松手悬停。找一片空地，轻点降落。'
-        : '空格上升，X 下降，松手悬停。W / S 前后飞，A / D 转向，V 自动降落。'
+        : '空格上升，X 下降，松手悬停。W / S 前后飞，A / D 转向，L 自动降落，空中按 V 跳机。'
       : forms[n].desc
     $('bayDesc').classList.remove('error')
     $('bayDeploy').firstElementChild.textContent = heli

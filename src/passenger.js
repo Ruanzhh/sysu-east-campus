@@ -8,7 +8,7 @@ import { boardingRadius, rideTimeout } from './room-protocol.js'
 // Never create another GT on a passenger's machine. The driver's normal room
 // model supplies the car, both occupants and the wheel / exhaust animation.
 export function passengerSeat(
-  { gt, allowed, enter, exit, roadHeight, deck, sound },
+  { gt, allowed, enter, exit, bailOut, roadHeight, deck, sound },
   sample,
   wake,
   toast,
@@ -55,7 +55,7 @@ export function passengerSeat(
     seat.hidden = !other
     document.body.classList.toggle('passenger', !!driver)
     const heli = isHeli(driver?.pose)
-    const label = driver ? (heli ? (airborne(driver.pose) ? '飞行中' : '下机') : '下车') : '换乘'
+    const label = driver ? (heli ? (airborne(driver.pose) ? '跳机' : '下机') : '下车') : '换乘'
     if (driver) {
       const action = $('rideAction')
       if (action.textContent !== label) action.textContent = label
@@ -66,21 +66,24 @@ export function passengerSeat(
     const mode = heli ? '云雀 · 副驾' : '副驾驶'
     if (driver && $('mode').textContent !== mode) $('mode').textContent = mode
   }
-  function leave(reason) {
+  function leave(reason, jumpOut = false) {
     const seated = driver
     driver = requested = null
     flight = null
     track.reset()
     inside = false
     $('rideView').textContent = '车内视角'
-    if (seated) exit(lastSafe, seated.pose[2])
+    if (jumpOut && airborne(seated?.pose)) {
+      const p = seated.pose
+      bailOut(p[0], p[1], p[2], p[12])
+    } else if (seated) exit(lastSafe, seated.pose[2])
     updateHud()
     if (reason) toast(reason)
   }
   function press() {
     if (requested) {
       if (airborne(driver?.pose)) {
-        toast('飞行中 · 请等待机长降落')
+        leave(null, true)
         return true
       }
       leave(driver ? (isHeli(driver.pose) ? '已从副驾下机' : '已从副驾下车') : '已取消上车')
@@ -144,6 +147,11 @@ export function passengerSeat(
     if (requested && sent === requested) {
       const car = players.find((p) => p.id === self.driver && p.trip === requested)
       if (!car) {
+        if (
+          airborne(driver?.pose) &&
+          players.some((p) => p.id === driver.id && p.pose[4] === 0 && p.pose[8] != null)
+        )
+          return leave(null, true)
         const full = players.some((p) => p.trip === requested && p.passenger)
         return leave(
           driver

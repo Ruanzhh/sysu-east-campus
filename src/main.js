@@ -705,6 +705,39 @@ function summonGT(battle = false, form = 0, deploy = false) {
   if (form) return toast('白鹭 X1 · ' + forms[form].title + '　1–4 变形 · V 下车')
   toast(battle ? '木棉 GT · 限速 18 m/s · V 下车' : '木棉 GT　·　转向时按住漂移，出弯小喷')
 }
+function bailOut(a, b, h, y) {
+  x = a
+  z = b
+  view = yaw = h
+  tilt = 0.115
+  indoorY = orbit = lookOffset = 0
+  onDeck = false
+  keys = {}
+  mount(false, true, null, false)
+  bike.visible = false
+  // Keep a clear fallback below the aircraft for drops over trees or water.
+  let safe
+  for (let r = 0; r <= 180 && !safe; r += 1.5) {
+    for (let i = 0; i < 24; i++) {
+      const angle = (i * pi) / 12
+      const u = a + r * cos(angle),
+        w = b + r * sin(angle)
+      const level = rooftop(u, w)
+      const floor = level || floorAt(u, w, 0)
+      if (floor <= y + 0.02 && !collision(u, w, 0, 0, level)) {
+        safe = { x: u, z: w, y: floor, level }
+        break
+      }
+      if (!r) break
+    }
+  }
+  if (!safe) return home()
+  jump = { y, vy: 0, start: t, safe, drop: true }
+  toast('已跳机 · 方向键控制落点')
+}
+$('flightStatus').onclick = () => {
+  if (gt.flight?.air) press('KeyL')
+}
 function parkGT() {
   if (race >= 0) return toast('按 M 退出计时赛后可下车')
   const heli = gt.flight
@@ -2304,7 +2337,8 @@ function press(k) {
       tilt = 0.115
       return
     }
-    if (k === 'KeyV') return parkGT()
+    if (gt.flight?.air && k === 'KeyV') return bailOut(x, z, yaw, gt.flight.y)
+    if (k === 'KeyV' || (k === 'KeyL' && gt.flight?.air)) return parkGT()
     if (gt.flight) {
       if (k === 'KeyC' || k === 'FlyView') {
         gt.flight.inside = !gt.flight.inside
@@ -2703,8 +2737,10 @@ function samplePlayer() {
     if (gt.form) pose.push(Number(!!onDeck), gt.form)
     else if (onDeck) pose.push(1)
   }
-  if (jump) pose.push(round(indoorY), closet.id, closet.outfit, round(jump.y), round(jump.vy))
-  else if (indoorY && !riding) pose.push(round(indoorY))
+  if (jump) {
+    pose.push(round(indoorY), closet.id, closet.outfit, round(jump.y), round(jump.vy))
+    if (jump.drop) pose.push(0)
+  } else if (indoorY && !riding) pose.push(round(indoorY))
   return pose
 }
 function releaseTable() {
@@ -2743,6 +2779,7 @@ if (__ROOMS__) {
   team = multiplayer({
     flight,
     transport: {
+      bailOut,
       gt,
       roadHeight,
       deck: () => onDeck,

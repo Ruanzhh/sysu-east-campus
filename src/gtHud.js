@@ -151,7 +151,9 @@ export function cockpit(tap) {
     const direction = Math.round(180 - (heading * 180) / Math.PI)
     const bearing = ((direction % 360) + 360) % 360
     const compass = '北 东北 东 东南 南 西南 西 西北'.split(' ')[Math.round(bearing / 45) % 8]
-    text($('flightStatus'), status)
+    text($('flightStatus'), pilot && f.air ? status + (f.landing ? ' · L 取消' : ' · L 降落') : status)
+    $('flightStatus').style.pointerEvents = pilot && f.air ? 'auto' : 'none'
+    $('flightStatus').style.cursor = 'pointer'
     text($('heliHeight'), h.toFixed(h < 10 ? 1 : 0))
     text(
       $('heliClimb'),
@@ -163,7 +165,7 @@ export function cockpit(tap) {
     )
     $('flightPanel').classList.toggle('caution', !!f.warning || !f.pad)
     if (pilot) {
-      const label = f.landing ? '取消' : f.air ? '降落' : '下机'
+      const label = f.air ? '跳机' : '下机'
       text(swap, label)
       text($('heliAction'), label)
       const gear = compass + ' ' + String(bearing).padStart(3, '0') + '°'

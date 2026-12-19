@@ -71,6 +71,11 @@ test('远端预测沿最短角度旋转，逆行、漂移、失联、换乘和�
 
 test('步行空中轨迹保留衣着与当前楼层，速度和高度有界，落地恢复短帧', () => {
   const feet = [-222, 128, 0, 5, 0, 12]
+  const drop = [0, -90, 0, 5, 0, 0, 0, 0, 30, -60, 0]
+  assert.ok(validPose(drop))
+  assert.ok(!canMove({ pose: drop, round: 1 }, drop))
+  assert.ok(!validPose([...drop.slice(0, 8), 31, -60, 0]))
+  assert.ok(!validPose([...drop.slice(0, 8), 30, 1, 0]))
   const up = [...feet, 0, 0, 13.4, 2.2]
   const fall = [-222, 131, 0, 5, 0, 0, 0, 0, 12.6, -6]
   const ground = [-222, 136, 0, 5, 0]

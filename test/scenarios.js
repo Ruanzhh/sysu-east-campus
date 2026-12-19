@@ -843,7 +843,7 @@ function runScenarios() {
       found.length !== state.found.length
     )
       throw Error('飞越图书馆时高度或地标状态有误')
-    press('KeyV')
+    press('KeyL')
     fly(6, { KeyX: true })
     if (f.air || Math.abs(f.y - 41.65) > 0.01) throw Error('图书馆天台降落异常 ' + f.y)
     keys = {}
@@ -856,7 +856,7 @@ function runScenarios() {
     fly(3.45, { KeyW: true })
     fly(1.5)
     if (!f.pad) throw Error('体育馆前未找到开阔落点 ' + z)
-    press('KeyV')
+    press('KeyL')
     fly(10)
     if (f.air || Math.abs(f.y - roadHeight(x, z)) > 0.05) throw Error('降落未跟随草坪到体育馆的地势落差')
     press('KeyV')

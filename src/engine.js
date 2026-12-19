@@ -18,7 +18,13 @@ const signs = [],
   tiles3d = [],
   scene = new T.Scene(),
   cam = new T.PerspectiveCamera(65, 1, 0.08, 490)
-const gl = new T.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' })
+// Resolve thin facade trim at campus distances without clipping the close-up camera.
+const gl = new T.WebGLRenderer({
+  logarithmicDepthBuffer: true,
+  antialias: true,
+  alpha: false,
+  powerPreference: 'high-performance',
+})
 $('game').append(gl.domElement)
 function resize() {
   gl.setPixelRatio(min(devicePixelRatio, 1.65, Math.sqrt(3000000 / (innerWidth * innerHeight))))
@@ -59,6 +65,9 @@ gl_FragColor=vec4(rgb+vec3(1.,.7,.37)*(.5*pow(s,16.)+.55*pow(s,240.)+1.1*smooths
 }`,
   }),
 )
+// The custom sky shader does not write logarithmic depth. Draw it as background.
+sky.material.depthTest = false
+sky.renderOrder = -1000
 scene.add(sky)
 const cube = new T.BoxGeometry(),
   panelLight = new T.BoxGeometry(),

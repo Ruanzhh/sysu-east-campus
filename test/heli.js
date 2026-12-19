@@ -20,7 +20,6 @@ await withFriends('Shift+h', async ({ host, guest, wait, photo }) => {
   await host.locator('#flightStatus').filter({ hasText: '悬停' }).waitFor()
   await guest.locator('#rideCamera').tap()
   await guest.locator('#rideView').filter({ hasText: '机外视角' }).waitFor()
-  await guest.locator('#mobile [data-key="KeyV"]').tap()
   await host.keyboard.press('Shift+g')
   await host.keyboard.press('o')
   await host.keyboard.press('u')
@@ -32,7 +31,7 @@ await withFriends('Shift+h', async ({ host, guest, wait, photo }) => {
   await host.keyboard.press('c')
   await wait(host, (d, p) => together(p, d) && airborne(d.pose))
   await photo(host, 'h2-cockpit')
-  await host.keyboard.press('v')
+  await host.keyboard.press('l')
   await wait(guest, (p, d) => together(p, d) && !airborne(d.pose))
   await guest.locator('#mobile [data-key="KeyV"]').tap()
   await wait(host, (d) => !d.passenger)
@@ -40,7 +39,7 @@ await withFriends('Shift+h', async ({ host, guest, wait, photo }) => {
   await wait(guest, (p, d) => d.pose[4] === 0)
   await host.keyboard.press('v')
   await wait(host, (d) => d.pose[11] === HELI && d.trip && d.trip !== trip)
-  console.log('双人起降、高度同步、空中防换乘、防误下机及停放后重新登机通过')
+  console.log('双人起降、高度同步、空中防换乘、正常下机及停放后重新登机通过')
 
   await guest.locator('#mapBtn').tap()
   await guest.locator('#hangarOpen').tap()
@@ -92,7 +91,7 @@ await withFriends('Shift+h', async ({ host, guest, wait, photo }) => {
   }
   await guest.locator('#heliCam').tap()
   await photo(guest, 'h2-mobile-cockpit')
-  await guest.locator('#mobile [data-key="KeyV"]').tap()
+  await guest.locator('#flightStatus').tap()
   await wait(host, (d, p) => p.pose[11] === HELI && !airborne(p.pose))
   console.log('手机车库召唤、横竖屏飞行键、视角及自动降落通过')
 
@@ -103,5 +102,31 @@ await withFriends('Shift+h', async ({ host, guest, wait, photo }) => {
   await host.keyboard.press('Escape')
   await host.locator('#flightPanel').waitFor()
   assert.equal(await host.locator('#mode').textContent(), '云雀 H2')
+  await host.keyboard.down('Space')
+  await wait(guest, (p, d) => airborne(d.pose) && d.pose[12] > 30)
+  await host.keyboard.up('Space')
+  await host.keyboard.press('v')
+  await wait(guest, (p, d) => d.pose[4] === 0 && d.pose[8] > 1)
+  await wait(guest, (p, d) => d.pose[4] === 0 && d.pose[8] == null)
+  console.log('V 跳机、同步下落和落地通过')
   console.log('降落后可进入飞车大厅，直升机不会被识别为白鹭，退出后恢复座舱')
 })
+
+for (const pilot of [false, true]) {
+  await withFriends('Shift+h', async ({ host, guest, wait }) => {
+    await guest.locator('#boardCar').tap()
+    await wait(guest, (p, d) => p.driver === d.id)
+    await host.keyboard.down('Space')
+    await wait(guest, (p, d) => airborne(d.pose) && d.pose[12] > 55)
+    await host.keyboard.up('Space')
+    if (pilot) await host.keyboard.press('v')
+    else await guest.locator('#mobile [data-key="KeyV"]').tap()
+    await wait(
+      host,
+      (d, p) =>
+        !p.driver && p.pose[4] === 0 && p.pose[8] > 1 && (pilot ? d.pose[4] === 0 : airborne(d.pose)),
+    )
+    await wait(host, (d, p) => p.pose[4] === 0 && p.pose[8] == null)
+    console.log(pilot ? '机长跳机时副驾同步跳机通过' : '副驾单独跳机通过')
+  })
+}

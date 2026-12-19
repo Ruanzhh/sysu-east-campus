@@ -1,5 +1,5 @@
 import { encodeEntities, sharedEntities } from './entities.js'
-import { validPose, validAim } from '../src/room-motion.js'
+import { validPose, validAim, isDrop } from '../src/room-motion.js'
 import { maxShotAge, shotWindow } from '../src/shotHistory.js'
 import { droppedItems, speedLimit } from '../src/supplies.js'
 import { activeThrows } from '../src/ordnance.js'
@@ -210,6 +210,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
   if (
     !validName(nickname) ||
     !validPose(pose) ||
+    (msg.match?.round && isDrop(pose)) ||
     (msg.match?.round &&
       pose[4] &&
       (pose[11] || Math.abs(pose[3]) > speedLimit[pose[4] === 2 ? 'car' : 'bike'])) ||
