@@ -153,6 +153,8 @@ export const asset = (s, p) =>
     : p.cash +
       p.shares.reduce((v, a, k) => v + a * s.market[k], 0) +
       owned(s, p.id).reduce((v, i) => v + value(s, i), 0)
+// Single-player saves predate room seats. A spectator has seat -1.
+export const seat = (s) => s.me ?? 0
 export const current = (s) => s.players[s.order[s.cursor]]
 export function rank(s) {
   return [...s.players].sort(

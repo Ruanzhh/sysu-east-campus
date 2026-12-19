@@ -4,6 +4,11 @@ export class Sound {
     this.prefs = prefs
     this.beat = 0
   }
+  close() {
+    clearInterval(this.musicClock)
+    this.ctx?.close().catch(() => {})
+    this.ctx = null
+  }
   unlock() {
     try {
       if (!this.ctx) {

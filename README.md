@@ -21,7 +21,7 @@ npm run dev
 
 运行 `npm run build` 生成 `dist/东校漫游.html`。单独拷走这个文件，用浏览器打开就能离线玩。打卡记录和计时赛成绩保存在当前浏览器中，换地址或设备后可能需要重新开始。
 
-**[东校环游 · 独立大富翁](games/east-tour/)**　下载 [东校环游.html](games/east-tour/东校环游.html) 后用浏览器打开，单人与 1～7 位电脑对战，支持 12 天快局和 30 天经典局。校园里的好友联机牌桌继续使用原有规则。
+**[三饭三楼 · 校园大富翁《东校环游》](games/east-tour/)**　按 **M** 选「校园大富翁」，到桌边按 **R**。单人可和 1～7 位电脑同学对战。好友先按 **J** 进同一房间，2～6 人入座开局。
 
 | 按键 | 操作 |
 | --- | --- |
@@ -258,9 +258,9 @@ npm run dev
 
 ### 三饭三楼 · 活动中心桌游
 
-联机版按 **J** 进入同一个好友房间。每人按 **M** 选择「校园大富翁」或「阿瓦隆 · 星湖议会」，抵达对应桌边后按 **R** 入座。第一位入座的玩家负责开局。离桌或掉线超时会结束当前局。
+在三饭沿任一侧楼梯上到三楼，或按 **M** 选择「校园大富翁」或「阿瓦隆 · 星湖议会」。靠近桌子按 **R**，手机点屏幕上的桌游按钮。大富翁可以单人开局，浏览器会自动保存进度。好友同桌时先按 **J** 进入同一房间，每人到桌边点「入座」，第一位入座者开局。未入座者可以观战。玩家离桌或掉线超时会结束全桌本局。
 
-- **校园大富翁** 支持 2～6 人。每人带 800 校园币从北门出发，轮流掷骰。经过北门获得 180，全程 24 格，含 16 座校园建筑。点击格子查看效果和租金。每人开局有遥控骰、免租卡各一张，掷骰前限用一张，最多持有四张。幸运格可抽卡，满手折现 50。道具店出售遥控骰、免租卡和双骰卡，助学卡只能抽取。银行按余额发放 15% 利息（最低 40），校车可花 40 前往超算中心或樱园。校报格随机增减余额，奖学金格额外奖励 160。认领建筑后可以收租，再次抵达可半价升级，最高三级。余额耗尽时出局，建筑释放。仅剩一人或完成 12 轮行动后，按余额与建筑投入之和结算。
+- **校园大富翁 · 东校环游** 可选 12 天快局或 30 天经典局。每人带 4,200 校园币和 3 张随机卡从北门出发，在 40 格环线上掷骰、买地和加盖。掷骰前最多用一张卡，手牌上限 6 张。经过北门领 450，正好停在北门领 900。同街区建筑可连锁收租，最高盖 4 层。现金耗尽即出局，最后按现金、地产与持股总值排名。[详细玩法和离线下载](games/east-tour/)
 - **星湖议会** 是 4～6 人的校园隐藏身份游戏。4 人局有 1 名潜伏者，5～6 人局有 2 名。队长轮换提名，大家讨论后匿名投票，过半同意才能出发。任务队员秘密选择点亮或破坏，只有潜伏者能破坏。一次破坏或连续三次否决会使本次任务失败。完成三次任务守灯人获胜，失败三次潜伏者获胜。
 
 ### 校园大逃杀
@@ -492,13 +492,14 @@ npm run test:street
 npm run test:arena
 npm run test:sports
 npm run test:pool
+npm run test:estate
 npm run test:theatre
 npm run test:yellow
 npm run build:online
 npm run online
 ```
 
-打开[本机联机预览](http://127.0.0.1:5174)，可以在第二个窗口验证邀请。构建生成 Worker 和数据库迁移文件，不会自动部署。升级已有联机服务时先按顺序应用未执行的迁移，直至 [0017_entities.sql](online/drizzle/0017_entities.sql)，再更新 Worker 和网页。追逐者同步需要这次迁移，RTC 直连沿用此前的 WebSocket 配置。
+打开[本机联机预览](http://127.0.0.1:5174)，可以在第二个窗口验证邀请。构建生成 Worker、棋盘静态插画和数据库迁移文件，不会自动部署。升级已有联机服务时先按顺序应用未执行的迁移，直至 [0017_entities.sql](online/drizzle/0017_entities.sql)，再更新 Worker 和网页。追逐者同步需要这次迁移，RTC 直连沿用此前的 WebSocket 配置。
 
 **实时联机**　创建、加入和关闭页面时的离开通知沿用同源 HTTP。入座后浏览器连接 `/api/room/ws`，邀请和个人凭据在连接内校验，网址不携带密钥。每个房间使用独立的 Cloudflare Durable Object，仅向指定成员转发建连信令和往返探测。同步、对战和牌桌请求走 WebSocket，沿用 D1 的席位、序号和玩法校验。每人只收到自己的完整回包。普通移动帧不写数据库，装备、房主、比赛和解谜以服务端状态为准。
 
@@ -514,7 +515,7 @@ npm run online
 
 `npm run test:socket` 会检查跨站拒绝、房间权限、移动推送、重复连接接管和副驾跟随，再用双端浏览器给完整同步增加约 600 毫秒往返延迟，单独切断长连接后检查回退与恢复。指定 `CAMPUS_URL` 时用一次性邀请房间验证目标站，不注入延迟或断线。
 
-**亚太部署**　`npm run build:online` 生成 `dist/online/apac.toml`。首次部署前用 `npx wrangler d1 info sysu-east-campus-db-apac --json` 核对现有亚太库，将其 UUID 作为环境变量 `APAC_D1_ID` 传给构建命令。后续构建沿用该配置里的 UUID。全零 UUID 仅用于本地模拟。核对 Worker 为 `sysu-east-campus-apac`、`DB` 为 `sysu-east-campus-db-apac`、`ROOMS` 为 `CampusRoom`，再执行迁移检查与试部署。
+**亚太部署**　`npm run build:online` 生成 `dist/online/apac.toml`。配置中的 `assets` 目录包含《东校环游》的五张插画，使用该配置发布会同时上传这些文件。首次部署前用 `npx wrangler d1 info sysu-east-campus-db-apac --json` 核对现有亚太库，将其 UUID 作为环境变量 `APAC_D1_ID` 传给构建命令。后续构建沿用该配置里的 UUID。全零 UUID 仅用于本地模拟。核对 Worker 为 `sysu-east-campus-apac`、`DB` 为 `sysu-east-campus-db-apac`、`ROOMS` 为 `CampusRoom`，再执行迁移检查与试部署。
 
 ```sh
 npx wrangler d1 migrations list sysu-east-campus-db-apac --remote --config dist/online/apac.toml
@@ -540,6 +541,8 @@ npx wrangler deploy --dry-run --config dist/online/apac.toml
 `npm test` 还会验证球赛物理、攻防、计时和加时。`npm run test:sports` 检查校园入口、同屏双人、单人和练习，再用一个桌面端、一个触屏端测试两种球赛的约战、传球、换人、结算及返回同游房间。
 
 `npm run test:pool` 用桌面端和触屏端验证入座、自由球、微调、判罚同步和离桌。用 `POOL_FULL=1 npm run test:pool` 可让两个浏览器从开球打到结算并确认再战。
+
+`npm run test:estate` 从三饭三楼验证单人存档和同房双端对局。加上 `ESTATE_FULL=1` 会让两端轮流操作到结算，再开一局。
 
 ## 参考和局限
 

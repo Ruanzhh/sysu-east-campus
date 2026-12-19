@@ -47,8 +47,9 @@ export function shuffled(s, items) {
   return copy
 }
 const one = (s, arr) => arr[random(s, arr.length)]
+export class InvalidAction extends Error {}
 const ensure = (ok) => {
-  if (!ok) throw Error('这一步不能执行，请检查当前行动。')
+  if (!ok) throw new InvalidAction('这一步不能执行，请检查当前行动。')
 }
 export const nextDraw = (s) => Math.min(s.days, Math.ceil(s.day / 4) * 4)
 export const hasHouse = (s, i) => board[i].kind === 'land' && s.tiles[i].owner >= 0
@@ -127,7 +128,15 @@ export function unavailable(s, key) {
     }[key] || '当前没有合适的目标'
   )
 }
-export function fresh({ count = 4, days = 30, avatar = 0, name = '', level = 1, seed } = {}) {
+export function fresh({
+  names,
+  count = names?.length ?? 4,
+  days = 30,
+  avatar = 0,
+  name = '',
+  level = 1,
+  seed,
+} = {}) {
   ensure(
     Number.isInteger(count) &&
       count >= 2 &&
@@ -171,8 +180,9 @@ export function fresh({ count = 4, days = 30, avatar = 0, name = '', level = 1, 
   ].slice(0, count)
   s.players = avatars.map((face, id) => ({
     id,
-    face,
-    name: (!id && Array.from(String(name).trim()).slice(0, 8).join('')) || students[face].name,
+    face: names ? id : face,
+    name:
+      names?.[id] ?? ((!id && Array.from(String(name).trim()).slice(0, 8).join('')) || students[face].name),
     cash: startingCash,
     pos: 0,
     dir: 1,
@@ -216,6 +226,7 @@ export class Game {
       id = data.id ?? this.p.id
     if (text) {
       const line = { day: s.day, text, id }
+      if (type === 'draw') line.private = true
       if (type === 'rent' && data.parts) {
         line.other = data.other
         line.bill = data.parts.map(([k, n], i) => board[k].name + (i ? ' 半租 ' : ' ') + n).join(' ＋ ')
@@ -330,8 +341,8 @@ export class Game {
     if (id === 0) this.money(p, 888, '财神送福')
     if (id === 1) this.draw(p, 1, '喜神送礼')
     if (id === 4 && p.hand.length) {
-      const lost = p.hand.splice(random(s, p.hand.length), 1)[0]
-      this.event('notice', p.name + ' 丢失了' + cards[lost].name)
+      p.hand.splice(random(s, p.hand.length), 1)
+      this.event('notice', p.name + ' 丢失了一张道具卡')
     }
     return false
   }
@@ -726,7 +737,7 @@ export class Game {
       }
       case 'shop': {
         ensure(s.prompt.includes(key) && p.hand.length < 6 && p.cash > cards[key].price)
-        this.money(p, -cards[key].price, '购买' + cards[key].name)
+        this.money(p, -cards[key].price, '道具店购物')
         p.hand.push(key)
         this.event('draw', p.name + ' 入手' + cards[key].name, { key })
         break

@@ -13,6 +13,7 @@ import {
   stocks,
   questions,
   current,
+  seat,
   streets,
   buildCost,
   rent,
@@ -65,7 +66,7 @@ export function scores(s) {
       .map((a, i) => {
         return button(
           'profile:' + a.id,
-          `<em>${i + 1}</em>${face(a.face)}<span class="playerName">${who(a)}${a.id === 0 ? '<i>我</i>' : ''}</span><strong>${format(asset(s, a))}</strong><small>${a.out ? '破产' : format(a.cash)}</small>`,
+          `<em>${i + 1}</em>${face(a.face)}<span class="playerName">${who(a)}${a.id === seat(s) ? '<i>我</i>' : ''}</span><strong>${format(asset(s, a))}</strong><small>${a.out ? '破产' : format(a.cash)}</small>`,
           'score' + (p === a && !a.out && s.phase !== 'end' ? ' active' : '') + (a.out ? ' out' : ''),
           false,
           `style="--p:${color(a)}" aria-label="第${i + 1}名 ${who(a)}，资产 ${asset(s, a)}，现金 ${a.cash}"`
@@ -83,14 +84,16 @@ export function turnLabel(s) {
     .find((a) => !a.out)
   return s.phase === 'end'
     ? '本局已结束'
-    : `${face(p.face)}<div><b>${p.id ? who(p) + ' 行动' : '轮到你了'}</b><small>${nxt ? '下一位　' + (nxt.id ? who(nxt) : '你') : board[p.pos].name}</small></div>`
+    : `${face(p.face)}<div><b>${p.id !== seat(s) ? who(p) + ' 行动' : '轮到你了'}</b><small>${nxt ? '下一位　' + (nxt.id !== seat(s) ? who(nxt) : '你') : board[p.pos].name}</small></div>`
 }
 export function hand(s, { count, busy, auto, target }) {
-  const p = s.players[0],
+  if (seat(s) < 0)
+    return `<div class="spectator"><b>观战中</b>${button('rank', '资产排名', 'minor')}${button('leave', '离开观战', 'primary')}</div>`
+  const p = s.players[seat(s)],
     can = !busy && !target && current(s) === p && !p.out && s.phase === 'roll' && !auto
   const ce = flags(p)
   const cash = button(
-    'profile:0',
+    'profile:' + p.id,
     `${face(p.face)}<div><strong>${icon('coin')}${format(p.cash)}</strong><small>${p.out ? '已破产' : board[p.pos].name + '　' + (p.dir === 1 ? '正向' : '逆向')}</small></div>`,
     'wallet'
   )
@@ -110,17 +113,19 @@ export function hand(s, { count, busy, auto, target }) {
   const action =
     s.phase === 'end'
       ? button('result', '查看结算', 'primary')
-      : auto
-        ? button('take', '停止托管', 'primary')
-        : p.out
-          ? button('fastend', '直接结算', 'primary')
-          : busy || current(s) !== p
-            ? button('fast', icon('fast') + '跳到我', 'wait')
-            : target
-              ? button('cancelTarget', '取消选择', 'minor')
-              : s.phase !== 'roll'
-                ? button('decide', '继续选择', 'primary')
-                : `<div class="counts">${p.slow ? '<b>慢行 1 步</b>' : [1, 2].map((k) => button('n:' + k, die(1) + (k === 2 ? die(5) : ''), 'dicebtn', false, checked(count === k) + ` aria-label="${k} 枚骰子"`)).join('')}</div>
+      : s.me != null && (busy || p.out || current(s) !== p)
+        ? button('log', icon('history') + (p.out ? '旁观中' : busy ? '行动中' : '等待对方'), 'wait')
+        : auto
+          ? button('take', '停止托管', 'primary')
+          : p.out
+            ? button('fastend', '直接结算', 'primary')
+            : busy || current(s) !== p
+              ? button('fast', icon('fast') + '跳到我', 'wait')
+              : target
+                ? button('cancelTarget', '取消选择', 'minor')
+                : s.phase !== 'roll'
+                  ? button('decide', '继续选择', 'primary')
+                  : `<div class="counts">${p.slow ? '<b>慢行 1 步</b>' : [1, 2].map((k) => button('n:' + k, die(1) + (k === 2 ? die(5) : ''), 'dicebtn', false, checked(count === k) + ` aria-label="${k} 枚骰子"`)).join('')}</div>
     ${button('roll', '<strong>GO</strong><span>掷骰</span>', 'go', false, 'aria-label="掷骰出发"')}`
   return `<div class="tray">${cash}
   <div class="cardrack">
@@ -168,7 +173,7 @@ export function profile(s, p) {
   const stockValue = p.shares.reduce((a, num, k) => a + num * s.market[k], 0),
     total = asset(s, p),
     list = owned(s, p.id)
-  return `<div class="profile">${face(p.face)}<div><h3>${who(p)} ${p.id ? '' : '· 我'}</h3><small>${board[p.pos].name}　${p.hand.length} 张手牌　${p.dir < 0 ? '逆向' : '正向'}</small></div></div>
+  return `<div class="profile">${face(p.face)}<div><h3>${who(p)} ${p.id !== seat(s) ? '' : '· 我'}</h3><small>${board[p.pos].name}　${p.hand.length} 张手牌　${p.dir < 0 ? '逆向' : '正向'}</small></div></div>
  <div class="tags">${tags(p)}</div>
  <div class="stats">${stat('总资产', format(total))}${stat('现金', format(p.cash))}${stat('持股市值', stockValue)}</div>
  <div class="stats">${stat('已收租金', format(p.stats.rent))}${stat('已付租金', format(p.stats.paid))}${stat('走过步数', p.stats.steps)}</div>
@@ -191,19 +196,28 @@ const ranking = (s) =>
   `<div class="rankrows"><div><b>排名</b><b>同学</b><b>总资产</b><b>现金</b></div>${rank(s)
     .map(
       (a, i) =>
-        `<div class="${a.id === 0 ? 'mine' : ''}"><b>${s.phase === 'end' && s.champions.includes(a.id) ? 1 : i + 1}</b>${badge(a)}<strong>${format(asset(s, a))}</strong><small>${a.out ? '破产' : format(a.cash)}</small></div>`
+        `<div class="${a.id === seat(s) ? 'mine' : ''}"><b>${s.phase === 'end' && s.champions.includes(a.id) ? 1 : i + 1}</b>${badge(a)}<strong>${format(asset(s, a))}</strong><small>${a.out ? '破产' : format(a.cash)}</small></div>`
     )
     .join('')}</div>`
 export function result(s) {
   const winner = rank(s)[0],
-    p = s.players[0],
-    win = s.champions.includes(0)
+    p = s.players[seat(s)],
+    win = s.champions.includes(seat(s))
   return `<div class="podium">${icon('cup')}${face(winner.face)}<div><h3>${win ? (s.champions.length === 1 ? '你赢了！' : '并列冠军！') : who(winner) + ' 夺冠'}</h3>
- <p>第 ${s.day} 天　·　你获得第 ${win ? 1 : rank(s).indexOf(p) + 1} 名</p></div></div>
+ <p>第 ${s.day} 天${p ? `　·　你获得第 ${win ? 1 : rank(s).indexOf(p) + 1} 名` : '　·　观战'}</p></div></div>
  ${ranking(s)}
- <div class="stats">${stat('我的收租', format(p.stats.rent))}${stat('支付租金', format(p.stats.paid))}${stat('使用道具', p.stats.cards + ' 次')}</div>
+ ${p ? `<div class="stats">${stat('我的收租', format(p.stats.rent))}${stat('支付租金', format(p.stats.paid))}${stat('使用道具', p.stats.cards + ' 次')}</div>` : ''}
  ${button('log:2', '查看租金明细', 'minor wide')}
- <div class="actions">${button('home', '返回首页', 'minor')}${button('new', icon('repeat') + ' 再来一局', 'primary')}</div>`
+ <div class="actions">${
+   s.me == null
+     ? button('home', '返回首页', 'minor') + button('new', icon('repeat') + ' 再来一局', 'primary')
+     : button('leave', '离桌', 'minor') +
+       (s.me === 0
+         ? button('rematch', '再来一局', 'primary')
+         : s.me < 0 && s.players.length < 6
+           ? button('sit', '入座', 'primary')
+           : tip('等首位玩家开局'))
+ }</div>`
 }
 export function standings(s) {
   return (
@@ -218,15 +232,17 @@ export function standings(s) {
   )
 }
 export function history(s, k = 0) {
-  const lines = s.log.filter((x) => !k || (k === 1 && (x.id === 0 || x.other === 0)) || (k === 2 && x.bill))
+  const lines = s.log.filter(
+    (x) => !k || (k === 1 && (x.id === seat(s) || x.other === seat(s))) || (k === 2 && x.bill)
+  )
   return (
-    `<div class="tabs">${['全部', '与我有关', '租金'].map((label, i) => option('log:' + i, label, k === i)).join('')}</div>
+    `<div class="tabs">${['全部', '与我有关', '租金'].map((label, i) => (i === 1 && seat(s) < 0 ? '' : option('log:' + i, label, k === i))).join('')}</div>
  <div class="logrows">${lines.map((x) => `<div><small>第 ${x.day} 天</small><span>${esc(x.text)}${x.bill ? '<em>' + esc(x.bill) + '</em>' : ''}</span></div>`).join('') || tip('还没有这类记录。')}</div>` +
     (s.phase === 'end' ? button('result', '返回成绩', 'minor wide') : '') +
     tip('最多保留最近 120 条记录。')
   )
 }
-export const guide = (page = 0) =>
+export const guide = (page = 0, online = false) =>
   `<div class="tabs">${['玩法', '卡牌', '神仙', '地点'].map((x, k) => option('guide:' + k, x, page === k)).join('')}</div>` +
   [
     `<div class="guideText">
@@ -239,7 +255,7 @@ export const guide = (page = 0) =>
  <p>楼房最高 4 层。首次建设付地价，加盖每层付原价的 60%。红绿箭头表示临时涨跌价，基础估值不变。岛屿单独计费。</p>
  <h3>看清下一步</h3>
  <p>点地块看费用和道具，点头像看持有情况。拖动看地图，双指、滚轮或加减号缩放，准星键回到跟随。卡牌在下排，不能用的牌仍可点开查原因。</p>
- <p>每次行动后自动存到本机。打开菜单可以调速、托管、看账本或回首页。托管时可随时接手。</p></div>`,
+ <p>${online ? '好友同桌由首位入座者开局，后来的人可以观战。每人只能看到自己的手牌。离桌会结束全桌本局。' : '每次行动后自动存到本机。打开菜单可以调速、托管、看账本或回首页。托管时可随时接手。'}</p></div>`,
     `<div class="catalog">${deck.map((c) => `<div class="detailrow">${item(c.icon)}<div><b>${c.name}</b><p>${c.info}</p></div></div>`).join('')}</div>`,
     tip('在神仙所在格停下时触发，会替换原来附身的神仙。除恶犬外，持续本次和接下来两次行动。') +
       `<div class="catalog">${spirits.map((c) => `<div class="detailrow">${spirit(c.id)}<div><b>${c.name}</b><p>${c.info}</p></div></div>`).join('')}</div>`,
@@ -278,7 +294,7 @@ export const sideInfo = (s, i) => {
 }
 function targetOptions(s, key, list) {
   const type = key === 'fly' ? 'fly' : cards[key].target
-  const p = s.players[0]
+  const p = s.players[seat(s)]
   const mapButton = button('aim:' + key, icon('focus') + ' 从棋盘选择', 'minor wide')
   const act = (x) => (key === 'fly' ? 'fly:' + x : 'use:' + key + ':' + x)
   if (['player', 'rival'].includes(type)) {
@@ -351,7 +367,7 @@ function targetOptions(s, key, list) {
 }
 export function cardDialog(s, key, playable) {
   const c = cards[key],
-    opts = options(s, key, s.players[0])
+    opts = options(s, key, s.players[seat(s)])
   return (
     `<div class="cardinfo">${item(c.icon)}<div><strong>${c.name}</strong><p>${c.info}</p></div></div>` +
     (!playable
@@ -461,7 +477,9 @@ export function promptPage(s, nums = []) {
         `<h3>${q[0]}</h3>` +
         tip('答对得 360，答错得 80。') +
         '<div class="vlist">' +
-        order.map((n, i) => button('quiz:' + n, 'ABC'[i] + '　' + q[n], 'minor wide')).join('') +
+        order
+          .map((n, i) => button('quiz:' + (s.me == null ? n : i), 'ABC'[i] + '　' + q[n], 'minor wide'))
+          .join('') +
         '</div>'
       )
     }
@@ -505,7 +523,7 @@ export function promptPage(s, nums = []) {
         `<div class="profile">${item(s.prompt === 'coin' ? 17 : 18)}<div><h3>${s.prompt === 'duck' ? '抓黄鸭' : '金币屋'}</h3><p>${s.prompt === 'duck' ? '找出九宫格里冒头的黄鸭，点它或按数字 1 至 9。' : '点选或滑动切换三条跑道，用篮子接住下落的金币。也可用左右键或数字 1 至 3。'}</p></div></div>` +
         tip('限时 8 秒，保底 60，每次成功再加 45，最多得 600。') +
         button('play', '开始挑战', 'primary wide') +
-        button('arcade:4', '轻松领取 240', 'minor wide')
+        (s.targets ? tip('本次挑战已开始，可重新挑战。') : button('arcade:4', '轻松领取 240', 'minor wide'))
       )
   }
   return ''
@@ -519,9 +537,9 @@ export const menu = (s, prefs, auto, persisted) => `
  ${button('log', icon('history') + ' 对局账本', 'minor')}
  ${button('rank', icon('cup') + ' 资产排名', 'minor')}
  ${button('index', icon('map') + ' 地图一览', 'minor')}</div>
- ${s.phase === 'end' ? button('result', '查看结算', 'primary wide') : s.players[0].out ? button('fastend', '直接结算', 'primary wide') : button('auto', icon('fast') + (auto ? ' 接手操作' : ' 开启托管'), 'primary wide')}
- ${button('home', icon('home') + ' 返回首页', 'minor wide')}
- ${tip(persisted ? '已保存到当前浏览器，返回首页后可继续。' : '当前浏览器无法持久保存，关闭网页将丢失进度。')}`
+ ${s.phase === 'end' ? button('result', '查看结算', 'primary wide') : s.me != null ? '' : s.players[seat(s)].out ? button('fastend', '直接结算', 'primary wide') : button('auto', icon('fast') + (auto ? ' 接手操作' : ' 开启托管'), 'primary wide')}
+ ${s.me != null ? button('leave', s.me < 0 ? '离开观战' : '离桌', 'minor wide') : button('home', icon('home') + ' 返回首页', 'minor wide')}
+ ${s.me != null ? tip(s.me < 0 ? '正在旁观好友对局。' : '好友同桌 · 退出本局将结束整桌对局。') : tip(persisted ? '已保存到当前浏览器，返回首页后可继续。' : '当前浏览器无法持久保存，关闭网页将丢失进度。')}`
 export const indexPage = (s) =>
   streets
     .map(

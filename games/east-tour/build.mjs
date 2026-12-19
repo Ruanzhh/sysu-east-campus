@@ -3,7 +3,10 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 process.chdir(fileURLToPath(new URL('.', import.meta.url)))
 const result = await build({
-  entryPoints: ['src/main.js'],
+  stdin: {
+    contents: "import { mountTour } from './src/main.js'; mountTour(document)",
+    resolveDir: process.cwd(),
+  },
   bundle: true,
   write: false,
   minify: true,

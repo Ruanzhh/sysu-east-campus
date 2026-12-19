@@ -2,7 +2,7 @@ import { build } from 'esbuild'
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { offlineHtml } from './bundle.js'
 
-const html = await offlineHtml({ online: true })
+const html = await offlineHtml({ online: true, tourAssets: 'dist/online/assets' })
 await mkdir('dist/online/worker', { recursive: true })
 await cp('online/drizzle', 'dist/online/drizzle', { recursive: true })
 await build({
@@ -36,6 +36,9 @@ await writeFile(
 main = "worker/index.js"
 compatibility_date = "2026-06-01"
 workers_dev = true
+
+[assets]
+directory = "assets"
 
 [[d1_databases]]
 binding = "DB"

@@ -1,5 +1,5 @@
 import { paint, scenery, fountain, drawBoard, plot, pawn, clamp, loc, dice, mix } from './paint.js'
-import { board, students, current, format, walk } from './catalog.js'
+import { board, students, current, format, walk, seat } from './catalog.js'
 import { sprite } from './images.js'
 
 const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])
@@ -334,7 +334,7 @@ export class BoardView {
     const chars = []
     for (const list of groups.values()) {
       const mover = (e?.type === 'step' || e?.type === 'travel') && list.find((a) => a.id === e.id)
-      const first = mover || (list.includes(active) ? active : list.find((a) => a.id === 0) || list[0])
+      const first = mover || (list.includes(active) ? active : list.find((a) => a.id === seat(s)) || list[0])
       const [x, y] = loc(first.pos)
       const moving = !!mover
       for (const [j, pl] of [first, ...list.filter((a) => a !== first)].entries()) {
@@ -363,7 +363,7 @@ export class BoardView {
     for (const ch of chars) {
       const { pl, x, y, a, sz, stride, dir } = ch
       const size = sz * clamp(0.85 / scale, 0.86, 1.46)
-      pawn(kit, pl, x, y, size, a, nowArt, stride, e?.car && a, dir, pl.id === 0)
+      pawn(kit, pl, x, y, size, a, nowArt, stride, e?.car && a, dir, pl.id === seat(s))
       if (a && e?.type === 'step' && e.left > 0) kit.tag(e.left, x, y - 74 * size, 18 * size, '#b95017')
       else if (ch.others && scale > 0.45) {
         const others = ch.others

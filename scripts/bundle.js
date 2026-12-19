@@ -1,5 +1,6 @@
 import { build } from 'esbuild'
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
 const read = (file) => readFile(file, 'utf8')
 export const options = {
   bundle: true,
@@ -8,7 +9,7 @@ export const options = {
   define: { __SIMULATION_TEST__: 'false', __ROOMS__: 'false' },
 }
 
-export async function offlineHtml({ test = false, online = false } = {}) {
+export async function offlineHtml({ test = false, online = false, tourAssets } = {}) {
   const [shell, license, entry] = await Promise.all([
     read('src/index.html'),
     read('node_modules/three/LICENSE'),
@@ -18,13 +19,39 @@ export async function offlineHtml({ test = false, online = false } = {}) {
   const source = test ? entry + '\n' + (await read('test/scenarios.js')) : entry
   const result = await build({
     ...options,
+    // The public Worker serves these five illustrations as lazy static assets.
+    // Offline exports and in-memory previews stay entirely self-contained.
+    ...(tourAssets && {
+      outdir: tourAssets,
+      publicPath: '/',
+      assetNames: 'east-tour/[name]-[hash]',
+      plugins: [
+        {
+          name: 'tour-images',
+          setup(ctx) {
+            ctx.onLoad(
+              { filter: /games[\\/]east-tour[\\/]assets[\\/][^\\/]+\.webp$/ },
+              async ({ path }) => ({ contents: await readFile(path), loader: 'file' }),
+            )
+          },
+        },
+      ],
+    }),
     stdin: { contents: source, resolveDir: 'src', sourcefile: 'main.js' },
     define: { __SIMULATION_TEST__: String(test), __ROOMS__: String(online) },
     legalComments: 'none',
     minify: !test,
     write: false,
   })
-  const js = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script')
+  if (tourAssets) {
+    for (const file of result.outputFiles.filter((f) => f.path.endsWith('.webp'))) {
+      await mkdir(dirname(file.path), { recursive: true })
+      await writeFile(file.path, file.contents)
+    }
+  }
+  const js = result.outputFiles
+    .find((f) => !f.path.endsWith('.webp'))
+    .text.replace(/<\/script/gi, '<\\/script')
   const tag = '<script src="game.js"></script>'
   if (!shell.includes(tag)) throw Error('找不到 game.js 入口')
   return shell.replace(tag, () => '<script>/*' + license + '*/\n' + js + '</script>')

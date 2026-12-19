@@ -6,6 +6,7 @@ import { speedLimit } from './supplies.js'
 import { isRanged, shotAngles } from './rangedAim.js'
 import { maxShotAge } from './shotHistory.js'
 import { clubTable } from './clubTable.js'
+import { estateTable } from './estateTable.js'
 import { clubs } from './clubRules.js'
 import { poker } from './poker.js'
 import { poolSpot, tableAt } from './venues.js'
@@ -776,12 +777,13 @@ function nearTiles() {
   if (!map && !pause && !jump && !riding && !team?.match.active && !theatre.active && race < 0)
     return tableAt(samplePlayer())
 }
+const localTable = (kind) => kind === 'pool' || kind === 'estate'
 function playTiles() {
   const kind = nearTiles()
   if (!kind || team?.car.busy) return
   if (team?.match.signed) return toast('请先取消比赛报名')
-  if (kind !== 'pool' && !team) return toast('好友牌桌请使用联机版')
-  if (kind !== 'pool' && !team.connected) return team.open()
+  if (!localTable(kind) && !team) return toast('好友牌桌请使用联机版')
+  if (!localTable(kind) && !team.connected) return team.open()
   tableGame.open()
 }
 $('mjDoor').onclick = playTiles
@@ -1547,12 +1549,12 @@ function draw(now = performance.now(), dt = 1 / 60) {
   const liftHere = nearLift()
   $('liftCall').hidden = !liftHere || liftPanel.open
   if (!team?.match.active) {
-    const action = table === 'pool' ? '桌球' : liftHere ? '乘梯' : '招呼'
+    const action = table === 'pool' ? '桌球' : table === 'estate' ? '大富翁' : liftHere ? '乘梯' : '招呼'
     if ($('eLabel').textContent !== action) {
       $('eLabel').textContent = document.querySelector('[data-key="KeyR"]').textContent = action
     }
   }
-  $('mjDoor').hidden = !table || (!team && table !== 'pool')
+  $('mjDoor').hidden = !table || (!team && !localTable(table))
   $('mjDoor').classList.toggle('pool-door', table === 'pool')
   if (table)
     $('mjDoor').textContent =
@@ -1567,7 +1569,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
     table === 'pool'
       ? '筱园桌球 · B、C 座庭院'
       : table
-        ? '三楼活动中心 · ' + (clubs[table] ?? (table === 'poker' ? '德州扑克室' : '麻将房'))
+        ? '三饭三楼活动中心 · ' + (clubs[table] ?? (table === 'poker' ? '德州扑克室' : '麻将房'))
         : region()
   chart(false)
 }
@@ -2898,7 +2900,10 @@ const shift = shiftGame({
   },
   team: () => team,
 })
-const tables = { pool: poolTable(() => team, releaseTable, sound) }
+const tables = {
+  pool: poolTable(() => team, releaseTable, sound),
+  estate: estateTable(() => team, releaseTable),
+}
 tableGame = {
   get active() {
     return Object.values(tables).some((t) => t.active)
@@ -2924,7 +2929,7 @@ if (__ROOMS__) {
   })
   tables.mahjong = mahjong(() => team, releaseTable)
   tables.poker = poker(() => team, releaseTable)
-  for (const kind of Object.keys(clubs)) tables[kind] = clubTable(kind, () => team, releaseTable)
+  tables.council = clubTable('council', () => team, releaseTable)
   team = multiplayer({
     flight,
     transport: {
@@ -3177,7 +3182,8 @@ function start() {
     }
     if (map && team?.match.night && !team.match.paused) team.match.horror.frame(frameTime)
     if (tableGame?.active) {
-      if (!team?.connected && (!tables.pool.active || tables.pool.online)) tableGame.close()
+      if (!team?.connected && !Object.values(tables).some((t) => t.active && t.online === false))
+        tableGame.close()
       else if (tables.pool.active) tables.pool.frame(now)
       requestAnimationFrame(frame)
       return

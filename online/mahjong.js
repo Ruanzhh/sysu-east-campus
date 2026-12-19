@@ -297,10 +297,10 @@ export async function tableRequest(sql, room, member, msg, now, cutoff, names) {
     if (!here(player) && msg.action !== 'leave') return { error: 'venue' }
     const g = player.game ? JSON.parse(player.game) : table.empty(column)
     const rev = g.rev
-    if (column === 'estate' && g.tiles && !g.seats[0]?.hand) {
+    if (column === 'estate' && g.tiles) {
       resetClub(g)
       g.rev++
-      note(g, '校园棋盘已更新，请重新开局')
+      note(g, '已升级到《东校环游》，座位已保留，请重新开局')
     }
     let error
     const present = g.seats.filter((s) => rows.some((p) => p.member === s.id && here(p)))
@@ -340,6 +340,7 @@ export async function tableRequest(sql, room, member, msg, now, cutoff, names) {
       ).run()
       if (!result.meta.changes) continue
     }
+    if (column === 'estate' && !msg.action && msg.rev === g.rev) return { unchanged: true }
     return { table: table.view(g, member), error }
   }
   return { error: 'busy' }

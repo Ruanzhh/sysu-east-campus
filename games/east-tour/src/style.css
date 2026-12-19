@@ -1,4 +1,4 @@
-:root {
+:root, :host {
   color-scheme: light;
   --pine: #115245;
   --text: #173f3d;
@@ -29,7 +29,8 @@
   -webkit-tap-highlight-color: transparent;
 }
 body,
-html {
+html,
+:host {
   height: 100%;
   width: 100%;
   margin: 0;
@@ -37,7 +38,7 @@ html {
   overflow: hidden;
   background: #104e44;
 }
-body {
+body, :host {
   position: relative;
   user-select: none;
   -webkit-user-select: none;
@@ -1859,7 +1860,7 @@ button.lane:active:not(:disabled) {
 
 /* Compact landscape, tablets, and portrait phones */
 @media (max-width: 889px), (max-height: 564px) {
-  :root {
+  :root, :host {
     --top: max(9px, env(safe-area-inset-top));
     --left: max(9px, env(safe-area-inset-left));
     --right: max(9px, env(safe-area-inset-right));
@@ -2408,7 +2409,7 @@ button.lane:active:not(:disabled) {
   }
 }
 @media (max-height: 564px) and (min-width: 621px) {
-  :root {
+  :root, :host {
     --top: max(6px, env(safe-area-inset-top));
     --foot: max(7px, env(safe-area-inset-bottom));
   }

@@ -33,8 +33,8 @@ const participant = (room) => ({
   sequence: 1,
   pose: [0, -90, 0, 0, 1],
 })
-async function service(t) {
-  const db = await memoryDB()
+async function service(t, db) {
+  db ??= await memoryDB()
   t.after(() => db.close())
   return async function send(body, status = 200, now = 1000, source = origin) {
     const request = new Request(origin + '/api/room', {
@@ -1684,23 +1684,42 @@ function clubSession(kind, n) {
   move(0, 'start')
   return { g, move }
 }
-test('环校经营按序掷骰、收租、升级并按资产结算', (t) => {
-  t.mock.method(crypto, 'getRandomValues', (a) => a)
+test('东校环游 · 40 格按序经营，魔术骰子、租金和加盖由服务器结算', () => {
   const { g, move } = clubSession('estate', 2)
-  assert.throws(() => move(1, 'roll'))
-  move(0, 'roll')
+  const s = g.tour
+  const a = g.turn,
+    b = 1 - a
+  const cmd = (i, type, data) => move(i, 'move', { type, ...data })
+  assert.equal(s.tiles.length, 40)
+  assert.equal(s.days, 30)
+  assert.equal(s.players[a].cash, 4200)
+  assert.equal(s.players[a].hand.length, 3)
+  assert.equal(s.players[b].name, '同学' + b)
+  assert.throws(() => cmd(b, 'roll', { n: 1 }))
+  assert.throws(() => cmd(a, 'roll', { n: 9 }))
+  assert.throws(() => cmd(a, 'card', { key: 'pick', target: 1 }))
+  for (const t of s.tiles) t.god = null
+  for (const p of s.players) p.hand = ['pick', 'pick', 'star']
+  const toLibrary = (i) => cmd(i, 'card', { key: 'pick', target: 1 })
+  assert.throws(() => cmd(a, 'card', { key: 'pick', target: 7 }))
+  toLibrary(a)
   assert.equal(g.phase, 'buy')
-  move(0, 'buy')
-  assert.equal(g.seats[0].cash, 660)
-  move(1, 'roll')
-  assert.equal(g.seats[0].cash, 723)
-  g.seats[0].pos = 0
-  move(0, 'roll')
-  move(0, 'buy')
-  assert.equal(g.tiles[1].level, 2)
-  for (let i = 0; i < 48 && g.phase !== 'end'; i++) move(g.turn, g.phase === 'roll' ? 'roll' : 'pass')
-  assert.equal(g.phase, 'end')
-  assert.ok(g.result)
+  assert.throws(() => cmd(a, 'buy', { n: 3 }))
+  cmd(a, 'buy', { n: 1 })
+  assert.equal(s.players[a].cash, 3640)
+  assert.equal(s.tiles[1].owner, a)
+  toLibrary(b)
+  assert.equal(s.players[a].cash, 3780)
+  assert.equal(s.players[b].cash, 4060)
+  assert.equal(g.turn, a)
+  s.players[a].pos = 0
+  toLibrary(a)
+  cmd(a, 'buy', { n: 2 })
+  assert.equal(s.tiles[1].level, 3)
+  assert.ok(s.log.some((e) => e.bill?.includes('图书馆')))
+  move(b, 'leave')
+  assert.equal(g.phase, 'lobby')
+  assert.equal(g.tour, undefined)
 })
 test('星湖议会隐藏身份和任务票，限制破坏权限，胜负后揭晓', () => {
   for (const n of [4, 5, 6]) {
@@ -1737,7 +1756,8 @@ test('星湖议会隐藏身份和任务票，限制破坏权限，胜负后揭�
   }
 })
 test('新桌游校验活动中心坐标，接受同轮并发投票，离桌后重置', async (t) => {
-  const send = await service(t)
+  const db = await memoryDB()
+  const send = await service(t, db)
   const a = (-85.35 * Math.PI) / 180
   const at = (u) => [
     ((671.65 - 730) * 200) / 165 + u * Math.cos(a) + 9 * Math.sin(a),
@@ -1765,37 +1785,127 @@ test('新桌游校验活动中心坐标，接受同轮并发投票，离桌后�
   assert.equal((await act(2, 'leave', 10)).table.phase, 'lobby')
   await send({ ...users[0], room, op: 'sync', sequence: 2, pose: at(63.39) })
   assert.equal((await act(0, 'sit', 0, null, 'estate')).table.me, 0)
+  for (const who of users.slice(1))
+    await send({ ...who, room, op: 'sync', sequence: 2, pose: at(63.39) })
+  const game = (i, action, rev, amount) => act(i, action, rev, amount, 'estate')
+  await game(1, 'sit', 1)
+  assert.equal((await game(1, 'start', 2, 12)).error, 'illegal')
+  const start = (await game(0, 'start', 2, 12)).table
+  assert.equal(start.game.days, 12)
+  assert.equal((await game(2)).table.game.me, -1)
+  assert.deepEqual(await game(2, undefined, start.rev), { unchanged: true })
+  const roll = (i) => game(i, 'move', start.rev, { type: 'roll', n: 1 })
+  assert.equal((await roll(2)).error, 'illegal')
+  assert.equal((await roll(1 - start.turn)).error, 'illegal')
+  const first = (await roll(start.turn)).table
+  assert.equal(first.rev, start.rev + 1)
+  const stale = await roll(start.turn)
+  assert.equal(stale.error, 'stale')
+  assert.deepEqual(stale.table, first)
+  await send({ ...users[1], room, op: 'sync', sequence: 3, pose: at(74.21) })
+  const reset = (await game(0, undefined, first.rev)).table
+  assert.equal(reset.phase, 'lobby')
+  assert.equal(reset.seats.length, 1)
+  assert.equal(reset.game, undefined)
+  // The previous 24-stop table also stored hands, but used a different economy.
+  const old = JSON.parse(db.prepare('SELECT estate FROM rooms').bind().all().results[0].estate)
+  old.tiles = Array(24).fill(null)
+  old.phase = 'roll'
+  old.seats[0].hand = ['pick', 'shield']
+  db.prepare('UPDATE rooms SET estate=?').bind(JSON.stringify(old)).run()
+  const upgraded = (await game(0, undefined, reset.rev)).table
+  assert.equal(upgraded.rev, reset.rev + 1)
+  assert.equal(upgraded.phase, 'lobby')
+  assert.match(upgraded.log[0], /东校环游/)
+  assert.deepEqual(upgraded.seats, reset.seats)
 })
 
-test('校园卡片私有，遥控骰限定步数，校车到站后可经营', (t) => {
-  t.mock.method(crypto, 'getRandomValues', (a) => a)
+test('东校环游 · 对手和观众不能看到手牌、抽卡记录、彩号或随机数', () => {
+  const { g, move } = clubSession('estate', 3)
+  const s = g.tour,
+    i = g.turn
+  s.players[i].hand = ['pick', 'star']
+  s.tiles[4].god = null
+  s.tickets.push({ id: i, n: 8 })
+  move(i, 'move', { type: 'card', key: 'pick', target: 4 })
+  const mine = clubView(g, String(i))
+  assert.ok(mine.events.some((e) => e.type === 'draw' && e.key))
+  assert.ok(mine.game.log.some((row) => row.private))
+  assert.equal(mine.game.players[i].hand.length, 2)
+  assert.deepEqual(mine.game.tickets, [{ id: i, n: 8 }])
+  for (const id of [String((i + 1) % 3), 'visitor']) {
+    const other = clubView(g, id)
+    assert.equal(other.game.rng, undefined)
+    assert.equal(other.game.seed, undefined)
+    assert.equal(other.game.drawPile, undefined)
+    assert.ok(other.seats.every((p) => !('id' in p)))
+    assert.deepEqual(other.game.players[i].hand, [null, null])
+    assert.equal(other.game.ticketCount, 1)
+    assert.equal(other.game.tickets.length, 0)
+    assert.ok(!other.events.some((e) => e.type === 'draw'))
+    assert.ok(other.game.log.some((row) => row.text.endsWith('获得一张道具卡')))
+    assert.equal(
+      other.game.log.some((row) => row.private),
+      false,
+    )
+  }
+  assert.throws(() => clubMove(g, { id: 'visitor' }, { action: 'move', amount: { type: 'roll', n: 1 } }))
+  assert.throws(() => move(3, 'sit'))
+  const t = g.turn
+  s.players[t].hand = ['star', 'pick']
+  move(t, 'move', { type: 'card', key: 'star' })
+  assert.throws(() => move(t, 'move', { type: 'card', key: s.players[t].hand[0] }))
+})
+
+test('东校环游 · 游戏城校验题目、用时和落点，拒绝直接上报高分', () => {
   const { g, move } = clubSession('estate', 2)
-  assert.equal(clubView(g, '1').seats[0].hand, undefined)
-  assert.equal(clubView(g, '0').seats[0].hand.length, 2)
-  move(0, 'card', 'pick')
-  assert.throws(() => move(0, 'card', 'shield'))
-  assert.throws(() => move(0, 'roll', 7))
-  move(0, 'roll', 6)
-  assert.throws(() => move(0, 'shop', 'grant'))
-  move(0, 'shop', 'boost')
-  assert.equal(g.seats[0].cash, 750)
-  g.seats[1].pos = 14
-  move(1, 'roll')
-  assert.throws(() => move(1, 'bus', 1))
-  move(1, 'bus', 17)
-  move(1, 'buy')
-  g.seats[0].pos = 16
-  move(0, 'card', 'shield')
-  move(0, 'roll')
-  assert.equal(g.seats[0].cash, 750)
-  assert.equal(g.seats[0].shield, false)
-  g.seats[1].pos = 11
-  const cash = g.seats[1].cash
-  move(1, 'roll')
-  assert.equal(g.seats[1].cash, cash + Math.floor(cash * 0.15))
-  g.seats[0].pos = 7
-  move(0, 'roll')
-  assert.equal(g.seats[0].hand.length, 2)
+  const i = g.turn
+  g.tour.phase = g.phase = 'arcade'
+  g.tour.prompt = 'coin'
+  const send = (cmd) => move(i, 'move', { type: 'arcade', ...cmd })
+  assert.throws(() => send({ n: 12 }))
+  move(i, 'mini')
+  const { targets } = clubView(g, String(i)).game
+  assert.equal(targets.length, 12)
+  assert.equal(clubView(g, 'watch').game.targets, undefined)
+  assert.throws(() => send({ numbers: targets }))
+  g.mini.at -= 8000
+  assert.throws(() => send({ n: 12 }))
+  send({ numbers: [...targets.slice(0, 6), ...Array(6).fill(-1)], n: 12 })
+  assert.equal(g.tour.players[i].cash, 4200 + 60 + 45 * 6)
+  assert.equal(g.mini, undefined)
+})
+
+test('东校环游 · 2 至 6 人完整赛程、观战、结算和原座再战', async (t) => {
+  const { decide } = await import('../games/east-tour/src/opponent.js')
+  const ui = await import('../games/east-tour/src/screens.js')
+  t.mock.method(crypto, 'getRandomValues', (a) => a.fill(100021))
+  for (const n of [2, 3, 4, 5, 6]) {
+    const { g, move } = clubSession('estate', n)
+    for (let step = 0; step < 750 && g.phase !== 'end'; step++) {
+      const { game } = clubView(g, String(g.turn))
+      assert.equal(game.me, g.turn)
+      assert.ok(ui.hand(game, { count: 1 }))
+      if (game.phase !== 'roll') assert.ok(ui.promptPage(game))
+      const cmd = decide(structuredClone(g.tour))
+      if (cmd.type === 'arcade') cmd.n = 4
+      if (cmd.type === 'quiz') cmd.n = game.prompt.order.indexOf(cmd.n)
+      move(g.turn, 'move', cmd)
+    }
+    assert.equal(g.phase, 'end')
+    assert.ok(g.tour.champions.length)
+    const viewer = clubView(g, 'watch').game
+    assert.ok(ui.hand(viewer, {}).includes('观战中'))
+    assert.ok(!ui.menu(viewer, {}, false, true).includes('开启托管'))
+    assert.ok(ui.result(viewer).includes('观战'))
+    for (const p of g.tour.players)
+      assert.ok(ui.result(clubView(g, String(p.id)).game).includes('你获得'))
+    assert.throws(() => move(1, 'start', 12))
+    move(0, 'start', 12)
+    assert.equal(g.tour.days, 12)
+    assert.equal(g.tour.day, 1)
+    assert.equal(g.tour.players.length, n)
+  }
 })
 
 test('飞车 · 同一房间异步输入、服务器计圈、冲线留档、再来一局', (t) => raceRoom(t, 'sky'))
