@@ -1,0 +1,16 @@
+{
+  "name": "east-campus-tour",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "simulate": "node test/simulate.mjs",
+    "play": "node test/play.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.1",
+    "playwright-core": "1.59.1"
+  }
+}
