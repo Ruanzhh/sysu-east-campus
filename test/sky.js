@@ -53,6 +53,20 @@ try {
   await press('m')
   await click('#flightOpen')
   await tick(80)
+  assert.equal(await read('skyTrackName'), '东校街道赛')
+  await snap('00-campus')
+  await click('#skySolo')
+  await p.keyboard.down('w')
+  await tick(3200)
+  await tick(3200)
+  assert.match(await read('skyStage'), /中央草坪/)
+  assert.match(await read('skyGuide'), /右急弯/)
+  await snap('campus-approach')
+  await p.keyboard.up('w')
+  await press('Escape')
+  await click('#skyRetire')
+  await click('#skySwitch')
+  await tick(80)
   assert.equal(await read('skyTrackName'), '谷河回旋')
   await snap('01-river')
   await click('#skySolo')
@@ -89,10 +103,11 @@ try {
   await tick(80)
   assert.ok(await p.locator('#skyResults').isVisible())
   assert.match(await read('skySummary'), /有效漂移 1.*贴弯 1.*双喷 1/)
+  assert.match(await read('skyStats'), /飞跃 \d+ 次.*加速带 \d+ 次.*复位 \d+ 次/)
   assert.equal(await read('skyRaceName'), '谷河回旋')
   assert.ok(
     await p.evaluate(
-      () => !!localStorage.getItem('east_sky_river_01') && !localStorage.getItem('east_sky_circuit_01'),
+      () => !!localStorage.getItem('east_sky_river_02') && !localStorage.getItem('east_sky_circuit_02'),
     ),
   )
   await snap('river-results')
@@ -180,7 +195,7 @@ try {
   assert.equal(await p.locator('#skyTable>div').count(), 5)
   assert.ok(
     await p.evaluate(
-      () => !!localStorage.getItem('east_sky_river_01') && !!localStorage.getItem('east_sky_circuit_01'),
+      () => !!localStorage.getItem('east_sky_river_02') && !!localStorage.getItem('east_sky_circuit_02'),
     ),
   )
   await snap('10-results')
@@ -246,8 +261,17 @@ try {
   await tick(80)
   assert.equal(await read('skyTrackName'), '谷河回旋')
   await press('Escape')
+  await p.goto(site.origin + '/#view=东校街道赛')
+  await tick(80)
+  assert.equal(await read('skyTrackName'), '东校街道赛')
+  await press('Escape')
   await p.goto(site.origin + '/#view=飞车')
   await tick(80)
+  assert.equal(await read('skyTrackName'), '东校街道赛')
+  await press('Escape')
+  await p.goto(site.origin + '/#view=飞车&track=river')
+  await tick(80)
+  assert.equal(await read('skyTrackName'), '谷河回旋')
   assert.ok(await p.locator('#skyMenu').isVisible())
   for (const [w, h] of [
     [390, 744],
@@ -261,6 +285,10 @@ try {
     await click('#skySwitch')
     await tick(40)
     assert.equal(await read('skyTrackName'), '云上东环')
+    await click('#skySwitch')
+    await tick(40)
+    assert.equal(await read('skyTrackName'), '东校街道赛')
+    await snap('campus-small' + w)
     await click('#skySwitch')
     await tick(40)
     assert.equal(await read('skyTrackName'), '谷河回旋')
@@ -277,8 +305,8 @@ try {
   await snap('items-menu')
   const records = () =>
     p.evaluate(() => [
-      localStorage.getItem('east_sky_river_01'),
-      localStorage.getItem('east_sky_river_01_items'),
+      localStorage.getItem('east_sky_river_02'),
+      localStorage.getItem('east_sky_river_02_items'),
     ])
   const original = await records()
   await click('#skySolo')

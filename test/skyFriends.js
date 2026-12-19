@@ -4,8 +4,9 @@ import { traffic, waitPacket } from './roomTraffic.js'
 
 await withFriends('F8', async ({ host, guest, photo }) => {
   const battle = process.argv.includes('--items')
-  const river = process.env.SKY_TRACK !== 'sky'
-  const trackName = river ? '谷河回旋' : '云上东环'
+  const track = process.env.SKY_TRACK || 'river'
+  const river = track === 'river'
+  const trackName = { campus: '东校街道赛', river: '谷河回旋', sky: '云上东环' }[track]
   const both = async (fn) => Promise.all([host, guest].map(fn))
   const stats = [0, 0],
     snapshots = [0, 0],
@@ -20,7 +21,7 @@ await withFriends('F8', async ({ host, guest, photo }) => {
       const s = reply?.circuit
       if (!s) return
       if (s.error) issues.push(s.error)
-      if (s.id && s.track !== (river ? 'river' : 'sky')) issues.push('赛道不一致')
+      if (s.id && s.track !== track) issues.push('赛道不一致')
       const own = s.drivers?.find((d) => d.car && d.id === reply.self)
       if (own) {
         stats[i] = Math.max(stats[i], own.car.tick)
@@ -57,14 +58,16 @@ await withFriends('F8', async ({ host, guest, photo }) => {
     })
   })
   // Enter with different courses selected. The first registration decides for both.
-  if (river) {
+  if (track !== 'sky') {
     await guest.keyboard.press('o')
+    await guest.locator('#skySwitch').tap()
     await guest.locator('#skySwitch').tap()
     assert.equal(await guest.locator('#skyTrackName').textContent(), '云上东环')
     await guest.locator('#skyBack').tap()
   }
   await host.keyboard.press('o')
-  if (!river) await host.locator('#skySwitch').click()
+  if (track !== 'campus') await host.locator('#skySwitch').click()
+  if (track === 'sky') await host.locator('#skySwitch').click()
   if (battle) await host.locator('#skyModeItems').click()
   await host.locator('#skyX1').click()
   await host.locator('#skyFriends').click()
@@ -111,11 +114,11 @@ await withFriends('F8', async ({ host, guest, photo }) => {
     await photo(guest, 'items-alert')
     await host
       .locator('#skyItemNote')
-      .filter({ hasText: river ? '命中' : '躲过' })
+      .filter({ hasText: track !== 'sky' ? '命中' : '躲过' })
       .waitFor({ timeout: 6500 })
     await photo(host, 'items-friends')
     // HUD prediction can lead the referee. Await both authoritative replies.
-    if (river)
+    if (track !== 'sky')
       await both((p) =>
         waitPacket(p, (r) => {
           const grid = r?.circuit?.drivers
@@ -199,7 +202,17 @@ await withFriends('F8', async ({ host, guest, photo }) => {
     if (battle) {
       await host.locator('#skyTitle').filter({ hasText: '比赛结束' }).waitFor()
       assert.doesNotMatch(await host.locator('#skyTable').innerText(), /· 我/)
-      assert.equal(await host.evaluate(() => localStorage.getItem('east_sky_river_01_items')), null)
+      assert.equal(
+        await host.evaluate(
+          (key) => localStorage.getItem(key),
+          {
+            campus: 'east_sky_campus_01_items',
+            sky: 'east_sky_circuit_02_items',
+            river: 'east_sky_river_02_items',
+          }[track],
+        ),
+        null,
+      )
       await host.locator('#skyAgain').click()
       await host.locator('#skyReady').filter({ hasText: '1 / 6' }).waitFor()
       assert.equal(await host.locator('#circuit').getAttribute('data-mode'), 'items')

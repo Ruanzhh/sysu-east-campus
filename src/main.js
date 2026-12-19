@@ -2306,6 +2306,7 @@ const hangar = createHangar({
 })
 $('hangarOpen').onclick = hangar.show
 flight = createSkyRace({
+  npcs,
   room: () => team,
   equipped: () => (gt.active && !gt.flight ? !!gt.form : undefined),
   allowed: () =>
@@ -2729,8 +2730,9 @@ function linkedView() {
   if (label === '直升机') return hangar.show(HELI)
   if (label === '机甲' || label === '车库') return hangar.show()
   if (label === '道具战' || (label === '飞车' && link.get('mode') === 'items'))
-    return flight.open(false, link.get('track') || 'river', true)
+    return flight.open(false, link.get('track') || undefined, true)
   if (label === '飞车') return flight.open(false, link.get('track') || undefined)
+  if (label === '东校街道赛') return flight.open(false, 'campus')
   if (label === '谷河回旋') return flight.open(false, 'river')
   if (label === '云上东环') return flight.open(false, 'sky')
   if (label === '擂台') return arena.home()

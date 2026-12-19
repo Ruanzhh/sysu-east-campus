@@ -1,5 +1,6 @@
+import { grade, U, W } from './campusGround.js'
 // The same metre-based ribbon drives the car, the visible deck, the map and
-// the room referee. +Z is forward at the grid and positive lateral is left.
+// the room referee. The driver’s left is positive lateral.
 const { sin, cos, atan2, hypot, max, min, floor } = Math
 export const clamp = (n, a, b) => min(b, max(a, n))
 export const mix = (a, b, t) => a + (b - a) * t
@@ -10,33 +11,33 @@ export const insideLine = 2.25
 
 // X, Z, bridge elevation in the existing campus coordinate system.
 const anchors = [
-  [0, -158, 24],
-  [0, -77, 36],
+  [0, -158, 22.5],
+  [0, -77, 35],
   [0, 9, 47.5],
   [-48, 91, 46],
-  [-137, 125, 32],
-  [-255, 92, 39],
-  [-361, 147, 50],
-  [-427, 262, 36],
-  [-419, 394, 47],
-  [-344, 506, 41],
-  [-305, 634, 45],
-  [-198, 713, 51],
-  [-102, 659, 43],
-  [-62, 524, 52],
-  [-8, 393, 36],
-  [120, 325, 34],
-  [228, 231, 51],
-  [221, 105, 46],
-  [127, -13, 39],
-  [171, -133, 46],
-  [295, -236, 54],
-  [281, -358, 48],
-  [166, -438, 37],
-  [33, -431, 43],
-  [-82, -381, 43],
-  [-79, -277, 34],
-  [-14, -223, 26.5],
+  [-137, 125, 28],
+  [-255, 92, 29],
+  [-361, 147, 27],
+  [-427, 262, 20],
+  [-419, 394, 29],
+  [-344, 506, 30],
+  [-305, 634, 30],
+  [-198, 713, 31],
+  [-102, 659, 30],
+  [-62, 524, 31],
+  [-8, 393, 17],
+  [120, 325, 16],
+  [228, 231, 10],
+  [221, 105, 20],
+  [127, -13, 32],
+  [171, -133, 34],
+  [295, -236, 35],
+  [281, -358, 34],
+  [166, -438, 31],
+  [33, -431, 21],
+  [-82, -381, 35],
+  [-79, -277, 23],
+  [-14, -223, 31],
 ]
 const tangent = (i) => {
   const a = anchors[(i + anchors.length - 1) % anchors.length],
@@ -120,21 +121,21 @@ function cut(id, name, a, b, mid) {
 export const routes = [main]
 routes.push(
   cut(1, '榕影飞桥', 9, 13, [
-    [-263, 588, 58],
-    [-203, 597, 70],
-    [-142, 593, 63],
+    [-263, 588, 37],
+    [-203, 597, 43],
+    [-142, 593, 36],
   ]),
   cut(2, '兰园云隙', 18, 22, [
-    [134, -129, 63],
-    [118, -260, 75],
-    [169, -322, 63],
-    [201, -365, 52],
+    [134, -129, 38],
+    [118, -260, 47],
+    [169, -322, 41],
+    [201, -365, 34],
   ]),
 )
 main.branches = routes.slice(1)
 export const gates = [0, 3, 6, 8, 14, 16, 23, 25].map((i, k) => ({
   s: m[i],
-  name: ['中央草坪', '图书馆', '谷河', '中环东路', '体育馆', '真草体育场', '北门', '公教楼'][k],
+  name: ['中央草坪', '图书馆', '谷河', '西运动场', '中环东路', '真草体育场', '北门', '湖畔'][k],
 }))
 // Every jump has a physical lip, an open span and a lower catching deck.
 // Coordinates on the two shortcuts are local metres, not race progress.
@@ -161,6 +162,34 @@ pad(main, m[23] + 32, -3.4, 4.8)
 pad(main, m[26] - 9)
 for (const r of routes.slice(1)) pad(r, r.jumps[0].s - 55, 0, 3.95)
 
+function arc(a, b, h, curve) {
+  return (d) => {
+    const t = h + curve * d
+    return curve
+      ? [a + (cos(h) - cos(t)) / curve, b + (sin(t) - sin(h)) / curve, t]
+      : [a + sin(h) * d, b + cos(h) * d, h]
+  }
+}
+function addBend(bends, start, apex, length, degrees, radius, exitRadius) {
+  const sign = Math.sign(degrees)
+  // Start each cue one reaction time before the ideal steering input.
+  // Use metres, so the road markings and in-car guide agree at any speed.
+  const b = {
+    index: bends.length,
+    start,
+    turnIn: start - 12,
+    apex,
+    exitRadius,
+    release: length - min(12, (length - apex) * 0.57),
+    end: length,
+    degrees,
+    sign,
+    radius,
+  }
+  bends.push(b)
+  return b
+}
+
 // 谷河回旋. Each corner is an arc in metres. Its entry, apex and release
 // lines are shared by the road paint, radar, driving model and room referee.
 function riverCircuit() {
@@ -171,15 +200,7 @@ function riverCircuit() {
     yaw = 0,
     length = 0
   function add(metres, curve = 0) {
-    const a = x,
-      b = z,
-      h = yaw
-    const at = (d) => {
-      const t = h + curve * d
-      return curve
-        ? [a + (cos(h) - cos(t)) / curve, b + (sin(t) - sin(h)) / curve, t]
-        : [a + sin(h) * d, b + cos(h) * d, h]
-    }
+    const at = arc(x, z, yaw, curve)
     pieces.push({ at, start: length, end: length + metres, curve })
     length += metres
     const end = at(metres)
@@ -194,22 +215,7 @@ function riverCircuit() {
     add(half * radius, sign / radius)
     const apex = length
     add(half * exitRadius, sign / exitRadius)
-    // Start each cue one reaction time before the ideal steering input.
-    // Use metres, so the road markings and in-car guide agree at any speed.
-    const b = {
-      index: bends.length,
-      start,
-      turnIn: start - 12,
-      apex,
-      exitRadius,
-      release: length - min(12, (length - apex) * 0.57),
-      end: length,
-      degrees,
-      sign,
-      radius,
-    }
-    bends.push(b)
-    return b
+    return addBend(bends, start, apex, length, degrees, radius, exitRadius)
   }
   // Entry hairpins, three quick reversals, then two angled sets
   // bracketing the tighter downhill pair.
@@ -291,23 +297,31 @@ function riverCircuit() {
   const last = corner(90, 23)
   add(-z)
 
+  // Set off north on the east lawn lane, turn over the grass and follow
+  // the lake west. The two decks split above the valley, rejoin south
+  // of the bridge, spiral above the courts and clear the library roof.
   const profile = [
-    [0, 49],
-    [second.apex, 55],
-    [high.apex, 64],
-    [low.apex, 49],
-    [bridge, 51],
-    [entry - 32, 46],
-    [exit, 46],
-    [spiral.start - 78, 50],
-    [spiral.end + 55, 82],
-    [pinch.apex, 76],
-    [downhill.end, 54],
-    [west.end, 52],
-    [gallery.end, 64],
-    [last.end, 66],
-    [length - 28, 49],
-    [length, 49],
+    [0, 13.5],
+    [195, 18],
+    [307, 33],
+    [615, 35],
+    [850, 35],
+    [971, 25],
+    [1120, 25],
+    [1240, 27],
+    [1545, 27],
+    [1645, 28],
+    [1937, 54],
+    [2060, 40],
+    [2190, 30],
+    [2293, 28],
+    [2430, 15],
+    [2560, 30],
+    [2720, 31],
+    [2870, 31],
+    [3010, 46.5],
+    [3240, 46.5],
+    [length, 13.5],
   ]
   const n = Math.ceil(length),
     rows = []
@@ -322,7 +336,7 @@ function riverCircuit() {
       [to, top] = profile[k]
     const t = (d - from) / (to - from)
     const height = mix(y, top, t * t * (3 - 2 * t))
-    rows.push([u - 176, v - 41, height, h, piece.curve])
+    rows.push([U(752) - u, W(453) - v, height, h + Math.PI, piece.curve])
   }
   const road = {
     id: 0,
@@ -349,11 +363,11 @@ function riverCircuit() {
   const centre = (road.width + splitLane) / 2
   const start = deck(road, entry),
     end = deck(road, exit)
-  const edge = (p, d, side) => [p.x - centre - side, p.z + d, p.y]
+  const edge = (p, d, side) => [p.x + centre + side, p.z - d, p.y]
   const line = ribbon(
     [edge(start, 0, 0), edge(start, -55, 11), edge(end, 55, 11), edge(end, 0, 0)],
-    [0, -48, 0],
-    [0, -48, 0],
+    [0, 48, 0],
+    [0, 48, 0],
   )
   const shortcut = Object.assign(line, {
     id: 1,
@@ -372,18 +386,18 @@ function riverCircuit() {
   pad(road, length - 35, 4.52, 3.0)
   jump(road, bridge + 78, 27, 8.5, 35)
   const checkpoints = [
-    [0, '榕湾'],
-    [first.end + 27, '回廊'],
-    [second.end + 11, '三折岭'],
-    [climb.end + 13, '谷河'],
-    [low.end + 13, '临水弯'],
-    [bridge + 11, '飞桥'],
-    [exit + 23, '云匝道'],
-    [spiral.end + 18, '塔顶'],
-    [pinch.end + 25, '折柳'],
-    [bank.end + 44, '望江'],
-    [gallery.end + 11, '回峰'],
-    [last.end + 12, '归途'],
+    [0, '草坪东路'],
+    [first.end + 27, '草坪西路'],
+    [second.end + 11, '行政楼'],
+    [climb.end + 13, '兰园'],
+    [low.end + 13, '湖畔'],
+    [bridge + 11, '樱园'],
+    [exit + 23, '西运动场'],
+    [spiral.end + 18, '回旋顶'],
+    [pinch.end + 25, '筱园'],
+    [bank.end + 44, '泳池'],
+    [gallery.end + 11, '体育馆'],
+    [last.end + 12, '图书馆'],
   ]
   return {
     id: 'river',
@@ -395,12 +409,232 @@ function riverCircuit() {
   }
 }
 
+// Follow the same survey intersections as roads.js. Round a corner *inside*
+// the junction, retaining the tangents of the two streets on either side.
+// Each row is [plan U, plan W, turn radius (m), optional split name].
+function campusCircuit() {
+  const nodes = [
+    [752, 419, 0, '中央草坪'],
+    [752, 541, 25, '图书馆'],
+    [674, 541, 23],
+    [674, 655, 22],
+    [786, 655, 22, '南广场'],
+    [786, 536, 22],
+    [882, 536, 21, '公教楼'],
+    [850, 637, 75],
+    [823, 668, 49],
+    [794, 679, 32],
+    [774, 682, 17, '体育场'],
+    [774, 822, 27],
+    [691, 822, 19, '体育馆'],
+    [691, 780, 18],
+    [610, 780, 20],
+    [610, 715, 19],
+    [540, 715, 50],
+    [498, 737, 45],
+    [442, 777, 25],
+    [392, 731, 65, '谷河桥'],
+    [345, 673, 22],
+    [394, 634, 39],
+    [411, 593, 30],
+    [439, 571, 18, '谷河北路'],
+    [471, 611, 20],
+    [566, 532, 36, '筱园飞渡'],
+    [565, 464, 31],
+    [617, 423.3, 32],
+    [685, 423.3, 19, '行政楼'],
+    [685, 359, 21],
+    [638, 325, 18],
+    [710, 301, 24, '湖畔'],
+    [710, 225, 19],
+    [750, 225, 19, '逸仙道'],
+    [750, 301, 60],
+    [752, 359, 60],
+    [752, 419],
+  ]
+  const segments = [],
+    gates = [],
+    bends = [],
+    marks = []
+  let length = 0
+  const direction = (a, b) => atan2(b[0] - a[0], b[1] - a[1])
+  let x = U(nodes[0][0]),
+    z = W(nodes[0][1]),
+    yaw = 0
+  const extend = (distance, curve) => {
+    const at = arc(x, z, yaw, curve)
+    segments.push({ at, start: length, end: length + distance, curve })
+    length += distance
+    ;[x, z, yaw] = at(distance)
+  }
+  for (let i = 0; i < nodes.length; i++) {
+    const [u, w, radius, name] = nodes[i]
+    const angle = i && radius ? turn(direction(nodes[i], nodes[i + 1]) - yaw) : 0
+    const inset = radius ? radius * Math.tan(Math.abs(angle) / 2) : 0
+    if (i) extend(hypot(U(u) - x, W(w) - z) - inset, 0)
+    const start = length
+    if (angle) extend(Math.abs(angle) * radius, Math.sign(angle) / radius)
+    const apex = (length + start) / 2
+    if (Math.abs(angle) > 0.54 && length - start > 17)
+      addBend(bends, start, apex, length, Math.round((angle * 180) / Math.PI), radius, radius)
+    marks.push(apex)
+    if (name) gates.push({ s: apex, name })
+  }
+  // The long jump runs above the river between the small bridges. The
+  // approach climbs from the bank and rejoins the road at the west lake.
+  const crest = marks[24] + 52
+  const lift = (d) => {
+    const t = clamp(
+      min(
+        (d - marks[22] + 25) / (crest - marks[22] + 25),
+        (marks[26] + 8 - d) / (marks[26] + 8 - crest),
+      ),
+      0,
+      1,
+    )
+    return 14.5 * t * t * (3 - 2 * t)
+  }
+  const n = Math.ceil(length),
+    rows = []
+  for (let j = 0, i = 0; j <= n; j++) {
+    const d = (j / n) * length
+    while (d > segments[i].end && i + 1 < segments.length) i++
+    const p = segments[i]
+    const [x, z, h] = p.at(d - p.start)
+    rows.push([x, z, grade(z, x) + 0.14 + lift(d), h, p.curve])
+  }
+  const road = {
+    id: 0,
+    street: true,
+    name: '东校街道赛',
+    entry: 0,
+    exit: length,
+    scale: 1,
+    width: 6.65,
+    length,
+    n,
+    rows,
+    bends,
+    marks,
+    parapets: [marks[31] + 4, marks[32] + 1, marks[33] - 1, marks[34] - 2],
+    pads: [],
+    jumps: [],
+  }
+  // The main road skirts the north edge of the pool. The narrow south
+  // service road reunites with it before the valley bridge.
+  const entry = marks[13] + 46,
+    exit = marks[17] + 42
+  const centre = (road.width + splitLane) / 2
+  const edge = (d, side = centre) => {
+    const [x, y, z] = offset(deck(road, d), side)
+    return [x, z, y]
+  }
+  const point = (u, w) => [U(u), W(w), grade(W(w), U(u)) + 0.14]
+  const finish = deck(road, exit)
+  const path = ribbon(
+    [
+      edge(entry),
+      point(608, 787),
+      point(566, 780),
+      point(548, 780),
+      point(514, 767),
+      point(493, 756),
+      edge(exit - 14, 6.8),
+      edge(exit),
+    ],
+    [-32, 0, 0],
+    [28 * sin(finish.yaw), 28 * cos(finish.yaw), 0],
+  )
+  const shortcut = Object.assign(path, {
+    id: 1,
+    street: true,
+    name: '泳池南路',
+    entry,
+    exit,
+    scale: path.length / (exit - entry),
+    width: 3.65,
+    centre,
+    mouth: centre - splitLane,
+  })
+  // Inside 180° at the two causeways. A narrow right gate just as
+  // the previous left-hander straightens, followed by a banked over-water turn.
+  const enter = marks[31] + 37,
+    leave = marks[34] - 14
+  const north = deck(road, enter),
+    south = deck(road, leave)
+  const mid = (north.x + south.x) * 0.5,
+    az = W(253),
+    radius = 13.75
+  const hairpin = [edge(enter, -centre), edge(enter + 9, -centre - 1.65)]
+  const step = 6
+  for (let i = 0; i <= step; i++) {
+    const a = (i * Math.PI) / step
+    hairpin.push([mid - radius * cos(a), az - radius * sin(a), grade(az) + 0.14])
+  }
+  hairpin.push(edge(leave - 29, -centre - 4.5), edge(leave - 12, -centre - 1.15), edge(leave, -centre))
+  const bend = ribbon(hairpin, [0, -11, 0], [0, 11, 0])
+  for (let i = 0; i <= bend.n; i++) bend.rows[i][2] += 3.35 * sin((i * Math.PI) / bend.n) ** 2
+  const inner = Object.assign(bend, {
+    id: 2,
+    street: true,
+    banked: true,
+    name: '湖心回头弯',
+    entry: enter,
+    exit: leave,
+    scale: bend.length / (leave - enter),
+    width: 5.3,
+    centre: -centre,
+    mouth: centre - splitLane,
+    side: -1,
+    bends: [],
+  })
+  addBend(
+    inner.bends,
+    bend.marks[2],
+    bend.marks[2 + step / 2],
+    bend.marks[2 + step],
+    -180,
+    radius,
+    radius,
+  )
+
+  road.branches = [shortcut, inner]
+  pad(inner, inner.bends[0].end + 9, 1.5, 1.28)
+  // The library forecourt opens on the inside of the second bend.
+  // Cut across the stone paving for the narrow boost at the downhill exit.
+  road.apron = road.bends[1]
+  road.apron.turnIn = road.apron.start - 22
+  pad(road, road.apron.release, 6.22, 1.29)
+  pad(road, marks[2] + 45, 0, 6)
+  pad(road, marks[4] + 45, 0, 6)
+  pad(road, marks[10] + 34, 0, 6)
+  // Catch a late exit from the right-hander on the straight, clear of its kerb.
+  pad(road, marks[19] - 57, 0, 6)
+  pad(road, crest - 31, 0, 6)
+  pad(road, marks[34] + 14, 0, 6)
+  jump(road, marks[19] - 19, 23, 3.9, 26)
+  jump(road, crest, 32, 3.85, 26)
+  jump(shortcut, 65, 39, 4.65, 27)
+  return {
+    id: 'campus',
+    name: road.name,
+    routes: [road, shortcut, inner],
+    lapLength: length,
+    finishDistance: length * laps,
+    gates,
+  }
+}
+
+const campus = campusCircuit()
 const east = { id: 'sky', name: '云上东环', routes, lapLength, finishDistance, gates }
 const river = riverCircuit()
+export function nextCourse(track) {
+  return track === 'campus' ? 'river' : track === 'river' ? 'sky' : 'campus'
+}
 // Old saved rooms did not include a track field. Never switch a global course
 // as several rooms with different tracks can share a Worker.
 export function course(track) {
-  return track === 'river' ? river : east
+  return track === 'campus' ? campus : track === 'river' ? river : east
 }
 export function upcoming(road, d) {
   return road.bends?.find((b) => d < b.end)
@@ -421,8 +655,39 @@ function edgeAt(road, d, side) {
   }
   return road.width
 }
-export function widthAt(road, d) {
-  if (!road.id) return edgeAt(road, d, -1)
+function verge(road, d, side, split) {
+  if (split)
+    for (const r of road.branches) {
+      if ((r.side ?? 1) !== side) continue
+      const from = min(d - r.entry, r.exit - d)
+      const taper = r.banked ? 58 : 48
+      if (from >= 0 && from < taper) return mix(splitLane, road.width, (from / taper) ** 2)
+    }
+  if (side === 1 && road.street) {
+    const corner = road.apron
+    const flare = clamp(min(d - corner.start + 23, corner.end + 22 - d) / 23, 0, 1)
+    if (flare > 0) return road.width + 3 * flare * flare * (3 - 2 * flare)
+    // The river bridge turns under the jump. Give cars taking off from
+    // the outside lane room to land before the road narrows again.
+    const bridge = road.jumps[0]
+    const landing = d - bridge.s - bridge.gap
+    if (landing > 0 && landing < 80)
+      return road.width + 2.8 * clamp(min(landing, 80 - landing) / 24, 0, 1)
+    // Clear the two original stone parapets outside the lake causeways.
+    const [a, b, c, e] = road.parapets
+    const taper = max(min(d - a, b - d), min(d - c, e - d))
+    if (taper > -10) return mix(road.width, 5.4, clamp((taper + 10) / 10, 0, 1))
+  }
+  return edgeAt(road, d, side)
+}
+export function widthAt(road, d, split = true) {
+  if (!road.id) return verge(road, d, -1, split)
+  // Keep both mouths narrow but leave space for the tail to swing around
+  // the banked hairpin. The other side of the fork tapers more gently.
+  if (road.banked) {
+    const t = clamp((min(d, road.length - d) - 5) / 36, 0, 1)
+    return mix(road.mouth, road.width, t * t * (3 - 2 * t))
+  }
   return mix(
     road.mouth ?? halfWidth - branchCentre,
     road.width,
@@ -431,12 +696,7 @@ export function widthAt(road, d) {
 }
 export function leftAt(road, d, split = true) {
   if (road.id) return widthAt(road, d)
-  if (split)
-    for (const r of road.branches) {
-      const from = min(d - r.entry, r.exit - d)
-      if (from >= 0 && from < 48) return mix(splitLane, road.width, (from / 48) ** 2)
-    }
-  return edgeAt(road, d, 1)
+  return verge(road, d, 1, split)
 }
 export function gapAt(road, d) {
   return road.jumps.find((j) => d > j.s && d < j.s + j.gap)
@@ -466,6 +726,12 @@ export function deck(road, d) {
     if (u > 0 && u <= 1) y += u * u * j.lift
     bank *= clamp((Math.abs(d - j.s) - j.gap) / 26, 0, 1)
   }
+  // A road across a gentle grade inherits the crossfall of the campus.
+  if (road.street && !road.banked)
+    bank =
+      (grade(a[1] - sin(yaw) * 3, a[0] + cos(yaw) * 3) -
+        grade(a[1] + sin(yaw) * 3, a[0] - cos(yaw) * 3)) /
+      6
   return { x: mix(a[0], b[0], f), z: mix(a[1], b[1], f), y, yaw, bank, curve }
 }
 export function offset(p, x = 0, h = 0) {

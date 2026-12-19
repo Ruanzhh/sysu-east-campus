@@ -1,5 +1,5 @@
 import { $, gl } from './engine.js'
-import { course } from './skyTrack.js'
+import { course, nextCourse } from './skyTrack.js'
 import { buttons, gridCar, order } from './skyDrive.js'
 import { advance, command, practice, reconcile, queueTap } from './skySession.js'
 import { incoming, items } from './skyItems.js'
@@ -54,6 +54,7 @@ export function createSkyRace({
   release,
   restore,
   clouds,
+  npcs,
   unlock,
   audio,
   style,
@@ -61,9 +62,9 @@ export function createSkyRace({
   toast,
 }) {
   const hud = skyHud()
-  const view = skyView(clouds, $('skyTags'), $('skyMenu'), $('skyAtlas'), $('skyResults'))
+  const view = skyView(clouds, npcs, $('skyTags'), $('skyMenu'), $('skyAtlas'), $('skyResults'))
   const preview = { id: 'preview', seat: 0, name: '', car: gridCar(0), egret: false }
-  let preferred = 'river'
+  let preferred = 'campus'
   let itemMode = false
   function selectTrack(track, battle = itemMode) {
     itemMode = battle
@@ -450,7 +451,7 @@ export function createSkyRace({
   $('flightOpen').onclick = () => open()
   $('flightParty').onclick = () => open(true)
   $('skySwitch').onclick = () => {
-    preferred = preview.car.track === 'river' ? 'sky' : 'river'
+    preferred = nextCourse(preview.car.track)
     selectTrack(preferred)
     view.reset()
   }

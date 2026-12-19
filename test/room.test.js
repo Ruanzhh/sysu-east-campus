@@ -1911,9 +1911,10 @@ test('东校环游 · 2 至 6 人完整赛程、观战、结算和原座再战',
 test('飞车 · 同一房间异步输入、服务器计圈、冲线留档、再来一局', (t) => raceRoom(t, 'sky'))
 test('谷河回旋 · 首位报名选图、服务器核算双喷和连漂、换图保留上一场成绩', (t) => raceRoom(t, 'river'))
 
+test('东校街道赛 · 服务器按相同输入复算左右近道和两圈排名', (t) => raceRoom(t, 'campus'))
 async function raceRoom(t, track) {
-  const river = track === 'river'
-  const other = river ? 'sky' : 'river'
+  const drift = track !== 'sky'
+  const other = drift ? 'sky' : 'river'
   const send = await service(t)
   const a = participant(),
     first = await send(a),
@@ -1926,7 +1927,7 @@ async function raceRoom(t, track) {
     const r = await send({ ...p, op: 'sync', room, sequence: ++p.sequence, circuit }, 200, now)
     return r.circuit
   }
-  const result = await sync(a, { cmd: 'join', egret: true, track: river ? track : undefined }),
+  const result = await sync(a, { cmd: 'join', egret: true, track: drift ? track : undefined }),
     id = result.id
   assert.equal(result.drivers[0].id, first.self)
   assert.equal((await sync(a, { cmd: 'start', id })).error, 'alone')
@@ -1957,7 +1958,7 @@ async function raceRoom(t, track) {
   for (let clock = 1; clock < 60 * 330; clock++) {
     for (const [i, p] of [a, b].entries()) {
       const car = cars[i],
-        input = rival(car, i === 0 ? (river ? 1 : 2) : 0)
+        input = rival(car, i === 0 ? (drift ? 1 : 2) : 0)
       if (car.mask !== input && !car.finish) pending[i].push([car.tick, input])
       stepCar(car, input)
       const cycle = i === 0 ? 17 : 11
@@ -1987,7 +1988,12 @@ async function raceRoom(t, track) {
   )
   assert.equal(final.drivers.slice().sort(order)[0].id, second.self)
   assert.equal(final.track, track)
-  if (river) {
+  if (track === 'campus')
+    assert.deepEqual(
+      final.drivers.map((d) => d.car.cuts),
+      [4, 0],
+    )
+  if (drift) {
     assert.ok(final.drivers[1].car.line.twins > 10)
     assert.deepEqual(
       final.drivers.map((d) => d.car.line),

@@ -26,25 +26,33 @@ export function supplies(track) {
   if (supplyCache.has(track)) return supplyCache.get(track)
   const { routes } = course(track)
   const main =
-    track === 'river'
+    track === 'campus'
       ? [
-          54, 222, 372, 558, 763, 941, 1234, 1412, 1557, 1695, 1889, 2058, 2175, 2312, 2452, 2615, 2820,
-          3029, 3158,
+          54, 185, 303, 421, 571, 659, 792, 909, 1031, 1150, 1259, 1366, 1509, 1627, 1822, 1922, 2175,
+          2317, 2472, 2691, 2850,
         ]
-      : [
-          22, 246, 425, 562, 692, 958, 1112, 1270, 1460, 1608, 1758, 2022, 2187, 2361, 2520, 2690, 2886,
-          3060, 3227,
-        ]
+      : track === 'river'
+        ? [
+            54, 222, 372, 558, 763, 941, 1234, 1412, 1557, 1695, 1889, 2058, 2175, 2312, 2452, 2615,
+            2820, 3029, 3158,
+          ]
+        : [
+            22, 246, 425, 562, 692, 958, 1112, 1270, 1460, 1608, 1758, 2022, 2187, 2361, 2520, 2690,
+            2886, 3060, 3227,
+          ]
   const sides =
-    track === 'river'
-      ? [[190]]
-      : [
-          [62, 294],
-          [87, 395],
-        ]
+    track === 'campus'
+      ? [[151], [46]]
+      : track === 'river'
+        ? [[190]]
+        : [
+            [62, 294],
+            [87, 395],
+          ]
   const rows = routes.map((road, i) =>
     (i ? sides[i - 1] : main).map((d, index) => {
-      const lanes = i ? [0] : [track === 'river' ? 5.25 : 6.25, 0, track === 'river' ? -5.25 : -6.25]
+      const side = track === 'campus' ? 4.15 : track === 'river' ? 5.25 : 6.25
+      const lanes = i ? [0] : [side, 0, -side]
       return { d, s: courseDistance(road, d), lanes, index }
     }),
   )

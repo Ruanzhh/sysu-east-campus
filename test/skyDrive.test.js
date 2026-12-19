@@ -15,6 +15,7 @@ import {
   leftAt,
   widthAt,
 } from '../src/skyTrack.js'
+import { grade, U, W } from '../src/campusGround.js'
 import { practice, advance, reconcile, command, queueTap } from '../src/skySession.js'
 import {
   gridCar,
@@ -432,5 +433,127 @@ test('谷河回旋 · 低帧率时两次小喷按键逐次交给服务器，长�
     const inputs = command(run).keys.map(([, mask]) => mask)
     assert.deepEqual(inputs, held ? [gas | spray] : [gas | spray, gas, gas | spray, gas])
     assert.equal(mine.line.twins, held ? 0 : 1)
+  }
+})
+
+test('东校街道赛 · 原校道环线沿图书馆西降东升，经过体育馆和行政楼连廊，跨河后闭合', () => {
+  const {
+    routes: [r, pool, lake],
+    gates,
+  } = course('campus')
+  assert.equal(gates.length, 12)
+  assert.equal(r.bends.length, 25)
+  const ground = r.rows.filter(([x, z, y]) => Math.abs(y - grade(z, x) - 0.14) < 0.05)
+  assert.ok(ground.length > r.rows.length * 0.85)
+  assert.ok(sample(r, 0).every((v, i) => Math.abs(v - sample(r, r.length)[i]) < 1e-8))
+  const near = (u, w) => {
+    const row = r.rows.find(([x, z]) => Math.hypot(x - U(u), z - W(w)) < 0.65)
+    assert.ok(row, `偏离校园坐标 ${u},${w}`)
+    return row[2]
+  }
+  assert.ok(near(674, 575) - near(674, 640) > 5)
+  assert.ok(near(786, 575) - near(786, 640) > 5)
+  assert.ok(near(774, 738) < 0.2)
+  assert.ok(Math.abs(near(665, 423.3) - near(752, 419)) < 0.01)
+  assert.deepEqual(
+    r.jumps.map((j) => j.gap),
+    [23, 32],
+  )
+  assert.ok(deck(r, r.jumps[1].s).y > 18)
+  assert.equal(pool.jumps[0].gap, 39)
+  assert.equal(lake.bends[0].degrees, -180)
+  assert.ok(widthAt(lake, lake.bends[0].apex) > widthAt(lake, 0) * 2)
+  assert.ok(widthAt(lake, lake.bends[0].end) >= 5)
+  for (const branch of [pool, lake]) {
+    const verge = branch === pool ? leftAt : widthAt
+    assert.ok(branch.exit - branch.entry - branch.length > 50)
+    for (const [s, d] of [
+      [branch.entry, 0],
+      [branch.exit, branch.length],
+    ]) {
+      assert.equal(verge(r, s), splitLane)
+      const lane = sample(r, s, branch.centre)
+      assert.ok(sample(branch, d).every((v, i) => Math.abs(v - lane[i]) < 1e-6))
+      assert.ok(Math.abs(turn(deck(branch, d).yaw - deck(r, s).yaw)) < 0.05)
+    }
+  }
+})
+
+test('东校街道赛 · 在同一入弯状态分流，左侧飞跃和右侧回头弯都能抢先并线', () => {
+  for (const branch of course('campus').routes.slice(1)) {
+    const start = gridCar(0, 'campus')
+    while (start.distance < branch.entry - 104 && start.tick < 120 * hz) stepCar(start, rival(start, 0))
+    assert.ok(start.distance >= branch.entry - 104 && start.distance < branch.entry)
+    function pass(style) {
+      const c = structuredClone(start)
+      while (c.distance < branch.exit + 24 && c.tick < start.tick + hz * 20) stepCar(c, rival(c, style))
+      assert.ok(c.distance >= branch.exit + 24)
+      assert.equal(c.road, 0)
+      assert.equal(c.resets, 0)
+      assert.equal(c.cuts, style)
+      assert.equal(c.launches - start.launches, style * branch.jumps.length)
+      return c.tick
+    }
+    assert.ok(pass(0) - pass(1) > 0.8 * hz, branch.name)
+  }
+})
+
+test('东校街道赛 · 越过空中计时点和湖心弯后复位会退到实地，重跑不重复计时', () => {
+  const { routes, gates, lapLength } = course('campus')
+  for (const r of routes) {
+    const retries = r.jumps.map((j) => [j.s + j.gap - 1, r.id ? r.entry : j.s - j.run])
+    if (r.banked) retries.push([r.length - 1, r.entry])
+    for (const [d, limit] of retries) {
+      const c = gridCar(0, 'campus')
+      c.road = r.id
+      c.distance = r.entry + d / r.scale
+      c.air = r.banked ? 0 : 1
+      c.splits = gates
+        .slice(1)
+        .filter((g) => g.s < c.distance)
+        .map((g) => Math.floor(g.s * 25))
+      const times = c.splits.slice()
+      c.tick = Math.floor((c.distance * hz) / 40)
+      stepCar(c, buttons.recover)
+      assert.equal(c.road, 0)
+      assert.ok(c.distance < limit)
+      while (c.distance < lapLength && c.tick < hz * 150) stepCar(c, rival(c, 0))
+      assert.equal(c.resets, 1)
+      assert.equal(c.times.length, 1)
+      assert.equal(c.splits.length, gates.length)
+      assert.deepEqual(c.splits.slice(0, times.length), times)
+    }
+  }
+})
+
+test('东校街道赛 · 图书馆前提前左漂可压到窄蓝带，普通走法仍能走西坡', () => {
+  const { apron } = course('campus').routes[0]
+  function drive(cut) {
+    const c = gridCar(0, 'campus')
+    while (c.distance < 330 && c.tick < hz * 20) {
+      const clip = cut && c.distance >= apron.turnIn + 2 && c.distance < apron.end - 4
+      stepCar(c, clip ? buttons.gas | buttons.left | buttons.drift : rival(c, 0))
+    }
+    assert.ok(c.distance >= 330 && !c.resets && c.line.clean >= 2)
+    return c
+  }
+  const inside = drive(true),
+    main = drive(false)
+  assert.equal(inside.pads, 2)
+  assert.equal(main.pads, 1)
+  assert.ok(main.tick - inside.tick > hz * 0.25)
+})
+
+test('东校街道赛 · 六个发车位只踩油门都能落上谷河桥，漂移车能明显拉开差距', () => {
+  const quick = gridCar(0, 'campus')
+  const limit = (raceLimit * hz) / 1000
+  while (!quick.finish && quick.tick < limit) stepCar(quick, rival(quick, 0))
+  assert.ok(quick.finish && quick.line.clean > 30)
+  for (let seat = 0; seat < 6; seat++) {
+    const c = gridCar(seat, 'campus')
+    while (!c.finish && c.tick < limit) stepCar(c, buttons.gas)
+    assert.equal(c.resets, 0)
+    assert.ok(c.finish > quick.finish * 1.3 && c.finish < raceLimit)
+    assert.equal(c.launches, 4)
   }
 })

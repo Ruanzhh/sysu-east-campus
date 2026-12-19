@@ -45,6 +45,7 @@ function tree(x, z, size = 1, bloom = false) {
   const old = placement.level
   if (x < U(353) && z > W(875)) placement.level = westHeight(x, z)
   else if (z > W(995)) placement.level = hillHeight(x, z)
+  placement.prop = { x, z }
   let h = rnd(3.7, 5.1) * size
   mesh(cone, 0x775640, x, h / 2, z, 0.28 * size, h, 0.28 * size)
   cyl(0xffedcc, x, 0.57, z, 0.294 * size, 1.12)
@@ -74,7 +75,8 @@ function tree(x, z, size = 1, bloom = false) {
       a,
     )
   }
-  trees.push({ x, z })
+  trees.push(placement.prop)
+  placement.prop = null
   placement.level = old
 }
 // A lighter tree for masses of foliage behind the roadside trees.
@@ -85,6 +87,7 @@ function groveTree(u, w, h) {
   if (trees.some((t) => abs(x - t.x) < 3.5 && abs(z - t.z) < 3.5)) return
   const originalLevel = placement.level
   if (w > 875) placement.level = westHeight(x, z) || hillHeight(x, z)
+  placement.prop = { x, z }
   mesh(cone, 0x71503b, x, h * 0.31, z, 0.29, h * 0.62, 0.29)
   if (u < 354 && w > 855 && w < 1041) {
     // In the flyover the trunks disappear into undergrowth at the
@@ -110,7 +113,8 @@ function groveTree(u, w, h) {
       a,
     )
   }
-  trees.push({ x, z })
+  trees.push(placement.prop)
+  placement.prop = null
   placement.level = originalLevel
 }
 function bush(x, z, len, flowers = false) {
@@ -133,6 +137,7 @@ function bush(x, z, len, flowers = false) {
   }
 }
 function lamp(x, z, j) {
+  placement.prop = { x, z }
   cyl(steel, x, 2.5, z, 0.072, 5)
   cyl(steel, x, 0.5, z, 0.15, 1)
   box(steel, x, 5, z, 1.35, 0.12, 0.12)
@@ -147,6 +152,7 @@ function lamp(x, z, j) {
       box(cream, x + 0.58 * j, 2.62 + 0.13 * k, z, 0.68 - 0.14 * k, 0.044, 0.06)
     cyl(cream, x + 0.58 * j, 3.6, z, 0.26, 0.48)
   }
+  placement.prop = null
 }
 const busy = (u, w, r) =>
   blocks.some((o) => {
@@ -669,6 +675,7 @@ export function plantCampus() {
     // Palms line the library side of both approaches.
     for (let z of [6, 18, 30, 42, 54, 66, 78]) palm(59 * j, z, 8.5 + sin(z))
     for (let X of [15 * j, 49 * j]) {
+      placement.prop = { x: X, z: 108.8 }
       cyl(steel, X, 2.36, 108.8, 0.076, 4.72)
       cyl(steel, X, 0.37, 108.8, 0.19, 0.74)
       for (let k of [-1, 0, 1]) {
@@ -678,6 +685,7 @@ export function plantCampus() {
         cyl(steel, X + k * 0.54, h + 0.31, 108.8, 0.21, 0.09)
       }
       block(X, 108.8, 0.2, 0.2, 4.8)
+      placement.prop = null
     }
   }
   // Bike rows stay on the building side, clear of the two through routes.
@@ -723,6 +731,7 @@ export function plantCampus() {
 }
 
 function palm(x, z, h) {
+  placement.prop = { x, z }
   cyl(0x987457, x, h / 2, z, 0.19, h)
   if (h > 2) cyl(0xe2d6c0, x, 0.58, z, 0.21, 1.16)
   for (let i = 0; i < 9; i++) {
@@ -741,5 +750,6 @@ function palm(x, z, h) {
       0.25 + 0.24 * sin(i * 4),
     )
   }
-  trees.push({ x, z })
+  trees.push(placement.prop)
+  placement.prop = null
 }

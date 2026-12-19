@@ -3,6 +3,7 @@ import {
   U,
   W,
   pi,
+  placement,
   tau,
   mesh,
   box,
@@ -137,6 +138,9 @@ function lakeBridges() {
       len = 58 * S
     for (const j of [-1, 1]) {
       const X = x + j * 5.89
+      // Keep the balustrade, its posts and its double lamps together.
+      // The race leaves the stone parapets on the lake side in place.
+      placement.prop = { x: X, z: mid, outerParapet: (u === 710) === j < 0 }
       box(0xc6bcaa, X, 0.19, mid, 0.47, 0.39, len)
       box(cream, X, 1.09, mid, 0.31, 0.17, len)
       box(0x968f7e, X, 0.51, mid, 0.25, 0.13, len)
@@ -153,6 +157,7 @@ function lakeBridges() {
           for (const d of [-1, 1]) oval(cream, X + d * 0.7, 6.22, Z, 0.21, 0.3, 0.21)
         }
       }
+      placement.prop = null
     }
   }
 }

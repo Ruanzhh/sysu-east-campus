@@ -7,6 +7,8 @@ import { position, raceJoints } from './skyDrive.js'
 import { deck, offset, turn, clamp, mix, course } from './skyTrack.js'
 import { itemView, impactPose } from './skyItemView.js'
 import { targetOf } from './skyItems.js'
+import { sharpen } from './terrain.js'
+import { closeStreets } from './skyStreet.js'
 import { buildSkyRoad } from './skyRoad.js'
 
 const { sin, cos, atan, abs, max, min, exp } = Math
@@ -41,25 +43,28 @@ function carPose({ car: c, egret, celebrate }, elapsed) {
   const prev = d <= 0.75 && !road.id ? deck(road, lapLength + d - 0.75) : deck(road, d - 0.75)
   const next = deck(road, d < -0.75 ? lapLength + d + 0.75 : d + 0.75)
   // Never take the tangent from the missing surface just past a jump lip.
+  const edge = d < 0 || next.y < p.y - 2 ? p : next
+  const rise = edge.y - prev.y + c.lane * (edge.bank - prev.bank)
   const slope = c.air
     ? c.vy / max(c.speed, 14)
-    : d < 0 || next.y < p.y - 2
-      ? (p.y - prev.y) / 0.75
-      : (next.y - prev.y) / 1.5
-  const bank = c.air ? 0 : atan(p.bank)
-  const yaw = p.yaw + c.direction + c.gear.slip
-  const pitch = -atan(slope)
+    : rise / ((edge === p ? 0.75 : 1.5) * clamp(1 - p.curve * c.lane, 0.64, 1.3))
+  // A drift turns the car across both gradients. Express the road plane in
+  // the car's yaw frame before applying the YXZ pitch and roll to its wheels.
+  const angle = c.direction + c.gear.slip
+  const yaw = p.yaw + angle
+  const pitch = -atan(c.air ? slope : slope * cos(angle) + p.bank * sin(angle))
+  const bank = c.air ? 0 : atan((p.bank * cos(angle) - slope * sin(angle)) * cos(pitch))
   const peek = road.bends && !c.air ? turn(deck(road, d + min(11, c.speed * 0.32)).yaw - p.yaw) : 0
   return { p, x, y, z, yaw, pitch, bank, slope, peek, joints, lift: joints ? liftOf(joints) : 0 }
 }
-export function skyView(clouds, tags, menu, atlas, results) {
+export function skyView(clouds, npcs, tags, menu, atlas, results) {
   const root = new T.Group()
   const cars = []
   const effects = itemView(root)
   scene.add(root)
   root.visible = false
   const decks = new Map()
-  let original, dusk, active
+  let original, dusk, active, reopen
   const reduced = matchMedia('(prefers-reduced-motion:reduce)')
   let tyre,
     heading,
@@ -103,6 +108,8 @@ export function skyView(clouds, tags, menu, atlas, results) {
       decks.set(race, group)
     }
     for (const [key, group] of decks) group.visible = key === race
+    reopen?.()
+    reopen = race.id !== 'sky' ? closeStreets(race.routes, npcs) : null
     active = race
     if (race.id === 'river') {
       if (!dusk) {
@@ -124,12 +131,12 @@ export function skyView(clouds, tags, menu, atlas, results) {
       sky.material = dusk
       clouds.visible = false
       sun.color.setHex(0xffbc95)
-      scene.fog = new T.FogExp2(0xffb298, 0.0053)
+      scene.fog = new T.FogExp2(0xffcfab, 0.0034)
     } else {
       sky.material = original.sky
       clouds.visible = original.clouds
       sun.color.copy(original.sun)
-      scene.fog = new T.FogExp2(0xc2ebff, 0.0041)
+      scene.fog = new T.FogExp2(0xe6f3f6, 0.0033)
     }
     reset()
   }
@@ -149,6 +156,8 @@ export function skyView(clouds, tags, menu, atlas, results) {
     slowFrames = 0
     scaled = false
     active = null
+    reopen?.()
+    reopen = null
     scene.fog = original.fog
     sky.material = original.sky
     clouds.visible = original.clouds
@@ -165,7 +174,7 @@ export function skyView(clouds, tags, menu, atlas, results) {
     const target =
       p.yaw +
       (preview
-        ? 0.235 + (reduced.matches ? 0 : 0.065 * sin(t * 0.35))
+        ? (c.track === 'campus' ? -0.1 : 0.235) + (reduced.matches ? 0 : 0.065 * sin(t * 0.35))
         : c.direction * 0.42 + drift * 0.17 + pos.peek * 0.44)
     const boost = !!(
       c.gear.nitro ||
@@ -214,7 +223,9 @@ export function skyView(clouds, tags, menu, atlas, results) {
     } else if (cam.view?.enabled) cam.clearViewOffset()
     const bounce = c.land ? (0.23 * sin(21 * c.land) * c.land) / 0.51 : 0
     shake = mix(shake, !reduced.matches && c.hit > 0.29 ? 0.097 : 0, easing)
-    const height = preview ? 2.62 : 3.38 + min(1.1, c.air * 2) + bounce + (c.line ? 0.74 : 0)
+    const height = preview
+      ? 2.62
+      : 3.38 + min(1.1, c.air * 2) + bounce + (c.track === 'campus' ? 0.31 : c.line ? 0.74 : 0)
     const rise = height + lift * 0.96 - slope * back
     const up = max(rise, c.air ? -0.25 : 1.48)
     const align = cos(heading),
@@ -342,10 +353,11 @@ export function skyView(clouds, tags, menu, atlas, results) {
     }
     sky.position.copy(cam.position)
     clouds.position.copy(cam.position)
-    if (c.line) sun.position.set(x - 31, y + 45, z + 69)
+    if (c.track === 'river') sun.position.set(x - 31, y + 45, z + 69)
     else sun.position.set(x - 46, y + 65, z - 34)
     sun.target.position.set(x, y, z)
-    updateTiles(x, z, true)
+    if (c.track === 'campus' && !scaled) sharpen(x, z)
+    updateTiles(x, z, true, 238, true)
     gl.render(scene, cam)
   }
   return { render, show, reset, hide, silence }

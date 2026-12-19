@@ -1,3 +1,4 @@
+import { course } from '../src/skyTrack.js'
 import { freshToken, seats } from '../src/room-protocol.js'
 import { gridCar, stepCar, hz, historyTicks, finishWindow, raceLimit } from '../src/skyDrive.js'
 import { startBattle, stepBattle, skipBattle } from '../src/skyItems.js'
@@ -145,7 +146,7 @@ function apply(s, rows, self, cmd, now) {
         : undefined
       // The first registration locks the whole grid to a single course.
       // Input packets carry no geometry or scoring state.
-      const track = cmd.track === 'river' ? 'river' : 'sky'
+      const track = course(cmd.track).id
       s = {
         id: freshToken().slice(0, 16),
         start: 0,

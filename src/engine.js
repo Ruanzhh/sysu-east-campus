@@ -1,3 +1,5 @@
+import { S, U, W, mu, mw, pt, grade, rise } from './campusGround.js'
+export { terrace } from './campusGround.js'
 import * as T from 'three'
 const $ = (id) => document.getElementById(id),
   pi = Math.PI,
@@ -93,20 +95,7 @@ function group(parent = scene, x = 0, y = 0, z = 0) {
   o.position.set(x, y, z)
   return o
 }
-// Approximate 5.2 m drop on the library flanks. Ease onto the two level plazas.
-const rise = 5.2
 const placement = { level: null, onGround: false, tr: null, interior: false }
-// East-west limits of the shallow terrace around the B wing's river entrance.
-export const terrace = [501, 514, 539, 555]
-function grade(z, x = 0) {
-  const u = clamp(z - 4, 0, 84)
-  let d = u < 9 ? (u * u) / 18 : u > 75 ? 75 - (84 - u) ** 2 / 18 : u - 4.5
-  const y = rise * (1 - d / 75)
-  if (y <= 0.32 || x >= U(terrace[3]) || x <= U(terrace[0])) return y
-  const [a, b, c, e] = terrace
-  const blend = min(1, (mu(x) - a) / (b - a), (e - mu(x)) / (e - c))
-  return lerp(y, min(y, 0.32 + max(0, W(620) - z) * 0.18), blend)
-}
 function lay(g, z, x = 0) {
   const pos = g.attributes.position
   for (let i = 0; i < pos.count; i++) pos.setZ(i, grade(z - pos.getY(i), x + pos.getX(i)))
@@ -152,6 +141,7 @@ function mesh(geo, c, x, y, z, w, h, d, ry = 0, rx = 0, rz = 0, p = null) {
         detail,
         room,
         placement.interior === 'flight',
+        placement.prop,
       ])
     return
   }
@@ -173,12 +163,13 @@ const distant = new Map([
   [cone, new T.CylinderGeometry(0.54, 1, 1, 5, 1, true)],
   [tube, new T.CylinderGeometry(1, 1, 1, 5)],
 ])
-function updateTiles(x, z, aerial = false, range = 190) {
+function updateTiles(x, z, aerial = false, range = 190, race = false) {
   // Signs are textured planes, outside the instanced batches.
   for (const m of signs) {
     const y = m.userData.room
     m.visible =
-      !aerial &&
+      (!aerial ||
+        (race && y === undefined && m.geometry.parameters.width >= 2.1 && !m.userData.closed)) &&
       (y === undefined || (cam.position.y > y - 0.5 && cam.position.y < y + 4.95)) &&
       (m.position.x - x) ** 2 + (m.position.z - z) ** 2 < 170 ** 2
   }
@@ -208,10 +199,10 @@ function updateTiles(x, z, aerial = false, range = 190) {
         room === null ? d < range : d < 47 && cam.position.y > room - 0.5 && cam.position.y < room + 4.95
     if (!mesh.visible) continue
     // Looking down from the race deck, tiny hardware is subpixel even in the nearest tile.
-    if (aerial || d > 69) {
+    if ((aerial && !race) || d > (race ? 46 : 69)) {
       mesh.count = coarse
       mesh.geometry = far || near
-    } else if (d < 62) {
+    } else if (d < (race ? 40 : 62)) {
       mesh.count = full
       mesh.geometry = near
     }
@@ -251,6 +242,7 @@ function bake() {
           mesh: m,
           room: list[0][4],
           flight: list[0][5],
+          anchors: list.some((entry) => entry[6]) ? list.map((entry) => entry[6]) : null,
           near: geo,
           far: distant.get(geo),
           full: list.length,
@@ -345,14 +337,6 @@ const cream = 0xfff3d9,
   asphalt = 0x75818a,
   path = 0xd4c8ac,
   green = 0x157565
-// Map frame in drawing units, aligned to the March 2024 east-campus plan.
-// 165 units = 200 m. All route geometry is shared by the 3D scene and both maps.
-const S = 200 / 165,
-  U = (u) => (u - 730) * S,
-  W = (w) => (w - 570) * S,
-  pt = (u, w) => ({ x: U(u), z: W(w) }),
-  mu = (x) => x / S + 730,
-  mw = (z) => z / S + 570
 const trees = [],
   blocks = []
 
@@ -442,6 +426,7 @@ export {
   updateTiles,
   resize,
   tiles3d,
+  signs,
   scene,
   cam,
   gl,

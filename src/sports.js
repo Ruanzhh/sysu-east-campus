@@ -1,6 +1,7 @@
 import {
   T,
   S,
+  placement,
   U,
   W,
   pi,
@@ -291,6 +292,7 @@ function floodlight(u, w, direction, high = false) {
   const x = U(u),
     z = W(w),
     h = high ? 22.7 : 10.22
+  placement.prop = { x, z }
   box(0x586461, x, h / 2, z, 0.21, h, 0.21)
   box(0x98958a, x, 0.67, z, 0.65, 1.34, 0.65)
   box(steel, x, h, z, high ? 6.1 : 2.37, 0.44, 0.26)
@@ -311,6 +313,7 @@ function floodlight(u, w, direction, high = false) {
         direction * 0.41,
       )
     }
+  placement.prop = null
   block(x, z, 0.63, 0.63, 1.47)
 }
 

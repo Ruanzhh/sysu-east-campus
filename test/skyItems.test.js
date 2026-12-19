@@ -33,8 +33,8 @@ function grid(n = 3, track = 'river', seed = 137) {
   return { drivers, battle, cars: drivers.map((d) => d.car), step }
 }
 
-test('道具战 · 两张图的主路、近道均有可达补给，首排三选一，两槽满后不覆盖', () => {
-  for (const track of ['river', 'sky']) {
+test('道具战 · 三张图的主路、近道均有可达补给，首排三选一，两槽满后不覆盖', () => {
+  for (const track of ['river', 'sky', 'campus']) {
     const rows = supplies(track)
     for (const road of course(track).routes) {
       assert.ok(rows[road.id].length)
@@ -231,7 +231,7 @@ test('道具战 · 磁铁可被防住，成功后拉开速度差，涡轮独立�
   assert.ok(c.recovery)
 })
 
-test('道具战 · 两图四辆车只用按键完成两圈，随机补给可重放，连漂和捷径仍有收益', () => {
+test('道具战 · 三图四辆车只用按键完成两圈，随机补给可重放，连漂和捷径仍有收益', () => {
   const seen = new Set()
   const drive = (track, seed) => {
     const { drivers, step, battle } = grid(4, track, seed)
@@ -250,7 +250,7 @@ test('道具战 · 两图四辆车只用按键完成两圈，随机补给可重�
     else assert.ok(drivers.some((d) => d.car.cuts > 0))
     return drivers.sort(order).map(({ seat, car: c }) => [seat, c.finish, c.kit.hits, c.kit.blocks])
   }
-  for (const track of ['river', 'sky']) {
+  for (const track of ['river', 'sky', 'campus']) {
     const run = drive(track, 43)
     assert.deepEqual(drive(track, 43), run)
     assert.notDeepEqual(drive(track, 941), run)

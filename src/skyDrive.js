@@ -41,21 +41,20 @@ export function gridCar(index, track = 'sky') {
   return {
     tick: 0,
     track,
-    line:
-      track === 'river'
-        ? {
-            last: -1,
-            clip: 0,
-            clean: 0,
-            perfect: 0,
-            chain: 0,
-            longest: 0,
-            twins: 0,
-            twin: false,
-            flash: 0,
-            tight: false,
-          }
-        : null,
+    line: course(track).routes[0].bends
+      ? {
+          last: -1,
+          clip: 0,
+          clean: 0,
+          perfect: 0,
+          chain: 0,
+          longest: 0,
+          twins: 0,
+          twin: false,
+          flash: 0,
+          tight: false,
+        }
+      : null,
     distance: -6 * floor(index / 3),
     lane: [0, 4.4, -4.4][index % 3],
     direction: 0,
@@ -121,7 +120,9 @@ function reset(c, road, jump) {
   const retryFork = road.id && c.line
   if (retryFork) c.road = 0
   const back = retryFork ? road.entry - 51 : jump ? courseDistance(road, jump.s - 94) : along(c) - 9
-  const limit = road.id && !retryFork ? road.entry + 0.1 : gates[checkpoint].s
+  // A timing line can be in mid-flight or inside the lake shortcut. Keep
+  // its first split, but always retry from solid ground before the obstacle.
+  const limit = road.id && !retryFork ? road.entry + 0.1 : retryFork || jump ? 0 : gates[checkpoint].s
   c.distance = min(c.distance, lap * lapLength + max(limit, back))
   c.recovery = 1.35
   c.speed = c.direction = c.lane = c.land = c.air = c.vy = c.rush = c.hit = 0
@@ -164,14 +165,17 @@ function scoreCorner(c, road, d, nextD, oldDir, wall) {
   const line = c.line
   const g = c.gear
   if (wall) spoil(c)
-  if (c.air || road.id) return
+  if (c.air || (road.id && !road.bends)) return
   const index = road.bends.findIndex((b) => d >= b.start - 1 && d < b.end + 14)
   if (index < 0) {
     if (line.clip) spoil(c)
     return
   }
   const b = road.bends[index]
-  const serial = index + floor(max(0, c.distance) / road.length) * road.bends.length
+  const main = course(c.track).routes[0]
+  const serial =
+    (road.id ? main.bends.findIndex((b) => b.apex > road.entry) : index) +
+    floor(max(0, c.distance) / main.length) * main.bends.length
   if (wall) {
     if (d >= b.start) line.last = max(line.last, serial)
     return
@@ -270,11 +274,15 @@ function nextTick(c, mask) {
     -0.86,
     0.86,
   )
-  const forward = max(0, (cos(c.direction) * travel) / clamp(1 - p.curve * c.lane, 0.78, 1.24))
+  const inner = road.apron && d >= road.apron.start && d < road.apron.end
+  const forward = max(
+    0,
+    (cos(c.direction) * travel) / clamp(1 - p.curve * c.lane, inner ? 0.64 : 0.78, 1.24),
+  )
   const nextD = d + forward
   let lane = c.lane + sin(c.direction) * travel
   const left = leftAt(road, d) - 1.18
-  const right = 1.18 - widthAt(road, nextD)
+  const right = 1.18 - widthAt(road, road.street ? d : nextD)
   const wall = !c.air && (lane > left || lane < right)
   if (wall) {
     const j = lane > left ? 1 : -1
@@ -346,7 +354,7 @@ function nextTick(c, mask) {
   const nextS = s + forward / road.scale
   if (!road.id) {
     for (const r of routes.slice(1)) {
-      if (s < r.entry && nextS >= r.entry && lane >= splitLane) {
+      if (s < r.entry && nextS >= r.entry && lane * (r.side ?? 1) >= splitLane) {
         c.road = r.id
         c.lane -= r.centre ?? branchCentre
         if (!c.line) c.cuts++
@@ -358,7 +366,7 @@ function nextTick(c, mask) {
     if (c.line) c.cuts++
   }
   // A finish or a gate can only be reached by traversing its preceding
-  // ribbon. Both paths reunite before the next mandatory split.
+  // ribbon. Intermediate splits use the same progress scale on both paths.
   const k = c.splits.length
   const end = floor(k / gates.length) * lapLength + (gates[(k + 1) % gates.length].s || lapLength)
   if (c.distance >= end) {
@@ -393,19 +401,24 @@ function riverRival(c, style) {
   let input = buttons.gas
   const v = c.speed
   const turn = b && d >= b.start - Math.max(4, v * (b.radius <= 21 ? 0.26 : 0.19))
-  const want = turn && style < 2 && (style === 0 || b.radius < 31)
+  const want = turn && style < 2 && (style === 0 || b.radius < 31 || (road.street && v > 32))
   const bend = deck(road, d + clamp(v * 0.16, 1, 7))
   const anticipate = b && b.start - d < 70
   const q = b ? (d - b.start) / (b.end - b.start) : 0
   let target = turn ? b.sign * (1.65 + 1.6 * Math.sin(q * Math.PI)) : anticipate ? -b.sign * 2.1 : 0
   const gate = road.chutes?.find((g) => d > g.s - 69 && d < g.s + 5)
   if (gate && !turn) target = gate.side * 4.45
-  const cut = road.branches?.[0]
-  if (cut && d > cut.entry - 240 && d <= cut.entry)
-    target = style === 1 && c.gear.charge >= 1 ? cut.centre : -2.5
-  if (road.id && d > 35 && d < 75) input |= buttons.nitro
+  const cut = road.branches?.find((r) => d <= r.entry && d > r.entry - (road.street ? 36 : 240))
+  if (cut) {
+    const enter = style === 1 && (!cut.jumps.length || c.gear.charge >= 1)
+    target = enter ? cut.centre : -2.5 * (cut.side ?? 1)
+  }
+  if (road.id && road.jumps.length && d > (road.street ? 14 : 35) && d < 75) input |= buttons.nitro
+  if (road.street && c.air && b) target = b.sign * 1.35
   const delta = (target - c.lane) * 0.072 - c.direction + (bend.curve * v * 0.96) / 3.45
-  if (want && q < 0.94 && (!c.gear.locked || c.gear.drift)) {
+  if (cut?.side === -1 && style === 1 && d >= cut.entry - 31 && c.lane > cut.centre + 0.2)
+    input |= buttons.right
+  else if (want && q < 0.94 && (!c.gear.locked || c.gear.drift)) {
     input |= buttons.drift
     if (!c.gear.drift || delta * b.sign > 0.23) input |= b.sign > 0 ? buttons.left : buttons.right
   } else if (Math.abs(delta) > 0.04) input |= delta > 0 ? buttons.left : buttons.right
