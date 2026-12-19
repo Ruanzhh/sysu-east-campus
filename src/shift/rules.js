@@ -85,6 +85,16 @@ export function unlocked(s, map) {
   if ([gym, stacks, canal, district, 1].includes(s.level)) return s.done === 3
   return s.level === lastFloor || s.decoded
 }
+export function gateHint(s, m) {
+  if (s.level === 0) return '先取 ' + m.bells[count(s)] + ' 分点名条'
+  if (s.level === 1) return '还需关闭 ' + (2 - count(s)) + ' 座水阀'
+  if (s.level === 2) return '还缺 ' + (3 - count(s)) + ' 份档案'
+  if (s.level === lab) return '先完成东台接线'
+  if (s.level === dorm) return s.done ? '对比门口的鞋' : '对比晾衣架'
+  if (s.level === stacks) return '先对齐两组书架'
+  if (s.level === gym) return '按顺序击钟 ' + s.done + '/3'
+  return '查看手记中的目标'
+}
 export function voltage(s) {
   if (s.level !== 1 || s.done === 3) return Infinity
   const t = progress(s) % 19
@@ -184,6 +194,8 @@ export function nearbyFriend(map, actors, a) {
 }
 export function usable(s, p, n) {
   if (n.type === 'supply') return !(p.taken & (1 << n.id))
+  if (n.type === 'crank' && s.done === 3 && Object.values(s.people).some((b) => b.waiting))
+    return false
   if (n.type === 'room') return s.done < 2
   if (n.type === 'drum') return s.done < 3
   if (n.type === 'scope' || n.type === 'receiver') return !s.done
@@ -343,7 +355,7 @@ function handle(s, m, round, actors, a, p, type, arg) {
       }
       s.decoded = true
     }
-    if (!unlocked(s, m)) return '未通电'
+    if (!unlocked(s, m)) return gateHint(s, m)
     if (s.level === lastFloor) {
       a.escaped = true
       s.escaped++

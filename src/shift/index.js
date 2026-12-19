@@ -340,6 +340,8 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
       })
   }
   function update(m, user, members) {
+    // Late snapshots from before a handoff must not put us back at the old gate.
+    if (m.round === round && m.night.rev < state.rev) return
     finished = false
     roster = members
     me = user

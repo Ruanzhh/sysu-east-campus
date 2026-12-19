@@ -373,6 +373,8 @@ await withFriends(
             await photo(host, 'party-first')
           } else {
             await waitPacket(host, (r) => r?.match?.night?.people[0]?.waiting)
+            if (n.type === 'gate')
+              await guest.locator('#shiftUse').filter({ hasText: '队友已到' }).waitFor({ timeout: 6000 })
             if (level === 2) {
               await guest.locator('#sOrder').waitFor({ state: 'hidden', timeout: 3800 })
               await guest.locator('#shiftUse').filter({ hasText: '进入电梯' }).waitFor({ timeout: 3800 })

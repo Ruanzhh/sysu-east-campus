@@ -459,6 +459,34 @@ function encounter(level, count = 1, round = 630) {
   return { map, s, party, tick, act, use }
 }
 
+test('错层 · 公教楼两人前后进梯共享点名条，换层后清除候梯状态', () => {
+  for (const first of [0, 1]) {
+    const { s, map, use, tick } = encounter(0, 2)
+    const [a, b] = orderedClocks(map)
+    use(first, a)
+    use(first, map.exit)
+    assert.match(s.people[first].note, new RegExp(b.minute + ' 分点名条'))
+    assert.equal(s.people[first].waiting, false)
+    use(1 - first, b)
+    use(first, map.exit)
+    tick(2)
+    assert.ok(s.people[first].waiting && unlocked(s, map))
+    const next = use(1 - first, map.exit)
+    assert.equal(next.level, hub)
+    assert.ok(Object.values(next.people).every((p) => !p.waiting))
+  }
+})
+
+test('错层 · 有人候梯后转动书架不能让电梯断电', () => {
+  const { s, map, use } = encounter(stacks, 2)
+  s.done = 3
+  use(0, map.exit)
+  assert.ok(s.people[0].waiting)
+  use(1, map.tasks[0])
+  assert.deepEqual(s.turns, [0, 0])
+  assert.equal(use(1, map.exit).level, gym)
+})
+
 test('错层 · 装备交接按数量扣减，无法穿墙、超载、重复领取或挤在同一落点', () => {
   const { map, s, party, act } = encounter(0, 2)
   const n = map.nodes.find((n) => n.type === 'seam')

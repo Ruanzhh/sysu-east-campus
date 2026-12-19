@@ -27,6 +27,7 @@ import {
   checked,
   count,
   unlocked,
+  gateHint,
   voltage,
   isDry,
   margin,
@@ -170,10 +171,12 @@ function label(n, s, m, p, a) {
       return s.level === lastFloor
         ? '登上末班车'
         : unlocked(s, m)
-          ? '进入电梯'
+          ? Object.values(s.people).some((b) => b.waiting)
+            ? '进入电梯 · 队友已到'
+            : '进入电梯'
           : s.done === 7
             ? '输入档案尾号'
-            : '电梯未通电'
+            : gateHint(s, m)
     case 'valve':
       return '水阀 ' + (n.index + 1)
     case 'clock':
