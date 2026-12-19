@@ -1,4 +1,5 @@
 import { gridCar, rival, order, stepCar } from '../src/skyDrive.js'
+import { botInput, startBattle, stepBattle } from '../src/skyItems.js'
 import { zoneAt, zoneArrival } from '../online/survival.js'
 import { supplies, kindAt } from '../src/supplies.js'
 import { fuse, throwCooldown, duration } from '../src/ordnance.js'
@@ -2028,4 +2029,166 @@ test('中途入房可见房主 superfish 及异闻录追逐者', async (t) => {
   ]
   await sync(ghosts, { night: true, round })
   assert.deepEqual((await send(participant(room))).players[0].entities, ghosts)
+})
+
+test('飞车道具战 · 第一人锁模式，三路乱序、重包、碰撞、挡弹、观战、掉线和再开竞速', async (t) => {
+  const send = await service(t)
+  const a = participant()
+  const { room } = await send(a)
+  const people = [a, participant(room), participant(room), participant(room)]
+  for (const p of people.slice(1)) await send(p)
+  const sync = async (i, circuit, now = 1400) => {
+    const p = people[i]
+    const r = await send({ ...p, op: 'sync', room, sequence: ++p.sequence, circuit }, 200, now)
+    return r.circuit
+  }
+  const { id } = await sync(0, { cmd: 'join', mode: 'items', track: 'river' })
+  const lobby = await sync(1, { cmd: 'join', mode: 'race', track: 'sky' })
+  assert.equal(lobby.mode, 'items')
+  assert.equal(lobby.track, 'river')
+  await sync(2, { cmd: 'join' })
+  const start = await sync(0, { cmd: 'start', id }, 1700)
+  const green = 1700 - start.elapsed
+  const drive = (i, through, keys, now = green + Math.ceil((through * 1000) / 60)) =>
+    sync(
+      i,
+      {
+        cmd: 'drive',
+        id,
+        through,
+        keys,
+        kit: { slots: ['missile', 'magnet'] },
+        battle: { tick: 800, shots: [] },
+      },
+      now,
+    )
+  const bad = await drive(1, 1, [[0, 1024]])
+  assert.equal(bad.error, 'input')
+  assert.equal(bad.battle.tick, 0)
+  const raw = [
+    [
+      [0, 1],
+      [174, 257],
+      [175, 1],
+    ],
+    [
+      [0, 1],
+      [180, 257],
+      [181, 1],
+    ],
+    [
+      [0, 33],
+      [1, 1],
+      [266, 257],
+      [267, 1],
+    ],
+  ]
+  for (let end = 15; end <= 300; end += 15) {
+    const requests = raw.map(
+      (edges, i) => () =>
+        drive(
+          i,
+          end,
+          edges.filter(([t]) => t >= end - 15 && t < end),
+        ),
+    )
+    if (end % 2) requests.reverse()
+    const replies = await Promise.all(requests.map((fn) => fn()))
+    for (const s of replies) assert.equal(s.error, undefined)
+    if (end === 210) {
+      const now = green + 3500
+      const replay = await drive(0, end, raw[0], now)
+      assert.equal(replay.battle.tick, end)
+      assert.equal(replay.battle.shots.length, 1)
+      assert.equal(replay.battle.peels.length, 1)
+      assert.equal(replay.drivers[0].car.kit.used, 1)
+      const outside = await sync(3, null, now)
+      assert.equal(outside.battle, undefined)
+      assert.ok(outside.drivers.every((d) => !d.car))
+      const view = await sync(3, { cmd: 'watch', id }, now)
+      assert.deepEqual(view.battle, replay.battle)
+      assert.equal(view.battle.shots[0].to, view.drivers[2].seat)
+    }
+  }
+  const [s, other] = await Promise.all([sync(0, null, green + 5000), sync(1, null, green + 5000)])
+  assert.deepEqual(s, other)
+  assert.equal(s.battle.shots.length, 0)
+  assert.equal(s.drivers[2].car.kit.blocks, 1)
+  assert.equal(s.drivers[0].car.kit.hits, 0)
+  assert.ok(s.drivers.every((d) => d.car.kit.used === 1))
+  const late = await drive(0, 409, [])
+  assert.equal(late.battle.tick, 409 - 24)
+  assert.equal(late.drivers[1].car.mask, 0)
+  for (let i = 2; i >= 0; i--) await sync(i, { cmd: 'quit', id }, green + 7000)
+  const again = await sync(0, { cmd: 'join', mode: 'race' }, green + 7100)
+  assert.equal(again.mode, 'race')
+  await sync(1, { cmd: 'join', mode: 'items' }, green + 7110)
+  const race = await sync(0, { cmd: 'start', id: again.id }, green + 7200)
+  assert.equal(race.battle, undefined)
+  assert.equal(race.drivers[0].car.kit, undefined)
+  const stale = await drive(1, 440, [], green + 7300)
+  assert.equal(stale.phase, 'result')
+  assert.equal(stale.mode, 'items')
+  const illegal = await sync(
+    0,
+    { cmd: 'drive', id: again.id, through: 1, keys: [[0, 257]] },
+    green + 11300,
+  )
+  assert.equal(illegal.error, 'input')
+})
+
+test('飞车道具战 · 两圈对战只提交按键，远端道具统计与排名与逐帧模拟一致', async (t) => {
+  const send = await service(t)
+  const p = participant()
+  const { room } = await send(p)
+  const people = [p, participant(room)]
+  await send(people[1])
+  async function sync(i, circuit, now) {
+    const player = people[i]
+    const state = (
+      await send({ ...player, room, op: 'sync', sequence: ++player.sequence, circuit }, 200, now)
+    ).circuit
+    assert.equal(state.error, undefined)
+    return state
+  }
+  const { id } = await sync(0, { cmd: 'join', mode: 'items' }, 1200)
+  await sync(1, { cmd: 'join' }, 1300)
+  const start = await sync(0, { cmd: 'start', id }, 1600)
+  const green = 1600 - start.elapsed
+  const drivers = start.drivers
+  const battle = startBattle(drivers, start.battle.seed)
+  const pending = [[], []]
+  let final
+  for (let tick = 0; tick < 60 * 300; tick++) {
+    const masks = drivers.map((d, i) => {
+      const next = d.car.finish ? 0 : botInput(battle, drivers, d)
+      if (!d.car.finish && next !== d.car.mask) pending[i].push([tick, next])
+      return next
+    })
+    stepBattle(battle, drivers, masks)
+    const through = battle.tick
+    if (through % 15) continue
+    const now = green + Math.ceil((through * 1000) / 60)
+    for (const i of through % 2 ? [1, 0] : [0, 1]) {
+      if (final?.phase === 'result') break
+      final = await sync(i, { cmd: 'drive', id, through, keys: pending[i].splice(0) }, now)
+    }
+    if (final.phase === 'result') break
+  }
+  const scores = (ds) =>
+    ds
+      .slice()
+      .sort(order)
+      .map(({ seat, car: c }) => [
+        seat,
+        c.times,
+        c.finish,
+        c.kit.picked,
+        c.kit.used,
+        c.kit.blocks,
+        c.kit.hits,
+      ])
+  assert.equal(final.phase, 'result')
+  assert.ok(final.drivers.some((d) => d.car.kit.hits > 0))
+  assert.deepEqual(scores(final.drivers), scores(drivers))
 })

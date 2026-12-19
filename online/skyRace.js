@@ -1,9 +1,11 @@
 import { freshToken, seats } from '../src/room-protocol.js'
 import { gridCar, stepCar, hz, historyTicks, finishWindow, raceLimit } from '../src/skyDrive.js'
+import { startBattle, stepBattle, skipBattle } from '../src/skyItems.js'
 
 // A single room heartbeat carries both campus presence and racing inputs.
 // No client supplies speeds, routes, lap events or a claimed finishing time.
 const waiting = 4000
+const graceTicks = Math.round(0.4 * hz)
 function standings(s, now) {
   const elapsed = s.start ? now - s.start : 0
   const finishes = s.drivers.map((d) => d.car.finish).filter(Boolean)
@@ -18,6 +20,8 @@ function pack(s, now, me, error, watch) {
   return {
     id: s.id,
     track: s.track || 'sky',
+    mode: s.mode || 'race',
+    battle: (inside || watch === s.id) && s.start ? s.battle : undefined,
     phase: done ? 'result' : s.start ? 'race' : 'lobby',
     elapsed,
     limit,
@@ -33,7 +37,7 @@ function pack(s, now, me, error, watch) {
     })),
   }
 }
-function replay(car, cmd, elapsed) {
+function validInput(cmd, elapsed, maxMask) {
   const { through, keys } = cmd
   const allowed = Math.floor((elapsed * hz) / 1000)
   if (
@@ -52,10 +56,16 @@ function replay(car, cmd, elapsed) {
         (i && v[0] <= keys[i - 1][0]) ||
         !Number.isInteger(v[1]) ||
         v[1] < 0 ||
-        v[1] > 255,
+        v[1] > maxMask,
     )
   )
-    return 'input'
+    return false
+  return true
+}
+function replay(car, cmd, elapsed) {
+  if (!validInput(cmd, elapsed, 255)) return 'input'
+  const { through, keys } = cmd,
+    allowed = Math.floor((elapsed * hz) / 1000)
   const end = Math.min(through, allowed)
   if (end <= car.tick) return
   // After a long suspension, elapsed time counts but no progress is granted
@@ -68,6 +78,35 @@ function replay(car, cmd, elapsed) {
     stepCar(car, mask)
   }
 }
+// Item races share a clock: a trap or a shield must have exactly one outcome
+// for all seats. Wait up to 400 ms for a late input, then let the rest race.
+// A repeated packet cannot enqueue or consume a press twice.
+function advanceItems(s, driver, cmd, elapsed, limit) {
+  const { battle, drivers } = s
+  const now = Math.floor((Math.min(elapsed, limit) * hz) / 1000)
+  if (!validInput(cmd, elapsed, 1023)) return 'input'
+  if (!driver.out && !driver.car.finish && cmd.through > driver.through) {
+    for (const [at, mask] of cmd.keys) {
+      if (at < driver.through) continue
+      // If the grace period expired, keep adjacent late presses distinct.
+      const tick = Math.max(battle.tick, at, (driver.keys.at(-1)?.[0] ?? -1) + 1)
+      if (tick <= now + hz) driver.keys.push([tick, mask])
+    }
+    driver.through = cmd.through
+  }
+  const ready = drivers.filter((d) => !d.out && !d.car.finish).map((d) => d.through)
+  const end = elapsed >= limit ? now : Math.min(now, Math.max(now - graceTicks, Math.min(...ready)))
+  if (end - battle.tick > historyTicks) skipBattle(battle, drivers, end - historyTicks)
+  while (battle.tick < end) {
+    const masks = drivers.map((d) => {
+      let input = d.car.mask
+      while (d.keys.length && d.keys[0][0] <= battle.tick) input = d.keys.shift()[1]
+      return battle.tick - d.through > hz ? 0 : input
+    })
+    stepBattle(battle, drivers, masks)
+  }
+}
+
 function apply(s, rows, self, cmd, now) {
   const me = self.uid
   let dirty = false
@@ -94,11 +133,27 @@ function apply(s, rows, self, cmd, now) {
       return result('busy')
     if (s?.start && !standings(s, now).done) return result(old && !old.out ? undefined : 'running')
     if (!s || s.start) {
-      const last = s ? { id: s.id, start: s.start, track: s.track, drivers: s.drivers } : undefined
+      const last = s
+        ? {
+            id: s.id,
+            start: s.start,
+            track: s.track,
+            mode: s.mode,
+            battle: s.battle,
+            drivers: s.drivers,
+          }
+        : undefined
       // The first registration locks the whole grid to a single course.
       // Input packets carry no geometry or scoring state.
       const track = cmd.track === 'river' ? 'river' : 'sky'
-      s = { id: freshToken().slice(0, 16), start: 0, track, drivers: [], last }
+      s = {
+        id: freshToken().slice(0, 16),
+        start: 0,
+        track,
+        mode: cmd.mode === 'items' ? 'items' : 'race',
+        drivers: [],
+        last,
+      }
     }
     if (!s.drivers.some((d) => d.id === me)) {
       if (s.drivers.length >= seats.length) return result('full')
@@ -132,12 +187,34 @@ function apply(s, rows, self, cmd, now) {
     if (s.drivers.length < 2) return result('alone')
     s.start = now + waiting
     s.drivers.forEach((d, i) => (d.car = gridCar(i, s.track)))
+    if (s.mode === 'items') {
+      s.battle = startBattle(s.drivers, parseInt(s.id.slice(0, 8), 16))
+      for (const d of s.drivers) {
+        d.through = 0
+        d.keys = []
+      }
+    }
     dirty = true
     return result()
   }
   if (cmd.cmd !== 'drive') return result('input')
-  const { elapsed, done } = standings(s, now)
-  if (!s.start || elapsed <= 0 || old.out || old.car.finish || done) return result()
+  const { elapsed, done, limit } = standings(s, now)
+  if (!s.start || elapsed <= 0 || old.out) return result()
+  if (s.battle) {
+    // A driver who crossed the line still clocks the chase. Resolve the
+    // last buffered frames once on timeout, then freeze the classification.
+    if (
+      done &&
+      (s.battle.tick >= Math.floor((limit * hz) / 1000) || s.drivers.every((d) => d.out || d.car.finish))
+    )
+      return result()
+    const tick = s.battle.tick,
+      through = old.through
+    const error = advanceItems(s, old, cmd, elapsed, limit)
+    if (!error && (tick !== s.battle.tick || old.through !== through)) dirty = true
+    return result(error)
+  }
+  if (old.car.finish || done) return result()
   const before = old.car.tick
   const error = replay(old.car, cmd, elapsed)
   if (error || before === old.car.tick) return result(error)
@@ -152,8 +229,8 @@ export async function circuitSync(sql, room, rows, self, cmd, now, cutoff) {
   for (let attempt = 0; attempt < seats.length + 1; attempt++) {
     const { s, dirty, error, one } = apply(raw ? JSON.parse(raw) : null, rows, self, cmd, now)
     if (!dirty) return pack(s, now, self.uid, error, cmd?.cmd === 'watch' ? cmd.id : null)
-    // During a race the roster is fixed. Patch only this driver's previous
-    // tick, so six simultaneous updates do not overwrite one another.
+    // Classic races can patch a single car. Item races atomically compare
+    // and replace the full revision below, including all shared effects.
     const path = one && '$.drivers[' + one.index + ']'
     const update = one
       ? sql(

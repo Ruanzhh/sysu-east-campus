@@ -1,7 +1,9 @@
 import { $ } from './engine.js'
 import { doubleSpraySkid } from './gtDrive.js'
 import { course, upcoming, laps, section, clamp, deck } from './skyTrack.js'
-import { position, order } from './skyDrive.js'
+import { position, order, hz } from './skyDrive.js'
+import { items, shieldTime, incoming, targetOf, nextBox, hazardAhead } from './skyItems.js'
+import { drawIcon } from './skyItemView.js'
 import { raceMap } from './skyMap.js'
 import { liveries } from './skyView.js'
 import css from './skyRace.css' with { type: 'text' }
@@ -45,13 +47,17 @@ export function skyHud() {
       <div class="sky-spec"><span><strong id="skyLength"></strong> km / 圈</span>
         <span><strong>${laps}</strong> 圈</span><span><strong id="skySplits"></strong> 分段</span></div>
       <div id="skyChoice">
+        <div id="skyModes" class="sky-actions" role="group" aria-label="比赛模式">
+          <button id="skyModeRace"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V3h16v12H4m0-8h16m0 4H4m4-8v12m4-12v12m4-12v12"/><path fill="currentColor" d="M4 3h4v4H4zm8 0h4v4h-4zM8 7h4v4H8zm8 0h4v4h-4zM4 11h4v4H4zm8 0h4v4h-4z"/></svg>竞速赛</button>
+          <button id="skyModeItems"><canvas width="96" height="96"></canvas>道具战</button>
+        </div>
         <p id="skyTips"></p>
         <div class="sky-actions" id="skyCars" role="group" aria-label="参赛座驾">
           <button id="skyGT"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 15 2-6 4-1 4-4h5l3 5 2 2v5h-2M3 13h3m12 0h3M9 16h6"/><circle cx="6.5" cy="16" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>木棉 GT</button>
           <button id="skyX1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 4 6v6l5 5 5-5V9l4-6-9 4-9-4Zm4 7 5 2 5-2m-5 2v4M4 10v5m16-5v5"/></svg>白鹭 X1</button>
         </div>
         <button id="skySolo" class="sky-hot">单人练习 <small>对战 3 辆电脑车</small></button>
-        <button id="skyFriends">好友竞速 <small id="skyFriendLabel">2 – 6 人</small></button>
+        <button id="skyFriends"><span id="skyFriendType">好友竞速</span> <small id="skyFriendLabel">2 – 6 人</small></button>
       </div>
       <div id="skyLobby" hidden>
         <div id="skyReady"></div><div id="skyRoster"></div>
@@ -69,6 +75,7 @@ export function skyHud() {
           <div><div id="skyLap"></div><time id="skyTime"></time></div>
         </div>
         <div id="skyLive"></div>
+        <div id="skyImpact"></div>
       </div>
       <div id="skyProgress">
         <span id="skyStage"></span><span id="skyTarget"></span>
@@ -82,6 +89,18 @@ export function skyHud() {
         <div id="skyVel"><strong id="skySpeed">000</strong> <b>km/h</b></div>
         <div class="sky-charge"><small>N₂O</small><em><i id="skyTank1"></i></em><em><i id="skyTank2"></i></em></div>
       </div>
+      <div id="skyItems" hidden>
+        <div id="skyItemNote"></div>
+        <div class="sky-belt">
+          ${['Q', 'E']
+            .map(
+              (key, i) => `<button id="skySlot${i}" data-drive="item${i + 1}">
+            <kbd>${key}</kbd><canvas width="128" height="128"></canvas><span></span>
+          </button>`,
+            )
+            .join('')}
+        </div>
+      </div>
       <div id="skyControls">
         <div class="sky-steer"><button data-drive="left" aria-label="向左">◀</button><button data-drive="right" aria-label="向右">▶</button></div>
         <div class="sky-pedals">
@@ -92,6 +111,7 @@ export function skyHud() {
       <div id="skyPrompt" class="sky-card" hidden>
         <h2 id="skyPauseTitle"></h2>
         <p id="skyRule"></p>
+        <div id="skyHandbook" hidden></div>
         <button id="skyResume" class="sky-hot">继续比赛</button>
         <button id="skyRestart">重新发车</button>
         <button id="skyRetire">退出比赛</button>
@@ -107,12 +127,31 @@ export function skyHud() {
       <div class="sky-brand"><em></em> <span id="skyRaceName"></span>　/　FINAL RESULTS</div>
       <h2 id="skyTitle"></h2><div id="skyBest"></div>
       <div id="skyTable"></div>
-      <div id="skySummary"></div>
+      <div id="skySummary"></div><div id="skyStats"></div>
       <div class="sky-actions"><button id="skyExit">返回校园</button><button id="skyAgain" class="sky-hot">再来一局</button></div>
       <div role="status" id="skyRetry"></div>
     </section>
   `
   document.body.append(ui)
+  drawIcon($('skyModeItems').firstElementChild, 'missile')
+  const tips = {
+    peel: '在车后放下陷阱',
+    missile: '追踪前一名并击飞',
+    shield: '2.5 秒内挡一次攻击',
+    magnet: '减速前车，借力加速',
+    turbo: '额外加速约 2 秒',
+    pulse: '震晕近车，扫清香蕉皮',
+  }
+  for (const [kind, title] of Object.entries(items)) {
+    const row = document.createElement('div')
+    const icon = document.createElement('canvas')
+    icon.width = icon.height = 96
+    drawIcon(icon, kind)
+    const name = document.createElement('strong')
+    name.textContent = title
+    row.append(icon, name, tips[kind])
+    $('skyHandbook').append(row)
+  }
   const touch = matchMedia('(pointer: coarse)')
   let selected,
     full,
@@ -128,27 +167,40 @@ export function skyHud() {
     $('skyLive').append(row)
     live.push(row)
   }
-  function select(track) {
-    if (selected?.id === track) return
+  let itemMode = false
+  function select(track, battle) {
+    if (selected?.id === track && itemMode === battle) return
+    itemMode = battle
+    ui.dataset.mode = battle ? 'items' : 'race'
+    $('skyModeRace').setAttribute('aria-pressed', String(!battle))
+    $('skyModeItems').setAttribute('aria-pressed', String(battle))
+    $('skyHandbook').hidden = !battle
     selected = course(track)
     const river = selected.id === 'river'
     ui.dataset.track = selected.id
     set('skyTrackName', selected.name)
-    set('skyRaceName', selected.name)
+    set('skyRaceName', selected.name + (battle ? ' · 道具战' : ''))
     set('skyOther', course(river ? 'sky' : 'river').name)
     set(
       'skyType',
-      river ? '技术赛道 · ' + selected.routes[0].bends.length + ' 弯 · 双层回旋' : '空中环形赛道',
+      battle
+        ? '道具战 · 六种道具 · 双槽'
+        : river
+          ? '技术赛道 · ' + selected.routes[0].bends.length + ' 弯 · 双层回旋'
+          : '空中环形赛道',
     )
     set('skyLength', (selected.lapLength / 1000).toFixed(2))
     set('skySplits', selected.gates.length)
     set(
       'skyTips',
-      river
-        ? touch.matches
-          ? '橙线起漂，自带油门。急弯按住方向，宽弯松方向，青色箭头处收漂双喷。进粉色近道要留氮气。'
-          : '橙线起漂，贴金线过弯，青色箭头处收漂双喷。飞桥后留氮气走左侧近道，或走右侧三连弯。'
-        : '从中央草坪起步，飞越图书馆。走左侧粉色窄桥抄近道，落地按小喷抢回速度。',
+      battle
+        ? '首排左侧香蕉皮，中间导弹，右侧护盾。之后随机补给。' +
+            (touch.matches ? '点道具使用。' : '按 Q / E 使用。')
+        : river
+          ? touch.matches
+            ? '橙线起漂，自带油门。急弯按住方向，宽弯松方向，青色箭头处收漂双喷。进粉色近道要留氮气。'
+            : '橙线起漂，贴金线过弯，青色箭头处收漂双喷。飞桥后留氮气走左侧近道，或走右侧三连弯。'
+          : '从中央草坪起步，飞越图书馆。走左侧粉色窄桥抄近道，落地按小喷抢回速度。',
     )
     set('skyLegendTurn', river ? '━ 发卡' : '━ 捷径')
     $('skyLegendCut').hidden = !river
@@ -167,6 +219,8 @@ export function skyHud() {
     $('skyLobby').hidden = phase !== 'lobby'
     $('skyBack').hidden = phase === 'lobby'
     $('skyDash').hidden = phase !== 'race'
+    $('skyItems').hidden = true
+    set('skyImpact', '')
     $('skyKeys').hidden = phase === 'result' || phase === 'lobby'
     $('skyResults').hidden = phase !== 'result'
     $('skyPrompt').hidden = true
@@ -185,20 +239,24 @@ export function skyHud() {
   function room(s, id, connected, pending) {
     const waiting = s?.phase === 'lobby'
     const busy = s?.phase === 'race'
+    const mode = s?.mode === 'items' ? '道具战' : '竞速'
     const member = s?.drivers?.some((d) => d.id === id && !d.out)
     set(
       'flightParty',
       waiting
-        ? course(s.track).name + ' · ' + s.drivers.length + ' 人待发车'
+        ? course(s.track).name + ' · ' + mode + ' · ' + s.drivers.length + ' 人待发车'
         : busy
-          ? '东校飞车 · 竞速中'
+          ? '东校飞车 · ' + mode + '中'
           : '东校飞车 · 好友竞速',
     )
     if (phase !== 'menu' && phase !== 'lobby' && phase !== 'result') return
+    set('skyFriendType', '好友' + (waiting || busy ? mode : itemMode ? '道具战' : '竞速'))
     set(
       'skyFriendLabel',
       !__ROOMS__
-        ? '前往联机版'
+        ? itemMode
+          ? '需同版本联机'
+          : '前往联机版'
         : !connected
           ? '创建邀请房间'
           : waiting
@@ -210,7 +268,7 @@ export function skyHud() {
               : '2 – 6 人  /  报名',
     )
     $('skySwitch').disabled = $('skyGT').disabled = $('skyX1').disabled = !!pending
-    $('skySolo').disabled = !!pending
+    $('skyModeRace').disabled = $('skyModeItems').disabled = $('skySolo').disabled = !!pending
     $('skyFriends').disabled = !!pending
     $('skyAgain').disabled = !!pending
     if (phase !== 'lobby' || !waiting) return
@@ -235,23 +293,31 @@ export function skyHud() {
       $('skyRoster').append(el)
     }
   }
-  function prompt(open, online, finished) {
+  function prompt(open, online, finished, watching) {
     ui.classList.toggle('paused', open)
     $('skyPrompt').hidden = !open
-    set('skyPauseTitle', online ? '好友竞速' : '已暂停')
+    set(
+      'skyPauseTitle',
+      watching ? '正在观战' : online ? (itemMode ? '好友道具战' : '好友竞速') : '已暂停',
+    )
     set(
       'skyRule',
-      online
-        ? finished
-          ? '你已冲线，可以继续观看其他车手。'
-          : '联机比赛仍在计时，退出将记为退赛。'
-        : selected.id === 'river'
-          ? '急弯按住方向和漂移，宽弯起漂后松方向。贴金线过弯心，青色箭头处松漂移，连按两次小喷。螺旋弯先紧后松，下一处回头弯先松后紧。'
-          : '按住油门和方向键，入弯按 Shift 漂移，松开后按 X 小喷。落地也可小喷。',
+      watching
+        ? '正在观看好友比赛，离开观战不会影响比赛。'
+        : online
+          ? finished
+            ? '你已冲线，可以继续观看其他车手。'
+            : '联机比赛仍在计时，退出将记为退赛。'
+          : itemMode
+            ? (touch.matches ? '点任一道具槽' : '按 Q / E') +
+              '使用道具。腾空可躲导弹，受击后有 2 秒保护。'
+            : selected.id === 'river'
+              ? '急弯按住方向和漂移，宽弯起漂后松方向。贴金线过弯心，青色箭头处松漂移，连按两次小喷。螺旋弯先紧后松，下一处回头弯先松后紧。'
+              : '按住油门和方向键，入弯按 Shift 漂移，松开后按 X 小喷。落地也可小喷。',
     )
     $('skyRestart').hidden = online
-    set('skyResume', finished ? '继续观赛' : '继续比赛')
-    set('skyRetire', online && !finished ? '确认退赛' : '返回赛道大厅')
+    set('skyResume', finished || watching ? '继续观赛' : '继续比赛')
+    set('skyRetire', online && !watching && !finished ? '确认退赛' : '返回赛道大厅')
   }
   function cornerGuide(c, b, d) {
     const g = c.gear
@@ -317,6 +383,101 @@ export function skyHud() {
     if (Math.abs(bend) > 0.01) return bend > 0 ? '↰　前方左弯' : '前方右弯　↱'
     return ''
   }
+  function inventory({ battle, drivers, watching, mine }, focus) {
+    const belt = $('skyItems')
+    belt.hidden = !!(watching || mine !== focus || focus.car.finish)
+    if (belt.hidden) return
+    const c = focus.car,
+      k = c.kit,
+      t = battle.tick
+    const key = (i) => (touch.matches ? '点' + (i ? '右' : '左') + '槽' : i ? 'E' : 'Q')
+    const alert = incoming(battle, focus.seat)
+    const trap = hazardAhead(battle, focus)
+    const guard = k.slots.indexOf('shield')
+    const danger =
+      (alert && k.shield <= alert.end && k.safe <= alert.end) || (trap && k.shield <= t && k.safe <= t)
+    for (let i = 0; i < 2; i++) {
+      const el = $('skySlot' + i)
+      const kind = k.slots[i] || ''
+      if (el.dataset.item !== kind) {
+        el.dataset.item = kind
+        drawIcon(el.querySelector('canvas'), kind)
+        el.lastElementChild.textContent = items[kind] || '空槽'
+        el.setAttribute('aria-label', key(i) + ' ' + (items[kind] || '空槽'))
+        el.title = tips[kind] || '穿过道具箱补给'
+      }
+      el.classList.toggle('defend', !!danger && i === guard)
+    }
+    const seconds = (end) => ((end - t) / hz).toFixed(1) + ' s'
+    const notice = $('skyItemNote')
+    const hint = (line, type = '') => {
+      if (notice.className !== type) notice.className = type
+      set('skyItemNote', line)
+    }
+    const e = k.event
+    const other = e?.other != null ? drivers.find((d) => d.seat === e.other)?.name : ''
+    if (c.recovery) return hint('复位中')
+    if (k.stun > t)
+      return hint(
+        { missile: '导弹击飞', peel: '踩中香蕉皮', pulse: '脉冲失控' }[k.impact] +
+          ' · ' +
+          seconds(k.stun),
+        'danger',
+      )
+    if (alert && k.safe <= alert.end) {
+      const covered = k.shield > alert.end
+      const reply = covered
+        ? '护盾已开启'
+        : guard < 0
+          ? '来袭'
+          : alert.end - t >= shieldTime
+            ? '准备开盾'
+            : key(guard) + ' 开盾'
+      return hint('导弹 ' + seconds(alert.end) + ' · ' + reply, covered ? 'good' : 'danger')
+    }
+    if (trap && danger)
+      return hint(
+        '香蕉皮 ' +
+          Math.ceil((trap.at - c.distance) * course(c.track).routes[c.road].scale) +
+          ' m · ' +
+          (guard >= 0 ? key(guard) + ' 开盾' : '变道躲避'),
+        'warn',
+      )
+    if (e && t - e.at < 74) {
+      const msg = {
+        blocked: '格挡成功',
+        deflected: other + ' 的护盾挡住了攻击',
+        struck: '遭到 ' + other + ' 攻击',
+        hit: '命中 ' + other,
+        noRoad: '落地后再放香蕉皮',
+        drop: '已在身后放下香蕉皮',
+        wave: '脉冲释放',
+        noTarget: '已领先 · 保留道具',
+        locked: '导弹追踪 ' + other,
+        protected: '前车受保护 · 保留道具',
+        evaded: other + ' 躲过了导弹',
+      }[e.kind]
+      if (msg) return hint(msg, e.kind === 'struck' ? 'danger' : 'good')
+    }
+    if (k.shield > t) return hint('护盾 · ' + seconds(k.shield), 'good')
+    if (k.boost > t) return hint('涡轮加速 · ' + seconds(k.boost), 'good')
+    if (k.pull > t) return hint('磁力牵引 · ' + seconds(k.pull), 'good')
+    if (k.drag > t) return hint('被磁铁减速 · ' + seconds(k.drag), 'warn')
+    const aim = k.slots.findIndex((v) => v === 'missile' || v === 'magnet')
+    if (aim >= 0) {
+      const d = targetOf(drivers, focus)
+      if (d) return hint(key(aim) + ' 瞄准 · ' + d.name + (d.car.kit.shield > t ? ' 有盾' : ''), 'aim')
+    }
+    if (e && items[e.kind] && t - e.at < 92) return hint(tips[e.kind], 'good')
+    if (!k.slots.includes(null)) return hint('道具已满 · 先使用一件', 'warn')
+    const box = nextBox(c)
+    if (!k.picked && t < 230) return hint('左 香蕉皮　中 导弹　右 护盾')
+    if (box)
+      return hint(
+        '下排补给　' + Math.ceil((box.at - c.distance) * course(c.track).routes[c.road].scale) + ' m',
+      )
+    return hint(k.slots.some(Boolean) ? '把握时机使用道具' : '')
+  }
   function update(run, elapsed, focus, now) {
     const me = run.mine.car
     const c = focus.car
@@ -378,7 +539,11 @@ export function skyHud() {
     set('skyLimit', left <= 35 ? (left ? '剩余 ' + left + ' 秒' : '正在结算…') : '')
     for (let i = 0; i < 2; i++)
       $('skyTank' + (1 + i)).style.width = clamp((g.charge - i) * 100, 0, 100) + '%'
-    const power = !!(g.nitro || g.boost || c.rush)
+    if (run.battle) {
+      set('skyImpact', '命中 ' + c.kit.hits + '　·　格挡 ' + c.kit.blocks)
+      inventory(run, focus)
+    }
+    const power = !!(g.nitro || g.boost || c.rush || c.kit?.boost > c.tick || c.kit?.pull > c.tick)
     ui.classList.toggle('boost', power)
     ui.classList.toggle('flying', !!c.air)
     set(
@@ -407,7 +572,7 @@ export function skyHud() {
         row.hidden = !d
         if (!d) continue
         carColor(row, d)
-        row.classList.toggle('mine', d === run.mine)
+        row.classList.toggle('mine', !run.watching && d === run.mine)
         row.firstChild.textContent = i + 1
         row.children[1].textContent = d.name
       }
@@ -418,7 +583,9 @@ export function skyHud() {
         : d.out
           ? '退赛'
           : d === run.mine
-            ? '我'
+            ? run.watching
+              ? '观战'
+              : '我'
             : (delta > 0 ? '+' : '') + delta + ' m'
       if (row.lastChild.textContent !== note) row.lastChild.textContent = note
     }
@@ -434,18 +601,24 @@ export function skyHud() {
     ui.classList.toggle('x1-finish', !!run.mine.egret && !!me.finish)
     const sorted = run.drivers.slice().sort(order)
     const winner = sorted[0]
+    set('skyAgain', run.watching ? '报名下一场' : '再来一局')
     const rank = sorted.indexOf(run.mine) + 1
-    set('skyTitle', !me.finish ? '未完赛' : rank === 1 ? '冠军！' : '第 ' + rank + ' 名')
+    set(
+      'skyTitle',
+      run.watching ? '比赛结束' : !me.finish ? '未完赛' : rank === 1 ? '冠军！' : '第 ' + rank + ' 名',
+    )
     let best = 0
-    if (me.finish)
+    if (me.finish && !run.watching)
       try {
-        const key = me.track === 'river' ? 'east_sky_river_01' : 'east_sky_circuit_01'
+        const key =
+          (me.track === 'river' ? 'east_sky_river_01' : 'east_sky_circuit_01') +
+          (run.battle ? '_items' : '')
         best = Number(localStorage.getItem(key)) || 0
         if (!best || best > me.finish) localStorage.setItem(key, String(me.finish))
       } catch {}
     set(
       'skyBest',
-      me.finish
+      me.finish && !run.watching
         ? best && best <= me.finish
           ? '个人最佳　' + duration(best)
           : '个人新纪录　' + duration(me.finish)
@@ -458,7 +631,7 @@ export function skyHud() {
       const el = document.createElement('div')
       if (d) {
         carColor(el, d)
-        el.classList.toggle('mine', d === run.mine)
+        el.classList.toggle('mine', !run.watching && d === run.mine)
       }
       for (const text of fields) {
         const cell = document.createElement('span')
@@ -474,13 +647,21 @@ export function skyHud() {
       row(
         [
           c.finish ? pad(i + 1) : '—',
-          d.name + (d === run.mine && run.id ? ' · 我' : '') + (d.egret ? ' · X1' : ''),
+          d.name + (d === run.mine && run.id && !run.watching ? ' · 我' : '') + (d.egret ? ' · X1' : ''),
           ...times,
           c.finish ? duration(c.finish) : d.retired ? '退赛' : '超时',
         ],
         d,
       )
     })
+    const k = me.kit
+    set(
+      'skyStats',
+      k && !run.watching
+        ? '拾取 ' + k.picked + '　·　使用 ' + k.used + '　·　命中 ' + k.hits + '　·　格挡 ' + k.blocks
+        : '',
+    )
+    $('skySummary').hidden = !!run.watching
     set(
       'skySummary',
       me.line

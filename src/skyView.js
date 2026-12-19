@@ -5,6 +5,8 @@ import { liftOf, smooth } from './egret.js'
 import { tyreEffects, engineSound } from './gtEffects.js'
 import { position, raceJoints } from './skyDrive.js'
 import { deck, offset, turn, clamp, mix, course } from './skyTrack.js'
+import { itemView, impactPose } from './skyItemView.js'
+import { targetOf } from './skyItems.js'
 import { buildSkyRoad } from './skyRoad.js'
 
 const { sin, cos, atan, abs, max, min, exp } = Math
@@ -53,6 +55,7 @@ function carPose({ car: c, egret, celebrate }, elapsed) {
 export function skyView(clouds, tags, menu, atlas, results) {
   const root = new T.Group()
   const cars = []
+  const effects = itemView(root)
   scene.add(root)
   root.visible = false
   const decks = new Map()
@@ -164,7 +167,13 @@ export function skyView(clouds, tags, menu, atlas, results) {
       (preview
         ? 0.235 + (reduced.matches ? 0 : 0.065 * sin(t * 0.35))
         : c.direction * 0.42 + drift * 0.17 + pos.peek * 0.44)
-    const boost = !!(c.gear.nitro || c.gear.boost || c.rush)
+    const boost = !!(
+      c.gear.nitro ||
+      c.gear.boost ||
+      c.rush ||
+      c.kit?.boost > c.tick ||
+      c.kit?.pull > c.tick
+    )
     const fov =
       (preview ? 55 : 61 + (reduced.matches ? 3 : min(c.speed * 0.22, 11) + (boost ? 5 : 0))) +
       (cam.aspect < 0.95 ? 11 : 0)
@@ -198,6 +207,10 @@ export function skyView(clouds, tags, menu, atlas, results) {
         (focal * (3.2 + 1.12 * lift)) / max(135, innerHeight - dy),
         (focal * 5.2) / max(140, innerWidth - abs(dx)),
       )
+    } else if (c.kit && innerWidth <= 590 && innerHeight > innerWidth) {
+      // Leave space under the chase car for both thumbs on short screens.
+      const dy = clamp(190 - innerHeight * 0.18, 24, 70)
+      cam.setViewOffset(innerWidth, innerHeight, 0, dy, innerWidth, innerHeight)
     } else if (cam.view?.enabled) cam.clearViewOffset()
     const bounce = c.land ? (0.23 * sin(21 * c.land) * c.land) / 0.51 : 0
     shake = mix(shake, !reduced.matches && c.hit > 0.29 ? 0.097 : 0, easing)
@@ -224,7 +237,7 @@ export function skyView(clouds, tags, menu, atlas, results) {
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()
   }
-  function render(drivers, focus, t, dt, elapsed, ac, look) {
+  function render(drivers, focus, t, dt, elapsed, ac, look, battle) {
     route(focus.car.track)
     const preview = elapsed === null
     if (preview && previewReady && (scaled || reduced.matches)) return
@@ -263,6 +276,10 @@ export function skyView(clouds, tags, menu, atlas, results) {
       unit.model.root.visible = false
       unit.tag.hidden = true
     }
+    effects.draw(battle, drivers, c, reduced.matches ? 0 : t)
+    const aim = c.kit?.slots.some((v) => v === 'missile' || v === 'magnet')
+      ? targetOf(drivers, focus)
+      : null
     const labels = []
     for (const d of drivers) {
       if (!d.car || d.out) continue
@@ -282,29 +299,34 @@ export function skyView(clouds, tags, menu, atlas, results) {
       }
       const slot = d.seat + (d.egret ? liveries.length : 0)
       const { model, tag, shadow } = (cars[slot] ??= vehicle(d, tags, root))
-      if (shadow) shadow.visible = !a.air
+      const impact = a.kit?.stun > a.tick ? impactPose(a, reduced.matches) : null
+      if (a.kit) effects.racer(d, q, battle.tick, drivers)
+      if (shadow) shadow.visible = !a.air && !impact?.rise
       const g = a.gear
       model.crew(self ? look : dist < 42 * 42 ? d.seat : null)
       model.root.visible = true
       model.pose(
         q.x,
-        q.y,
+        q.y + (impact?.rise || 0),
         q.z,
-        q.yaw,
-        q.pitch,
+        q.yaw + (impact?.spin || 0),
+        q.pitch + (impact?.pitch || 0),
         q.bank,
         a.speed,
         g.steer,
         g.slip,
         g.brake,
-        g.nitro ? 1.28 : g.boost || a.rush ? 0.82 : 0,
+        g.nitro ? 1.28 : g.boost || a.rush || a.kit?.boost > a.tick || a.kit?.pull > a.tick ? 0.82 : 0,
         t,
         dt,
         q.joints,
       )
       if (self || preview || dist > 108 * 108) continue
-      labelPos.set(q.x, q.y + 1.94 + q.lift * 1.45, q.z).project(cam)
+      labelPos.set(q.x, q.y + (impact?.rise || 0) + 1.94 + q.lift * 1.45, q.z).project(cam)
       if (labelPos.z > 1 || labelPos.z < 0 || abs(labelPos.x) > 0.94 || abs(labelPos.y) > 0.88) continue
+      const locked = battle?.shots?.some((s) => s.to === d.seat && s.owner === focus.seat)
+      tag.classList.toggle('aim', !!locked || aim === d)
+      tag.classList.toggle('locked', !!locked)
       tag.hidden = false
       if (tag.textContent !== d.name) tag.textContent = d.name
       const u = 0.5 + 0.5 * labelPos.x

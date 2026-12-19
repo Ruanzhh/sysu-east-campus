@@ -2,6 +2,7 @@ import { $, gl } from './engine.js'
 import { course } from './skyTrack.js'
 import { buttons, gridCar, order } from './skyDrive.js'
 import { advance, command, practice, reconcile, queueTap } from './skySession.js'
+import { incoming, items } from './skyItems.js'
 import { skyView } from './skyView.js'
 import { skyHud } from './skyHud.js'
 
@@ -22,6 +23,8 @@ const codes = {
   ControlRight: 'nitro',
   KeyX: 'spray',
   KeyR: 'recover',
+  KeyQ: 'item1',
+  KeyE: 'item2',
 }
 const errors = {
   busy: '请先离开其他比赛或取消报名',
@@ -61,10 +64,12 @@ export function createSkyRace({
   const view = skyView(clouds, $('skyTags'), $('skyMenu'), $('skyAtlas'), $('skyResults'))
   const preview = { id: 'preview', seat: 0, name: '', car: gridCar(0), egret: false }
   let preferred = 'river'
-  function selectTrack(track) {
+  let itemMode = false
+  function selectTrack(track, battle = itemMode) {
+    itemMode = battle
     const id = course(track).id
     preview.car = gridCar(0, id)
-    hud.select(id)
+    hud.select(id, itemMode)
   }
   function selectCar(egret) {
     preview.egret = egret
@@ -84,15 +89,25 @@ export function createSkyRace({
     taps = 0,
     paused = 0,
     lastTone = -1,
+    lastEvent = -1,
+    warning = -1,
     bestSeen = 0,
     disconnected = false
   function clear() {
     mask = taps = 0
     held.clear()
-    for (const el of $('skyControls').querySelectorAll('.down')) el.classList.remove('down')
+    for (const el of hud.ui.querySelectorAll('.down')) el.classList.remove('down')
   }
   function controls(code, action, down) {
     if (down) {
+      if (
+        phase !== 'race' ||
+        paused ||
+        watching ||
+        run.mine.car.finish ||
+        (!run.battle && buttons[action] > 255)
+      )
+        return
       // A touch driver has one thumb on the steering pad. The other can
       // transfer from throttle to drift without needing a third finger.
       const pedal = typeof code === 'number' && action === 'drift' && run?.mine.car.line
@@ -126,7 +141,10 @@ export function createSkyRace({
     $(phase === 'result' ? 'skyRetry' : 'skyNote').textContent = text
   }
   function send(cmd, id = packet?.id) {
-    pending = cmd === 'join' ? { cmd, egret: preview.egret, track: preview.car.track } : { cmd, id }
+    pending =
+      cmd === 'join'
+        ? { cmd, egret: preview.egret, track: preview.car.track, mode: itemMode ? 'items' : 'race' }
+        : { cmd, id }
     refresh()
     room()?.syncPosition()
   }
@@ -148,14 +166,14 @@ export function createSkyRace({
     restore()
     room()?.syncPosition()
   }
-  function open(friends = false, track = preferred) {
+  function open(friends = false, track = preferred, battle = itemMode) {
     if (phase) return
     if (!allowed()) return toast('请先结束当前活动、离开副驾或取消报名')
     unlock()
     release()
     view.show()
     preferred = track
-    selectTrack(track)
+    selectTrack(track, battle)
     selectCar(equipped() ?? preview.egret)
     menu()
     room()?.syncPosition()
@@ -166,7 +184,8 @@ export function createSkyRace({
     if (!__ROOMS__) {
       window.open(
         'https://sysu-east-campus-apac.sysu-east-campus.workers.dev/#view=飞车&track=' +
-          preview.car.track,
+          preview.car.track +
+          (itemMode ? '&mode=items' : ''),
         '_blank',
         'noopener',
       )
@@ -188,18 +207,23 @@ export function createSkyRace({
       room()?.syncPosition()
       return
     }
+    // A spectator may sign up directly from the results screen.
+    // Stop watching before the join reply opens the new lobby.
+    watching = false
     withdraw = false
     send('join')
     note('正在报名…')
   }
   function start() {
     unlock()
-    lastTone = -1
+    lastTone = lastEvent = warning = -1
     bestSeen = 0
     show('race')
+    $('skyControls').hidden = $('skyKeys').hidden = watching
   }
   function solo() {
-    run = practice(performance.now(), preview.car.track)
+    watching = false
+    run = practice(performance.now(), preview.car.track, itemMode)
     run.mine.egret = preview.egret
     start()
   }
@@ -212,8 +236,9 @@ export function createSkyRace({
       performance.now(),
       oneWay,
     )
+    run.watching = watching
     if (fresh) {
-      selectTrack(s.track)
+      selectTrack(s.track, s.mode === 'items')
       preview.seat = run.mine.seat
       selectCar(!!run.mine.egret)
       start()
@@ -260,7 +285,7 @@ export function createSkyRace({
       } else if (phase && cmd === 'join' && member) {
         if (s.phase === 'lobby') {
           run = null
-          selectTrack(s.track)
+          selectTrack(s.track, s.mode === 'items')
           preview.seat = member.seat
           selectCar(!!member.egret)
           show('lobby')
@@ -284,7 +309,11 @@ export function createSkyRace({
       } else startRemote(s, oneWay)
     }
     if (!phase && packet?.phase === 'lobby' && !member && packet.id !== prior?.id)
-      toast('好友发起飞车竞速 · 按 O 选「好友竞速」')
+      toast(
+        s.mode === 'items'
+          ? '好友发起道具战 · 按 O 选「好友道具战」'
+          : '好友发起飞车竞速 · 按 O 选「好友竞速」',
+      )
     refresh()
   }
   function disconnect() {
@@ -308,7 +337,7 @@ export function createSkyRace({
       view.silence()
       hud.map(false)
     }
-    hud.prompt(!!paused, !!run.id, !!run.mine.car.finish)
+    hud.prompt(!!paused, !!run.id, !!run.mine.car.finish, watching)
   }
   function toggleMap() {
     if (!paused && phase !== 'result') hud.map(!hud.ui.classList.contains('big-map'))
@@ -339,7 +368,16 @@ export function createSkyRace({
     if (gl.getContext().isContextLost()) return
     if (phase !== 'race') {
       preview.celebrate = phase === 'result' && !!run.mine.car.finish
-      view.render([preview], preview, now / 1000, dt, null, null, style())
+      view.render(
+        [preview],
+        preview,
+        now / 1000,
+        dt,
+        null,
+        null,
+        style(),
+        itemMode && phase !== 'result',
+      )
       return
     }
     const clock = run.id ? performance.now() : paused || now
@@ -360,12 +398,39 @@ export function createSkyRace({
       bestSeen = points
       chime(ac, mine.line?.flash ? (mine.line.tight ? 1320 : 990) : 780, 0.19)
     }
+    if (run.battle && !watching && !mine.finish) {
+      const { tick } = run.battle
+      const event = mine.kit.event
+      if (event && event.at > lastEvent) {
+        lastEvent = event.at
+        if (tick - event.at < 16) {
+          const sound = {
+            struck: 118,
+            hit: 1240,
+            blocked: 1460,
+            locked: 390,
+            guard: 960,
+            rush: 540,
+            drop: 290,
+            pull: 480,
+            wave: 235,
+          }
+          const tone = items[event.kind] ? 1080 : sound[event.kind]
+          if (tone) chime(ac, tone, 0.24)
+        }
+      }
+      const danger = incoming(run.battle, run.mine.seat)
+      if (danger && mine.kit.shield <= danger.end && mine.kit.safe <= danger.end && tick >= warning) {
+        chime(ac, 745, 0.13)
+        warning = tick + (danger.end - tick < 36 ? 10 : 24)
+      }
+    }
     hud.update(run, elapsed, focus, now)
     if (watching) $('skyGuide').textContent = '观战 · ' + focus.name
     if (run.id && disconnected) $('skyGuide').textContent = '网络中断 · 正在重新连接'
-    view.render(run.drivers, focus, clock / 1000, dt, elapsed, ac, style())
+    view.render(run.drivers, focus, clock / 1000, dt, elapsed, ac, style(), run.battle)
   }
-  for (const b of $('skyControls').querySelectorAll('button')) {
+  for (const b of hud.ui.querySelectorAll('button[data-drive]')) {
     b.oncontextmenu = (e) => e.preventDefault()
     b.onpointerdown = (e) => {
       e.preventDefault()
@@ -389,6 +454,13 @@ export function createSkyRace({
     selectTrack(preferred)
     view.reset()
   }
+  for (const [i, id] of ['skyModeRace', 'skyModeItems'].entries()) {
+    $(id).onclick = () => {
+      selectTrack(preview.car.track, i === 1)
+      view.reset()
+      refresh()
+    }
+  }
   $('skyGT').onclick = () => selectCar(false)
   $('skyX1').onclick = () => selectCar(true)
   $('skySolo').onclick = $('skyRestart').onclick = solo
@@ -408,7 +480,7 @@ export function createSkyRace({
   $('skyInvite').onclick = async () => {
     try {
       await navigator.clipboard.writeText($('invite').value)
-      note('链接已复制 · 好友进房后按 O 选「好友竞速」')
+      note('链接已复制 · 好友进房后按 O 选「' + (itemMode ? '好友道具战' : '好友竞速') + '」')
     } catch {
       const input = document.createElement('input')
       input.value = $('invite').value

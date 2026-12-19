@@ -26,6 +26,8 @@ export const buttons = {
   nitro: 32,
   spray: 64,
   recover: 128,
+  item1: 256,
+  item2: 512,
 }
 export const hz = 60
 // Long enough for a throttled tab or a network retry, always bounded per sync.
@@ -141,6 +143,15 @@ function riverMotion(c, steer, gas, grade, speed) {
   return { speed, yaw }
 }
 
+// A spin interrupts the drift and current boosts, but leaves earned tanks,
+// gate history and the car's position on the road intact.
+export function loseControl(c) {
+  spoil(c)
+  hitBarrier(c.gear)
+  c.direction *= 0.24
+  c.speed = min(13, c.speed * 0.42)
+  c.rush = c.land = 0
+}
 function spoil(c) {
   if (!c.line) return
   const l = c.line

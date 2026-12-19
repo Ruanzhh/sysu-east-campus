@@ -2583,6 +2583,8 @@ function linkedView() {
   if (arena.active || flight.active || hangar.open) return
   if (label === '直升机') return hangar.show(HELI)
   if (label === '机甲' || label === '车库') return hangar.show()
+  if (label === '道具战' || (label === '飞车' && link.get('mode') === 'items'))
+    return flight.open(false, link.get('track') || 'river', true)
   if (label === '飞车') return flight.open(false, link.get('track') || undefined)
   if (label === '谷河回旋') return flight.open(false, 'river')
   if (label === '云上东环') return flight.open(false, 'sky')

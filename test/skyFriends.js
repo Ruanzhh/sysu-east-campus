@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { withFriends } from './friends.js'
-import { traffic } from './roomTraffic.js'
+import { traffic, waitPacket } from './roomTraffic.js'
 
 await withFriends('F8', async ({ host, guest, photo }) => {
+  const battle = process.argv.includes('--items')
   const river = process.env.SKY_TRACK !== 'sky'
   const trackName = river ? '谷河回旋' : '云上东环'
   const both = async (fn) => Promise.all([host, guest].map(fn))
@@ -64,6 +65,7 @@ await withFriends('F8', async ({ host, guest, photo }) => {
   }
   await host.keyboard.press('o')
   if (!river) await host.locator('#skySwitch').click()
+  if (battle) await host.locator('#skyModeItems').click()
   await host.locator('#skyX1').click()
   await host.locator('#skyFriends').click()
   await host.locator('#skyReady').filter({ hasText: '1 / 6' }).waitFor()
@@ -75,6 +77,7 @@ await withFriends('F8', async ({ host, guest, photo }) => {
     assert.deepEqual(await p.locator('#skyRoster small').allTextContents(), ['X1', 'GT'])
     assert.equal(await p.locator('#skyTrackName').textContent(), trackName)
     assert.ok(await p.locator('#skySwitch').isHidden())
+    assert.equal(await p.locator('#circuit').getAttribute('data-mode'), battle ? 'items' : 'race')
   })
   assert.ok(await guest.locator('#skyStart').isDisabled())
   console.log('主机和手机均已报名，准备发车')
@@ -87,6 +90,7 @@ await withFriends('F8', async ({ host, guest, photo }) => {
   const pedal = await guest.locator('[data-drive=gas]').boundingBox()
   await guest.mouse.move(pedal.x + pedal.width / 2, pedal.y + pedal.height / 2)
   await guest.mouse.down()
+  if (battle) await guest.keyboard.press('n')
   console.log('两端发车，按住电脑和手机的油门')
   await both(async (p) =>
     p.waitForFunction(() => Number(document.querySelector('#skySpeed').textContent) > 55),
@@ -97,6 +101,29 @@ await withFriends('F8', async ({ host, guest, photo }) => {
   await host.keyboard.press('m')
   await host.locator('#skyAtlas').waitFor()
   await host.keyboard.press('m')
+  if (battle) {
+    await host.locator('#skySlot0[data-item=missile]').waitFor({ timeout: 12000 })
+    await guest.locator('#skySlot0[data-item=peel]').waitFor({ timeout: 12000 })
+    await host.locator('#skyItemNote').filter({ hasText: '瞄准' }).waitFor({ timeout: 6000 })
+    await host.keyboard.press('q')
+    await guest.locator('#skySlot0').tap()
+    await guest.locator('#skyItemNote').filter({ hasText: '导弹' }).waitFor({ timeout: 4500 })
+    await photo(guest, 'items-alert')
+    await host
+      .locator('#skyItemNote')
+      .filter({ hasText: river ? '命中' : '躲过' })
+      .waitFor({ timeout: 6500 })
+    await photo(host, 'items-friends')
+    // HUD prediction can lead the referee. Await both authoritative replies.
+    if (river)
+      await both((p) =>
+        waitPacket(p, (r) => {
+          const grid = r?.circuit?.drivers
+          return grid?.[0]?.car?.kit?.hits === 1 && grid[1]?.car?.kit?.used === 1
+        }),
+      )
+    console.log('两端统一赛制，导弹锁定、香蕉皮、手机预警与服务端裁定通过')
+  }
   if (process.env.SKY_FULL) {
     if (river) {
       const cue = (word) =>
@@ -159,8 +186,26 @@ await withFriends('F8', async ({ host, guest, photo }) => {
     await host.keyboard.press('Escape')
     await host.locator('#skyRetire').click()
     await guest.locator('#skyLive').filter({ hasText: '退赛' }).waitFor()
+    if (battle) {
+      await host.locator('#skyFriends').click()
+      await host.locator('#skyGuide').filter({ hasText: '观战' }).waitFor()
+      assert.ok(await host.locator('#skyItems').isHidden())
+      assert.ok(await host.locator('#skyKeys').isHidden())
+      await host.keyboard.press('q')
+      await photo(host, 'items-spectate')
+    }
     await guest.locator('#skyPause').tap()
     await guest.locator('#skyRetire').tap()
+    if (battle) {
+      await host.locator('#skyTitle').filter({ hasText: '比赛结束' }).waitFor()
+      assert.doesNotMatch(await host.locator('#skyTable').innerText(), /· 我/)
+      assert.equal(await host.evaluate(() => localStorage.getItem('east_sky_river_01_items')), null)
+      await host.locator('#skyAgain').click()
+      await host.locator('#skyReady').filter({ hasText: '1 / 6' }).waitFor()
+      assert.equal(await host.locator('#circuit').getAttribute('data-mode'), 'items')
+      await host.locator('#skyLeave').click()
+      console.log('退赛后进入观战，结算后以车手身份重赛通过')
+    }
   }
   await both(async (p) => p.locator('#skyBack').click())
   await both(async (p) => p.locator('#mapBtn').waitFor())
