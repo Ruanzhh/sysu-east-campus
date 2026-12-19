@@ -131,12 +131,12 @@ async function play({ host: a, guest: b, photo }) {
   assert.equal(frag.frag, 0)
   assert.equal(frag.throwSeq, 2)
   if (local) {
-    const changed = response(b, (m) => m.health < 100 || m.armor < 50)
+    const changed = response(b, (m) => m.health < 150 || m.armor < 50)
     await b.locator('#blastWarning').waitFor({ timeout: 6500 })
     await photo(b, 'warning')
     const { health, armor } = await changed
     assert.equal(armor, 0)
-    assert.ok(health >= 70 && health < 100)
+    assert.ok(health >= 120 && health < 150)
     assert.equal((await response(b, () => true)).health, health)
     console.log('手雷两端落点一致，防弹衣吸收 50 后生命剩余', health)
     await photo(b, 'damage')

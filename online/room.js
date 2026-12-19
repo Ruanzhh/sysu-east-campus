@@ -10,7 +10,7 @@ import { places as yellowPlaces } from '../src/yellow/dossier.js'
 import { duelRequest, duelSummary } from './duel.js'
 import { tableRequest, tableOps } from './mahjong.js'
 import { survival, zoneAt, weaponSQL } from './survival.js'
-import { guns } from '../src/arsenal.js'
+import { guns, roundHealth } from '../src/arsenal.js'
 import { battleZone, routeForBattle, glideMs } from '../src/battleRules.js'
 import { scope } from '../src/seventhRules.js'
 import {
@@ -267,7 +267,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
     (!pose[4] || msg.match?.round) &&
     Number.isInteger(f.hp) &&
     f.hp >= 0 &&
-    f.hp <= (msg.match?.round ? 100 : 3)
+    f.hp <= (msg.match?.round ? roundHealth(msg.match.night) : 3)
       ? JSON.stringify({
           hp: f.hp,
           form: !msg.match?.round && streetMove(f.form) ? f.form : undefined,
@@ -512,6 +512,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
             ...(participating(p)
               ? {
                   hp: p.health,
+                  maxHp: roundHealth(loot.night),
                   gear: p.gear,
                   armored: p.armor > 0 || undefined,
                   ...(air && p.reload_until > elapsed ? { reload: p.reload_until - elapsed } : {}),

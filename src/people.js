@@ -411,6 +411,7 @@ export function animatePerson(
   ready = 0,
   vy,
   sinceLanding = 1,
+  lateralSpeed = 0,
 ) {
   const { hips, body, head } = rig
   if (action?.move || action?.kind === 'block') return poseStreet(rig, action, time, contactTime)
@@ -446,6 +447,8 @@ export function animatePerson(
   const stride = air ? 0 : move * (1 - down) * (1 - dodge) * (1 - strike * 0.78)
   const roll = sin(phase) * stride
   const step = 0.39 + run * 0.214
+  // Keep shoulders on the sight line while the feet lead sideways.
+  const sidestep = action || air ? 0 : clamp(lateralSpeed / Math.max(1, abs(speed)), -1, 1)
   const bodyTurn =
     side * (-strike * 0.89 + 0.34 * load + 0.54 * warn) -
     0.12 * guard * (1 - strike) +
@@ -464,7 +467,11 @@ export function animatePerson(
       0.211 * dodge +
       0.057 * guard,
     -0.113 * roll + bodyTurn,
-    0.043 * roll + 0.051 * wave + side * (0.287 * dodge + 0.103 * hurt) + 0.102 * down,
+    -0.075 * sidestep +
+      0.043 * roll +
+      0.051 * wave +
+      side * (0.287 * dodge + 0.103 * hurt) +
+      0.102 * down,
     'XYZ',
   )
   body.position.y = 0.004 * sin(time * 2.7) * (1 - move)
@@ -484,8 +491,10 @@ export function animatePerson(
       0.54 * warn +
       1.19 * dodge +
       0.77 * hurt
-    let hip = lerp(step * swingLeg - 0.5 * bend + 0.234 * guard * s, -1.49, down)
-    const spread = s * (0.033 + 0.126 * guard + 0.147 * down + 0.141 * dodge)
+    let hip = lerp(step * swingLeg * (1 - abs(sidestep)) - 0.5 * bend + 0.234 * guard * s, -1.49, down)
+    const spread =
+      s * (0.033 + 0.126 * guard + 0.147 * down + 0.141 * dodge + 0.16 * abs(sidestep)) +
+      0.26 * sidestep * swingLeg
     let kneeAngle = lerp(bend, 0.255, down)
     if (air) {
       // Lead with one knee, then open both arms to balance on the way down.

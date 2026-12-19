@@ -1,5 +1,8 @@
 // One balance table for the server, damage model, HUD and the inspection bench.
 // Distances are game metres, time in ms. Spread and kick use degrees.
+export const battleHealth = 150
+// The horror scenarios and street brawls have their own health budgets.
+export const roundHealth = (night) => (night ? 100 : battleHealth)
 export const guns = {
   smg: {
     name: '雨燕冲锋枪',
@@ -11,7 +14,7 @@ export const guns = {
     interval: 146,
     reload: 1380,
     zoom: 1.45,
-    damage: 16,
+    damage: 17,
     low: 8,
     reach: 44,
     fade: 13,
@@ -53,7 +56,7 @@ export const guns = {
     interval: 820,
     reload: 2160,
     zoom: 1.25,
-    damage: 72,
+    damage: 80,
     low: 12,
     reach: 21,
     fade: 5,
@@ -109,7 +112,8 @@ export const gun = (kind) => (Object.hasOwn(guns, kind) ? guns[kind] : null)
 export const fieldGuns = ['smg', 'rifle', 'pump']
 export const shotRange = (kind) => gun(kind)?.reach ?? 26
 // Magnification is a ratio of focal lengths, not a ratio of angles.
-export const aimedFov = (w) => (360 / Math.PI) * Math.atan(Math.tan((65 * Math.PI) / 360) / w.zoom)
+export const aimedFov = (w, base = 65) =>
+  (360 / Math.PI) * Math.atan(Math.tan((base * Math.PI) / 360) / w.zoom)
 
 export function damageAt(kind, d) {
   const w = gun(kind)
@@ -149,11 +153,9 @@ export function impact(kind, distance, yawError, height, mark) {
   }
   if (Math.abs(yawError) > Math.atan2(0.46, distance) + 0.008 || height < -0.08 || height > 1.94)
     return 0
-  // Retain the original bolt-action damage. Automatic and marksman guns
-  // reward upper-body accuracy at the cost of limb damage.
   mark?.(miss, height)
-  if (kind === 'sniper') return base
-  return Math.round(base * (height >= 1.52 ? 1.55 : height < 0.67 ? 0.78 : 1))
+  const upper = kind === 'sniper' ? 1.4 : 1.55
+  return Math.round(base * (height >= 1.52 ? upper : height < 0.67 ? 0.78 : 1))
 }
 
 // Stationary target at the centre of the sight. This also counts the
@@ -162,7 +164,7 @@ export function hitEstimate(kind, distance, armor = 0) {
   const w = gun(kind)
   const damage = impact(kind, distance, 0, 1.21)
   if (!damage) return null
-  const shots = Math.ceil((100 + armor) / damage)
+  const shots = Math.ceil((battleHealth + armor) / damage)
   if (shots > w.mag + w.reserve) return { damage, shots }
   const loads = Math.floor((shots - 1) / w.mag)
   const ms = (shots - 1) * w.interval + loads * Math.max(0, w.reload - w.interval)

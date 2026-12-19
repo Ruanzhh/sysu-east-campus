@@ -965,7 +965,7 @@
         <kbd>4</kbd><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7V4h6v3M12 4V2h5l4 7M11 2H8M6 12h12M5 16h14M10 8v12M14 8v12"/><ellipse cx="12" cy="14" rx="7" ry="7.5"/></svg>
         <span>手雷</span><b></b>
       </button>
-      <button id="useKit" title="医疗包 · 恢复 35 点生命">
+      <button id="useKit" title="医疗包">
         <kbd>B</kbd><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="15" rx="3"/><path d="M8 6V3h8v3M12 10v7M8.5 13.5h7"/></svg>
         <span>医疗包</span><b></b>
       </button>
@@ -1022,6 +1022,7 @@
       <button class="on-foot" data-key="KeyF">出拳</button>
       <button class="on-foot" data-key="KeyC" id="dodge">闪避</button>
       <button id="zoom" hidden data-key="KeyZ">瞄准</button>
+      <button id="shoulderSwap" hidden aria-label="点按换肩，左右滑动探身">换肩</button>
       <button class="on-foot roamMove" data-key="KeyK">踢腿</button>
       <button class="on-foot roamMove" data-key="KeyX">格挡</button>
     </div>
@@ -1036,6 +1037,14 @@
         </div>
         <div id="lootMap" hidden>
           <div id="tactics"><p id="mapZone">青线是安全区边界，白色虚线是下一圈。</p><button id="cargoPin" hidden>追踪空投</button><button id="clearPin" hidden>清除标记</button><p id="pinText">点击地图标记目的地。地图打开时比赛继续。</p></div>
+          <details id="battleView">
+            <summary>持枪视角与灵敏度 <output id="viewSummary"></output></summary>
+            <label>视野角度<input type="range" id="fightFov" min="60" max="88" step="1" value="72" /><output for="fightFov"></output></label>
+            <label>转向速度<input type="range" id="lookGain" min="40" max="180" step="5" value="100" /><output for="lookGain"></output></label>
+            <label>开镜速度<input type="range" id="aimGain" min="30" max="160" step="5" value="90" /><output for="aimGain"></output></label>
+            <p>滚轮调视野，G 或鼠标中键换肩。A / D 横移，按住 Q / E 探身，松开退回。移动可取消退回。按 X 锁定鼠标。触屏拖动转向，在「换肩」上向左或向右滑动可探身。</p>
+            <button id="viewReset" type="button">恢复默认</button>
+          </details>
           <div class="row"><strong>物资追踪</strong><button id="safeLoot" aria-pressed="false">仅看圈内</button><button id="allLoot">显示全部</button></div>
           <div id="lootKinds"></div>
           <p id="lootDirection"></p>
@@ -1163,7 +1172,7 @@
         <select id="battleMode"><option value="air">战术空降 · 动态圈</option><option value="classic">地标速开 · 经典圈</option></select>
       </label>
       <div class="row" id="battleCard"><button id="joinMatch">报名大逃杀</button><button class="primary" id="startMatch" hidden>房主开局</button></div>
-      <small id="battleHelp">战术空降可以选择落点，抢空投，争夺变化的安全区。地标速开直接落地，保留原始物资和中央草坪决赛圈。由房主选择。</small>
+      <small id="battleHelp">初始生命 150，护甲最高 50。战术空降第 90 秒开始缩圈，地标速开第 120 秒开始。持枪后按 M 可调视野和灵敏度。</small>
       <button class="primary wide" id="pauseMatch" hidden>暂停比赛</button><p id="matchInfo"></p>
       <label class="field" for="invite">邀请链接 · 直连好友可能看到你的公网 IP</label>
       <div class="row">

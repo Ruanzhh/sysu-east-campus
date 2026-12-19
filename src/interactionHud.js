@@ -60,7 +60,7 @@ export function showInteraction({ hero, target, impact, combo, clock, greeting }
   }
   const kind = hero.action?.kind
 
-  health('heroHP', hero.hp, hero.survival ? 100 : 3)
+  health('heroHP', hero.hp, hero.survival ? hero.maxHp : 3)
   $('heroHP').style.mask = hero.survival ? 'none' : ''
   const warn = target?.action?.kind === 'warn'
   status.textContent = actionLabel(hero, target, combo)

@@ -155,7 +155,7 @@ export function equipment({ sample, ground, wake, toast, hero, playing, audio })
     meters(hud, text, gear) {
       if (hud.firstChild !== line) hud.replaceChildren(line, meters)
       if (line.textContent !== text) line.textContent = text
-      bar(0, hero.hp, 100, '生命')
+      bar(0, hero.hp, hero.maxHp, '生命')
       bar(1, hero.armor, capacity.armor, '护甲')
       if (meters.lastChild.textContent !== gear) meters.lastChild.textContent = gear
     },

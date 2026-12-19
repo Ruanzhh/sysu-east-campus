@@ -1,5 +1,6 @@
 import { T, $ } from './engine.js'
-import { guns, damageAt, hitEstimate } from './arsenal.js'
+import { guns, damageAt, impact, hitEstimate, battleHealth } from './arsenal.js'
+import { capacity } from './supplies.js'
 import { rifleModel } from './gunModel.js'
 import { firingRange } from './firingRange.js'
 import skin from './armory.css' with { type: 'text' }
@@ -29,7 +30,7 @@ export function armory(audio) {
         <label for="rangeTest">距离伤害 <output id="damageTest"></output></label>
         <input id="rangeTest" type="range" min="1" max="120" value="10" />
         <small id="gunFalloff"></small>
-        <div id="estimate"><button aria-pressed="false" id="testArmor">无甲 100</button><output id="gunPace"></output></div>
+        <div id="estimate"><button aria-pressed="false" id="testArmor">无甲 ${battleHealth}</button><output id="gunPace"></output></div>
       </section>
     </div>`
   document.body.append(dialog)
@@ -78,14 +79,33 @@ export function armory(audio) {
   armor.onclick = () => {
     const on = armor.getAttribute('aria-pressed') !== 'true'
     armor.setAttribute('aria-pressed', String(on))
-    armor.textContent = on ? '满甲 150' : '无甲 100'
+    armor.textContent = on ? '满甲 ' + (battleHealth + capacity.armor) : '无甲 ' + battleHealth
     sample()
   }
   function sample() {
     const d = Number(slider.value)
     const value = damageAt(kind, d)
     $('damageTest').textContent = d + ' 米　' + (value ? value + ' 点' : '射程外')
-    const estimate = hitEstimate(kind, d, armor.getAttribute('aria-pressed') === 'true' ? 50 : 0)
+    const estimate = hitEstimate(
+      kind,
+      d,
+      armor.getAttribute('aria-pressed') === 'true' ? capacity.armor : 0,
+    )
+    const w = guns[kind]
+    const falloff = w.damage === w.low ? '射程内无衰减' : w.fade + ' m 后衰减至 ' + w.low
+    $('gunFalloff').textContent = !value
+      ? '目标在有效射程外。'
+      : w.pellets
+        ? '全中上限 ' + value + ' · 正中躯干 ' + estimate.damage + '。' + falloff + '。'
+        : '上部 ' +
+          impact(kind, d, 0, 1.65) +
+          ' · 躯干 ' +
+          value +
+          ' · 下肢 ' +
+          impact(kind, d, 0, 0.45) +
+          '。' +
+          falloff +
+          '。'
     $('gunPace').textContent = estimate
       ? estimate.ms == null
         ? '携弹不足'
@@ -108,7 +128,7 @@ export function armory(audio) {
     $('specTag').innerHTML =
       '<b>' + w.tag + '</b><span>' + (w.auto ? '自动' : '单发') + '　' + w.zoom + '× 瞄具</span>'
     $('gunStats').innerHTML = [
-      ['近距伤害', w.pellets ? w.pellets + ' × ' + w.damage / w.pellets : w.damage, w.damage / 75],
+      ['近距伤害', w.pellets ? w.pellets + ' × ' + w.damage / w.pellets : w.damage, w.damage / 80],
       ['有效射程', w.reach + ' m', w.reach / 120],
       ['射击间隔', w.interval + ' ms', 146 / w.interval],
       ['弹匣 / 备弹', w.mag + ' / ' + w.reserve, w.mag / 24],
@@ -122,11 +142,6 @@ export function armory(audio) {
           '<div>' + name + '<b>' + value + '</b><i style="--r:' + 100 * b + '%"></i></div>',
       )
       .join('')
-    $('gunFalloff').textContent =
-      (w.pellets ? '全弹丸命中上限' : '躯干基础伤害') +
-      ' · ' +
-      (w.damage === w.low ? '射程内无衰减' : w.fade + ' m 后逐渐降至 ' + w.low) +
-      '。按战术空降配置显示。'
     sample()
     if (dialog.classList.contains('training')) {
       range.start(k)

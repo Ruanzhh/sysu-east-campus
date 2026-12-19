@@ -170,7 +170,7 @@ export function firingRange(renderer, audio) {
         ? '射程外'
         : !loss
           ? '脱靶'
-          : (height >= 1.52 && !w.pellets && kind !== 'sniper' ? '上部命中' : '命中') + '  +' + loss
+          : (height >= 1.52 && !w.pellets ? '上部命中' : '命中') + '  +' + loss
     result.dataset.hit = String(!!loss)
     gunSound(ctx, kind)
     if (!mag) load()

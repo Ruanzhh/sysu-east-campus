@@ -871,7 +871,7 @@ test('大逃杀仅房主能开局，随机分配、缩圈、淘汰、观战和�
   assert.ok(slots.every((i) => i >= 0 && i < 12 && i !== 2))
   const late = participant(room)
   assert.equal((await send(late, 200, now)).players.at(-1).playing, false)
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 17; i++) {
     now += 10000
     await sync(a, { round })
     await sync(b, { round })
@@ -883,24 +883,25 @@ test('大逃杀仅房主能开局，随机分配、缩圈、淘汰、观战和�
     burn.match.phase === 'shrink' &&
       burn.match.radius > 966 &&
       burn.match.radius < 970 &&
-      burn.match.health === 100,
+      burn.match.health === 150,
   )
   now += 2200
   assert.equal((await sync(b, { round })).match.exposure, 0)
   await sync(b, { round }, far)
-  now += 1550
-  assert.equal((await sync(b, { round }, far)).match.health, 100)
-  now += 1500
-  assert.equal((await sync(b, { round }, far)).match.health, 90)
-  now += 6100
-  assert.equal((await sync(b, { round }, far)).match.health, 70)
+  now += 4998
+  assert.equal((await sync(b, { round }, far)).match.health, 150)
+  assert.equal((await sync(b, { round }, far)).match.health, 144)
+  now += 10100
+  assert.equal((await sync(b, { round }, far)).match.health, 132)
+  for (let i = 0; i < 10; i++) {
+    await sync(a, { round })
+    await sync(c, { round })
+    now += 10000
+    await sync(b, { round }, far)
+  }
   await sync(a, { round })
   await sync(c, { round })
-  now += 11000
-  await sync(b, { round }, far)
-  await sync(a, { round })
-  await sync(c, { round })
-  now += 11000
+  now += 10000
   const ghost = await sync(b, { round }, far)
   assert.ok(ghost.players[1].ghost)
   assert.ok((await sync(b, { round })).players[1].ghost)
@@ -940,11 +941,13 @@ test('物资距离、唯一归属、装备、受击去重、治疗上限和车�
   assert.equal((await take(a, 'glove')).gear, 'glove')
   assert.equal((await take(a, 'spark')).gear, 'spark')
   assert.equal((await take(a, 'bike')).scooter, true)
-  assert.equal((await sync(a, { round, wounds: 24 })).match.health, 76)
+  assert.equal((await sync(a, { round, heal: true })).match.kits, 1)
+  assert.equal((await sync(a, { round, wounds: 24 })).match.health, 126)
   const healed = (await sync(a, { round, wounds: 24, heal: true })).match
-  assert.equal(healed.health, 100)
+  assert.equal(healed.health, 150)
   assert.equal(healed.kits, 0)
-  assert.equal((await sync(a, { round, wounds: 38 })).match.health, 86)
+  assert.equal((await sync(a, { round, wounds: 38 })).match.health, 136)
+  assert.equal((await sync(b, { round, wounds: 65, heal: true })).match.health, 130)
 })
 
 test('仅房主可暂停，期间冻结比赛时钟、圈伤、拾取和位移，恢复后接续计时', async (t) => {
@@ -970,25 +973,25 @@ test('仅房主可暂停，期间冻结比赛时钟、圈伤、拾取和位移�
   assert.deepEqual(locked.players[1].pose, far)
   assert.equal(locked.match.elapsed, pause.match.elapsed)
   assert.equal(locked.match.exposure, 1000)
-  assert.equal(locked.match.health, 100)
+  assert.equal(locked.match.health, 150)
   assert.deepEqual(locked.match.taken, [])
   const resume = await sync(a, 13000, { round, pause: false })
   assert.equal(resume.match.paused, false)
   assert.equal(resume.match.elapsed, pause.match.elapsed)
-  assert.equal((await sync(b, 14999, { round }, far)).match.health, 100)
-  assert.equal((await sync(b, 15000, { round }, far)).match.health, 90)
+  assert.equal((await sync(b, 16999, { round }, far)).match.health, 150)
+  assert.equal((await sync(b, 17000, { round }, far)).match.health, 144)
 })
 
 test('六段缩圈的等待、匀速收缩、边界安全与最终闭圈一致', () => {
   let from = 1160,
     previous = 0
   for (const [i, [start, end, target]] of [
-    [75, 135, 700],
-    [180, 225, 400],
-    [255, 295, 200],
-    [320, 350, 80],
-    [370, 390, 25],
-    [405, 425, 0],
+    [120, 240, 700],
+    [285, 375, 400],
+    [405, 465, 200],
+    [495, 540, 80],
+    [565, 600, 25],
+    [620, 650, 0],
   ].entries()) {
     const wait = zoneAt(previous * 1000)
     assert.equal(wait.phase, 'wait')
@@ -999,15 +1002,16 @@ test('六段缩圈的等待、匀速收缩、边界安全与最终闭圈一致',
     const mid = (start + end) * 500
     assert.equal(zoneAt(mid).phase, 'shrink')
     assert.equal(zoneAt(mid).radius, (from + target) / 2)
+    assert.ok((from - target) / (end - start) < 4)
     assert.equal(zoneArrival(from), start * 1000 + 1)
     assert.equal(zoneArrival((from + target) / 2), mid + 1)
     assert.equal(zoneAt(end * 1000).radius, target)
     previous = end
     from = target
   }
-  assert.equal(zoneArrival(0), 425000)
-  assert.equal(zoneAt(425000).phase, 'closed')
-  assert.equal(zoneAt(500000).radius, 0)
+  assert.equal(zoneArrival(0), 650000)
+  assert.equal(zoneAt(650000).phase, 'closed')
+  assert.equal(zoneAt(700000).radius, 0)
 })
 
 import { puzzleFor, replay } from '../src/nightPuzzles.js'
@@ -1414,10 +1418,10 @@ test('稀有物资固定分区，跑车撞击冷却、油耗与淘汰掉落唯�
   const drive = [0, -92, 0, 15, 2, 0, 0, 0, 0, 0]
   now += 1000
   assert.equal((await sync(a, {}, drive)).carFuel, 44000)
-  assert.equal((await sync(b)).health, 70)
+  assert.equal((await sync(b)).health, 120)
   now += 100
   await sync(a, {}, drive)
-  assert.equal((await sync(b)).health, 70)
+  assert.equal((await sync(b)).health, 120)
   const { drops } = await sync(a, { out: true, wounds: 100 })
   assert.equal(drops.length, 6)
   const pick = (kind) => drops.find((p) => p.kind === kind).id
@@ -1440,7 +1444,7 @@ test('稀有物资固定分区，跑车撞击冷却、油耗与淘汰掉落唯�
   }
   await sync(b)
   await sync(c, {}, drive)
-  assert.equal((await sync(b)).health, 70)
+  assert.equal((await sync(b)).health, 120)
 })
 
 async function equipmentRoom(t) {
@@ -1481,12 +1485,12 @@ test('防弹衣先抵消车辆撞击，圈伤绕过护甲，下一局重置库�
   await sync(b)
   await sync(a, {}, [0, -92, 0, 15, 2, 0, 0, 0, 0, 0])
   const hit = await sync(b)
-  assert.deepEqual([hit.armor, hit.health], [20, 100])
+  assert.deepEqual([hit.armor, hit.health], [20, 150])
   const outside = [0, 1200, 0, 0, 0]
   await sync(b, {}, outside)
-  advance(3000)
+  advance(5000)
   const zone = await sync(b, {}, outside)
-  assert.deepEqual([zone.armor, zone.health], [20, 90])
+  assert.deepEqual([zone.armor, zone.health], [20, 144])
   await sync(b, { throw: { ...grenade, kind: 'smoke' } })
   await sync(c, { out: true })
   await sync(a, { out: true })
@@ -1497,7 +1501,7 @@ test('防弹衣先抵消车辆撞击，圈伤绕过护甲，下一局重置库�
   const restart = await sync(b, { round: next.round })
   assert.deepEqual(
     [restart.health, restart.armor, restart.frag, restart.smoke, restart.throwSeq, restart.throws],
-    [100, 0, 1, 1, 0, []],
+    [150, 0, 1, 1, 0, []],
   )
 })
 
@@ -1515,8 +1519,8 @@ test('多次投掷 · 重发不会消耗第二枚，延迟上报时同一范围�
   assert.equal(second.throws.length, 2)
   advance(fuse + 900)
   const hit = await sync(b, {}, [7.5, -79, 0, 0, 0])
-  assert.equal(hit.health, 80)
-  assert.equal((await sync(b, {}, [7.5, -79, 0, 0, 0])).health, 80)
+  assert.equal(hit.health, 130)
+  assert.equal((await sync(b, {}, [7.5, -79, 0, 0, 0])).health, 130)
 })
 
 test('投掷物 · 共用落点，暂停冻结、冷却和重发去重，烟幕过期，隔墙免伤', async (t) => {
@@ -1548,7 +1552,7 @@ test('投掷物 · 共用落点，暂停冻结、冷却和重发去重，烟幕�
   assert.equal((await launch(smoke)).smoke, 1)
   await sync(a, { pause: true })
   advance(6000)
-  assert.equal((await sync(b, {}, impact)).health, 100)
+  assert.equal((await sync(b, {}, impact)).health, 150)
   assert.equal((await launch(smoke)).smoke, 1)
   await sync(a, { pause: false })
   advance(1)
@@ -1556,13 +1560,13 @@ test('投掷物 · 共用落点，暂停冻结、冷却和重发去重，烟幕�
   assert.equal(both.throws[1].at, throwCooldown)
   assert.equal(both.smoke, 0)
   advance(fuse - throwCooldown - 1)
-  assert.equal((await sync(b, {}, impact)).health, 100)
+  assert.equal((await sync(b, {}, impact)).health, 150)
   advance(1)
-  assert.equal((await sync(b, {}, impact)).health, 20)
-  assert.equal((await sync(b, {}, impact)).health, 20)
-  assert.equal((await sync(c, { cover: [event.id] }, impact)).health, 100)
-  assert.equal((await sync(c, {}, impact)).health, 100)
-  assert.equal((await sync(a)).health, 100)
+  assert.equal((await sync(b, {}, impact)).health, 70)
+  assert.equal((await sync(b, {}, impact)).health, 70)
+  assert.equal((await sync(c, { cover: [event.id] }, impact)).health, 150)
+  assert.equal((await sync(c, {}, impact)).health, 150)
+  assert.equal((await sync(a)).health, 150)
   advance(1200)
   assert.equal((await launch(smoke)).throws.length, 1)
   advance(duration(both.throws[1]))
@@ -1582,7 +1586,7 @@ test('防弹衣 · 保留武器弹药、按剩余耐久转移，枪伤和延迟�
   )
   assert.equal((await take(b, 'armor', 1)).taken.length, equipped.taken.length)
   const partial = await sync(b, { wounds: 14 })
-  assert.deepEqual([partial.health, partial.armor], [100, 36])
+  assert.deepEqual([partial.health, partial.armor], [150, 36])
   assert.equal((await sync(b, { wounds: 14 })).armor, 36)
   const bag = (await sync(b, { out: true, wounds: 14 })).drops
   const pick = bag.find((p) => p.kind === 'armor').id
@@ -1593,21 +1597,21 @@ test('防弹衣 · 保留武器弹药、按剩余耐久转移，枪伤和延迟�
   assert.equal(first.throws.length, 1)
   advance(6000)
   const late = await sync(c, { wounds: 12 }, impact)
-  assert.deepEqual([late.armor, late.health, late.throws.length], [0, 44, 0])
-  assert.equal((await sync(c, { wounds: 12 }, impact)).health, 44)
+  assert.deepEqual([late.armor, late.health, late.throws.length], [0, 94, 0])
+  assert.equal((await sync(c, { wounds: 12 }, impact)).health, 94)
 })
 
 test('手雷 · 允许自伤、有距离衰减、不同楼层不穿透，投手出局仍会引爆', async (t) => {
   const { a, b, c, sync, advance } = await equipmentRoom(t)
   await sync(a, { throw: grenade })
   advance(fuse)
-  assert.equal((await sync(a, {}, impact)).health, 20)
-  assert.equal((await sync(b, {}, [0, -79, 0, 0, 0, 4])).health, 100)
-  assert.equal((await sync(c, {}, [7.5, -79, 0, 0, 0])).health, 90)
+  assert.equal((await sync(a, {}, impact)).health, 70)
+  assert.equal((await sync(b, {}, [0, -79, 0, 0, 0, 4])).health, 150)
+  assert.equal((await sync(c, {}, [7.5, -79, 0, 0, 0])).health, 140)
   await sync(b, { throw: grenade })
   await sync(b, { out: true })
   advance(fuse)
-  assert.equal((await sync(c, {}, impact)).health, 10)
+  assert.equal((await sync(c, {}, impact)).health, 60)
 })
 
 import { PerspectiveCamera } from 'three'

@@ -2,6 +2,7 @@ import { decorate, follower } from './accessories.js'
 import { snapshotLag } from './roomTiming.js'
 import { motionTrack } from './motionTrack.js'
 import { gun } from './arsenal.js'
+import { sideSpeed } from './battleControls.js'
 import { equipGloves, equipRifle } from './attackFx.js'
 import { T, $, cam, scene, V, pi, abs, min, hypot } from './engine.js'
 import { lookFor, outfitParts } from './looks.js'
@@ -135,7 +136,7 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
           (guest
             ? ' · 副驾 ' + guest.name
             : u.fight
-              ? ' · ' + state + ' ' + u.fight.hp + (u.playing ? '/100' : '/3')
+              ? ' · ' + state + ' ' + u.fight.hp + '/' + (u.fight.maxHp ?? 3)
               : '')
       }
     }
@@ -155,6 +156,13 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
       const slip = ride === 2 && !heli ? extra : 0
       const age = (now - p.updated) / 1000
       const frame = p.track.sample(now, dt, p.x, p.z, p.yaw)
+      // Smooth the gait across irregular network frames, without modifying
+      // the displayed position or the original server pose.
+      const lateral =
+        !ride && gun(p.user.fight?.gear) && !p.user.flight
+          ? sideSpeed(frame.x - p.x, frame.z - p.z, frame.yaw, dt)
+          : 0
+      p.side = lateral + ((p.side ?? 0) - lateral) * Math.exp(-20 * dt)
       p.x = frame.x
       p.z = frame.z
       p.yaw = frame.yaw
@@ -224,7 +232,7 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
         p.scooter.rotation.set(pitch(p.x, p.z, p.yaw), p.yaw, 0, 'YXZ')
         seatRider(p.scooter, p.seated)
       } else {
-        const speed = frame.v
+        const speed = abs(p.side) > 0.2 ? hypot(frame.v, p.side) : frame.v
         p.phase += speed * dt * 3
         p.walking.position.set(p.x, y, p.z)
         p.walking.rotation.y = p.yaw
@@ -258,6 +266,7 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
           0,
           frame.vy,
           (now - (p.landedAt ?? -1000)) / 1000,
+          p.side,
         )
       }
       const labelY = heli ? 3.4 : p.user.fight?.action === 'down' ? 0.98 : 1.98

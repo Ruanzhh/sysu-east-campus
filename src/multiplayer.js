@@ -239,7 +239,7 @@ export function multiplayer({
                   : '') +
         (u.host ? '房主 · ' : '') +
         (u.fight
-          ? '体力 ' + u.fight.hp + (u.playing ? '/100' : '/3')
+          ? '体力 ' + u.fight.hp + '/' + (u.fight.maxHp ?? 3)
           : u.driver
             ? '副驾 · ' + roster.find((p) => p.id === u.driver)?.name
             : u.pose[4] === 2
@@ -317,7 +317,7 @@ export function multiplayer({
       )
       if (!result) return
       if (match.active) match.field.report(hit, true)
-      if (match.active) toast(u.name + ' 击中你 · 体力 ' + hero.hp + '/100')
+      if (match.active) toast(u.name + ' 击中你 · 体力 ' + hero.hp + '/' + hero.maxHp)
       if (!match.active || hit.aim)
         receipt = {
           until: now + (match.active ? shotWindow : streetWindow),

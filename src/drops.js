@@ -1,9 +1,9 @@
-import { gun, guns, decay, addKick } from './arsenal.js'
+import { gun, guns, decay, addKick, battleHealth } from './arsenal.js'
 import { cargoTime, routeForBattle } from './battleRules.js'
 import { makeGT } from './gtModel.js'
 import { rifleModel, throwableModel } from './attackFx.js'
 import { $, T, scene } from './engine.js'
-import { supplies, kindAt, names, capacity, dropSlots } from './supplies.js'
+import { supplies, kindAt, names, capacity, dropSlots, heal as recovery } from './supplies.js'
 
 const colors = {
   car: 0xffd240,
@@ -87,6 +87,7 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
   scene.add(group)
   const pickup = $('pickup'),
     heal = $('useKit')
+  heal.title = '医疗包 · 恢复 ' + recovery + ' 点生命'
   let items = [],
     near,
     request = {},
@@ -182,7 +183,7 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
   }
   function use() {
     if (!state?.kits) return toast('还没有医疗包')
-    if (state.health >= 100) return toast('生命已满')
+    if (state.health >= battleHealth) return toast('生命已满')
     request.heal = true
     wake()
   }
@@ -227,10 +228,12 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
       } else if (m.carFuel && !state.carFuel) toast('获得稀有跑车 · 按 V 使用或选择载具')
       else if (m.scooter && !state.scooter) toast('已获得小电驴 · V 换乘')
       else if (m.gear === 'hand' && state.ammo) toast('弹药耗尽，已切回徒手')
+      else if (gun(m.gear) && m.gear !== state.gear && matchMedia('(pointer: coarse)').matches)
+        toast('已装备' + names[m.gear] + ' · ◀ ▶ 横移，滑动换肩键探身')
       else if (m.gear === 'sniper' && state.gear !== m.gear)
         toast('稀有狙击枪 · 腰射散布大，按住 Z 瞄准')
       else if (m.gear !== state.gear) toast('已装备' + names[m.gear] + ' · F 使用')
-      else if (m.kits > state.kits) toast('获得医疗包 · B 恢复生命')
+      else if (m.kits > state.kits) toast('获得医疗包 · B 恢复 ' + recovery + ' 点生命')
       else if (m.kits < state.kits) toast('已使用医疗包')
       else if (m.armor > state.armor) toast('穿上防弹衣 · 护甲 ' + m.armor)
       else if (m.smoke > state.smoke) toast('获得烟雾弹 · 3 投掷')
@@ -248,10 +251,17 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
       if (!hasNext) safeOnly = false
       $('battleBelt').hidden = false
       const guide = w
-        ? (w.auto ? '按住开火' : '单发') +
-          '　右键 / Z 瞄准　' +
-          (m.tactical ? 'T 换弹　' : '') +
-          'R 拾取　M 标点　Q / E 横移　X 锁鼠'
+        ? [
+            w.auto ? '左键连射' : '左键单发',
+            '右键/Z 瞄准',
+            'R 拾取',
+            ...(m.tactical ? ['T 换弹'] : []),
+            'A/D 横移',
+            'Q/E 探身',
+            'G 换肩',
+            'X 锁鼠',
+            'M 视野',
+          ].join('\u2002')
         : 'R 拾取　 F 攻击　 C 闪避　 V 换乘　 M 地图　 按住 3 / 4 预览落点'
       if ($('gunGuide').textContent !== guide) $('gunGuide').textContent = guide
       if (w && m.tactical) {
@@ -298,7 +308,7 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
       const taken = new Set(m.taken)
       for (const p of items) p.taken = taken.has(p.id)
       if (changed) refreshMap()
-      heal.disabled = !m.kits || m.health >= 100
+      heal.disabled = !m.kits || m.health >= battleHealth
       heal.querySelector('b').textContent = '×' + m.kits
     },
     get switching() {

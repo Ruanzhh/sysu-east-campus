@@ -4,6 +4,9 @@ import { memoryDB } from '../online/preview.js'
 import { roomAPI } from '../online/room.js'
 import { freshToken } from '../src/room-protocol.js'
 import { guns, impact, decay, spreadAngles, damageAt, aimedFov, hitEstimate } from '../src/arsenal.js'
+import { battleFootwork, turnRate, sideSpeed } from '../src/battleControls.js'
+import { PerspectiveCamera, Vector3 } from 'three'
+import { scopeAngles } from '../src/rangedAim.js'
 import { kindAt, supplies } from '../src/supplies.js'
 import {
   routeForBattle,
@@ -14,6 +17,8 @@ import {
   glideMs,
   autoExit,
   cargoTime,
+  zoneDamage,
+  zonePeriod,
 } from '../src/battleRules.js'
 
 test('七条航线均可达，偏心缩圈完全嵌套，画面与圈伤边界逐毫秒一致', () => {
@@ -21,6 +26,8 @@ test('七条航线均可达，偏心缩圈完全嵌套，画面与圈伤边界�
   for (let i = 0; i < 250; i++) {
     const plan = routeForBattle(1788040000000 + i)
     names.add(plan.name)
+    assert.equal(plan.circles[0].start, 90000)
+    assert.equal(plan.circles.at(-1).end, 480000)
     assert.equal(new Set(plan.sites.map((p) => kindAt(p.id, 1788040000000 + i, true))).size, 3)
     for (const [index, p] of plan.sites.entries()) {
       assert.equal(p.level, undefined)
@@ -29,11 +36,14 @@ test('七条航线均可达，偏心缩圈完全嵌套，画面与圈伤边界�
       assert.equal(pos.x, from.x)
       const end = descent(plan, index, 5500, 5500 + glideMs)
       assert.ok(Math.hypot(p.x - end.x, p.z - end.z, end.y) < 0.001)
-      assert.ok(battleArrival(plan, p.x, p.z) > 46000)
+      assert.ok(battleArrival(plan, p.x, p.z) > 90000)
     }
-    assert.ok(battleArrival(plan, plan.box.x, plan.box.z) > cargoTime + 30000)
-    for (const { from, target } of plan.circles)
-      assert.ok(Math.hypot(from.x - target.x, from.z - target.z) + target.radius <= from.radius)
+    assert.ok(battleArrival(plan, plan.box.x, plan.box.z) > cargoTime + 75000)
+    for (const { start, end, from, target } of plan.circles) {
+      const shift = Math.hypot(from.x - target.x, from.z - target.z)
+      assert.ok(shift + target.radius <= from.radius)
+      assert.ok(((shift + from.radius - target.radius) * 1000) / (end - start) < 3.5)
+    }
     for (const { x, z } of [...plan.sites, ...supplies.slice(0, 12)]) {
       const at = battleArrival(plan, x, z)
       const out = (ms) => {
@@ -63,12 +73,97 @@ test('分段伤害、八弹丸边缘命中、开镜与后坐恢复使用武器�
   }
   assert.ok(impact('rifle', 10, 0, 1.6) > impact('rifle', 10, 0, 1.2))
   assert.ok(impact('smg', 10, 0, 0.45) < impact('smg', 10, 0, 1.1))
-  assert.deepEqual(hitEstimate('rifle', 10, 50), { damage: 23, shots: 7, ms: 1230 })
+  assert.equal(impact('sniper', 80, 0, 1.6), 91)
+  assert.deepEqual(hitEstimate('rifle', 10), { damage: 23, shots: 7, ms: 1230 })
+  assert.deepEqual(hitEstimate('rifle', 10, 50), { damage: 23, shots: 9, ms: 1640 })
+  // Armour gives every gun at least one extra centre-mass hit at close range.
+  for (const [kind, bare, armored] of [
+    ['smg', 9, 12],
+    ['rifle', 7, 9],
+    ['pump', 2, 3],
+    ['dmr', 4, 5],
+    ['sniper', 3, 4],
+  ]) {
+    assert.equal(hitEstimate(kind, 4).shots, bare)
+    assert.equal(hitEstimate(kind, 4, 50).shots, armored)
+    assert.ok(hitEstimate(kind, 4).ms >= 820)
+  }
   assert.equal(hitEstimate('sniper', 121), null)
   assert.equal(hitEstimate('pump', 21, 50).ms, undefined)
   assert.equal(hitEstimate('pump', 14, 0).damage, impact('pump', 14, 0, 1.21))
   const edge = impact('pump', 8, 0.06, 1)
   assert.ok(edge > 0 && edge < damageAt('pump', 8))
+})
+
+test('持枪斜跑不叠速，开镜降速，探身转头后仍回到原地，撞墙后不会传送', () => {
+  for (const hz of [20, 60, 120]) {
+    const control = battleFootwork()
+    let x = 0,
+      z = 0,
+      v = 0,
+      fuel = 1
+    function move(keys, frames, yaw = 0, wall = Infinity) {
+      for (let i = 0; i < frames; i++) {
+        ;({ v, fuel } = control.advance(keys, x, z, yaw, v, fuel, false, 1 / hz))
+        x = Math.min(wall, x + (Math.sin(yaw) * v + Math.cos(yaw) * control.side) / hz)
+        z += (Math.cos(yaw) * v - Math.sin(yaw) * control.side) / hz
+      }
+    }
+    move({ KeyQ: true }, hz / 2)
+    assert.ok(Math.abs(x - 0.84) < 1e-6)
+    move({}, hz / 2, 1.3)
+    assert.ok(Math.hypot(x, z) < 0.001)
+    move({ KeyQ: true, KeyZ: true }, hz / 2, 0, 0.28)
+    assert.equal(x, 0.28)
+    move({}, hz / 2)
+    assert.ok(Math.hypot(x, z) < 0.001)
+    move({ KeyE: true }, hz / 2)
+    move({ KeyD: true }, hz / 2)
+    move({}, hz / 2)
+    assert.ok(x < -2.5)
+    move({ KeyW: true, KeyA: true }, hz)
+    assert.ok(Math.hypot(v, control.side) <= 5)
+    move({ KeyZ: true, KeyW: true, KeyA: true, ShiftLeft: true }, hz)
+    assert.ok(Math.hypot(v, control.side) <= 3.1)
+    assert.equal(fuel, 1)
+    move({ KeyD: true, ShiftLeft: true }, hz)
+    assert.equal(control.side, -6.4)
+    assert.ok(fuel < 0.86)
+    control.reset()
+    assert.equal(control.side, 0)
+  }
+  assert.ok(turnRate(3, 100) < turnRate(1, 100))
+  assert.equal(turnRate(2, 120, true), turnRate(1, 60, true))
+  for (const fov of [60, 72, 88]) {
+    const scoped = aimedFov(guns.sniper, fov)
+    assert.ok(Math.abs(Math.tan((fov * Math.PI) / 360) / Math.tan((scoped * Math.PI) / 360) - 3) < 1e-6)
+  }
+})
+
+test('换肩后右键开镜保留原来对准的点，侧向速度不受朝向或刷新率影响', () => {
+  const shooter = { x: 0, y: 0, z: 0 }
+  for (const side of [-1, 1])
+    for (const d of [2, 8, 36, 90]) {
+      const body = { x: 0.35, y: 0, z: d }
+      const cam = new PerspectiveCamera(d < 10 ? 88 : 60, 1.6, 0.08, 490)
+      cam.position.set(side * 0.96, 2.2, -3.1)
+      cam.lookAt(0, 1.5, 16)
+      cam.updateMatrixWorld()
+      const cursor = new Vector3(body.x, 1.23, d).project(cam)
+      const [yaw, pitch] = scopeAngles(cam, cursor, shooter, [body], 0, 0)
+      assert.ok(Math.abs(Math.tan(yaw) * d - body.x) < 0.0001)
+      assert.ok(Math.abs(1.5 + Math.tan(pitch) * Math.hypot(body.x, d) - 1.23) < 0.0001)
+      const [center] = scopeAngles(cam, { x: 0, y: 0 }, shooter, [], 0.42, 0)
+      assert.equal(center, 0.42)
+    }
+  for (const yaw of [0, 0.9, Math.PI])
+    for (const dt of [1 / 120, 0.05, 0.25]) {
+      const vx = 4.65 * Math.cos(yaw) + 2 * Math.sin(yaw)
+      const vz = -4.65 * Math.sin(yaw) + 2 * Math.cos(yaw)
+      assert.ok(Math.abs(sideSpeed(vx * dt, vz * dt, yaw, dt) - 4.65) < 1e-6)
+    }
+  assert.equal(sideSpeed(40, 0, 0, 0.1), 0)
+  assert.equal(sideSpeed(0, 0, 0, 0), 0)
 })
 
 const round = 1000000
@@ -105,7 +200,7 @@ async function match(t) {
     const data = await send(i, time, {
       op: 'sync',
       pose: point ? [point.x, point.z, 0, 0, 0, point.level ?? 0] : pose,
-      fight: { hp: 100, aim: [0, 0], punch: fire },
+      fight: { hp: 150, aim: [0, 0], punch: fire },
       match: { round, ...cmd },
     })
     return { ...data.match, me: data.players.find((p) => p.id === data.self) }
@@ -234,28 +329,64 @@ test('按房间时钟走完六圈，圈外受伤，回圈中止计时，最后�
   const center = plan.circles.at(-1).target
   const outside = { x: center.x < 0 ? 420 : -550, z: center.z }
   for (const i of [0, 1, 2]) await sync(i, 1, { land: 0, jump: true })
-  for (let ms = 8000; ms <= 238000; ms += 10000) {
+  const end = plan.circles.at(-1).end
+  for (let ms = 8000; ms < end - 10000; ms += 10000) {
     for (const i of [0, 1, 2]) {
       const m = await sync(i, ms, {}, center)
       const expected = battleZone(plan, ms)
       assert.deepEqual(
         [m.radius, m.x, m.z, m.stage, m.health],
-        [expected.radius, expected.x, expected.z, expected.stage, 100],
+        [expected.radius, expected.x, expected.z, expected.stage, 150],
       )
     }
   }
-  await sync(1, 239000, {}, outside)
-  assert.equal((await sync(1, 242000, {}, outside)).health, 90)
-  assert.equal((await sync(1, 243000, {}, center)).exposure, 0)
-  const closed = await sync(0, 247000, {}, center)
-  assert.equal(closed.phase, 'closed')
-  for (const i of [0, 1, 2]) await sync(i, 247001, {}, center)
-  for (const i of [0, 1, 2]) await sync(i, 258000, {}, center)
-  const end = await sync(0, 258500, { out: true }, center)
-  assert.equal(end.me.ghost, true)
-  assert.equal((await sync(2, 274001, {}, center)).health, 10)
-  await sync(1, 274002, {}, center)
-  const result = await sync(2, 274003, {}, center)
+  await sync(1, end - 9000, {}, outside)
+  assert.equal((await sync(1, end - 4001, {}, outside)).health, 150)
+  assert.equal((await sync(1, end - 4000, {}, outside)).health, 138)
+  assert.equal((await sync(1, end - 3000, {}, center)).exposure, 0)
+  for (const i of [0, 1, 2]) assert.equal((await sync(i, end, {}, center)).phase, 'closed')
+  assert.equal((await sync(0, end + 100, { out: true }, center)).me.ghost, true)
+  for (const ms of [15000, 30000]) for (const i of [1, 2]) await sync(i, end + ms, {}, center)
+  assert.equal((await sync(2, end + 45000, {}, center)).health, 15)
+  assert.equal((await sync(1, end + 45000, {}, center)).health, 3)
+  await sync(1, end + 50000, {}, center)
+  const result = await sync(2, end + 50001, {}, center)
   assert.equal(result.winner, result.me.id)
   assert.equal(result.round, 0)
+})
+
+test('慢同步跨圈按每次扣血的实际时刻结算，包括恰好跨阶段和不足一跳的余量', async (t) => {
+  assert.equal(zonePeriod, 5000)
+  const sync = await match(t)
+  const plan = routeForBattle(round)
+  const center = plan.circles.at(-1).target
+  const far = { x: center.x < 0 ? 500 : -550, z: center.z }
+  for (const i of [0, 1, 2]) await sync(i, 1, { land: 0, jump: true })
+  let time = 8000,
+    hp = 150
+  for (const [at, before, after] of [
+    [270000, 6, 9],
+    [400000, 9, 12],
+    [480000, 12, 15],
+  ]) {
+    assert.equal(zoneDamage(true, at - 1), before)
+    assert.equal(zoneDamage(true, at), after)
+    while (time < at - 10000) {
+      for (const i of [0, 1, 2]) await sync(i, time, {}, center)
+      time += 10000
+    }
+    await sync(0, at - 10000, {}, far)
+    // Three scheduled ticks at -5, 0 and +5 seconds. The server must not
+    // retroactively charge the latest damage to the earlier tick.
+    for (const i of [1, 2]) await sync(i, at, {}, center)
+    const latest = await sync(0, at + 5123, {}, far)
+    hp -= before + 2 * after
+    assert.deepEqual([latest.health, latest.exposure], [hp, 123])
+    assert.equal((await sync(0, at + 5124, {}, far)).health, hp)
+    time = at + 6000
+  }
+  assert.equal(zoneDamage(false, 374999), 6)
+  assert.equal(zoneDamage(false, 375000), 9)
+  assert.equal(zoneDamage(false, 600000), 12)
+  assert.equal(zoneDamage(false, 650000), 15)
 })

@@ -9,6 +9,59 @@ body:has(#shade:not([hidden]), #party[open], #roomPause:not([hidden]))
 #lootMap {
   margin-top: 18px;
 }
+#battleView {
+  background: #082a33aa;
+  border: 1px solid #aef6ec30;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 12px 0;
+  color: #d8fbf4;
+  font-size: 13px;
+}
+#battleView summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+#viewSummary {
+  float: right;
+  color: #ffda8a;
+}
+#battleView label {
+  display: grid;
+  grid-template-columns: 4.5em minmax(48px, 1fr) 3.3em;
+  gap: 5px;
+  align-items: center;
+  margin-top: 9px;
+}
+#battleView input {
+  width: 100%;
+  margin: 0;
+  accent-color: #81ebd7;
+  cursor: pointer;
+}
+#battleView output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#aside #battleView p {
+  margin: 10px 0;
+  font-size: 12px;
+  color: #c4ddd8;
+}
+#battleView button {
+  font-size: 12px;
+  padding: 6px 10px;
+}
+.inBattle #mobile #shoulderSwap {
+  touch-action: none;
+  background: #123b49da;
+  left: calc(16px + var(--step));
+  bottom: calc(var(--bottom) + var(--step));
+  font-size: 14px;
+}
+.inBattle #mobile #shoulderSwap[hidden] {
+  display: none;
+}
 /* Keep combat controls clear of the room modal, map and spectator banner. */
 body:has(#shade:not([hidden]), #party[open], #roomPause:not([hidden]))
   :is(#reloadGun, #flightCard, #battleBearing, #battleCompass, #battleSignal, #damageArc),

@@ -7,7 +7,8 @@ import { nightGame } from './night.js'
 import { drops } from './drops.js'
 import { equipment } from './equipment.js'
 import { absorb } from './ordnance.js'
-import { names, zonePeriod, zoneDamage } from './supplies.js'
+import { names } from './supplies.js'
+import { zoneDamage, zonePeriod } from './battleRules.js'
 import { $, T, scene } from './engine.js'
 
 export function survival({
@@ -507,6 +508,7 @@ export function survival({
       hud.hidden = false
       hud.disabled = !ghost
       hud.style.background = danger && !ghost ? '#912e35ed' : '#073e43ed'
+      const untilHit = Math.max(0, zonePeriod - m.exposure)
       const timer = closed
         ? '决赛圈已关闭'
         : '第' +
@@ -529,7 +531,12 @@ export function survival({
               : nextRadius > 0 && nextDistance > nextRadius
                 ? '需转移'
                 : '安全') +
-          (danger ? ' · ' + Math.ceil((zonePeriod - m.exposure) / 1000) + 's 后扣 ' + zoneDamage : '') +
+          (danger
+            ? ' · ' +
+              Math.ceil(untilHit / 1000) +
+              's 后扣 ' +
+              zoneDamage(m.tactical, m.elapsed + untilHit)
+            : '') +
           (m.carFuel ? ' · GT 油 ' + Math.ceil(m.carFuel / 1000) + 's' : '') +
           (m.bikeFuel ? ' · 电量 ' + Math.ceil(m.bikeFuel / 1000) + 's' : '')
       if (ghost) hud.textContent = line

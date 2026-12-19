@@ -15,15 +15,36 @@ export const autoExit = 14000
 export const glideMs = 6400
 export const cargoTime = 57000
 export const cargoFall = 12000
+// Start and end in seconds, target radius in metres, fraction of centre travel.
+// A 5 m/s walker can outrun even the fast side of the most off-centre ring.
 const stages = [
-  // time to start, time to finish, target radius, fraction of travel to the final centre
-  [46, 82, 222, 0.37],
-  [100, 132, 122, 0.69],
-  [149, 173, 65, 0.88],
-  [185, 205, 29, 0.97],
-  [215, 230, 10, 1],
-  [237, 247, 0, 1],
+  [90, 170, 222, 0.37],
+  [210, 270, 122, 0.69],
+  [300, 340, 65, 0.88],
+  [365, 400, 29, 0.97],
+  [420, 445, 10, 1],
+  [460, 480, 0, 1],
 ]
+export const classicStages = [
+  [120, 240, 700],
+  [285, 375, 400],
+  [405, 465, 200],
+  [495, 540, 80],
+  [565, 600, 25],
+  [620, 650, 0],
+]
+
+// Each pair of rings increases damage. The final rate applies only after
+// closure. Both the HUD and the room charge the rate at the actual tick.
+export const zonePeriod = 5000
+export const zoneRates = [6, 9, 12, 15].map((damage, i) => ({
+  damage,
+  tactical: i ? stages[i * 2 - 1][1] * 1000 : 0,
+  classic: i ? classicStages[i * 2 - 1][1] * 1000 : 0,
+}))
+export function zoneDamage(tactical, elapsed) {
+  return zoneRates.findLast((rate) => elapsed >= (tactical ? rate.tactical : rate.classic)).damage
+}
 const blend = (a, b, t) => a + (b - a) * t
 export function interpolate(a, b, t) {
   return { x: blend(a.x, b.x, t), z: blend(a.z, b.z, t) }

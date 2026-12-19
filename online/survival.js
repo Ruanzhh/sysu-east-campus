@@ -1,20 +1,19 @@
-import { guns, gun } from '../src/arsenal.js'
-import { autoExit, glideMs, cargoTime, routeForBattle, battleArrival } from '../src/battleRules.js'
+import { guns, gun, battleHealth, roundHealth } from '../src/arsenal.js'
+import {
+  autoExit,
+  glideMs,
+  cargoTime,
+  routeForBattle,
+  battleArrival,
+  classicStages,
+  zonePeriod,
+  zoneRates,
+} from '../src/battleRules.js'
 import { newShift, difficultyIndex } from '../src/shift/rules.js'
 import { nightMove } from './night.js'
 import { combatTick, launch } from './equipment.js'
 import { deadline } from '../src/nightRules.js'
-import {
-  tank,
-  speedLimit,
-  capacity,
-  dropSlots,
-  supplies,
-  kindAt,
-  zonePeriod,
-  zoneDamage,
-  heal,
-} from '../src/supplies.js'
+import { tank, speedLimit, capacity, dropSlots, supplies, kindAt, heal } from '../src/supplies.js'
 // All case expressions use static weapon definitions. Never interpolate a packet.
 export function weaponSQL(prop, fallback = 0, field = 'gear') {
   return (
@@ -30,6 +29,21 @@ export function weaponSQL(prop, fallback = 0, field = 'gear') {
 }
 const magSize = weaponSQL('mag')
 const reloadMs = weaponSQL('reload')
+// Charge every completed interval, including packets delayed across a phase
+// change. Each rate increase affects only ticks at or after its boundary.
+// All operands are integer milliseconds on the same pause-adjusted clock.
+const ticks = `cast((clock-exposure)/${zonePeriod} AS INTEGER)`
+const lastTick = `(elapsed-(clock-exposure)%${zonePeriod})`
+const burn = zoneRates
+  .map(({ damage, tactical, classic }, i) => {
+    if (!i) return `${damage}*${ticks}`
+    const boundary = `(CASE WHEN air THEN ${tactical} ELSE ${classic} END)`
+    const count = `min(${ticks},max(0,cast((${lastTick}+${zonePeriod}-${boundary})/${zonePeriod} AS INTEGER)))`
+    return `${damage - zoneRates[i - 1].damage}*${count}`
+  })
+  .join('+')
+const zoneLoss = `CASE WHEN outside AND exposure>0 AND clock-exposure>=${zonePeriod} THEN ${burn} ELSE 0 END`
+
 // Run these statements inside the room batch, before replacing the previous pose.
 export function survival(batch, sql, id, member, msg, now, expiry) {
   const { sequence, pose, match } = msg
@@ -83,7 +97,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
       sql(
         `UPDATE players SET entered=?,pose=${shift ? "json_set(pose,'$[4]',0,'$[3]',0,'$[5]',0)" : night ? "json_set(pose,'$[4]',0,'$[3]',0)" : 'pose'},spawn=json_extract(?, '$['||seat||']'),
      reserve=0,spare_reserve=0,reload_until=0,drop_at=?,strike_at=0,
-     eliminated=0,exposure=0,ready=0,health=100,wounds=0,kits=?,smoke=?,frag=?,armor=0,throw_seq=0,throw_at=0,blast_ms=0,
+     eliminated=0,exposure=0,ready=0,health=${roundHealth(night)},wounds=0,kits=?,smoke=?,frag=?,armor=0,throw_seq=0,throw_at=0,blast_ms=0,
      scooter=0,car_fuel=0,ram_at=0,gear='hand',ammo=0,spare='hand',spare_ammo=0,weapon_slot=1,fight=NULL,strike_pose=NULL,trip=NULL
      WHERE room=? AND ready BETWEEN ? AND ? AND updated>? AND EXISTS
      (SELECT 1 FROM rooms WHERE id=? AND owner=? AND started=?)`,
@@ -192,17 +206,16 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
           now,
         ),
       )
-      const ticks = `CASE WHEN exposure>0 AND outside THEN max(0,cast((clock-exposure)/${zonePeriod} AS INTEGER)) ELSE 0 END`
       const tick = combatTick(pose, match, now, id, member)
       batch.push(
         sql(
           `UPDATE players SET pose=CASE WHEN ${pose[4] === 2 ? 'car_fuel>0' : pose[4] === 1 ? 'scooter>0' : '1'} THEN ? ELSE pose END,
-      health=max(0,health-max(0,max(0,?-wounds)+blast-armor)-${zoneDamage}*(${ticks})),
+      health=max(0,health-max(0,max(0,?-wounds)+blast-armor)-(${zoneLoss})),
       armor=max(0,armor-max(0,?-wounds)-blast),blast_ms=max(blast_ms,elapsed),
       ammo=CASE WHEN reload_until>0 AND reload_until<=elapsed THEN min(${magSize},ammo+reserve) ELSE ammo END,
       reserve=CASE WHEN reload_until>0 AND reload_until<=elapsed THEN max(0,ammo+reserve-${magSize}) ELSE reserve END,
       reload_until=CASE WHEN reload_until<=elapsed THEN 0 ELSE reload_until END,
-      wounds=max(wounds,?),exposure=CASE WHEN NOT outside THEN 0 WHEN exposure=0 THEN clock ELSE exposure+${zonePeriod}*(${ticks}) END,
+      wounds=max(wounds,?),exposure=CASE WHEN NOT outside THEN 0 WHEN exposure=0 THEN clock ELSE exposure+${zonePeriod}*max(0,${ticks}) END,
       eliminated=?
       FROM (SELECT *,elapsed>=CASE WHEN air THEN ? ELSE ? END AS outside FROM (${tick.query})) AS timer
       WHERE ${filter}`,
@@ -316,7 +329,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
           kits=kits+CASE WHEN kind='kit' THEN amount ELSE 0 END + ${cargo ? 1 : 0},
           smoke=smoke+CASE WHEN kind='smoke' THEN amount ELSE 0 END,
           frag=frag+CASE WHEN kind='frag' THEN amount ELSE 0 END,
-          armor=CASE WHEN kind='armor' THEN amount ELSE ${cargo ? 50 : 'armor'} END,
+          armor=CASE WHEN kind='armor' THEN amount ELSE ${cargo ? capacity.armor : 'armor'} END,
           reload_until=CASE WHEN ${weapon} THEN 0 ELSE reload_until END,
           spare_reserve=CASE WHEN ${fill} THEN reserve ELSE spare_reserve END,
           reserve=CASE WHEN ${weapon} THEN stock ELSE reserve END,
@@ -366,7 +379,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
       if (match.heal === true)
         batch.push(
           sql(
-            `UPDATE players SET kits=kits-1,health=min(100,health+?) WHERE ${filter} AND kits>0 AND health BETWEEN 1 AND 99`,
+            `UPDATE players SET kits=kits-1,health=min(${battleHealth},health+?) WHERE ${filter} AND kits>0 AND health>0 AND health<${battleHealth}`,
             heal,
             ...binding,
           ),
@@ -403,22 +416,13 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
   )
 }
 
-// Waiting time (s), contraction time (s), target radius (m).
-const phases = [
-  [75, 60, 700],
-  [45, 45, 400],
-  [30, 40, 200],
-  [25, 30, 80],
-  [20, 20, 25],
-  [15, 20, 0],
-]
 const initialRadius = 1160
-const stages = []
-for (const [wait, duration, target] of phases) {
-  const last = stages.at(-1)
-  const start = (last?.end ?? 0) + wait * 1000
-  stages.push({ start, end: start + duration * 1000, from: last?.target ?? initialRadius, target })
-}
+const stages = classicStages.map(([start, end, target], i) => ({
+  start: start * 1000,
+  end: end * 1000,
+  from: i ? classicStages[i - 1][2] : initialRadius,
+  target,
+}))
 
 // First millisecond outside. A player on a circle's edge remains safe
 // for the entire hold. The last closure also removes the centre point.

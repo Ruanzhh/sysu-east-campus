@@ -1,6 +1,7 @@
 import { gunSound } from './attackFx.js'
 import { T, $, scene, cam, clamp } from './engine.js'
 import { gun } from './arsenal.js'
+import { sideSpeed } from './battleControls.js'
 import { kindAt } from './supplies.js'
 import {
   autoExit,
@@ -64,6 +65,7 @@ export function battlefield({ ground, sample, toast, wake, refreshMap, land, aud
   let plane, crate, parachute, plume
   const canopies = new Map()
   const spots = $('landingSites')
+  const footsteps = new Map()
   let nextStep = 0
   let plan,
     state,
@@ -163,6 +165,7 @@ export function battlefield({ ground, sample, toast, wake, refreshMap, land, aud
     roster = []
     seenCargo = commit = airborne = false
     warning = nextStep = 0
+    footsteps.clear()
     document.body.classList.remove('inFlight')
     head.hidden = nav.hidden = card.hidden = note.hidden = arc.hidden = true
     $('cargoPin').hidden = $('clearPin').hidden = true
@@ -310,13 +313,26 @@ export function battlefield({ ground, sample, toast, wake, refreshMap, land, aud
     let nearest
     for (const u of roster) {
       if (u.id === me.id || !u.playing || u.flight || u.ghost || !u.pose || u.age > 1500) continue
-      const [px, pz, , speed, vehicle, level] = u.pose
-      if (Math.abs(speed) < 2.75) continue
+      const [px, pz, heading, forward, vehicle, level] = u.pose
+      let speed = Math.abs(forward)
+      if (!vehicle && gun(u.fight?.gear)) {
+        const last = footsteps.get(u.id)
+        const dt = last && state.elapsed - last.at
+        if (!last || dt >= 160) {
+          footsteps.set(u.id, { x: px, z: pz, at: state.elapsed })
+          if (last && dt <= 900) {
+            const across = sideSpeed(px - last.x, pz - last.z, heading, dt / 1000)
+            // Small timing variations should not reveal a quiet aimed peek.
+            if (Math.abs(across) > 3.3) speed = Math.hypot(speed, across)
+          }
+        }
+      } else footsteps.delete(u.id)
+      if (speed < 2.75) continue
       const d = Math.hypot(px - x, pz - z, (level || 0) - (me.pose?.[5] || 0))
-      const radius = vehicle ? 50 : Math.min(20, 6 + Math.abs(speed) * 1.35)
+      const radius = vehicle ? 50 : Math.min(20, 6 + speed * 1.35)
       const volume = 1 - d / radius
       if (volume <= 0 || volume <= (nearest?.volume ?? 0)) continue
-      nearest = { volume, h: bearing(px - x, pz - z), vehicle, rate: Math.abs(speed) }
+      nearest = { volume, h: bearing(px - x, pz - z), vehicle, rate: speed }
     }
     if (!nearest) return
     const { volume, h, vehicle, rate } = nearest

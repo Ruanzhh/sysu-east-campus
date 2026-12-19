@@ -106,16 +106,16 @@ if (!process.env.CAMPUS_URL)
       assert.ok(event.hit.age >= 0 && event.hit.age <= 240)
       delete a.receive
       delete b.receive
-      const hp = await waitPacket(guest, (r) => r.match?.health === 35)
+      const hp = await waitPacket(guest, (r) => r.match?.health === 85)
       assert.equal(hp.match.wounds, 65)
-      console.log('开镜实射，独立推送命中与回执，准星显示确认，生命值 100 → 35')
+      console.log('开镜实射，独立推送命中与回执，准星显示确认，生命值 150 → 85')
       await guest.waitForTimeout(1100)
       replay()
       confirm()
       for (let i = 0; i < 2; i++) {
         const r = await waitPacket(guest, (r) => r.match?.round)
         assert.equal(r.match.wounds, 65)
-        assert.equal(r.match.health, 35)
+        assert.equal(r.match.health, 85)
       }
       assert.equal(await host.locator('#hitMark').evaluate((el) => el.getAnimations().length), 0)
       await host.keyboard.up('z')

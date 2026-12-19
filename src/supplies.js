@@ -194,9 +194,7 @@ export function kindAt(id, round, tactical = false) {
   }
   return kinds[slot]
 }
-export const zonePeriod = 3000,
-  zoneDamage = 10,
-  heal = 35
+export const heal = 45
 export const names = {
   hand: '徒手',
   ...Object.fromEntries(Object.entries(guns).map(([k, w]) => [k, w.name])),

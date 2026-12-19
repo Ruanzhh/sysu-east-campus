@@ -1,4 +1,4 @@
-import { gun, impact as bulletImpact } from './arsenal.js'
+import { gun, impact as bulletImpact, roundHealth } from './arsenal.js'
 import { isRanged, verticalHit } from './rangedAim.js'
 import { absorb } from './ordnance.js'
 import { closesGap, carContact } from './bodyContact.js'
@@ -631,14 +631,14 @@ export function createEncounters(
   }
   return {
     hero,
-    setSurvival(on) {
+    setSurvival(on, night = false) {
       hero.survival = on
       hero.form = 0
       hero.wounds = 0
       hero.armor = 0
       npcs = on ? [] : locals
       if (on) {
-        hero.hp = 100
+        hero.hp = hero.maxHp = roundHealth(night)
         for (const n of locals) n.p.visible = false
       }
     },

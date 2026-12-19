@@ -230,6 +230,17 @@ try {
         carBest: 112.78,
         sound: true,
       })
+      // View settings are opt-in, survive reload, and clamp out-of-range saved values.
+      assert.equal(await page.locator('#fightFov').inputValue(), '72')
+      await page.evaluate(() => {
+        const raw = JSON.parse(localStorage.getItem('east_routes_v3'))
+        raw.battleView = { fightFov: 78, lookGain: 190, aimGain: 70 }
+        localStorage.setItem('east_routes_v3', JSON.stringify(raw))
+      })
+      await page.reload()
+      assert.equal(await page.locator('#fightFov').inputValue(), '78')
+      assert.equal(await page.locator('#lookGain').inputValue(), '180')
+      assert.equal(await page.locator('#aimGain').inputValue(), '70')
       const link = pathToFileURL(file).href + '#view='
       await page.goto(link + encodeURIComponent('贝岗村大街西段'))
       await page.locator('#place').filter({ hasText: '施工绕行' }).waitFor({ timeout: 5000 })

@@ -242,30 +242,30 @@ function runScenarios() {
       !npcs.some((n) => n.p.visible) && !street.blocked(me, npcs[0].x, npcs[0].z),
       '比赛移除路人及碰撞',
     )
-    expect(street.receive(me, attack, 'glove') && hero.hp === 76, '拳套伤害')
+    expect(street.receive(me, attack, 'glove') && hero.hp === 126, '拳套伤害')
     hero.guard = 0
-    expect(street.receive(me, [me.x, me.z - 4, 0, 0, 0], 'spark') && hero.hp === 62, '流光球伤害')
+    expect(street.receive(me, [me.x, me.z - 4, 0, 0, 0], 'spark') && hero.hp === 112, '流光球伤害')
     mount(true, true)
     hero.guard = 0
-    expect(street.receive({ ...me, riding: true }, attack) && hero.hp === 50, '骑车仍会受击')
+    expect(street.receive({ ...me, riding: true }, attack) && hero.hp === 100, '骑车仍会受击')
     mount(false, true)
-    expect(hero.hp === 50, '换乘保留生命')
+    expect(hero.hp === 100, '换乘保留生命')
     hero.guard = 0
-    hero.hp = 100
+    hero.hp = hero.maxHp
     const attacker = [me.x, me.z - 4, 0, 0, 0]
     const beforeBurst = hero.wounds
-    for (const hp of [77, 54, 31])
+    for (const hp of [127, 104, 81])
       expect(street.receive(me, attacker, 'rifle', 0, [0, 0]) && hero.hp === hp, '步枪连射独立判伤')
     expect(
-      !street.receive(me, attacker, 'smg', 0, [0, 0], { ...me, guarded: true }) && hero.hp === 31,
+      !street.receive(me, attacker, 'smg', 0, [0, 0], { ...me, guarded: true }) && hero.hp === 81,
       '闪避能挡住连射',
     )
     expect(
-      !street.receive(me, attacker, 'dmr', 0, [0, 0], { ...me, y: me.y + 4 }) && hero.hp === 31,
+      !street.receive(me, attacker, 'dmr', 0, [0, 0], { ...me, y: me.y + 4 }) && hero.hp === 81,
       '不能穿楼层射击',
     )
     hero.wounds = beforeBurst
-    hero.hp = 100
+    hero.hp = hero.maxHp
     expect(!street.receive(me, [me.x, me.z - 121, 0, 0, 0], 'sniper'), '狙击枪射程上限')
     expect(!street.receive(me, [me.x, me.z - 4, 1, 0, 0], 'sniper'), '狙击枪偏离目标')
     const origin = { x: me.x, y: me.y, z: me.z - 4 }
@@ -278,7 +278,7 @@ function runScenarios() {
     const shooter = [me.x, me.z - 4, 1, 0, 0]
     expect(!street.receive(me, shooter, 'sniper', 0, [0, 0.9]), '高过头顶的子弹不能命中')
     expect(
-      street.receive(me, shooter, 'sniper', 0, aimShot) && hero.hp === 35,
+      street.receive(me, shooter, 'sniper', 0, aimShot) && hero.hp === 85,
       '准星偏离人物朝向仍按鼠标指向命中',
     )
     // At 8 m/s the target has crossed more than two metres by the time the
@@ -290,7 +290,7 @@ function runScenarios() {
       trail.record(1000 + ms, { ...me, x: me.x + 0.008 * ms }, false)
     const then = trail.pose(1000 + delay, delay)
     hero.guard = 0
-    hero.hp = 100
+    hero.hp = hero.maxHp
     const wounds = hero.wounds
     expect(!street.receive(moved, shooter, 'sniper', 0, aimShot), '横移后准星已偏离')
     expect(!street.receive(me, shooter, 'sniper', 0, aimShot, moved), '回溯脱靶不能重判当前位置')
@@ -304,7 +304,7 @@ function runScenarios() {
     )
     expect(
       street.receive(moved, shooter, 'sniper', 0, aimShot, then) &&
-        hero.hp === 35 &&
+        hero.hp === 85 &&
         hero.wounds === wounds + 65 &&
         moved.x === me.x + 0.008 * delay,
       '回溯命中且不挪动角色',
