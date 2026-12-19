@@ -985,6 +985,14 @@ function moveJump(dt, dx, dz, me) {
     landedAt = t
   }
 }
+function carefulWalking() {
+  return (
+    !riding &&
+    isEntry(x, z) &&
+    !(onBridge(x, z) && bridgeHeight(x, z) > 5.07) &&
+    !(indoorY && inRoom(x, z, indoorY))
+  )
+}
 function drive(dt) {
   const unlimited = team?.match.night && team.match.horror.evacuating
   if (unlimited) fuel = 1
@@ -1006,11 +1014,7 @@ function drive(dt) {
     yaw += steer * 1.95 * dt
     return steer
   }
-  const careful =
-    !riding &&
-    isEntry(x, z) &&
-    !(onBridge(x, z) && bridgeHeight(x, z) > 5.07) &&
-    !(indoorY && inRoom(x, z, indoorY))
+  const careful = carefulWalking()
   const wantsBoost =
     forward && !braking && !careful && (keys.ShiftLeft || keys.ShiftRight || keys.TouchBoost)
   const boost = wantsBoost && fuel > 0.01
@@ -2976,6 +2980,7 @@ if (__ROOMS__) {
       race < 0,
     nightScene: {
       shift,
+      carefulWalking,
       superfish,
       releaseVehicle() {
         if (gt.flight?.air || jump?.drop) nightTeleport(0, -90, 0, 0, 0.115)

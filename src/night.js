@@ -14,6 +14,8 @@ import {
   clearLine,
   attackReady,
   pursuitSpeed,
+  escapeBatch,
+  escapeRadius,
   deadline,
   routeFor,
   inReach,
@@ -35,6 +37,7 @@ const whispers = [
 export function nightGame({
   release,
   invincible,
+  carefulWalking,
   npcs,
   blocks,
   playing,
@@ -272,7 +275,7 @@ export function nightGame({
         say('最终阶段 · 出口已开放，按住 Shift 无限冲刺。', 6)
         scene.fog.color.setHex(0x35131e)
         scene.background.copy(scene.fog.color)
-        next = Math.min(next, clock + 4)
+        next = clock
       }
     }
     if (!targets || targetsDone !== done) {
@@ -322,42 +325,65 @@ export function nightGame({
       } else say('快门响了。没有拍到任何东西。', 2)
     }
   }
+  function addMonster(kind, x, z, grace, copy) {
+    let actor = pool.find((a) => !wave.some((m) => m.actor === a))
+    if (!actor) {
+      const body = makePerson()
+      const mesh = body.p.children.find((o) => o.isSkinnedMesh)
+      actor = { rig: body, distort: apparition(body), original: mesh, normal: mesh.material }
+      pool.push(actor)
+    }
+    appearance(actor.rig, actor.original, actor.normal, copy, kind)
+    wave.push({
+      kind,
+      disguise: copy?.seat ?? null,
+      x,
+      z,
+      start: clock,
+      grace,
+      seen: 0,
+      windup: 0,
+      actor,
+    })
+    if (copy) {
+      label.textContent = copy.name
+      label.style.setProperty('--player', colors[copy.seat])
+    }
+  }
   function spawn(x, z, yaw, check = false) {
-    const kind = check ? 2 : done === 15 && last !== 3 ? 3 : (last + 1 + Math.floor(random() * 3)) % 4
+    const kind = check ? 2 : (last + 1 + Math.floor(random() * 3)) % 4
     last = kind
     const a = yaw + (kind === 0 ? Math.PI : random() - 0.5)
-    const copy = alive.find((p) => p.id !== me.id) || me
+    const copy = kind === 3 ? alive.find((p) => p.id !== me.id) || me : null
     const { size } = pursuit(done, check)
-    const evacuating = done === 15
-    const first = kind !== 3 && guide.discover(kind)
-    const grace = evacuating ? 3 : first ? 8 : 3
-    // One countermeasure per wave. Keep the opposite half of the road open.
-    wave = Array.from({ length: size }, (_, i) => {
-      if (!pool[i]) {
-        const body = makePerson()
-        const mesh = body.p.children.find((o) => o.isSkinnedMesh)
-        pool.push({ rig: body, distort: apparition(body), original: mesh, normal: mesh.material })
-      }
-      const actor = pool[i]
-      appearance(actor.rig, actor.original, actor.normal, kind === 3 && copy, kind)
+    const grace = kind !== 3 && guide.discover(kind) ? 8 : 3
+    for (let i = 0; i < size; i++) {
       const angle = a + (i - (size - 1) / 2) * 0.48
       const radius = (kind === 3 ? 23 : 16) + (i % 2) * 3
-      return {
-        kind,
-        disguise: kind === 3 ? copy.seat : null,
-        x: x + Math.sin(angle) * radius,
-        z: z + Math.cos(angle) * radius,
-        start: clock,
-        grace,
-        seen: 0,
-        windup: 0,
-        actor,
-      }
-    })
+      addMonster(kind, x + Math.sin(angle) * radius, z + Math.cos(angle) * radius, grace, copy)
+    }
     monster = wave[0]
-    label.textContent = copy.name
-    label.style.setProperty('--player', colors[copy.seat])
     sound.encounter(clock, kind)
+  }
+  function reinforce(x, z, h) {
+    // A flash or a hit clears the group briefly. Distance replacements never wait.
+    if (clock < next && wave.length === 0) return
+    for (let i = wave.length - 1; i >= 0; i--) {
+      const m = wave[i]
+      if (distance(m, x, z) <= escapeRadius) continue
+      m.actor.rig.p.visible = false
+      wave.splice(i, 1)
+      if (monster === m) monster = null
+    }
+    if (wave.length === pursuit(15).size) return
+    const batch = escapeBatch(wave, x, z, last, random, (a, b) => ground.collision(a, b, 0, 0, h))
+    for (const entry of batch) {
+      last = entry.kind
+      // Masks are already revealed in the final stampede.
+      guide.discover(last, false)
+      addMonster(last, entry.x, entry.z, 3, null)
+    }
+    monster ??= wave[0]
   }
   function haunt(dt, x, z, yaw, speed, ride, h) {
     // Each campus-wide inspection uses the room clock, even if players split up.
@@ -366,7 +392,8 @@ export function nightGame({
       sound.bell()
       bellFor = inspection
     }
-    if (countdown <= 0) {
+    if (done === 15) reinforce(x, z, h)
+    else if (countdown <= 0) {
       inspection = Math.floor(clock / 150) + 1
       if (done && done !== 15) {
         vanish()
@@ -391,9 +418,11 @@ export function nightGame({
       }
     }
     if (!monster) return
-    if (clock - monster.start > 26 || wave.every((m) => distance(m, x, z) > 95)) return vanish()
+    if (done !== 15 && (clock - monster.start > 26 || wave.every((m) => distance(m, x, z) > 95)))
+      return vanish()
+    const stairs = done === 15 && carefulWalking()
     for (const m of wave) {
-      pursue(m, dt, x, z, yaw, speed, ride, h)
+      pursue(m, dt, x, z, yaw, speed, ride, h, stairs)
       if (!monster) return
     }
     monster = wave.reduce((best, m) =>
@@ -409,7 +438,7 @@ export function nightGame({
       monster.disguise != null,
     )
   }
-  function pursue(m, dt, x, z, yaw, speed, ride, h) {
+  function pursue(m, dt, x, z, yaw, speed, ride, h, stairs) {
     const { rig, distort } = m.actor
     const d = distance(m, x, z),
       age = clock - m.start
@@ -443,14 +472,15 @@ export function nightGame({
             ),
       ][m.kind]
 
-    m.violation =
-      hidden || safe || age < m.grace || evacuating ? 0 : (m.violation ?? 0) + Math.min(dt, 0.1)
+    m.violating = !evacuating && !hidden && age >= m.grace && !safe
     m.rule = solo ? '模仿者 · 独处时步行拉开距离' : rules[m.kind]
     const velocity =
       d < 2.8 || (age < m.grace && (!hidden || evacuating))
         ? 0
-        : pursuitSpeed(m.kind, evacuating, safe, hidden, m.violation, solo)
-    const step = Math.min(Math.max(0, d - 2.8), velocity * dt) / Math.max(0.01, d)
+        : pursuitSpeed(m.kind, evacuating, safe, hidden, solo)
+    const step =
+      Math.min(Math.max(0, d - 2.8), (stairs ? Math.min(velocity, 2.1) : velocity) * dt) /
+      Math.max(0.01, d)
     m.walking = step > 0
     m.x += (x - m.x) * step
     m.z += (z - m.z) * step
@@ -501,7 +531,7 @@ export function nightGame({
     const near = !hidden && close && clearLine({ x, y: ground.floorAt(x, z, h) + 1.4, z }, chest, blocks)
     const warned = !hidden && (visible || (near && playing() && !guide.open && !desk.active))
     const danger =
-      near && age > m.grace && (evacuating || m.violation > 0.8 || m.kind === 1 || m.kind === 2 || solo)
+      near && age > m.grace && (evacuating || m.violating || m.kind === 1 || m.kind === 2 || solo)
     if (attackReady(m, warned, danger, dt)) {
       if (invincible()) {
         say('管理模式 · 已免疫扑击', 2)
@@ -614,7 +644,7 @@ export function nightGame({
                   '　保护 ' +
                   Math.ceil(8 - clock + monster.start) +
                   ' 秒'
-                : monster.warning + (monster.violation > 0.8 ? '违规加速 · ' : '') + monster.rule
+                : monster.warning + (monster.violating ? '违规加速 · ' : '') + monster.rule
             : clock < until
               ? notice
               : patient

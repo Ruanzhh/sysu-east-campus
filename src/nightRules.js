@@ -44,14 +44,13 @@ export function inReach(p, [x, z, , , ride, h = 0]) {
 }
 
 // Kinds follow the field guide: watcher, runner, inspector, impostor.
-export function pursuitSpeed(kind, evacuating, obeying, disguised, violation = 3, solo = false) {
+export function pursuitSpeed(kind, evacuating, obeying, disguised, solo = false) {
+  if (evacuating) return [5.2, 6.2, 5.5, 5.9][kind]
   if (disguised) return 5
-  if (evacuating) return [7.3, 8.25, 7.6, 7.9][kind]
   // Even a player on stairs (2.9 m/s) can gain ground while following the rules.
   const walk = kind === 1 || kind === 2 || (kind === 3 && solo) ? 2.1 : 0
   if (obeying) return walk
-  const ramp = Math.max(0, Math.min(1, (violation - 0.8) / 1.5))
-  return walk + ([9.1, 9.5, 9.3, 9.2][kind] - walk) * ramp
+  return [9.1, 9.5, 9.3, 9.2][kind]
 }
 
 // A clear close-range warning also counts when the attacker is behind the player.
@@ -101,7 +100,43 @@ export function pursuit(done, inspection = false) {
   return {
     second,
     size: inspection || !second ? 1 : count === 3 ? 5 : 3,
-    delay: count === 3 ? 9 : 22,
-    jitter: count === 3 ? 6 : 16,
+    delay: count === 3 ? 3 : 22,
+    jitter: count === 3 ? 1 : 16,
   }
+}
+
+export const escapeRadius = 40
+
+// Preserve a gap between bearings, but never reserve a fixed compass direction.
+export function escapeGap(angles) {
+  if (!angles.length) return 2 * Math.PI
+  const sorted = [...angles].sort((a, b) => a - b)
+  let gap = sorted[0] + 2 * Math.PI - sorted.at(-1)
+  for (let i = 1; i < sorted.length; i++) gap = Math.max(gap, sorted[i] - sorted[i - 1])
+  return gap
+}
+
+export function escapeBatch(active, x, z, last, random, blocked) {
+  const missing = pursuit(15).size - active.length
+  if (missing <= 0) return []
+  const nearby = active.slice()
+  const angles = active.map((m) => Math.atan2(m.x - x, m.z - z))
+  const start = (last + 1 + Math.floor(random() * 3)) % 4
+  const rotation = random() * Math.PI * 2
+  const batch = []
+  // Sweep five of six sectors first, then look for alternate clear ground.
+  for (let i = 0; i < 48 && batch.length < missing; i++) {
+    const angle = rotation + (i < 5 ? (i * Math.PI) / 3 : i * 2.399963) + (random() - 0.5) * 0.22
+    const radius = 12 + random() * 8
+    const a = x + Math.sin(angle) * radius,
+      b = z + Math.cos(angle) * radius
+    if (nearby.some((m) => Math.hypot(m.x - a, m.z - b) < 3)) continue
+    const bearing = Math.atan2(a - x, b - z)
+    if (escapeGap([...angles, bearing]) < Math.PI / 2 || blocked(a, b)) continue
+    const entry = { kind: (start + batch.length) % 4, x: a, z: b }
+    nearby.push(entry)
+    angles.push(bearing)
+    batch.push(entry)
+  }
+  return batch
 }

@@ -193,7 +193,6 @@ try {
     assert.equal(await a.locator('#fuel').evaluate((el) => el.style.width), '100%')
     await a.keyboard.up('w')
     await a.keyboard.up('Shift')
-    advance += 5000
     await a.locator('#matchHud').filter({ hasText: '5只追逐' }).waitFor()
     await a.keyboard.press('j')
     await a.locator('#adminOpen').click()

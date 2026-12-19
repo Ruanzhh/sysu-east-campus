@@ -1651,7 +1651,7 @@ test('三种宠物可切换、落地跟随和收起，头饰搭配可还原', ()
   assert.equal(scene.children.length, 0)
 })
 
-import { pursuit } from '../src/nightRules.js'
+import { pursuit, escapeBatch, escapeGap, escapeRadius } from '../src/nightRules.js'
 import { clubMove, clubView, emptyClub } from '../online/clubs.js'
 import { teamSize } from '../src/clubRules.js'
 test('异闻录按已完成的线索数进入群影阶段，查寝独立', () => {
@@ -2238,16 +2238,16 @@ for (const direct of [true, false])
 test('异闻录违规追击快于冲刺，守规时晚归者和查寝人仍会逼近', () => {
   for (let kind = 0; kind < 4; kind++) {
     assert.ok(pursuitSpeed(kind, false, false, false) > 8.5)
-    assert.ok(pursuitSpeed(kind, true, false, false) < 8.5)
+    assert.ok(pursuitSpeed(kind, true, false, false) <= 6.2)
     const slow = pursuitSpeed(kind, false, true, false)
     if (kind === 1 || kind === 2) assert.ok(slow > 0 && slow < 2.9)
     else assert.equal(slow, 0)
   }
   assert.equal(pursuitSpeed(3, false, false, true), 5)
-  assert.ok(pursuitSpeed(3, false, true, false, 0, true) < 2.9)
-  assert.equal(pursuitSpeed(1, false, false, false, 0.7), 2.1)
-  assert.ok(pursuitSpeed(1, false, false, false, 1.5) < 8.5)
-  assert.ok(pursuitSpeed(1, false, false, false, 2.4) > 8.5)
+  assert.ok(pursuitSpeed(3, false, true, false, true) < 2.9)
+  for (let kind = 0; kind < 4; kind++) {
+    assert.equal(pursuitSpeed(kind, true, false, false), pursuitSpeed(kind, true, true, false))
+  }
 })
 
 test('异闻录解除限制仅对本局管理员生效，关闭后正常扣血', async (t) => {
@@ -2449,4 +2449,30 @@ test('错层 · 六人分别领取补给，近讲标记按席位关闭和过期'
   now += 2000
   state = (await sync(owner)).match.night
   assert.ok(!Object.values(state.people).some((p) => p.voice > state.at || p.speech > state.at))
+})
+
+test('最终阶段从四周按距离补足五只，单只离开也立即补位', () => {
+  let seed = 73
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+  const sectors = new Set()
+  for (let i = 0; i < 120; i++) {
+    const spawn = (active, blocked = () => false) => escapeBatch(active, 0, 0, i % 4, random, blocked)
+    const first = spawn([])
+    assert.equal(first.length, 5)
+    assert.equal(new Set(first.map((m) => m.kind)).size, 4)
+    const angles = first.map((m) => Math.atan2(m.x, m.z))
+    assert.ok(escapeGap(angles) >= Math.PI / 2)
+    for (const a of angles) sectors.add(Math.floor(((a + Math.PI) * 4) / Math.PI))
+    assert.deepEqual(spawn(first), [])
+    first[0].z = escapeRadius + 1
+    const active = first.filter((m) => Math.hypot(m.x, m.z) <= escapeRadius)
+    const added = spawn(active)
+    assert.equal(added.length, 1)
+    assert.ok(Math.hypot(added[0].x, added[0].z) >= 12)
+    assert.deepEqual(
+      spawn([], () => true),
+      [],
+    )
+  }
+  assert.equal(sectors.size, 8)
 })
