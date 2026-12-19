@@ -45,6 +45,7 @@ await withFriends('Shift+u', async ({ host, guest, wait, photo }) => {
   await host.keyboard.press('v')
   await wait(guest, (r, d) => d.pose[4] === 0)
   await host.keyboard.press('v')
+  await host.locator('[data-ride="2"]').click()
   await wait(host, (d) => d.pose[11] === 2 && d.trip && d.trip !== trip)
   await host.keyboard.press('u')
   await host.locator('#bayGT').click()

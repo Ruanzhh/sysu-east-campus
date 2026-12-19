@@ -94,7 +94,16 @@ export function validPose(p) {
 
 export function movement(player, match) {
   const locked = player.driver || player.ghost || player.down || (player.playing && match.paused)
-  return { round: player.playing ? match.round : 0, pose: locked ? null : player.pose }
+  const adminTravel =
+    player.playing &&
+    match.night &&
+    player.name === 'administer' &&
+    (player.pose[4] || isDrop(player.pose))
+  return {
+    adminTravel: !!adminTravel,
+    round: player.playing ? match.round : 0,
+    pose: locked ? null : player.pose,
+  }
 }
 
 // Only the transform is replaceable. Seats, outfits, vehicle changes, combat
@@ -102,6 +111,7 @@ export function movement(player, match) {
 export function canMove(state, pose) {
   const base = state.pose
   if (!base || !validPose(pose) || !sameBody(base, pose)) return false
+  if (state.adminTravel && (base[4] || isDrop(base))) return true
   if (state.round && isDrop(pose)) return false
   if (state.round && pose[4]) {
     if (pose[11] || Math.abs(pose[3]) > speedLimit[pose[4] === 2 ? 'car' : 'bike']) return false

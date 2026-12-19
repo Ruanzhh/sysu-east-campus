@@ -207,11 +207,18 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
     const r = await sql('DELETE FROM rooms WHERE id=? AND owner=?', id, member).run()
     return r.meta.changes ? response({ ok: true }) : response({ error: 'denied' }, 403)
   }
+  const adminTravel =
+    nickname === 'administer' &&
+    msg.match?.night === true &&
+    msg.match.unrestricted === true &&
+    Number.isSafeInteger(msg.match.round) &&
+    msg.match.round > 0
   if (
     !validName(nickname) ||
     !validPose(pose) ||
-    (msg.match?.round && isDrop(pose)) ||
+    (msg.match?.round && !adminTravel && isDrop(pose)) ||
     (msg.match?.round &&
+      !adminTravel &&
       pose[4] &&
       (pose[11] || Math.abs(pose[3]) > speedLimit[pose[4] === 2 ? 'car' : 'bike'])) ||
     !Number.isSafeInteger(sequence) ||
@@ -351,12 +358,16 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
     batch.push(
       sql(
         `UPDATE players SET pose=${
-          pose[4]
-            ? `CASE WHEN EXISTS (
+          adminTravel && (pose[4] || isDrop(pose))
+            ? `CASE WHEN nickname='administer' AND eliminated=0 AND health>0 AND entered=? AND EXISTS
+            (SELECT 1 FROM rooms WHERE id=players.room AND started=players.entered AND finished=0
+            AND paused_at=0 AND json_extract(loot,'$.night')=1) THEN ? ELSE pose END`
+            : pose[4]
+              ? `CASE WHEN EXISTS (
           SELECT 1 FROM rooms WHERE id=players.room AND started=players.entered AND started>0
           AND finished=0 AND (json_extract(loot,'$.night')=1 OR ${pose[4] === 2 ? 'car_fuel' : 'scooter'}<=0)
         ) THEN pose ELSE ? END`
-            : '?'
+              : '?'
         },nickname=?,updated=?,sequence=?,reading=?,entities=?,fight=?,trip=${riding ? claimSeat : '?'},
         strike_pose=CASE WHEN ? IS NULL THEN NULL WHEN ${shot} THEN ${ranged ? "json_set(CASE WHEN gear IN ('sniper','spark') THEN ? ELSE ? END,'$.gear',gear)" : '?'} ELSE strike_pose END,
         ${
@@ -368,6 +379,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
         strike_at=CASE WHEN ${shot} THEN ? ELSE strike_at END
       WHERE room=? AND member=? AND sequence<? AND updated>?
         AND EXISTS (SELECT 1 FROM rooms WHERE id=? AND expires>?)`,
+        ...(adminTravel && (pose[4] || isDrop(pose)) ? [msg.match.round] : []),
         data,
         nickname,
         now,

@@ -3,18 +3,21 @@ import { deadline, routeFor, inReach } from '../src/nightRules.js'
 
 // The room's round-specific loot document also holds the shared case progress.
 // Claim bits and the escape count change in the same D1 batch as the player's pose.
-export function nightMove(batch, sql, id, match, pose, now, fresh, binding, wounds) {
+export function nightMove(batch, sql, id, match, pose, now, fresh, binding, wounds, unrestricted) {
   const live = fresh + ' AND entered=? AND eliminated=0 AND health>0'
   const clock =
     "started=? AND finished=0 AND paused_at=0 AND json_extract(loot,'$.night')=1 AND ?-started-paused_ms<?"
   const args = [match.round, now, deadline]
+  const immune = "nickname='administer' AND ?=1"
   batch.push(
     sql(
-      `UPDATE players SET health=max(0,health-max(0,?-wounds)),wounds=max(wounds,?),
- exposure=CASE WHEN health<=max(0,?-wounds) THEN ?-(SELECT paused_ms FROM rooms WHERE id=players.room) ELSE exposure END
+      `UPDATE players SET health=CASE WHEN ${immune} THEN health ELSE max(0,health-max(0,?-wounds)) END,wounds=max(wounds,?),
+ exposure=CASE WHEN ${immune} THEN exposure WHEN health<=max(0,?-wounds) THEN ?-(SELECT paused_ms FROM rooms WHERE id=players.room) ELSE exposure END
  WHERE ${live} AND EXISTS(SELECT 1 FROM rooms WHERE id=? AND ${clock})`,
+      Number(unrestricted),
       wounds,
       wounds,
+      Number(unrestricted),
       wounds,
       now,
       ...binding,
@@ -22,6 +25,25 @@ export function nightMove(batch, sql, id, match, pose, now, fresh, binding, woun
       ...args,
     ),
   )
+  const exit = match.skipToExit === true
+  if ((exit || match.skipFirst === true) && !match.out) {
+    // Keep an already solved third clue and leave exactly one investigation open.
+    batch.push(
+      sql(
+        `UPDATE rooms SET loot=json_set(loot,'$.done',
+      CASE WHEN ?=1 THEN 15 WHEN json_extract(loot,'$.done')=9 THEN 11 ELSE 7 END)
+      WHERE id=? AND ${clock} AND json_extract(loot,'$.done')<15
+      AND (?=1 OR json_extract(loot,'$.done') IN (0,1,3,5,9))
+      AND EXISTS(SELECT 1 FROM players WHERE ${live} AND nickname='administer')`,
+        Number(exit),
+        id,
+        ...args,
+        Number(exit),
+        ...binding,
+      ),
+    )
+    return
+  }
   if (Number.isInteger(match.rescue) && !pose[4]) {
     // Both sides must be in this round and on the same floor. A rescue costs the helper's kit.
     batch.push(

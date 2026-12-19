@@ -1,3 +1,4 @@
+import { pursuit } from './nightRules.js'
 import { $ } from './engine.js'
 import css from './nightGuide.css' with { type: 'text' }
 
@@ -10,7 +11,7 @@ export function nightGuide(rules, release, investigate) {
   root.hidden = true
   root.innerHTML = `<button id="fieldOpen" aria-label="查看生存手册"><b>生存手册　Tab</b><span id="caseList"></span></button>
  <button id="caseNote"><small>三饭 · 麻将桌上的纸条</small><strong>东校夜间生存守则</strong>
- 四点前离校。沿绿灯下楼，按 M 找到三处异象。<br>听见脚步就回头。查寝时，熄灯、站住。<br>如果遇见两个相同的人，举起相机。<br><s>这里没有其他人。</s>
+ 四点前离校。沿绿灯下楼，按 M 找到三处异象。<br>听见脚步就回头。查寝时，熄灯慢走。<br>如果遇见两个相同的人，举起相机。<br><s>这里没有其他人。</s>
  <b>R　调查麻将桌，拿起手电</b></button>
  <div id="exitNotice" hidden role="status"></div>
  <dialog id="fieldBook" aria-label="东校夜间生存手册">
@@ -22,7 +23,7 @@ export function nightGuide(rules, release, investigate) {
  <h3>异象图鉴</h3><div id="caseGhosts"></div>
  <p>红边表示即将遭到扑击。拉开距离或躲到墙后可以打断。不要相信每一条广播。</p>
  <h3>随身物品</h3><div id="caseGear"></div>
- <p>F 开关手电，关灯回充。C 拍照驱散当前异象，冷却 55 秒。完成任意两条线索后进入二阶段，三只同类追逐，撤离时增至五只。C 可驱散整群，冷却缩短至 32 秒。调查可补满电量并获得一枚护符，抵挡一次袭击，不能叠加。</p>
+ <p>F 开关手电，关灯回充。C 拍照驱散当前异象，冷却 55 秒。伪人会装成玩家走近，6 米内现形。独处时步行拉开距离，有队友时靠近队友。晚归者面前只能步行，查寝人出现还要熄灯。它们仍会靠近，别站在原地。违反守则时，它们跑得比你快。完成两条线索后，普通异象每波增至三只，仍需遵守相同守则，冲刺照常消耗体力。完成全部线索后，五只怪物现身 3 秒后开始强制追逐。撤离时按住 Shift 无限冲刺，受击仍扣生命。C 可驱散整群，撤离时冷却缩短至 32 秒。调查可补满电量并获得一枚护符，抵挡一次袭击，不能叠加。</p>
  <p>队友倒地后，靠近同层队友，20 秒内按 R 或 B 使用急救包。撤离过场后自行选择去向。观战时点击观战栏切换视角。</p>
  <p>WASD 移动 · Shift 加速 · 拖动环视 · J 房间</p>
  </dialog>`
@@ -30,14 +31,14 @@ export function nightGuide(rules, release, investigate) {
   const board = document.createElement('section')
   board.id = 'nightMap'
   board.innerHTML =
-    '<h3>本局调查清单</h3><div id="caseMap"></div><p>沿绿色箭头下楼。金色菱形是调查地点，绿色菱形是出口。按 R 开始挑战或撤离。距离为直线距离。</p>'
+    '<div id="adminDestinations" hidden></div><h3>本局调查清单</h3><div id="caseMap"></div><p>沿绿色箭头下楼。金色菱形是调查地点，绿色菱形是出口。按 R 开始挑战或撤离。距离为直线距离。</p>'
   $('aside').querySelector('.row').after(board)
   const book = $('fieldBook'),
     note = $('caseNote'),
     exit = $('exitNotice')
   const found = new Set()
   let outside = false,
-    announced = false,
+    announced = 0,
     until = 0,
     last = -1
   function toggle() {
@@ -57,16 +58,23 @@ export function nightGuide(rules, release, investigate) {
     if (done && !level && !user.ghost) outside = true
     note.hidden =
       !!done || user.ghost || user.down || Math.hypot(x - route[0].x, z - route[0].z) > 3.5 || level < 9
-    if (done === 15 && !announced) {
-      announced = true
-      until = clock + 6
+    const phase = done === 15 ? 2 : pursuit(done).second ? 1 : 0
+    if (phase > announced) {
+      announced = phase
+      until = clock + (phase === 2 ? 6 : 3.5)
       book.close()
     }
     exit.hidden = !announced || clock >= until || user.ghost || user.down
     if (!exit.hidden)
       write(
         'exitNotice',
-        '撤离通道已开放\n' + route[4].name + '　·　剩余 ' + time + '\n每人到达出口后按 R',
+        phase === 1
+          ? '第二阶段 · 群影苏醒\n它们变多了，守则仍然有效。\n还差最后一条线索。'
+          : '他们蜂拥而至，不要停止奔跑。\n撤离通道已开放 · ' +
+              route[4].name +
+              '　·　剩余 ' +
+              time +
+              '\nShift 无限冲刺 · 每人到达出口后按 R',
       )
     if (last === Math.floor(clock * 4)) return
     last = Math.floor(clock * 4)
@@ -98,7 +106,8 @@ export function nightGuide(rules, release, investigate) {
       note.hidden = false
       found.clear()
       last = -1
-      outside = announced = false
+      outside = false
+      announced = 0
       write('caseGhosts', '尚未遇到异象')
     },
     team(players) {

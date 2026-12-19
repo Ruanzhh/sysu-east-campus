@@ -1,4 +1,4 @@
-import { T, scene } from './engine.js'
+import { T, scene, cam } from './engine.js'
 
 // Keep all attachments on the apparition's skeleton, never on the shared student mesh.
 export function apparition(rig) {
@@ -59,11 +59,63 @@ export function apparition(rig) {
       0.006,
     ).rotation.z = i % 2 ? 0.65 : -0.65
   }
+  const faces = [face]
+  rig.masks = faces
+  for (let i = 1; i <= 3; i++) {
+    const mask = new T.Group()
+    faces.push(mask)
+    rig.head.add(mask)
+    shape(mask, black, 0, 0.12, 0, 0.24, 0.3, 0.23)
+  }
+  // A dislocated, vertical maw lined with uneven fangs.
+  const maw = faces[1]
+  shape(maw, blood, 0, -0.035, 0.19, 0.16, 0.32, 0.09)
+  shape(maw, black, 0, -0.035, 0.22, 0.14, 0.29, 0.09)
+  for (const side of [-1, 1]) {
+    shape(maw, ember, side * 0.1, 0.225, 0.213, 0.062, 0.009, 0.02)
+    for (let i = 0; i < 7; i++)
+      shape(
+        maw,
+        bone,
+        side * (0.096 - 0.004 * (i - 3) ** 2),
+        0.13 - i * 0.057,
+        0.294,
+        0.043,
+        0.012,
+        0.014,
+      ).rotation.z = side * 0.38
+  }
+  // Hooded inspector with one burning eye behind an iron cage.
+  const hood = faces[2]
+  shape(hood, black, 0, 0.05, 0, 0.34, 0.52, 0.27)
+  shape(hood, blood, 0, 0.14, 0.246, 0.23, 0.12, 0.05)
+  shape(hood, ember, 0, 0.14, 0.28, 0.108, 0.088, 0.04)
+  shape(hood, black, 0, 0.14, 0.32, 0.018, 0.08, 0.01)
+  for (let i = -3; i <= 3; i++)
+    shape(hood, bone, i * 0.062, -0.108, 0.268, 0.01, 0.16 + 0.025 * (3 - Math.abs(i)), 0.01)
+  // The impostor's grin stretches across both cheeks.
+  const grin = faces[3]
+  shape(grin, bone, 0, 0.116, 0.082, 0.218, 0.24, 0.157)
+  for (const side of [-1, 1]) shape(grin, black, side * 0.09, 0.17, 0.232, 0.06, 0.063, 0.024)
+  for (let i = -8; i <= 8; i++) {
+    const y = 0.0015 * i * i
+    shape(grin, blood, i * 0.023, y, 0.237, 0.027, 0.046, 0.02)
+    shape(grin, bone, i * 0.023, y, 0.26, 0.009, 0.03, 0.01)
+  }
+  const claws = []
   for (const { fore } of rig.sides) {
-    for (let i = -1; i <= 1; i++)
-      shape(fore, blood, i * 0.031, -0.438, 0.036, 0.011, 0.123, 0.014).rotation.z = i * 0.12
+    for (let i = -1; i <= 1; i++) {
+      const claw = shape(fore, blood, i * 0.031, -0.438, 0.036, 0.011, 0.123, 0.014)
+      claw.rotation.z = i * 0.12
+      claws.push(claw)
+    }
   }
   return (kind, time) => {
+    for (const [i, mask] of faces.entries()) mask.visible = i === kind
+    for (const claw of claws) claw.visible = kind >= 0
+    if (kind < 0) return
+    maw.scale.y = 1 + 0.14 * Math.sin(time * 11)
+    hood.rotation.y = 0.28 * Math.sin(time * 2)
     rig.head.rotation.z = [0.54, -0.28, 0.18, -0.48][kind] + 0.06 * Math.sin(time * 4)
     rig.head.rotation.x = 0.1
     for (const [i, { arm, fore }] of rig.sides.entries()) {
@@ -127,6 +179,54 @@ export function bloodTrail() {
     reset() {
       scene.remove(group)
       for (const s of group.children) s.visible = false
+    },
+  }
+}
+
+// Clone only the attacking mask, sharing its geometry and materials with the pooled actor.
+export function jumpScare() {
+  const root = new T.Group()
+  let age = 0,
+    tilt = 0,
+    attached = false
+  function clear() {
+    root.removeFromParent()
+    root.clear()
+    if (attached) cam.removeFromParent()
+    attached = false
+  }
+  return {
+    clear,
+    show(mask, kind) {
+      clear()
+      const face = mask.clone()
+      face.visible = true
+      face.position.y = kind === 1 ? 0 : -0.105
+      root.add(face)
+      age = 0
+      tilt = [0.48, -0.25, 0.12, -0.38][kind]
+      attached = !cam.parent
+      if (attached) scene.add(cam)
+      cam.add(root)
+      root.position.set(0, 0, -1.7)
+    },
+    frame(dt) {
+      if (!root.parent) return
+      age += dt
+      if (age >= 0.78) return clear()
+      const lunge = 1 - Math.pow(1 - Math.min(1, age / 0.16), 3)
+      const recoil = Math.max(0, (age - 0.49) / 0.29)
+      root.position.set(
+        0.013 * Math.sin(age * 74),
+        0.009 * Math.cos(age * 53),
+        -1.7 + 1.08 * lunge - 2 * recoil ** 2,
+      )
+      root.rotation.set(
+        0.05 * Math.cos(age * 39),
+        0.07 * Math.sin(age * 40),
+        tilt * (1 - 0.65 * lunge) + 0.04 * Math.sin(age * 72),
+      )
+      root.scale.setScalar(Math.min(1, cam.aspect * 1.5) * (1 - recoil ** 2))
     },
   }
 }

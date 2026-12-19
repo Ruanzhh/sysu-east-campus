@@ -136,14 +136,10 @@ try {
     await a.keyboard.press('f')
     await a.locator('#matchHud').filter({ hasText: '灯灭' }).waitFor()
     // Advance only the displayed room clock to exercise a personal apparition.
-    let exitOpen = false,
-      wave = false,
-      advance = 0
+    let advance = 0
     wire.receive = (json) => {
       if (json.match?.night) {
         json.match.elapsed += 46000 + advance
-        if (wave) json.match.night.done = 7
-        if (exitOpen) json.match.night.done = 15
       }
     }
     await a
@@ -159,15 +155,67 @@ try {
     await a.keyboard.press('Escape')
     await a.keyboard.press('c')
     await a.locator('#nightHint').filter({ hasText: '底片' }).waitFor()
-    wave = true
+    await a.keyboard.press('j')
+    assert.equal(await a.locator('#adminOpen').isVisible(), false)
+    await a.locator('#nickname').fill('administer')
+    await a.locator('#adminHint').filter({ hasText: '修改' }).waitFor()
+    await a.locator('#saveName').click()
+    await a.locator('#adminOpen').waitFor()
+    await a.locator('#party').evaluate((el) => {
+      el.scrollTop = el.scrollHeight
+    })
+    assert.ok(await a.locator('#adminOpen').evaluate((el) => el.getBoundingClientRect().top >= 0))
+    await a.locator('#adminOpen').click()
+    await a.locator('#skipFirst').click()
+    await a.locator('#backToGame').click()
     await a.locator('#matchHud').filter({ hasText: '二阶段' }).waitFor()
+    await a.locator('#exitNotice').filter({ hasText: '群影苏醒' }).waitFor()
+    assert.doesNotMatch(await a.locator('#matchHud').textContent(), /冲刺∞/)
+    await a.keyboard.down('Shift')
+    await a.keyboard.down('w')
+    await a.waitForFunction(() => parseFloat(document.querySelector('#fuel').style.width) < 98)
+    await a.keyboard.up('w')
+    await a.keyboard.up('Shift')
     advance = 9000
-    await a.locator('#matchHud').filter({ hasText: '3只追逐' }).waitFor()
-    await a.keyboard.press('c')
-    await a.locator('#nightHint').filter({ hasText: '底片' }).waitFor()
-    // Simulate the final shared clue to check the evacuation announcement.
-    exitOpen = true
+    await a.locator('#matchHud').filter({ hasText: '3只异象' }).waitFor()
+    assert.match(await a.locator('#matchHud').textContent(), /C \d+s/)
+    await a.keyboard.press('j')
+    await a.locator('#adminOpen').click()
+    assert.ok(await a.locator('#skipFirst').isDisabled())
+    await a.locator('#skipToExit').click()
+    await a.locator('#backToGame').click()
     await a.locator('#exitNotice').filter({ hasText: '撤离通道已开放' }).waitFor()
+    assert.match(await a.locator('#exitNotice').textContent(), /不要停止奔跑/)
+    await a.locator('#matchHud').filter({ hasText: '冲刺∞' }).waitFor()
+    await a.keyboard.down('Shift')
+    await a.keyboard.down('w')
+    await a.waitForTimeout(450)
+    assert.equal(await a.locator('#fuel').evaluate((el) => el.style.width), '100%')
+    await a.keyboard.up('w')
+    await a.keyboard.up('Shift')
+    advance += 5000
+    await a.locator('#matchHud').filter({ hasText: '5只追逐' }).waitFor()
+    await a.keyboard.press('j')
+    await a.locator('#adminOpen').click()
+    await a.locator('#adminFree').click()
+    await a.locator('#adminClose').click()
+    await a.locator('#backToGame').click()
+    await a.locator('#matchHud').filter({ hasText: '无敌' }).waitFor()
+    await a.keyboard.press('m')
+    await a.locator('#adminDestinations button').waitFor()
+    await a.locator('[data-venue="真草体育场"]').click()
+    await a.keyboard.press('v')
+    await a.locator('[data-ride="-1"]').click()
+    await a.waitForFunction(() => !document.body.classList.contains('walking'))
+    await a.keyboard.press('j')
+    await a.locator('#adminOpen').click()
+    await a.locator('#adminFree').click()
+    await a.locator('#adminClose').click()
+    await a.locator('#backToGame').click()
+    await a.waitForFunction(() => document.body.classList.contains('walking'))
+    await a.keyboard.press('v')
+    await a.locator('#toast').filter({ hasText: '仅限步行' }).waitFor()
+    log('管理者无敌、地图转移、载具及恢复限制通过')
     delete wire.receive
     await a.keyboard.press('p')
     await a.locator('#roomPause').waitFor()
@@ -284,6 +332,7 @@ try {
     }
     // Remount to reset health and invulnerability before opening the map.
     await a.keyboard.press('v')
+    await a.locator('[data-ride="-1"]').click()
     await packet((u) => !u.fight && u.pose[4] === 1)
     await a.keyboard.press('v')
     await packet((u) => u.fight?.hp === 3)
@@ -379,6 +428,7 @@ try {
     await guest('leave')
     await active(a, 1)
     await a.keyboard.press('v')
+    await a.locator('[data-ride="-1"]').click()
     await a.setViewportSize({ width: 1080, height: 720 })
     log('同房步行直接出拳、受击及车辆、地图保护通过')
   }
@@ -417,6 +467,12 @@ try {
   assert.ok(await b.locator('#party').evaluate((e) => e.scrollWidth <= e.clientWidth + 1))
   await photo(b, 'mobile')
   await b.locator('#backToGame').click()
+  // A joining client can spawn on foot. Establish the riding state before testing dismount.
+  if (await b.locator('body.walking').count()) {
+    await b.keyboard.press('v')
+    await b.locator('[data-ride="-1"]').click()
+  }
+  await waitPose(a, (p) => p[4] === 1)
   await b.keyboard.down('w')
   try {
     await waitPose(a, (p) => Math.hypot(p[0] - pos[0], p[1] - pos[1]) > 0.65)

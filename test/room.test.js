@@ -1103,7 +1103,7 @@ test('倒地后只允许同层近距离救援一次，保留已结算伤害', as
   )
 })
 
-import { clearLine, attackReady } from '../src/nightRules.js'
+import { clearLine, attackReady, pursuitSpeed } from '../src/nightRules.js'
 test('鬼怪需要先现身，扑击中断和掉帧都不能跳过预警', () => {
   const m = { seen: 0, windup: 0 }
   for (let i = 0; i < 200; i++) assert.equal(attackReady(m, false, true, 0.1), false)
@@ -1656,7 +1656,8 @@ test('异闻录按已完成的线索数进入群影阶段，查寝独立', () =>
   for (const mask of [0, 1, 3, 5, 9]) assert.equal(pursuit(mask).size, 1)
   for (const mask of [7, 11, 13]) {
     assert.equal(pursuit(mask).size, 3)
-    assert.ok(pursuit(mask).delay < pursuit(1).delay)
+    assert.equal(pursuit(mask).delay, pursuit(1).delay)
+    assert.equal(pursuit(mask).jitter, pursuit(1).jitter)
   }
   assert.equal(pursuit(15).size, 5)
   assert.equal(pursuit(15, true).size, 1)
@@ -2026,6 +2027,8 @@ test('中途入房可见房主 superfish 及异闻录追逐者', async (t) => {
   const ghosts = [
     [0, 100, 200, 300, 12],
     [2, -200, 400, 500, -30],
+    [3, 200, 0, 500, 20, 0], // still disguised as seat zero
+    [3, 220, 0, 520, 20], // revealed
   ]
   await sync(ghosts, { night: true, round })
   assert.deepEqual((await send(participant(room))).players[0].entities, ghosts)
@@ -2191,4 +2194,88 @@ test('飞车道具战 · 两圈对战只提交按键，远端道具统计与排�
   assert.equal(final.phase, 'result')
   assert.ok(final.drivers.some((d) => d.car.kit.hits > 0))
   assert.deepEqual(scores(final.drivers), scores(drivers))
+})
+
+for (const direct of [true, false])
+  test(
+    '异闻录仅允许在场的 administer 跳至撤离，全房同步 · ' + (direct ? '直接撤离' : '先进入二阶段'),
+    async (t) => {
+      const send = await service(t)
+      const a = participant()
+      a.room = (await send(a)).room
+      const b = participant(a.room)
+      await send(b)
+      let now = 1100
+      function sync(p, nickname, cmd) {
+        return send(
+          { ...p, nickname, op: 'sync', sequence: ++p.sequence, match: { night: true, ...cmd } },
+          200,
+          now++,
+        )
+      }
+      await sync(b, 'administer', { ready: true })
+      const {
+        match: { round },
+      } = await sync(a, 'dolts', { ready: true, start: true })
+      assert.ok(round)
+      const cmd = { round, skipFirst: true }
+      assert.equal((await sync(a, 'dolts', cmd)).match.night.done, 0)
+      const exit = { round, skipToExit: true }
+      assert.equal((await sync(a, 'dolts', exit)).match.night.done, 0)
+      if (!direct) {
+        assert.equal((await sync(b, 'administer', cmd)).match.night.done, 7)
+        assert.equal((await sync(a, 'dolts', { round })).match.night.done, 7)
+        assert.equal((await sync(b, 'administer', cmd)).match.night.done, 7)
+      }
+      assert.equal((await sync(b, 'administer', exit)).match.night.done, 15)
+      assert.equal((await sync(a, 'dolts', { round })).match.night.done, 15)
+      assert.equal((await sync(b, 'administer', cmd)).match.night.done, 15)
+    },
+  )
+
+test('异闻录违规追击快于冲刺，守规时晚归者和查寝人仍会逼近', () => {
+  for (let kind = 0; kind < 4; kind++) {
+    assert.ok(pursuitSpeed(kind, false, false, false) > 8.5)
+    assert.ok(pursuitSpeed(kind, true, false, false) < 8.5)
+    const slow = pursuitSpeed(kind, false, true, false)
+    if (kind === 1 || kind === 2) assert.ok(slow > 0 && slow < 2.9)
+    else assert.equal(slow, 0)
+  }
+  assert.equal(pursuitSpeed(3, false, false, true), 5)
+  assert.ok(pursuitSpeed(3, false, true, false, 0, true) < 2.9)
+  assert.equal(pursuitSpeed(1, false, false, false, 0.7), 2.1)
+  assert.ok(pursuitSpeed(1, false, false, false, 1.5) < 8.5)
+  assert.ok(pursuitSpeed(1, false, false, false, 2.4) > 8.5)
+})
+
+test('异闻录解除限制仅对本局管理员生效，关闭后正常扣血', async (t) => {
+  const send = await service(t)
+  const a = participant()
+  a.room = (await send(a)).room
+  const b = participant(a.room)
+  await send(b)
+  let now = 1100
+  function sync(p, nickname, cmd, pose = p.pose) {
+    return send(
+      { ...p, nickname, pose, op: 'sync', sequence: ++p.sequence, match: { night: true, ...cmd } },
+      200,
+      now++,
+    )
+  }
+  await sync(b, 'guest', { ready: true })
+  const {
+    match: { round },
+  } = await sync(a, 'administer', { ready: true, start: true })
+  const cmd = { round, unrestricted: true, wounds: 35 }
+  const bike = [10, 20, 0, 5, 1]
+  const guest = await sync(b, 'guest', cmd, bike)
+  assert.equal(guest.match.health, 65)
+  assert.equal(guest.players.find((p) => p.id === guest.self).pose[4], 0)
+  const admin = await sync(a, 'administer', cmd, bike)
+  assert.equal(admin.match.health, 100)
+  assert.deepEqual(admin.players.find((p) => p.id === admin.self).pose, bike)
+  const heli = [10, 20, 0, 20, 2, 0, 0, 0, 1, 0, 0, 5, 12, 1]
+  const flight = await sync(a, 'administer', cmd, heli)
+  assert.deepEqual(flight.players.find((p) => p.id === flight.self).pose, heli)
+  assert.equal((await sync(a, 'administer', { round, wounds: 70 }, [0, 0, 0, 0, 0])).match.health, 65)
 })

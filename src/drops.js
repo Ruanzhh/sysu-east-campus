@@ -165,7 +165,7 @@ export function drops({ bike, ground, sample, wake, toast, refreshMap }) {
           group.add(mesh)
           return { ...p, mesh, kind }
         })
-      } else if (m.carFuel && !state.carFuel) toast('获得稀有跑车 · V 驾驶 · Shift+V 骑电动车')
+      } else if (m.carFuel && !state.carFuel) toast('获得稀有跑车 · 按 V 使用或选择载具')
       else if (m.scooter && !state.scooter) toast('已获得小电驴 · V 换乘')
       else if (m.gear === 'hand' && state.ammo) toast('弹药耗尽，已切回徒手')
       else if (m.gear === 'sniper' && state.gear !== m.gear)

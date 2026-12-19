@@ -121,16 +121,31 @@ export function airspace(roadHeight, isEntry, collision, traffic) {
     }
     return p
   }
-  function parking(spot) {
-    if (!busy(spot.x, spot.z) || !probe(spot.x, spot.z)?.pad) return spot
-    // Only move a newly summoned aircraft when two friends share a pad.
-    for (let i = 0; i < 12; i++) {
-      const a = spot.h + (i * Math.PI) / 6
-      const x = spot.x + Math.cos(a) * 13,
-        z = spot.z - Math.sin(a) * 13
-      if (approach(x, z)?.pad && !probe(x, z).roof) return { x, z, h: spot.h }
+  // A summon can use a nearby clear pad even when landing at the player's
+  // exact position would hit an obstacle. Never cross a roof edge or wall.
+  function parking(spot, roof = 0) {
+    for (const radius of [0, 1.5, 3, 5, 7, 9, 12, 15, 18]) {
+      const samples = radius ? Math.max(12, Math.ceil(radius * 3)) : 1
+      for (let i = 0; i < samples; i++) {
+        const a = spot.h + (i * Math.PI * 2) / samples
+        const dx = Math.sin(a),
+          dz = Math.cos(a)
+        const x = spot.x + radius * dx,
+          z = spot.z + radius * dz
+        const pad = approach(x, z)
+        if (!pad?.pad || !!roof !== !!pad.roof || (roof && Math.abs(roof - pad.ground) > 0.01)) continue
+        let clear = true
+        for (let r = 0.5; r < radius; r += 0.5) {
+          const u = spot.x + r * dx,
+            w = spot.z + r * dz
+          if (roof ? !rooftop(u, w, roof) : collision(u, w, 0, 0, 0)) {
+            clear = false
+            break
+          }
+        }
+        if (clear) return { x, z, h: spot.h, y: roof || undefined }
+      }
     }
-    return spot
   }
 
   // Five map units per sample. Turquoise is guidance only. At touchdown we

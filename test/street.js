@@ -14,7 +14,7 @@ await withFriends('v', async ({ host, guest, wait, photo }) => {
   }
   console.log('邀请入房后直接在校园会合，无需开关或应战')
 
-  await host.keyboard.down('Space')
+  await host.keyboard.down('x')
   await wait(guest, (_, other) => other.fight?.action === 'block')
   await photo(guest, 'guard')
   const block = wait(
@@ -42,7 +42,7 @@ await withFriends('v', async ({ host, guest, wait, photo }) => {
   await guest.keyboard.up('s')
   await sweep
   await wait(host, (me) => me.fight?.action === 'block')
-  await host.keyboard.up('Space')
+  await host.keyboard.up('x')
   console.log('扫堂腿突破格挡并扣一格体力')
   const down = wait(host, (_, other) => other.fight?.action === 'down' && other.fight.hp === 0)
   await host.keyboard.down('f')

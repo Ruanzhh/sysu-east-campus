@@ -656,6 +656,14 @@
     #party::backdrop {background:#051b22a6;backdrop-filter:blur(4px)}
     #party, #party * {touch-action:pan-y}
     #party [hidden] {display:none}
+    #adminPanel button {display:block;width:100%;padding:10px;margin-top:9px;border-radius:10px;background:#275456;color:#fff}
+    #adminPanel #adminFree[aria-pressed="true"] {background:#90eac2;color:#103523}
+    #adminPanel #skipToExit {background:#f6cc80;color:#282119}
+    #adminPanel button:disabled {opacity:.42;cursor:default}
+    #adminPanel #adminClose {background:transparent}
+    #partyHeader {position:sticky;top:0;z-index:3;background:#113d39;box-shadow:0 -24px #113d39}
+    #party #adminOpen {margin-left:auto;padding:0 10px;min-height:36px;font-weight:700}
+    #party #adminHint {color:var(--gold);margin:8px 0}
     #party h2 {font-size:23px;margin:0;letter-spacing:1px}
     #party p {font-size:14px;color:#c8e1d9;line-height:1.65;margin:12px 0 16px;font-weight:500}
     #party button {font-size:15px;min-height:42px;padding:0 15px;background:#ffffff14;border-radius:11px;white-space:nowrap}
@@ -704,7 +712,7 @@
     #mobile [data-key="KeyF"] {right:calc(18px + var(--step));background:#db6037;color:#fff9ec}
     #mobile #dodge {right:calc(18px + 2 * var(--step));background:#155858dc}
     #mobile #dodge.cooling {opacity:.52}
-    .nightWalk [data-key="KeyV"], .nightWalk .vehicleSwitch {display:none!important}
+    .nightWalk:not(.nightAdmin) [data-key="KeyV"], .nightWalk:not(.nightAdmin) .vehicleSwitch {display:none!important}
     .inMatch .roamMove, .inMatch #streetGuide {display:none}
     .walking #mobile {
       --size: clamp(44px, calc((100vw - 64px) / 6), 56px);
@@ -712,13 +720,14 @@
     }
     .walking:not(.inMatch) #mobile [data-key="KeyR"] {left:16px;right:auto}
     #mobile #jump {right:calc(18px + 2 * var(--step));bottom:var(--bottom);background:#167366ed}
+    .nightAdmin #aside #scenery {display:block}
     .nightWalk .jumpKey {display:none}
-    #mobile [data-key="Space"] {left:calc(16px + var(--step));background:#1b596be8}
+    #mobile [data-key="KeyX"] {left:calc(16px + var(--step));background:#1b596be8}
     .walking:not(.inMatch) #mobile #dodge {right:calc(18px + 3 * var(--step))}
     #mobile [data-key="KeyK"] {right:calc(18px + 2 * var(--step));background:#963f29ee}
     @media (min-width:561px) {
       .walking:not(.inMatch) #mobile [data-key="KeyR"] {left:auto;right:calc(18px + 5 * var(--step))}
-      #mobile [data-key="Space"] {left:auto;right:calc(18px + 4 * var(--step))}
+      #mobile [data-key="KeyX"] {left:auto;right:calc(18px + 4 * var(--step))}
     }
     @media (max-width:1460px) {
       #keys .lookHint {display:none}
@@ -878,7 +887,16 @@
     #bulletin article b {color:#13604c;margin-right:8px}
     #bulletin time {margin-left:auto;font-size:12px;color:#546b65;font-weight:500}
     #bulletin p {margin:6px 0 0;font-size:14px;font-weight:500;line-height:1.65;color:#34544f}
-</style>
+    #vehiclePicker {width:min(360px,88vw);max-height:88dvh;box-sizing:border-box;padding:20px;border:1px solid #86ddcc55;border-radius:20px;background:#102833;color:#fff;box-shadow:0 18px 60px #03182188}
+    #vehiclePicker::backdrop {background:#02131b88}
+    #vehiclePicker strong {font-size:19px}
+    #vehicleHint {color:#b1ded8;margin:6px 0 14px;font-size:13px}
+    #vehiclePicker button {display:block;width:100%;padding:11px 14px;margin-top:6px;text-align:left;background:#204352;color:white;border:1px solid transparent;border-radius:10px;font:inherit;cursor:pointer}
+    #vehiclePicker button[hidden]{display:none}
+    #vehiclePicker button:is(:hover,:focus-visible){border-color:#70efcf;background:#226054;outline:none}
+    #vehiclePicker #vehicleCancel{text-align:center;background:transparent;color:#c1d7dd}
+    @media (max-height:420px){#vehiclePicker{padding:10px 16px}#vehiclePicker button{padding:5px 12px}#vehicleHint{margin:3px 0}}
+  </style>
   <div id="game"></div>
   <div id="smokeVeil" hidden></div>
   <main>
@@ -947,7 +965,7 @@
     <div id="keys">
       <kbd>W A S D</kbd>移动<span class="vehicleSwitch"><kbd>V</kbd><span id="switch">下车</span></span><span class="pace"><kbd>Shift</kbd> 加速</span>
       <span class="on-bike extra"><kbd>空格</kbd> 刹车</span>
-      <span class="on-foot"><span class="jumpKey"><kbd>X</kbd> 跳跃 </span><kbd>R</kbd> <span id="eLabel">招呼</span> <kbd>F</kbd> <span id="attackLabel">出拳</span> <span class="roamMove"><kbd>K</kbd> 踢腿 <kbd>空格</kbd> 格挡</span> <kbd>C</kbd> <span id="dodgeLabel">闪避</span></span>
+      <span class="on-foot"><span class="jumpKey"><kbd>空格</kbd> 跳跃 </span><kbd>R</kbd> <span id="eLabel">招呼</span> <kbd>F</kbd> <span id="attackLabel">出拳</span> <span class="roamMove"><kbd>K</kbd> 踢腿 <kbd>X</kbd> 格挡</span> <kbd>C</kbd> <span id="dodgeLabel">闪避</span></span>
       <span class="extra"><span class="lookHint">按住 Q / E 看正脸　</span><kbd>B</kbd> 擂台 <kbd>T</kbd> 球赛</span><kbd>M</kbd>地图与取景
     </div>
     <button id="courtGate" hidden><span></span><kbd>T</kbd></button>
@@ -982,7 +1000,7 @@
       <button class="on-foot" data-key="KeyC" id="dodge">闪避</button>
       <button id="zoom" hidden data-key="KeyZ">瞄准</button>
       <button class="on-foot roamMove" data-key="KeyK">踢腿</button>
-      <button class="on-foot roamMove" data-key="Space">格挡</button>
+      <button class="on-foot roamMove" data-key="KeyX">格挡</button>
     </div>
   </main>
   <div id="shade" hidden>
@@ -1030,7 +1048,7 @@
           <button id="sound">音效</button>
         </div>
         <p>
-          WASD / 方向键移动，拖动环顾、仰视<br />按住 Q / E 从左、右绕到正面，松开回正<br />V 骑车或步行，X 跳跃，Shift 加速，空格刹车<br />U 车库与直升机，M 地图，P
+          WASD / 方向键移动，拖动环顾、仰视<br />按住 Q / E 从左、右绕到正面，松开回正<br />V 选载具或下车，Shift 加速<br />步行按空格跳跃、X 格挡，驾车按空格刹车<br />U 车库与直升机，M 地图，P
           暂停，到球场按 T 开赛。进度保存在本机。
         </p>
         <p>2024 校图 · 生活区按 2026 年施工公告绕行<br />非官方游戏 · 请勿用于现实导航</p>
@@ -1058,9 +1076,20 @@
     <button id="resumeMatch" hidden>继续比赛 · P</button><button id="pausedParty">查看房间 · J</button>
   </div>
   <div id="pause" hidden><button id="unpause">▶　继续漫游</button></div>
+  <dialog id="adminPanel" aria-labelledby="adminTitle" style="max-width:min(360px,90vw);background:#15212c;color:white;border:1px solid #688986;border-radius:16px;padding:22px">
+    <h3 id="adminTitle">系统管理 · 异闻录</h3>
+    <p>跳阶段对全房间生效。第二阶段保留一条调查任务，撤离阶段直接开放出口，每人仍需到出口按 R。</p>
+    <p id="adminReason" role="status"></p>
+    <button id="adminFree" aria-pressed="false" disabled>解除限制</button>
+    <small>仅本人本局有效 · 无敌 · M 地图转移 · V 载具</small>
+    <button id="skipFirst" disabled>进入第二阶段</button>
+    <button id="skipToExit" disabled>直接进入撤离阶段</button>
+    <button id="adminClose">关闭</button>
+  </dialog>
   <dialog id="party" aria-labelledby="partyTitle">
-    <div class="row">
+    <div class="row" id="partyHeader">
       <h2 id="partyTitle">好友联机</h2>
+      <button id="adminOpen" class="primary" aria-haspopup="dialog" aria-controls="adminPanel" hidden>系统管理</button>
       <button id="partyClose" aria-label="关闭联机面板">×</button>
     </div>
     <div id="partyStart">
@@ -1068,9 +1097,10 @@
     </div>
     <label class="field" for="nickname">游戏昵称</label>
     <div class="row">
-      <input id="nickname" maxlength="8" autocomplete="off" placeholder="留空会自动取名" />
+      <input id="nickname" maxlength="10" autocomplete="off" placeholder="留空会自动取名" />
       <button id="saveName" hidden>修改</button>
     </div>
+    <p id="adminHint" role="status" hidden></p>
     <div id="createBox">
       <p>最多 6 人，房间有效期 6 小时。邀请链接仅发给信任的朋友，RTC 直连时对方可能看到你的公网 IP。</p>
       <button id="createRoom" class="primary wide">创建房间</button>
@@ -1088,7 +1118,7 @@
       <small class="linkHint">与好友的移动通道和往返延迟</small>
       <div id="memberList"></div>
       <p id="rideGuide" hidden>等座驾停稳或直升机着陆，靠近后按 V 或点「坐副驾」。C 切换视角，V 离开座位。每辆座驾限一位乘客。</p>
-      <p id="streetGuide">同房间步行时可直接交手。按住 F 连击，K 旋风腿，空格挡正面，S + K 扫堂腿破防，W + C 前滚。球赛和牌局请按 M 前往对应场地。</p>
+      <p id="streetGuide">同房间步行时可直接交手。按住 F 连击，K 旋风腿，按住 X 格挡正面，S + K 扫堂腿破防，W + C 前滚。球赛和牌局请按 M 前往对应场地。</p>
       <button id="flightParty">东校飞车 · 好友竞速</button>
       <label id="modePicker">房间玩法
         <select id="roomMode"><option value="battle">校园大逃杀</option><option value="night">东校异闻录</option></select>
@@ -1120,5 +1150,14 @@
       <p>打卡和计时赛成绩各自保存。退出后可以用原链接回来，房主结束房间后链接失效。</p>
     </div>
   </dialog>
-  <script src="game.js"></script>
+  <dialog id="vehiclePicker" aria-labelledby="vehicleTitle">
+      <strong id="vehicleTitle">选择载具</strong>
+      <p id="vehicleHint"></p>
+      <button data-ride="-1">小电驴</button>
+      <button data-ride="0">木棉 GT · 跑车</button>
+      <button data-ride="2">白鹭 X1 · 变形机甲</button>
+      <button data-ride="5">云雀 H2 · 直升机</button>
+      <button id="vehicleCancel">取消</button>
+    </dialog>
+    <script src="game.js"></script>
 </html>

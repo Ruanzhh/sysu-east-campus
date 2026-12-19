@@ -55,6 +55,6 @@ export function applyMotion(players, player, tick, pose, seq) {
   }
   return true
 }
-export const validName = (s) => typeof s === 'string' && /^[\p{L}\p{N}_-]{0,8}$/u.test(s)
+export const validName = (s) => typeof s === 'string' && /^[\p{L}\p{N}_-]{0,10}$/u.test(s)
 export const freshToken = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')

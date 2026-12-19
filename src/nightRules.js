@@ -43,12 +43,23 @@ export function inReach(p, [x, z, , , ride, h = 0]) {
   return !ride && Math.abs(p.level - h) < 1 && Math.hypot(x - p.x, z - p.z) < (p.i ? 6 : 3.5)
 }
 
-// Require time in view before an attack, then a continuous, visible wind-up.
+// Kinds follow the field guide: watcher, runner, inspector, impostor.
+export function pursuitSpeed(kind, evacuating, obeying, disguised, violation = 3, solo = false) {
+  if (disguised) return 5
+  if (evacuating) return [7.3, 8.25, 7.6, 7.9][kind]
+  // Even a player on stairs (2.9 m/s) can gain ground while following the rules.
+  const walk = kind === 1 || kind === 2 || (kind === 3 && solo) ? 2.1 : 0
+  if (obeying) return walk
+  const ramp = Math.max(0, Math.min(1, (violation - 0.8) / 1.5))
+  return walk + ([9.1, 9.5, 9.3, 9.2][kind] - walk) * ramp
+}
+
+// A clear close-range warning also counts when the attacker is behind the player.
 // A slow frame or returning from the background must never skip the warning.
-export function attackReady(m, visible, danger, dt) {
+export function attackReady(m, warned, danger, dt) {
   const step = Math.min(0.1, dt)
-  if (visible) m.seen += step
-  m.windup = visible && danger && m.seen >= 1.5 ? m.windup + step : 0
+  if (warned) m.seen += step
+  m.windup = warned && danger && m.seen >= 1.5 ? m.windup + step : 0
   return m.windup >= 1.2
 }
 
@@ -90,7 +101,7 @@ export function pursuit(done, inspection = false) {
   return {
     second,
     size: inspection || !second ? 1 : count === 3 ? 5 : 3,
-    delay: count === 3 ? 9 : second ? 13 : 22,
-    jitter: second ? 6 : 16,
+    delay: count === 3 ? 9 : 22,
+    jitter: count === 3 ? 6 : 16,
   }
 }

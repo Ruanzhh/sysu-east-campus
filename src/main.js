@@ -608,8 +608,8 @@ function pitch(a, b, h, upper) {
   return -Math.atan(slopeBetween(a, b, 0.67 * sin(h), 0.67 * cos(h), upper))
 }
 let leaveBike = true
-function mount(on, keepPeople = false, parked = null, showBike = true) {
-  if (on && rooftop(x, z, indoorY) && !gt.parked?.y) return toast('天台仅可登机')
+function mount(on, keepPeople = false, parked = null, showBike = true, boardingHeli = false) {
+  if (on && rooftop(x, z, indoorY) && !boardingHeli) return toast('天台仅可登机')
   if (on && !rooftop(x, z, indoorY) && (interiorAt(x, z, indoorY, 1.01) || isEntry(x, z, 1.01))) {
     toast(
       interiorAt(x, z, indoorY, 1.01)
@@ -646,27 +646,30 @@ function mount(on, keepPeople = false, parked = null, showBike = true) {
   document.body.classList.toggle('walking', !on)
   rider.p.visible = on
   walker.p.visible = !on
-  $('switch').textContent = on ? '下车' : parked ? '上车' : '骑车'
+  $('switch').textContent = on ? '下车' : '换乘'
   $('mode').textContent = on ? '小电驴' : '步行'
 }
 function vehicleSpot(form) {
-  const spot = gt.near(x, z, indoorY) ? gt.parked : { x, z, h: yaw }
-  return form === HELI && !indoorY && !onDeck ? gt.sky.parking(spot) : spot
+  const roof = rooftop(x, z, indoorY)
+  const spot = gt.near(x, z, indoorY) && (!roof || gt.parked?.y) ? gt.parked : { x, z, h: yaw }
+  if (form !== HELI) return spot
+  if (!roof && (indoorY || onDeck)) return
+  return gt.sky.parking(spot, roof)
 }
 function vehicleError(form, spot) {
   if (gt.flight?.air) return '请先将直升机降落'
   if (team?.car.guest && chassis(form) !== chassis(gt.form)) return '请先让副驾下来再换乘'
-  if (form === HELI && spot.y && rooftop(x, z, indoorY) && gt.sky.approach(spot.x, spot.z)?.pad) return
-  if (
-    form === HELI &&
-    (gt.sky.probe(spot.x, spot.z)?.roof || indoorY || onDeck || !gt.sky.approach(spot.x, spot.z)?.pad)
-  )
-    return '旋翼需要平坦空地 · 可在地图回到中央草坪'
+  if (form === HELI) {
+    if (spot) return
+    return rooftop(x, z, indoorY)
+      ? '本层附近没有安全停机位 · 请走到天台开阔处'
+      : '附近没有安全停机位 · 请到室外开阔处'
+  }
   if (indoorY || !gt.fits(spot.x, spot.z, spot.h)) return '车位不足 · 请到室外开阔路面召唤'
 }
 function summonGT(battle = false, form = 0, deploy = false) {
   if (team?.car.busy) return toast('请先从副驾下车')
-  if (!battle && (race >= 0 || team?.match.active || team?.match.signed))
+  if (!battle && !team?.match.unrestricted && (race >= 0 || team?.match.active || team?.match.signed))
     return toast('比赛结束或取消报名后可以换车')
   if (street.hero.action?.kind === 'down') return
   if (gt.flight?.air) return toast('请先将直升机降落')
@@ -688,7 +691,7 @@ function summonGT(battle = false, form = 0, deploy = false) {
   yaw = view = spot.h
   v = orbit = hold = 0
   tilt = 0.012
-  mount(true, true)
+  mount(true, true, null, true, form === HELI)
   indoorY = 0
   gt.enter(x, z, yaw, form, spot.y)
   rider.p.visible = bike.visible = false
@@ -758,10 +761,10 @@ function parkGT() {
   bike.visible = false
   toast(
     heli
-      ? '已停放云雀 H2 · 靠近按 V 登机'
+      ? '已停放云雀 H2 · 按 V 选择直升机重新登机'
       : gt.form
-        ? '已停放白鹭 X1 · 靠近按 V 重新登舱'
-        : '已停车 · 靠近跑车可重新上车',
+        ? '已停放白鹭 X1 · 按 V 选择机甲重新登舱'
+        : '已停车 · 按 V 选择跑车重新上车',
   )
 }
 let team, tableGame, flight
@@ -907,7 +910,7 @@ function takeOff() {
     riding ||
     street.locked ||
     keys.KeyF ||
-    keys.Space ||
+    keys.KeyX ||
     street.hero.hp <= 0 ||
     team?.match.ghost ||
     team?.match.night ||
@@ -979,6 +982,8 @@ function moveJump(dt, dx, dz, me) {
   }
 }
 function drive(dt) {
+  const unlimited = team?.match.night && team.match.horror.evacuating
+  if (unlimited) fuel = 1
   // A touch boost button includes forward motion, so the other thumb
   // can steer. Keyboard Shift remains a modifier for W or Up.
   const forward = keys.KeyW || keys.ArrowUp || keys.TouchBoost
@@ -990,7 +995,7 @@ function drive(dt) {
     // launch window, then preserve momentum with limited steering.
     const boost = forward && fuel > 0.01 && (keys.ShiftLeft || keys.ShiftRight || keys.TouchBoost)
     const target = braking ? 0 : forward ? (boost ? 8.5 : 5) : reverse ? -3.3 : 0
-    if (boost) fuel = max(0, fuel - 0.15 * dt)
+    if (boost && !unlimited) fuel = max(0, fuel - 0.15 * dt)
     const accel = (target ? 10 : 1.6) * dt
     if (target && t - jump.start < 0.12) v = target
     else v += clamp(target - v, -accel, accel)
@@ -1005,7 +1010,7 @@ function drive(dt) {
   const wantsBoost =
     forward && !braking && !careful && (keys.ShiftLeft || keys.ShiftRight || keys.TouchBoost)
   const boost = wantsBoost && fuel > 0.01
-  fuel = clamp(fuel + dt * (boost ? -0.15 : wantsBoost ? 0 : 0.19), 0, 1)
+  if (!unlimited) fuel = clamp(fuel + dt * (boost ? -0.15 : wantsBoost ? 0 : 0.19), 0, 1)
   let goal = 0
   if (!braking && forward) {
     if (!riding) goal = careful ? 2.9 : boost ? 8.5 : 5
@@ -1034,7 +1039,7 @@ function drive(dt) {
   else if (goal === 0) rate = 16
   else if (abs(goal) < abs(v)) rate = 23
   v += clamp(goal - v, -rate * dt, rate * dt)
-  if (riding && team?.match.active) v = min(v, speedLimit.bike)
+  if (riding && team?.match.active && !team.match.unrestricted) v = min(v, speedLimit.bike)
   if (careful) v = clamp(v, -2.1, 2.9)
   const turnRate = riding ? lerp(2.66, 1.61, clamp(abs(v) / 24, 0, 1)) : 3.65
   yaw += steer * turnRate * dt * (keys.KeyZ && team?.match.loot.gear === 'sniper' ? 0.12 : 1)
@@ -1071,7 +1076,7 @@ function simulate(dt) {
   if (race > 0) elapsed += dt
   if (t > toastTime) $('toast').style.opacity = 0
   const driver = team?.car.driver
-  const blocking = !jump && !riding && !team?.match.active && keys.Space
+  const blocking = !jump && !riding && !team?.match.active && keys.KeyX
   const locked =
     (team?.match.night && street.hero.hp <= 0) || (!riding && (street.locked || keys.KeyF || blocking))
   if (locked || (team?.car.busy && !driver)) v = 0
@@ -1142,7 +1147,7 @@ function simulate(dt) {
       steering(),
       rough,
       t,
-      team?.match.active ? speedLimit.car : Infinity,
+      team?.match.active && !team.match.unrestricted ? speedLimit.car : Infinity,
     ))
   } else if (jump) {
     moveJump(dt, dx, dz, me)
@@ -1472,7 +1477,11 @@ function draw(now = performance.now(), dt = 1 / 60) {
       toast('油量耗尽 · 已下车')
     }
     if (team.match.night) team.match.horror.frame(dt)
-    if (gt.active || team.match.night || !team.match.loot.scooter || team.match.ghost)
+    if (
+      gt.active ||
+      (!team.match.unrestricted && (team.match.night || !team.match.loot.scooter)) ||
+      team.match.ghost
+    )
       bike.visible = false
   }
   const density = scene.fog?.density
@@ -1775,9 +1784,27 @@ function showMap(on) {
   drag = null
   $('shade').hidden = !on
   if (!on) return
+  const admin = team?.match.unrestricted
+  const links = $('adminDestinations')
+  if (links) {
+    links.replaceChildren()
+    links.hidden = !admin
+    if (admin) links.textContent = '管理模式 · 点击地图空地或选择目标转移'
+    if (admin)
+      for (const point of team.match.horror.destinations) {
+        const button = document.createElement('button')
+        button.textContent = '直达 · ' + point.name
+        button.onclick = () => {
+          if (!team?.match.unrestricted || team.match.paused || !map) return
+          nightTeleport(point.x, point.z, point.level, yaw, 0.115)
+        }
+        links.append(button)
+      }
+  }
+  exhibits.hidden = !!admin
   for (const id of ['scenery', 'visit', 'reset', 'south', 'race'])
     $(id).disabled =
-      !!team?.match.active ||
+      (!!team?.match.active && !(admin && id === 'scenery')) ||
       !!team?.car.busy ||
       (!!gt.flight?.air && (id !== 'reset' || !!team?.car.guest))
   if (gt.flight || jump) $('race').disabled = true
@@ -1787,7 +1814,10 @@ function showMap(on) {
   $('airHelp').hidden = !helicopter
   for (const b of document.querySelectorAll('[data-venue], #hangarOpen'))
     b.disabled =
-      !!team?.match.active || !!team?.car.busy || !!team?.match.signed || race >= 0 || !!gt.flight?.air
+      ((!!team?.match.active || !!team?.match.signed) && !(admin && b.dataset.venue)) ||
+      !!team?.car.busy ||
+      race >= 0 ||
+      !!gt.flight?.air
   chart(true)
   $('list').replaceChildren()
   for (let p of poi) {
@@ -1833,6 +1863,20 @@ $('chart').onclick = (e) => {
     s = min(el.clientWidth / (mwid * S), el.clientHeight / (mhei * S))
   let a = (e.offsetX - el.clientWidth / 2) / s + U(610),
     b = (e.offsetY - el.clientHeight / 2) / s + W(775)
+  if (team?.match.unrestricted && !team.match.paused && map) {
+    const target = team.match.horror.destinations.find((p) => hypot(p.x - a, p.z - b) * s < 12)
+    if (target) return nightTeleport(target.x, target.z, target.level, yaw, 0.115)
+    for (let r = 0; r <= 24; r += 2) {
+      for (let i = 0; i < (r ? 16 : 1); i++) {
+        const tx = a + r * cos((i * pi) / 8),
+          tz = b + r * sin((i * pi) / 8)
+        if (tx < U(0) || tx > U(mwid) || tz < W(0) || tz > W(mhei)) continue
+        if (!isEntry(tx, tz, 1) && !collision(tx, tz, 0, 0.3, 0))
+          return nightTeleport(tx, tz, 0, yaw, 0.115)
+      }
+    }
+    return toast('附近没有可落脚的空地，请选择道路或取景点')
+  }
   if (hypot(a - U(poolSpot.u), b - W(poolSpot.w)) * s < 10) return goVenue('筱园桌球')
   const d = (o) => hypot(a - o.x, b - o.z)
   let p = [...poi].sort((u, v) => d(u) - d(v))[0]
@@ -1997,7 +2041,30 @@ const visits = [
   ...interiorViews,
   ...meetups,
 ]
+function nightTeleport(a, b, level, h, angle) {
+  mount(false, true, null, false)
+  x = a
+  z = b
+  indoorY = level
+  onDeck = upperLane(x, z)
+  yaw = view = h
+  tilt = angle
+  lookOffset = orbit = v = 0
+  keys = {}
+  showMap(false)
+  team.syncPosition()
+  toast('管理模式 · 已转移')
+}
 function visit() {
+  if (team?.match.unrestricted) {
+    if (team.match.paused) return
+    const [, a, b, h, angle, , floor = 1, height] = visits[angleIndex]
+    const school = locateSchool(a, b)
+    const level =
+      interiorAt(a, b, height)?.y ??
+      (school ? school.y + (floor - 1) * pitchY : diningHeight(a, b, 0, storey(floor - 1)))
+    return nightTeleport(a, b, level || 0, h, angle)
+  }
   if (gt.flight?.air || team?.match.active || team?.car.busy) return
   if (race >= 0) {
     toast('结束计时赛后可切换取景点')
@@ -2175,7 +2242,6 @@ const arena = createArena({
     if ($('party').open) $('party').close()
     street.release()
     gt.silence()
-    cancelSwitch()
     keys = {}
     drag = mouseTap = null
     lookOffset = 0
@@ -2209,7 +2275,6 @@ const hangar = createHangar({
     if (gt.active) gt.resetDrive()
     v = 0
     drag = mouseTap = null
-    cancelSwitch()
     showMap(true)
     return { back, form: gt.active || gt.parked ? gt.form : isForm(state.egret) ? state.egret : 2 }
   },
@@ -2257,7 +2322,6 @@ flight = createSkyRace({
     street.release()
     if (gt.active) gt.resetDrive()
     else gt.silence()
-    cancelSwitch()
     keys = {}
     drag = mouseTap = null
     v = lookOffset = 0
@@ -2275,6 +2339,11 @@ flight = createSkyRace({
   },
 })
 function goVenue(name) {
+  if (team?.match.unrestricted) {
+    angleIndex = visits.findIndex(([label]) => label === name)
+    if (angleIndex >= 0) visit()
+    return
+  }
   if (
     flight.active ||
     gt.flight?.air ||
@@ -2292,6 +2361,56 @@ function goVenue(name) {
 }
 for (const button of document.querySelectorAll('[data-venue]'))
   button.onclick = () => goVenue(button.dataset.venue)
+const picker = $('vehiclePicker')
+function chooseVehicle(battle = false) {
+  if (street.hero.action?.kind === 'down') return
+  const roof = rooftop(x, z, indoorY)
+  if (roof && battle) return toast('请到地面使用载具')
+  if (!roof && (indoorY || isEntry(x, z, 1.01))) return toast('请先走到室外开阔处')
+  keys = {}
+  street.release()
+  v = 0
+  drag = mouseTap = null
+  const parked = gt.near(x, z, indoorY)
+  const egret = parked && isForm(gt.form) ? gt.form : isForm(state.egret) ? state.egret : 2
+  $('vehicleHint').textContent = roof
+    ? '天台仅限直升机 · 自动寻找附近空位'
+    : battle
+      ? '选择已拾取的载具'
+      : '选择座驾 · Esc 取消'
+  for (const b of picker.querySelectorAll('[data-ride]')) {
+    const form = Number(b.dataset.ride)
+    b.hidden = roof ? form !== HELI : battle && form > 0
+    b.onclick = () => {
+      picker.close()
+      if (
+        riding ||
+        jump ||
+        map ||
+        pause ||
+        team?.car.busy ||
+        (!!team?.match.active && !team.match.unrestricted) !== battle ||
+        team?.match.paused ||
+        street.hero.action?.kind === 'down'
+      )
+        return
+      if (
+        battle &&
+        (team.match.night ||
+          team.match.ghost ||
+          team.match.paused ||
+          !(form === 0 ? team.match.loot.car : team.match.loot.scooter))
+      )
+        return
+      if (form < 0) mount(true, true)
+      else summonGT(battle, form === 2 ? egret : form)
+    }
+  }
+  picker.showModal()
+  const first = roof ? HELI : parked && !battle ? (isForm(gt.form) ? 2 : gt.form) : battle ? 0 : -1
+  picker.querySelector('[data-ride="' + first + '"]').focus()
+}
+$('vehicleCancel').onclick = () => picker.close()
 function press(k) {
   if (arena.active) return
   if (team?.match.active) {
@@ -2316,7 +2435,8 @@ function press(k) {
     return kind ? arena.courts(kind) : toast('按 M 打开地图，先前往足球场或篮球场')
   }
   if (map) return
-  if (team?.match.night && (k === 'KeyV' || k === 'SummonGT')) return toast('恐怖逃亡仅限步行')
+  if (team?.match.night && !team.match.unrestricted && (k === 'KeyV' || k === 'SummonGT'))
+    return toast('恐怖逃亡仅限步行')
   if (k === 'KeyV' && team?.car.press()) return
   if (team?.car.busy) {
     if (k === 'KeyC') team.car.camera()
@@ -2324,7 +2444,7 @@ function press(k) {
     if (k === 'KeyQ' || k === 'KeyE') keys[k] = true
     return
   }
-  if (!riding && (k === 'KeyX' || k === 'Jump')) return takeOff()
+  if (!riding && (k === 'Space' || k === 'Jump')) return takeOff()
   if (k === 'KeyO' && !team?.match.active)
     return gt.flight?.air ? toast('请先将直升机降落') : flight.open()
   if (k === 'KeyB' && !team?.match.active) return arena.home()
@@ -2332,7 +2452,7 @@ function press(k) {
   if (k === 'SummonX1') return summonGT(false, 2)
   if (k === 'SummonGT') return summonGT()
   if (gt.active) {
-    if (team?.match.active && k === 'KeyV') {
+    if (team?.match.active && !team.match.unrestricted && k === 'KeyV') {
       mount(false, true, null, false)
       tilt = 0.115
       return
@@ -2351,13 +2471,19 @@ function press(k) {
       return
     }
     if (k === 'TouchBoost') k = 'TouchDrift'
-    if (!team?.match.active && gt.form && /^(Digit|Numpad)[1-4]$/.test(k)) {
+    if ((!team?.match.active || team.match.unrestricted) && gt.form && /^(Digit|Numpad)[1-4]$/.test(k)) {
       if (race >= 0) return toast('环校计时赛锁定竞速形态')
       gt.changeForm(Number(k.at(-1)), v)
       return
     }
-    if (!team?.match.active) gt.input(k, v)
-  } else if (k === 'KeyV' && !riding && gt.near(x, z, indoorY)) return summonGT(false, gt.form)
+    if (!team?.match.active || team.match.unrestricted) gt.input(k, v)
+  } else if (
+    k === 'KeyV' &&
+    !riding &&
+    race < 0 &&
+    (team?.match.unrestricted || (!team?.match.active && !team?.match.signed))
+  )
+    return chooseVehicle()
   if (k === 'Escape' || k === 'KeyP') paused(true)
   if (k === 'KeyQ' || k === 'KeyE') {
     keys[k] = true
@@ -2377,8 +2503,8 @@ function press(k) {
     else if (k === 'KeyR') return team.match.loot.take()
     if (k === 'KeyB') return team.match.loot.use()
     if (k === 'KeyV' && !riding && !team.match.night) {
-      if (team.match.loot.car && !(team.match.loot.scooter && (keys.ShiftLeft || keys.ShiftRight)))
-        return summonGT(true)
+      if (team.match.loot.car && team.match.loot.scooter) return chooseVehicle(true)
+      if (team.match.loot.car) return summonGT(true)
       if (!team.match.loot.scooter) return toast('先拾取金色跑车或蓝色小电驴')
     }
   }
@@ -2403,15 +2529,20 @@ function press(k) {
         riding
           ? '骑上小电驴'
           : team?.match.active
-            ? '步行中 · X 跳跃 · R 拾取物资'
+            ? '步行中 · 空格跳跃 · R 拾取物资'
             : team?.connected
               ? '靠近好友即可交手 · 出拳 / 踢腿 / 格挡'
-              : '步行中 · X 跳跃 · 靠近路人互动',
+              : '步行中 · 空格跳跃 · 靠近路人互动',
       )
   }
   keys[k] = true
 }
 addEventListener('keydown', (e) => {
+  if (picker.open) {
+    if (e.code === 'KeyV' && !e.repeat) picker.close()
+    if (e.code === 'Space') e.preventDefault()
+    return
+  }
   if (hangar.open) return hangar.key(e)
   if (flight.active) return flight.key(e, true)
   if (liftPanel.open) return
@@ -2469,7 +2600,6 @@ addEventListener('keyup', (e) => {
   theatre.up(e.code)
 })
 setupBulletin(() => {
-  cancelSwitch()
   street.release()
   keys = {}
   drag = mouseTap = null
@@ -2478,53 +2608,21 @@ addEventListener('blur', () => {
   if (flight.active) return flight.blur()
   team?.match.throws.cancel()
   gt.silence()
-  cancelSwitch()
   if (theatre.active) return theatre.blur()
   street.release()
   keys = {}
   drag = mouseTap = null
 })
-let switchTimer
-function cancelSwitch() {
-  clearTimeout(switchTimer)
-  switchTimer = null
-}
 for (let b of document.querySelectorAll('[data-key]')) {
   b.onpointerdown = (e) => {
     e.preventDefault()
     b.setPointerCapture(e.pointerId)
-    if (
-      b.dataset.key === 'KeyV' &&
-      e.pointerType === 'touch' &&
-      !team?.match.active &&
-      !gt.flight &&
-      !team?.car.busy
-    ) {
-      cancelSwitch()
-      switchTimer = setTimeout(() => {
-        cancelSwitch()
-        if (!map && !pause && !theatre.active && !tableGame?.active && !team?.showing) press('SummonGT')
-      }, 850)
-      return
-    }
     press(b.dataset.key)
   }
   b.onlostpointercapture =
     b.onpointerup =
     b.onpointercancel =
       (e) => {
-        if (b.dataset.key === 'KeyV' && switchTimer) {
-          cancelSwitch()
-          if (
-            e.type === 'pointerup' &&
-            !map &&
-            !pause &&
-            !team?.showing &&
-            !theatre.active &&
-            !tableGame?.active
-          )
-            press('KeyV')
-        }
         keys[b.dataset.key] = false
         if (b.dataset.key === 'TouchBoost') keys.TouchDrift = false
       }
@@ -2831,6 +2929,12 @@ if (__ROOMS__) {
       race < 0,
     nightScene: {
       superfish,
+      releaseVehicle() {
+        if (gt.flight?.air || jump?.drop) nightTeleport(0, -90, 0, 0, 0.115)
+        else if (riding) mount(false, true, null, false)
+        if (picker.open) picker.close()
+        if (map) showMap(false)
+      },
       closeOverlays() {
         if (map) showMap(false)
         $('party').close()

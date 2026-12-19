@@ -293,7 +293,7 @@ try {
             items.length !== 14 ||
             !items.some((el) => el.dataset.key === 'Jump') ||
             !items.some((el) => el.dataset.key === 'KeyK') ||
-            !items.some((el) => el.dataset.key === 'Space')
+            !items.some((el) => el.dataset.key === 'KeyX')
           )
             failures.push('步行按钮显隐异常')
           for (const [i, el] of items.entries()) {
@@ -412,6 +412,8 @@ try {
       await page.keyboard.press('v')
       assert.equal(await page.locator('#mode').textContent(), '步行')
       await page.keyboard.press('v')
+      assert.equal(await page.locator('#vehiclePicker [data-ride]:visible').count(), 4)
+      await page.locator('[data-ride="0"]').click()
       assert.equal(await page.locator('#mode').textContent(), '木棉 GT')
       await page.keyboard.press('Shift+g')
       assert.equal(await page.locator('#mode').textContent(), '小电驴')
@@ -439,6 +441,7 @@ try {
       await page.locator('[data-key="KeyC"]').click()
       await page.locator('#dodge.cooling').waitFor({ timeout: 5000 })
       await page.locator('[data-key="KeyV"]').click()
+      await page.locator('[data-ride="-1"]').click()
       await page.locator('#vitals').waitFor({ state: 'hidden', timeout: 5000 })
       assert.equal(await page.locator('[data-key="KeyF"]').isVisible(), false, '骑车隐藏步行动作')
       console.log('离线启动、地图、取景、复位、场景直达、刷新、鼠标和窄屏动作键通过')

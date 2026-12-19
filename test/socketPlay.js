@@ -22,7 +22,7 @@ await withFriends(
       })
       await host.keyboard.down('w')
       try {
-        await host.keyboard.press('x')
+        await host.keyboard.press('Space')
         await outside
         await wait(guest, (_, other) => other.pose.length === 5 && other.pose[1] > 131)
       } finally {

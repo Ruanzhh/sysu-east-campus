@@ -111,7 +111,19 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
       batch.push(
         sql(`UPDATE players SET eliminated=1 WHERE ${fresh} AND entered=? AND eliminated=0`, ...binding),
       )
-    if (night) nightMove(batch, sql, id, match, pose, now, fresh, binding, wounds)
+    if (night)
+      nightMove(
+        batch,
+        sql,
+        id,
+        match,
+        pose,
+        now,
+        fresh,
+        binding,
+        wounds,
+        msg.nickname === 'administer' && match.unrestricted === true,
+      )
     else {
       const ticks = `CASE WHEN exposure>0 AND outside THEN max(0,cast((clock-exposure)/${zonePeriod} AS INTEGER)) ELSE 0 END`
       const tick = combatTick(pose, match, now, id, member)

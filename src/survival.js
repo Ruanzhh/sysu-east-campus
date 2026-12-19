@@ -1,3 +1,4 @@
+import { pursuit } from './nightRules.js'
 import { celebrate } from './victory.js'
 import { endingScene } from './nightEnding.js'
 import { nightGame } from './night.js'
@@ -22,7 +23,15 @@ export function survival({
   toast,
   canEnter,
 }) {
-  const horror = nightGame({ ...nightScene, ground, sample, hero, wake, toast })
+  const horror = nightGame({
+    ...nightScene,
+    ground,
+    sample,
+    hero,
+    wake,
+    toast,
+    invincible: () => unrestricted,
+  })
   let dismissed = 0,
     watchingExit = false
   const ending = endingScene((place) => {
@@ -37,6 +46,32 @@ export function survival({
   })
   const enroll = $('joinNight'),
     launch = $('startNight')
+  const admin = $('adminPanel')
+  const free = $('adminFree')
+  let unrestricted = false
+  function setFree(on) {
+    if (on === unrestricted) return
+    unrestricted = on
+    free.setAttribute('aria-pressed', String(on))
+    free.textContent = on ? '恢复限制 · 当前无敌' : '解除限制'
+    document.body.classList.toggle('nightAdmin', on)
+    if (!on) nightScene.releaseVehicle()
+  }
+  free.onclick = () => {
+    if (free.disabled) return
+    setFree(!unrestricted)
+    wake()
+  }
+  const skip = $('skipFirst'),
+    exitSkip = $('skipToExit')
+  $('adminClose').onclick = () => admin.close()
+  $('adminOpen').onclick = () => admin.showModal()
+  for (const button of [skip, exitSkip])
+    button.onclick = () => {
+      if (button.disabled) return
+      horror.advanceStage(button === exitSkip)
+      admin.close()
+    }
   let night = false
   const loot = drops({ bike, ground, sample, wake, toast, refreshMap })
   const throws = equipment({
@@ -153,6 +188,8 @@ export function survival({
     if (ghost) watch++
   }
   function reset() {
+    setFree(false)
+    admin.close()
     ending.close()
     watchingExit = false
     observing = false
@@ -181,6 +218,10 @@ export function survival({
     get ending() {
       return ending.open
     },
+    get unrestricted() {
+      return unrestricted
+    },
+    setFree,
     get night() {
       return night && !!round && !declined
     },
@@ -212,6 +253,7 @@ export function survival({
       return {
         round,
         night,
+        unrestricted: unrestricted || undefined,
         pause,
         ...(round && !ghost
           ? {
@@ -227,6 +269,29 @@ export function survival({
     update({ players, self, match: m }, initial = false, oneWay = 0) {
       let me = players.find((p) => p.id === self)
       if (observing && (me.playing || (!round && (!m.round || !canEnter())))) reset()
+      const eligible =
+        me.name === 'administer' &&
+        m.night &&
+        m.round &&
+        me.playing &&
+        !me.down &&
+        !me.ghost &&
+        !observing
+      if (!eligible) setFree(false)
+      free.disabled = !eligible || m.paused
+      const reason =
+        !m.night || !m.round
+          ? '请先报名并开始异闻录。'
+          : m.paused
+            ? '请先恢复游戏。'
+            : !me.playing || me.down || me.ghost
+              ? '仅限本局存活玩家使用。'
+              : m.night.done === 15
+                ? '撤离通道已开放。'
+                : ''
+      exitSkip.disabled = me.name !== 'administer' || !!reason
+      skip.disabled = exitSkip.disabled || pursuit(m.night.done).second
+      if ($('adminReason').textContent !== reason) $('adminReason').textContent = reason
       spectate.hidden = !m.round || me.playing
       spectate.textContent = observing ? '退出观战' : '进入观战'
       if (observing) me = { ...me, playing: true, ghost: true }

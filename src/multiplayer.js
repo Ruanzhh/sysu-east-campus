@@ -92,6 +92,16 @@ export function multiplayer({
   } catch {}
   if (!validName(nickname)) nickname = ''
   name.value = nickname
+  let confirmedAdmin = false
+  function adminHint() {
+    const hint = $('adminHint')
+    hint.hidden = confirmedAdmin || name.value.trim() !== 'administer'
+    if (!hint.hidden)
+      hint.textContent = myId
+        ? '点击「修改」保存昵称，同步后顶部会显示「系统管理」。'
+        : '创建或加入房间后，顶部会显示「系统管理」。'
+  }
+  name.addEventListener('input', adminHint)
   function notice(str = '') {
     $('notice').textContent = str
   }
@@ -106,6 +116,7 @@ export function multiplayer({
     release()
     if (!match.active) suspendCombat()
     if (!dialog.open) dialog.showModal()
+    adminHint()
     duels.showOffer()
     $('partyClose').focus()
   }
@@ -403,12 +414,20 @@ export function multiplayer({
         const paused = match.paused,
           playing = match.active
         match.update(reply, initial, timing?.oneWay)
+        const self = roster.find((u) => u.id === myId)
+        const isAdmin = self.name === 'administer'
+        if (initial || confirmedAdmin !== isAdmin) {
+          confirmedAdmin = isAdmin
+          $('adminOpen').hidden = !isAdmin
+          if (!isAdmin) $('adminPanel').close()
+          adminHint()
+          if (isAdmin) toast('系统管理已启用 · 按 J 查看顶部金色按钮')
+        }
         if (playing !== match.active) suspendCombat()
         if (paused !== match.paused) {
           suspendCombat()
           release()
         }
-        const self = roster.find((u) => u.id === myId)
         car.sync(roster, self, sentRide, timing?.oneWay)
         const present = available()
         const active = present && !!self?.fight
@@ -509,6 +528,8 @@ export function multiplayer({
         car.reset()
         duels.disconnect()
         theatre?.disconnect()
+        confirmedAdmin = false
+        $('adminOpen').hidden = true
         match.reset()
         client = null
         suspendCombat()
@@ -533,9 +554,10 @@ export function multiplayer({
   function setName() {
     const v = name.value.trim()
     if (!validName(v)) {
-      notice('昵称限 8 个字，可用汉字、字母、数字、短横线和下划线。')
+      notice('昵称限 10 个字，可用汉字、字母、数字、短横线和下划线。')
       return false
     }
+    if (v !== 'administer') match.setFree(false)
     nickname = v
     try {
       localStorage.setItem('east_nickname', v)

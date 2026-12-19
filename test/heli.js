@@ -38,6 +38,7 @@ await withFriends('Shift+h', async ({ host, guest, wait, photo }) => {
   await host.keyboard.press('v')
   await wait(guest, (p, d) => d.pose[4] === 0)
   await host.keyboard.press('v')
+  await host.locator('[data-ride="5"]').click()
   await wait(host, (d) => d.pose[11] === HELI && d.trip && d.trip !== trip)
   console.log('双人起降、高度同步、空中防换乘、正常下机及停放后重新登机通过')
 

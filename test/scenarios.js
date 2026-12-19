@@ -176,7 +176,7 @@ function runScenarios() {
     expect(!target.action, '交手结束后路人回到原位')
     choose()
     const front = [me.x, me.z + 1.1, pi, 0, 0]
-    press('Space')
+    press('KeyX')
     advanceFrame(0.2)
     expect(rigOK() && characterBounds(walker.p).max.y - me.y > 1.45, '格挡时上半身完整')
     expect(
@@ -189,17 +189,17 @@ function runScenarios() {
       hero.action?.kind === 'block' && street.receive(me, attack, 'hand', 1) === 'hit',
       '背后出拳不能格挡',
     )
-    keys.Space = false
+    keys.KeyX = false
     choose()
     tap('KeyK')
     advanceFrame(0.29)
     expect(rigOK(), '旋风腿骨骼有限')
     expect(hero.action?.move === 'spin' && street.draw(playerHere()).combo === 1, '原地旋风腿')
     advanceFrame(0.6)
-    press('Space')
+    press('KeyX')
     advanceFrame(0.8)
     expect(hero.hp === 3 && hero.feedback === '格挡成功', '防住路人还击')
-    keys.Space = false
+    keys.KeyX = false
     advanceFrame(0.05)
     expect(!hero.action && walker.hips.rotation.y === 0, '松开格挡恢复漫游骨架')
     choose()
@@ -389,6 +389,7 @@ function runScenarios() {
     tap('KeyF')
     advanceFrame(0.09)
     tap('KeyV')
+    picker.querySelector('[data-ride="-1"]').click()
     advanceFrame(0.28)
     expect(riding && !hero.action && npcs.every((n) => n.hp === 3), '上车取消未命中的动作')
     choose()
@@ -591,7 +592,7 @@ function runScenarios() {
       keys = { KeyW: true, ShiftLeft: boost }
       advanceFrame(0.85)
       if (abs(feetY() - initial) > 0.08) throw Error('未跳跃就跌落 ' + initial)
-      press('KeyX')
+      press('Space')
       if (!jump) throw Error('起跳失败 ' + region())
       let high = initial
       for (let i = 0; i < 4 * fps && jump; i++) {
@@ -604,7 +605,7 @@ function runScenarios() {
         if (i === Math.floor(0.31 * fps)) {
           const air = jump,
             vy = jump.vy
-          press('KeyX')
+          press('Space')
           press('KeyV')
           if (jump !== air || jump.vy !== vy || riding) throw Error('空中重复起跳或换乘')
         }
@@ -614,7 +615,7 @@ function runScenarios() {
       return hypot(x - from.x, z - from.z)
     }
     home()
-    press('KeyX')
+    press('Space')
     if (jump) throw Error('骑车时触发步行跳跃')
     go('图书馆书库')
     const shelf = indoorY
@@ -701,13 +702,25 @@ function runScenarios() {
             [a, b, feetY(), gt.sky.probe(a, b)?.ground, walker.p.position.y],
         )
     }
+    place(46, 46, 0, 41.65)
+    press('KeyV')
+    if (!picker.open || picker.querySelectorAll('[data-ride]:not([hidden])').length !== 1)
+      throw Error('天台选项异常')
+    picker.querySelector('[data-ride="5"]').click()
+    if (!riding || !gt.flight || gt.flight.y !== 41.65 || x > 45) throw Error('天台直接召唤失败')
+    keys = { Space: true }
+    advanceFrame(1)
+    if (!gt.flight.air || gt.flight.y <= 41.65) throw Error('天台无法起飞')
+    press('KeyV')
+    advanceFrame(2)
+    if (jump || riding || feetY() !== 41.65) throw Error('跳机后未落回天台')
     place(31, 7, pi, 41.65)
     leap()
     if (indoorY !== 41.65 || z >= 3) throw Error('跳至北侧屋檐时高度异常 ' + [indoorY, z])
     place(45, 41, pi / 2, 41.65)
     leap()
     if (indoorY || feetY() > 4) throw Error('图书馆天台外跳未落地')
-    press('KeyX')
+    press('Space')
     home()
     if (jump || !riding) throw Error('复位残留跳跃状态')
     return { galleries: galleries.length }
@@ -831,6 +844,7 @@ function runScenarios() {
     press('KeyV')
     if (rider.visible || !gt.parked) throw Error('离开座舱后乘员残留')
     press('KeyV')
+    picker.querySelector('[data-ride="2"]').click()
     if (gt.form !== 2 || !gt.active || gt.trip === trip) throw Error('重新登舱丢失机甲状态')
     // The signs at the portals hang lower than the tunnel roof.
     const clearance = (s) => {
@@ -891,6 +905,7 @@ function runScenarios() {
     press('KeyV')
     if (gt.active || riding || Math.abs(floorAt(x, z) - 41.65) > 0.01) throw Error('天台下机落脚点异常')
     press('KeyV')
+    picker.querySelector('[data-ride="5"]').click()
     if (!gt.flight || Math.abs(gt.flight.y - 41.65) > 0.01) throw Error('天台无法重新登机')
     f = gt.flight
     fly(2, { Space: true })
@@ -903,6 +918,7 @@ function runScenarios() {
     press('KeyV')
     if (gt.active || riding || !gt.parked || !gt.near(x, z)) throw Error('下机落脚点异常')
     press('KeyV')
+    picker.querySelector('[data-ride="5"]').click()
     if (!gt.flight || gt.model.root !== pilot) throw Error('无法重新登机')
     home()
     if (gt.flight || pilot.visible || document.body.classList.contains('helicopter'))
@@ -1000,6 +1016,7 @@ function runScenarios() {
     if (riding || !gt.parked || !gt.near(x, z)) throw Error('车门落点异常')
     if (left.visible || right.visible) throw Error('停车后乘员没有离开座舱')
     press('KeyV')
+    picker.querySelector('[data-ride="0"]').click()
     if (!gt.active || gt.parked) throw Error('原地上车失败')
     press('SummonGT')
     if (gt.active || !riding) throw Error('跑车未切回骑行')

@@ -69,7 +69,8 @@
   border-block: 1px solid #8ff9cf;
   color: #abffdd;
   text-align: center;
-  top: 38%;
+  top: 50%;
+  animation: nightArrival 0.45s ease-out;
 }
 #exitNotice::first-line {
   font: bold 23px serif;
@@ -170,4 +171,26 @@
     width: min(340px, 80vw);
     line-height: 1.25;
   }
+}
+
+@keyframes nightArrival {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.17);
+    filter: blur(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+    filter: blur(0);
+  }
+}
+#adminDestinations button {
+  display: block;
+  width: 100%;
+  margin: 6px 0;
+  padding: 10px;
+  background: #ffcf79;
+  color: #322212;
+  border-radius: 9px;
 }
