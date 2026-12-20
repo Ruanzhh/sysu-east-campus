@@ -86,7 +86,7 @@ function amend(board, action, group, me) {
 export async function yellowSync(sql, id, member, self, rows, packet, newCommand, now, cutoff) {
   if (!self.reading || !packet) return
   const group = rows
-    .filter((p) => p.reading && !p.ready && !(p.entered > 0 && p.entered === p.started && !p.finished))
+    .filter((p) => p.reading && !p.ready && !p.round)
     .map((p) => ({ id: p.uid, name: p.nickname || seats[p.seat], at: p.reading }))
   const me = group.find((p) => p.id === self.uid)
   if (!me) return

@@ -74,7 +74,7 @@ await withFriends('F8', async ({ host, guest, photo }) => {
   await host.locator('#skyReady').filter({ hasText: '1 / 6' }).waitFor()
   assert.ok(await host.locator('#skyStart').isDisabled())
   await guest.locator('#onlineBtn').tap()
-  await guest.locator('#flightParty').tap()
+  await guest.locator(battle ? '#itemParty' : '#flightParty').tap()
   await both(async (p) => p.locator('#skyReady').filter({ hasText: '2 / 6' }).waitFor())
   await both(async (p) => {
     assert.deepEqual(await p.locator('#skyRoster small').allTextContents(), ['X1', 'GT'])

@@ -83,6 +83,7 @@ export function createSkyRace({
   let phase = '',
     run,
     packet,
+    grids = [],
     self,
     pending,
     withdraw = false
@@ -120,7 +121,8 @@ export function createSkyRace({
     mask = next
   }
   function refresh() {
-    hud.room(packet, self, room()?.connected, pending)
+    packet = grids.find((g) => g.mode === (itemMode ? 'items' : 'race'))
+    hud.room(packet, self, room()?.connected, pending, grids)
   }
   function show(value) {
     clear()
@@ -264,14 +266,16 @@ export function createSkyRace({
     }
   }
   function sync(reply, oneWay, sent) {
-    const s = reply.circuit
-    const prior = packet
+    const response = reply.circuit
+    const prior = grids
     self = reply.self
     disconnected = false
-    if (s?.error === 'retry') return
-    packet = s?.id ? s : null
-    const member = packet?.drivers.find((d) => d.id === self)
+    if (response?.error === 'retry') return
+    grids = [response, reply.otherCircuit].filter((g) => g?.id)
+    packet = grids.find((g) => g.mode === (itemMode ? 'items' : 'race'))
     const ack = pending && pending === sent
+    const s = ack ? response : packet
+    const member = s?.drivers.find((d) => d.id === self)
     if (ack) {
       const cmd = sent.cmd
       pending = null
@@ -309,15 +313,19 @@ export function createSkyRace({
         note('已离开本场竞速')
       } else startRemote(s, oneWay)
     }
-    if (!phase && packet?.phase === 'lobby' && !member && packet.id !== prior?.id)
-      toast(
-        s.mode === 'items'
-          ? '好友发起道具战 · 按 O 选「好友道具战」'
-          : '好友发起飞车竞速 · 按 O 选「好友竞速」',
-      )
+    if (!phase && !room()?.match.active)
+      for (const g of grids) {
+        if (
+          g.phase === 'lobby' &&
+          !g.drivers.some((d) => d.id === self) &&
+          !prior.some((p) => p.id === g.id)
+        )
+          toast(g.mode === 'items' ? '好友发起道具战 · 按 J 报名' : '好友发起飞车竞速 · 按 J 报名')
+      }
     refresh()
   }
   function disconnect() {
+    grids = []
     pending = packet = self = null
     withdraw = disconnected = false
     if (phase === 'lobby' || run?.id) {
@@ -449,7 +457,8 @@ export function createSkyRace({
         }
   }
   $('flightOpen').onclick = () => open()
-  $('flightParty').onclick = () => open(true)
+  $('flightParty').onclick = () => open(true, preferred, false)
+  $('itemParty').onclick = () => open(true, preferred, true)
   $('skySwitch').onclick = () => {
     preferred = nextCourse(preview.car.track)
     selectTrack(preferred)

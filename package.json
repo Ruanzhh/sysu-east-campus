@@ -11,6 +11,7 @@
     "build:online": "node scripts/online.js",
     "test:shift:party": "node test/shiftParty.js",
     "test:shift": "node --test --test-name-pattern=错层 test/room.test.js test/shift.test.js && node test/shiftWalk.js && node test/shiftFriends.js",
+    "test:parties": "node --test --test-name-pattern=同房分组 test/room.test.js && node test/partyPlay.js",
     "test:online": "node --test test/poker.test.js test/room.test.js test/socket.test.js test/netcode.test.js test/mahjong.test.js test/ordnance.test.js && node test/multiplayer.js",
     "test:socket": "node --test test/socket.test.js && node test/socketPlay.js",
     "test:rtc": "node --test test/socket.test.js && node test/rtcPlay.js",

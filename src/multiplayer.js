@@ -170,7 +170,7 @@ export function multiplayer({
     const list = $('memberList')
     $('rideGuide').hidden = !roster.some((p) => p.trip)
     const key = roster
-      .map((u) => [u.id, u.name, u.pose[4], u.host, u.playing, match.active, car.busy].join('/'))
+      .map((u) => [u.id, u.name, u.pose[4], u.host, u.game, u.contest, match.active, car.busy].join('/'))
       .join('|')
     if (revision !== key) {
       revision = key
@@ -188,12 +188,12 @@ export function multiplayer({
         link.title = u.id === myId ? '当前设备' : '你与这位好友之间的移动通道和往返延迟'
         title.append(note, link)
         row.append(title)
-        if (u.id !== myId && !match.active && !u.playing && !car.busy) {
+        if (u.id !== myId && !match.active && !u.game && !u.contest && !car.busy) {
           const b = document.createElement('button')
           b.textContent = '去会合'
           b.onclick = () => {
             const p = roster.find((p) => p.id === u.id)
-            if (!p || p.playing || match.active) return notice('比赛期间不能会合')
+            if (!p || p.game || p.contest || match.active) return notice('比赛期间不能会合')
             if (airborne(p.pose) || airborne(sample())) return notice('请等直升机降落后再会合')
             if (arrive(p, roster, true)) {
               dialog.close()
@@ -224,20 +224,14 @@ export function multiplayer({
     for (const [i, u] of roster.entries()) {
       const d = Math.round(Math.hypot(u.pose[0] - me[0], u.pose[1] - me[1]))
       const detail =
-        (u.down
-          ? '倒地 · '
-          : u.ghost
-            ? '幽灵 · '
-            : u.playing
-              ? '参赛 · '
-              : u.nightReady
-                ? u.shiftReady
-                  ? '错层 · '
-                  : '逃亡 · '
-                : u.ready
-                  ? '已报名 · '
-                  : '') +
         (u.host ? '房主 · ' : '') +
+        (u.captain ? '队长 · ' : '') +
+        (u.game
+          ? { battle: '大逃杀', night: '校园异闻录', shift: '错层' }[u.game] +
+            (u.playing ? (u.down ? '倒地' : u.ghost ? '观战' : '进行中') : '候场') +
+            ' · '
+          : '') +
+        (u.contest ? u.contest + ' · ' : '') +
         (u.fight
           ? '体力 ' + u.fight.hp + '/' + (u.fight.maxHp ?? 3)
           : u.driver
@@ -253,7 +247,7 @@ export function multiplayer({
               : u.pose[4]
                 ? '骑行'
                 : '步行') +
-        (u.id === myId || u.playing || match.active ? '' : ' · ' + d + ' m')
+        (u.id === myId || u.playing || u.contest || match.active ? '' : ' · ' + d + ' m')
       const node = list.children[i].querySelector('small')
       if (node.textContent !== detail) node.textContent = detail
     }
@@ -428,6 +422,20 @@ export function multiplayer({
         const previous = roster
         roster = reply.players
         myId = reply.self
+        for (const u of roster) {
+          const grid = [reply.circuit, reply.otherCircuit].find(
+            (s) => s?.phase !== 'result' && s?.drivers?.some((d) => !d.out && d.id === u.id),
+          )
+          const game = reply.duels?.find((d) => d.phase !== 'result' && d.ids.includes(u.id))
+          if (grid)
+            u.contest =
+              (grid.mode === 'items' ? '飞车道具战' : '飞车竞速') +
+              (grid.phase === 'lobby' ? '候场' : '进行中')
+          else if (game)
+            u.contest =
+              ({ football: '足球', basketball: '篮球' }[game.sport] || '擂台') +
+              (game.phase === 'live' ? '进行中' : '候场')
+        }
         const others = roster.filter((u) => u.id !== myId)
         for (const id of seen.keys()) if (!others.some((p) => p.id === id)) seen.delete(id)
         if (
@@ -440,7 +448,7 @@ export function multiplayer({
             if (
               (recent?.motionAt || recent?.motionSeq) &&
               recent.trip === u.trip &&
-              recent.playing === u.playing
+              recent.round === u.round
             )
               applyMotion(roster, u, recent.motionAt, recent.pose, recent.motionSeq)
           }
@@ -513,8 +521,9 @@ export function multiplayer({
           settings(true)
           notice()
           if (key) {
-            if (others.length && !theatre?.active)
-              arrive(others.find((p) => p.host) || others[0], roster)
+            const available = others.filter((p) => !p.playing && !p.contest)
+            if (available.length && !theatre?.active && !me.playing)
+              arrive(available.find((p) => p.host) || available[0], roster)
             if (dialog.open) dialog.close()
             toast(reply.theatre ? '已加入房间 · 点旧戏票加入调查' : '已加入房间 · 你是 ' + me.name)
           } else open()
@@ -525,17 +534,19 @@ export function multiplayer({
         const mine = owner?.id === myId
         $('endRoom').hidden = !mine
         $('roomOwner').textContent = mine
-          ? '你是房主，可报名并开局'
+          ? '你是房主 · 各组队长独立开局'
           : owner
             ? '房主 · ' + owner.name
             : '正在交接房主'
         if (!initial && mine && !previous.some((p) => p.id === myId && p.host))
-          toast('你已接任房主 · 按 J 开局')
+          toast('你已接任房主 · 按 J 管理房间')
         if (retrying) notice()
         retrying = false
         status('同游 ' + roster.length + ' 人', 'online')
         peers.update(
-          others.filter((u) => !u.ghost && !u.driver && (!match.active || u.playing)),
+          others.filter(
+            (u) => !u.ghost && !u.driver && (match.active ? u.round === lastRound : !u.playing),
+          ),
           performance.now(),
           roster,
           myId,

@@ -98,11 +98,11 @@ export function survival({
   const panel = $('roomPause'),
     control = $('pauseMatch'),
     resume = $('resumeMatch')
-  let host = false,
+  let captain = false,
     paused = false,
     command
   function togglePause() {
-    if (!host) return toast('比赛由房主暂停')
+    if (!captain) return toast('本局由队长暂停')
     throws.cancel()
     command = !paused
     wake()
@@ -145,32 +145,75 @@ export function survival({
     } else return toast('请先结束其他活动')
     wake()
   }
-  let suggestedMode
+  let picked = false,
+    roster = [],
+    mySeat
   const picker = $('roomMode')
   const difficulty = $('shiftDifficulty')
+  const labels = new Map(Array.from(picker.options, (o) => [o.value, o.textContent]))
   difficulty.onchange = () => {
     if (signed && shifted) wake(true)
   }
-  function showMode(active = false) {
-    const showNight = picker.value !== 'battle'
-    const entering = picker.value === 'shift'
-    $('shiftChoice').hidden = !entering || active
-    $('nightTitle').textContent = entering ? '东校异闻录　·　错层' : '东校异闻录　·　凌晨两点的东校'
-    if (!active && !signed)
-      $('nightInfo').textContent = entering
-        ? '1～6 人 · 20 分钟。分头探索，在零点站换乘。'
-        : '1～6 人 · 在凌晨两点的东校调查三处异象。'
+  function lobby(me) {
+    const selected = picker.value
+    const group = roster.filter((p) => p.game === selected)
+    const running = group.some((p) => p.playing)
+    const lead = group.find((p) => p.captain)
+    const mine = !!lead && lead.id === me?.id && !observing
+    const count = group.length
+    const active = !!round
+    const showNight = selected !== 'battle'
+    $('nightTitle').textContent =
+      selected === 'shift' ? '东校异闻录　·　错层' : '东校异闻录　·　凌晨两点的东校'
     $('modePicker').hidden = $('modeHelp').hidden = active
     $('nightCard').hidden = !showNight
-    $('battleChoice').hidden = showNight || active
     $('battleCard').hidden = info.hidden = showNight && !active
+    for (const o of picker.options) {
+      const people = roster.filter((p) => p.game === o.value)
+      const line =
+        labels.get(o.value) +
+        (people.length
+          ? ' · ' + people.length + ' 人' + (people.some((p) => p.playing) ? '游戏中' : '候场')
+          : '')
+      if (o.textContent !== line) o.textContent = line
+    }
+    const waiting = signed && !mine && lead ? '等待队长 ' + lead.name + ' 开局。' : ''
+    const busy = count + ' 人游戏中 · 可观战或切换玩法另开一局。'
+    spectate.hidden = !observing && (active || !running)
+    spectate.textContent = observing ? '退出观战' : '进入观战'
+    enroll.hidden = active || running
+    enroll.textContent = night && signed ? '取消逃亡报名' : '报名逃亡'
+    launch.hidden = active || running || !mine
+    launch.disabled = !signed || !night || !me?.nightReady || shifted !== !!me.shiftReady
+    $('shiftChoice').hidden = selected !== 'shift' || active || running
+    if (selected === 'shift') {
+      difficulty.disabled = !!lead && !mine
+      if (lead && !mine) difficulty.value = String(lead.shiftDifficulty ?? 1)
+    }
+    $('battleChoice').hidden = selected !== 'battle' || active || running || (!!lead && !mine)
+    $('battleHelp').hidden = selected !== 'battle' || active || running
+    start.hidden = selected !== 'battle' || active || running || !mine
+    start.disabled = !signed || night || !me?.ready || count < 2
+    join.hidden = active ? !!me?.ghost : running
+    join.textContent = active ? '退出本局并观战' : signed && !night ? '取消报名' : '报名大逃杀'
+    if (active) return
+    $('nightInfo').textContent = running
+      ? busy
+      : waiting +
+        count +
+        '/6 人报名 · 可单人。' +
+        (selected === 'shift'
+          ? '20 分钟穿过公教、泵房和筱园，冲出隧道。含黑暗、追逐和突然的声音。'
+          : '20 分钟内调查三处异象，找到出口。含血迹、追逐与突发音效。')
+    info.textContent = running ? busy : waiting + '已报名 ' + count + ' / 6 · 至少两人。'
   }
   picker.onchange = () => {
+    picked = true
     if (!round && signed && picker.value !== variant()) {
       signed = night = shifted = request = false
-      wake()
     }
-    showMode()
+    lobby(mySeat)
+    wake(true)
   }
   enroll.onclick = () => {
     if (round) return
@@ -223,7 +266,7 @@ export function survival({
     round = watch = 0
     signed = request = out = ghost = declined = wall.visible = false
     command = undefined
-    host = paused = false
+    captain = paused = false
     panel.hidden = control.hidden = true
     loot.reset()
     field.reset()
@@ -268,7 +311,7 @@ export function survival({
     },
     reset,
     message() {
-      if (observing) return {}
+      if (observing) return { view: variant(), watch: true }
       if (ending.open) return { round, night }
       const pause = command
       command = undefined
@@ -277,6 +320,7 @@ export function survival({
       if (round && !night && hero.hp <= 0) out = true
       return {
         round,
+        view: !round && !signed ? picker.value : undefined,
         night,
         shift: shifted || undefined,
         difficulty: shifted && !round ? Number(difficulty.value) : undefined,
@@ -301,8 +345,16 @@ export function survival({
       }
     },
     update({ players, self, match: m }, initial = false, oneWay = 0) {
-      let me = players.find((p) => p.id === self)
-      if (observing && (me.playing || (!round && (!m.round || !canEnter())))) reset()
+      const wasPlaying = !!round
+      roster = players
+      mySeat = players.find((p) => p.id === self)
+      let me = mySeat
+      const mode = m.night?.shift ? 'shift' : m.night ? 'night' : 'battle'
+      if (observing && (me.playing || (!round && !canEnter()))) reset()
+      if (observing && !round && (!m.round || variant() !== mode)) {
+        if (!players.some((p) => p.playing && p.game === variant())) reset()
+        else return
+      }
       const eligible =
         me.name === 'administer' &&
         m.night &&
@@ -329,19 +381,16 @@ export function survival({
       exitSkip.disabled = me.name !== 'administer' || !!reason
       skip.disabled = exitSkip.disabled || pursuit(m.night.done).second
       if ($('adminReason').textContent !== reason) $('adminReason').textContent = reason
-      spectate.hidden = !m.round || me.playing
-      spectate.textContent = observing ? '退出观战' : '进入观战'
-      if (observing) me = { ...me, playing: true, ghost: true }
-      if (initial && !m.round && me.nightReady) {
-        night = signed = true
-        shifted = !!me.shiftReady
-        if (shifted) difficulty.value = String(me.shiftDifficulty ?? 1)
+      if (observing) me = { ...me, playing: true, ghost: true, captain: false }
+      if (initial) {
+        picked = false
+        if ((me.playing || me.ready || me.nightReady) && canEnter()) {
+          signed = true
+          night = me.game !== 'battle'
+          shifted = me.game === 'shift'
+          if (shifted) difficulty.value = String(me.shiftDifficulty ?? 1)
+        }
       }
-      if (initial && me.playing && m.night?.shift && canEnter()) {
-        night = shifted = signed = true
-      }
-      const waiting = !me.host && signed ? '已报名，等待房主开局。' : ''
-      const n = players.filter((p) => p.ready).length
       const winnerName = players.find((p) => p.id === m.winner)?.name
       // Keep the current view until this player picks a destination. A final
       // escape can finish the room in the very same response as the exit.
@@ -384,69 +433,42 @@ export function survival({
         }
         wake()
       }
-      alive = players.filter((p) => p.playing && !p.ghost)
-      enroll.hidden = !!m.round
-      enroll.textContent = night && signed ? '取消逃亡报名' : '报名逃亡'
-      launch.hidden = !!m.round || !me.host
-      launch.disabled = !me.nightReady || !night || shifted !== !!me.shiftReady
-      if (m.round) picker.value = m.night?.shift ? 'shift' : m.night ? 'night' : 'battle'
-      else if (signed) picker.value = variant()
-      else {
-        const owner = players.find((p) => p.host)
-        const suggestion = owner?.shiftReady
-          ? 'shift'
-          : owner?.nightReady
-            ? 'night'
-            : owner?.ready
-              ? 'battle'
-              : null
-        if (
-          (initial && (!me.host || suggestion)) ||
-          (!me.host && suggestion && suggestion !== suggestedMode)
-        )
-          picker.value = suggestion || 'battle'
-        suggestedMode = suggestion
+      if (round || signed) picker.value = variant()
+      else if (!picked) {
+        const suggestion = players.find((p) => p.captain && !p.playing)
+        if (suggestion) picker.value = suggestion.game
       }
-      difficulty.disabled = !me.host
-      if (!me.host) difficulty.value = String(players.find((p) => p.host)?.shiftDifficulty ?? 1)
-      showMode(!!m.round)
-      const pickingShift = picker.value === 'shift'
-      const count = players.filter((p) => p.nightReady && !!p.shiftReady === pickingShift).length
-      $('nightInfo').textContent = pickingShift
-        ? m.round
-          ? '错层 · ' +
-            challenge(m.night).name +
-            ' · 已登车 ' +
-            m.night.escaped +
-            ' 人。Tab 查看笔记，房主按 P 暂停。'
-          : (night ? waiting : '') +
-            count +
-            '/6 人报名 · 可单人。20 分钟穿过公教、泵房和筱园，冲出隧道。含黑暗、追逐和突然的声音。'
-        : m.round
-          ? '已逃出 ' +
-            (m.night?.escaped || 0) +
-            ' 人 · R 调查或救援，F 手电，C 拍照，Shift 奔跑，M 看地图。护符可挡一次袭击。'
-          : (night ? waiting : '') +
-            (m.night ? horror.ending(m.night) + ' · ' : '') +
-            count +
-            '/6 人报名 · 可单人。20 分钟内调查三处异象，找到出口。含血迹、追逐与突发音效。'
-      $('battleChoice').hidden = picker.value !== 'battle' || !!m.round || !me.host
-      start.hidden = !me.host || !!m.round
-      start.disabled = night || !me.ready || n < 2
-      join.hidden = !!m.round && (!round || me.ghost)
-      join.textContent = round ? '退出本局并观战' : signed && !night ? '取消报名' : '报名大逃杀'
-      info.textContent = m.round
-        ? (m.night ? '逃亡中 · 存活 ' : '大逃杀进行中 · 存活 ') + alive.length
-        : (!night ? waiting : '') +
-          (winnerName ? '上局胜者 · ' + winnerName + '　' : '') +
-          '已报名 ' +
-          n +
-          ' / 6 · 至少两人，含房主。'
-      host = me.host
-      control.hidden = !round || !host || declined
+      if (!round && !observing && signed && !me.game && m.refused) {
+        const late = players.some((p) => p.playing && p.game === variant())
+        signed = request = night = shifted = false
+        toast(late ? '这组已开局，可观战或切换玩法' : '请先退出其他比赛或处理约战')
+      }
+      lobby(me)
+      // The room list stays complete. Gameplay, voice, targets and cameras
+      // only use the selected round, including when spectating.
+      players = players.filter((p) => p.playing && p.round === m.round)
+      alive = players.filter((p) => !p.ghost)
+      if (round) {
+        info.textContent = (m.night ? '逃亡中 · 存活 ' : '大逃杀进行中 · 存活 ') + alive.length
+        if (m.night)
+          $('nightInfo').textContent = shifted
+            ? '错层 · ' +
+              challenge(m.night).name +
+              ' · 已登车 ' +
+              m.night.escaped +
+              ' 人。Tab 查看笔记，队长按 P 暂停。'
+            : '已逃出 ' +
+              m.night.escaped +
+              ' 人 · R 调查或救援，F 手电，C 拍照，Shift 奔跑，M 看地图。护符可挡一次袭击。'
+      } else if (winnerName && picker.value === 'battle' && !m.round)
+        info.textContent = '上局胜者 · ' + winnerName + '　' + info.textContent
+      if (wasPlaying && round && !captain && me.captain && !me.ghost && !declined && !observing)
+        toast('你是本局队长 · 按 P 暂停')
+      captain = !!round && !!me.captain && !observing
+      control.hidden = !round || !captain || declined
       paused = !!(round && !declined && m.paused)
       panel.hidden = !paused
-      resume.hidden = !host
+      resume.hidden = !captain
       control.textContent = paused ? '继续比赛' : '暂停比赛'
       if (!round || declined || (out && !me.ghost)) return
       if (me.ghost && !ghost) {
@@ -464,29 +486,22 @@ export function survival({
         absorb(hero, Math.max(0, hero.wounds - m.wounds))
         if (!night && !field.airborne) loot.update(m)
       }
+      const watchLabel =
+        ghost &&
+        (observing ? '正在观战' : me.escaped ? '已逃出' : '幽灵观战') +
+          ' · ' +
+          (alive[watch % alive.length]?.name || '') +
+          ' · 点击切换'
       if (shifted) {
         hud.hidden = true
-        shift.update(
-          m,
-          me,
-          players.filter((p) => p.playing),
-        )
+        shift.update(m, me, players)
         return
       }
       if (night) {
-        horror.update(
-          m,
-          me,
-          players.filter((p) => p.playing),
-        )
+        horror.update(m, me, players)
         hud.hidden = false
         hud.disabled = !ghost
-        if (ghost)
-          hud.textContent =
-            (me.escaped ? '已逃出' : '幽灵观战') +
-            ' · ' +
-            (alive[watch % alive.length]?.name || '') +
-            ' · 点击切换'
+        if (ghost) hud.textContent = watchLabel
         return
       }
       if (field.airborne) {
@@ -518,7 +533,7 @@ export function survival({
           (m.phase === 'wait' ? '秒后缩圈' : '秒后缩至') +
           (m.phase === 'shrink' ? nextRadius + 'm' : '')
       const line = ghost
-        ? '幽灵观战 · ' + (alive[watch % alive.length]?.name || '') + ' · 点击切换'
+        ? watchLabel
         : '存活 ' +
           alive.length +
           ' · ' +

@@ -10,7 +10,7 @@ if (!process.env.CAMPUS_URL)
     async ({ host, guest }) => {
       const a = await control(host),
         b = await control(guest)
-      for (const p of [guest, host]) {
+      for (const p of [host, guest]) {
         const wire = await control(p)
         wire.receive = (reply) => {
           if (reply.match?.round) {

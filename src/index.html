@@ -610,7 +610,7 @@
     #roomPause small {font-size:14px;color:#cbf4e8}
     #roomOwner {display:block;color:var(--gold);margin-top:12px;font-size:14px}
     #modePicker {display:flex;align-items:center;gap:12px;margin:12px 0;font-weight:700}
-    #roomMode {flex:1;padding:10px;border:1px solid #96bab7;border-radius:10px;background:#e4f4ef;color:#16453f;font:inherit}
+    #roomMode {min-width:0;flex:1;padding:10px;border:1px solid #96bab7;border-radius:10px;background:#e4f4ef;color:#16453f;font:inherit}
     #nightCard {background:linear-gradient(120deg,#101728,#46212b);color:#fff1d9;padding:14px;border-radius:14px;margin:12px 0}
     #party #nightCard p {color:#dacacf;margin:8px 0;font-size:13px}
     #shiftChoice {display:flex;align-items:center;gap:12px;font-size:13px;margin:12px 0}
@@ -1106,7 +1106,7 @@
     <div id="liftFloors"></div>
     <form method="dialog"><button>取消</button></form>
   </dialog>
-  <div id="roomPause" hidden role="status"><strong>房主已暂停比赛</strong><small>比赛时间和伤害计时已冻结</small>
+  <div id="roomPause" hidden role="status"><strong>本局队长已暂停比赛</strong><small>比赛时间和伤害计时已冻结</small>
     <button id="resumeMatch" hidden>继续比赛 · P</button><button id="pausedParty">查看房间 · J</button>
   </div>
   <div id="pause" hidden><button id="unpause">▶　继续漫游</button></div>
@@ -1154,24 +1154,27 @@
       <div id="memberList"></div>
       <p id="rideGuide" hidden>等座驾停稳或直升机着陆，靠近后按 V 或点「坐副驾」。C 切换视角，V 离开座位。每辆座驾限一位乘客。</p>
       <p id="streetGuide">同房间步行时可直接交手。按住 F 连击，K 旋风腿，按住 X 格挡正面，S + K 扫堂腿破防，W + C 前滚。球赛和牌局请按 M 前往对应场地。</p>
-      <button id="flightParty">东校飞车 · 好友竞速</button>
+      <div class="raceChoices">
+        <button id="flightParty">飞车竞速</button>
+        <button id="itemParty">飞车道具战</button>
+      </div>
       <label id="modePicker">房间玩法
         <select id="roomMode"><option value="battle">校园大逃杀</option><option value="night">东校异闻录 · 校园</option><option value="shift">东校异闻录 · 错层</option></select>
       </label>
-      <small id="modeHelp">选择玩法后报名，房主负责开局。切换玩法会取消原报名。</small>
+      <small id="modeHelp">不同玩法可同时开局。每组首位报名者任队长。切换玩法会取消原报名。</small>
       <div id="nightCard" hidden>
         <strong id="nightTitle">东校异闻录　·　凌晨两点的东校</strong>
-        <label id="shiftChoice" hidden>房主难度
+        <label id="shiftChoice" hidden>队长选难度
           <select id="shiftDifficulty"><option value="0">初探 · 追逐较慢、受伤较轻</option><option value="1" selected>标准 · 合作逃亡</option><option value="2">失联 · 追逐与消耗加快</option></select>
         </label>
         <p id="nightInfo"></p>
-        <div class="row"><button id="joinNight">报名逃亡</button><button id="startNight" hidden>房主开启逃亡</button></div>
+        <div class="row"><button id="joinNight">报名逃亡</button><button id="startNight" hidden>队长开启逃亡</button></div>
       </div>
 
       <label id="battleChoice">开局方式
         <select id="battleMode"><option value="air">战术空降 · 动态圈</option><option value="classic">地标速开 · 经典圈</option></select>
       </label>
-      <div class="row" id="battleCard"><button id="joinMatch">报名大逃杀</button><button class="primary" id="startMatch" hidden>房主开局</button></div>
+      <div class="row" id="battleCard"><button id="joinMatch">报名大逃杀</button><button class="primary" id="startMatch" hidden>队长开局</button></div>
       <small id="battleHelp">初始生命 150，护甲最高 50。战术空降第 90 秒开始缩圈，地标速开第 120 秒开始。持枪后按 M 可调视野和灵敏度。</small>
       <button class="primary wide" id="pauseMatch" hidden>暂停比赛</button><p id="matchInfo"></p>
       <label class="field" for="invite">邀请链接 · 直连好友可能看到你的公网 IP</label>

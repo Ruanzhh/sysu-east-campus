@@ -102,7 +102,7 @@ export function movement(player, match) {
     (player.pose[4] || isDrop(player.pose))
   return {
     adminTravel: !!adminTravel,
-    round: player.playing ? match.round : 0,
+    round: player.playing ? (player.round ?? match.round) : 0,
     pose: locked ? null : player.pose,
   }
 }

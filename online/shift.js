@@ -19,8 +19,8 @@ export async function shiftMove(batch, sql, id, member, msg, now, expiry) {
   const { results: rows } = await sql(
     `SELECT p.seat,p.pose,p.health,p.kits,p.member=? AS mine,p.sequence,
      CASE WHEN p.member=? THEN r.loot END AS state,r.paused_ms
-     FROM rooms r JOIN players p ON p.room=r.id AND p.entered=r.started
-     WHERE r.id=? AND r.started=? AND r.paused_at=0 AND r.finished=0
+     FROM matches r JOIN players p ON p.room=r.room AND p.entered=r.started
+     WHERE r.room=? AND r.mode=3 AND r.started=? AND r.paused_at=0 AND r.finished=0
      AND json_extract(r.loot,'$.shift')=1 AND p.updated>? AND p.eliminated=0 ORDER BY p.seat`,
     member,
     member,
@@ -60,9 +60,9 @@ export async function shiftMove(batch, sql, id, member, msg, now, expiry) {
   const result = advance(s, match.round, actors, elapsed / 1000, command)
   batch.push(
     sql(
-      `UPDATE rooms SET loot=? WHERE id=? AND started=? AND paused_at=0 AND finished=0
+      `UPDATE matches SET loot=? WHERE room=? AND mode=3 AND started=? AND paused_at=0 AND finished=0
      AND json_extract(loot,'$.shift')=1 AND json_extract(loot,'$.rev')=?
-     AND EXISTS(SELECT 1 FROM players WHERE room=rooms.id AND member=? AND entered=rooms.started
+     AND EXISTS(SELECT 1 FROM players WHERE room=matches.room AND member=? AND entered=matches.started
      AND eliminated=0 AND sequence<? AND updated>?)`,
       JSON.stringify(result),
       id,

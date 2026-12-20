@@ -1,3 +1,4 @@
+import { courts as columns, occupied } from './teams.js'
 import { sportAt } from '../src/venues.js'
 import { playUntil, queueInput, maxChanges, maxLag } from '../src/duelTimeline.js'
 import { matchState, forfeit, inputMask } from '../src/duel.js'
@@ -61,7 +62,10 @@ function absent(s, rows, now) {
     (uid, i) => !rows.some((p) => p.uid === uid) || (s.phase === 'live' && now - s.seen[i] >= grace),
   )
 }
-export function duelSummary(raw, now) {
+export function duelList(row, now) {
+  return columns.map((name) => duelSummary(row[name], now)).filter(Boolean)
+}
+function duelSummary(raw, now) {
   if (!raw) return null
   const s = JSON.parse(raw)
   if (now >= s.until) return null
@@ -95,7 +99,7 @@ function transition(old, rows, me, msg, now) {
   const self = me.uid
   let s = old
   const peer = rows.find((p) => p.uid === msg.peer)
-  const eligible = (p) => p && !p.ready && !(p.started && !p.finished && p.entered === p.started)
+  const eligible = (p) => p && !p.ready && !p.round && !p.busy
   const busy = { error: 'busy' }
   const invalid = { error: 'invalid' }
   if (s) {
@@ -237,9 +241,17 @@ function transition(old, rows, me, msg, now) {
 export async function duelRequest(sql, id, member, msg, now, cutoff) {
   for (let retry = 0; retry < 5; retry++) {
     const { results: rows } = await sql(
-      `SELECT r.duel,r.started,r.finished,p.entered,p.ready,
+      `SELECT CASE WHEN p.member=? THEN r.duel END AS duel,
+        CASE WHEN p.member=? THEN r.football END AS football,
+        CASE WHEN p.member=? THEN r.basketball END AS basketball,
+        m.started AS round,p.ready,
       p.member=? AS mine,substr(p.member,1,16) AS uid,p.nickname,p.seat,p.pose
-      FROM rooms r JOIN players p ON p.room=r.id WHERE r.id=? AND r.expires>? AND p.updated>?`,
+      FROM rooms r JOIN players p ON p.room=r.id
+      LEFT JOIN matches m ON m.room=r.id AND m.started=p.entered AND m.finished=0
+      WHERE r.id=? AND r.expires>? AND p.updated>?`,
+      member,
+      member,
+      member,
       member,
       id,
       now,
@@ -247,18 +259,41 @@ export async function duelRequest(sql, id, member, msg, now, cutoff) {
     ).all()
     const me = rows.find((p) => p.mine)
     if (!me) return { error: 'expired' }
-    const out = transition(me.duel ? JSON.parse(me.duel) : null, rows, me, msg, now)
+    // Offers name a sport. All subsequent inputs and spectator requests
+    // address the original game by id, even if the user has moved courts.
+    const opening = msg.cmd === 'offer' || msg.cmd === 'signup'
+    const slots = columns.map((name) => me[name] && JSON.parse(me[name]))
+    const index = opening
+      ? columns.indexOf(msg.sport === undefined ? 'duel' : msg.sport)
+      : slots.findIndex((s) => s && s.id === msg.id)
+    if (index < 0) return { error: opening ? 'invalid' : 'stale' }
+    const column = columns[index]
+    for (const p of rows)
+      p.busy = slots.some(
+        (s, i) => i !== index && s && s.until > now && s.phase !== 'result' && s.ids.includes(p.uid),
+      )
+    const out = transition(slots[index], rows, me, msg, now)
     if (out.error) return out
     if (!('state' in out)) return out.reply
     const value = out.state ? JSON.stringify(out.state) : null
+    const admitting = opening || msg.cmd === 'accept' || msg.cmd === 'kickoff'
+    const guard = admitting ? occupied(column) : ''
+    const invitees = admitting ? [id, now, JSON.stringify(out.state.ids)] : []
+    const denied = admitting
+      ? `EXISTS (SELECT 1 FROM (${guard}) WHERE uid IN (SELECT value FROM json_each(?)))`
+      : ''
     const r = await sql(
-      'UPDATE rooms SET duel=? WHERE id=? AND expires>? AND duel IS ?',
+      `UPDATE rooms SET ${column}=? WHERE id=? AND expires>? AND ${column} IS ?
+        ${admitting ? 'AND NOT ' + denied : ''}`,
       value,
       id,
       now,
-      me.duel,
+      me[column],
+      ...invitees,
     ).run()
     if (r.meta.changes) return out.reply
+    if (admitting && (await sql(`SELECT 1 WHERE ${denied}`, ...invitees).all()).results.length)
+      return { error: 'busy' }
   }
   return { error: 'retry' }
 }

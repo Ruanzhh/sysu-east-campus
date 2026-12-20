@@ -7,8 +7,9 @@ import { activeThrows } from '../src/ordnance.js'
 import { circuitSync } from './skyRace.js'
 import { yellowSync } from './yellow.js'
 import { places as yellowPlaces } from '../src/yellow/dossier.js'
-import { duelRequest, duelSummary } from './duel.js'
+import { duelRequest, duelList } from './duel.js'
 import { tableRequest, tableOps } from './mahjong.js'
+import { handover, partyView } from './teams.js'
 import { survival, zoneAt, weaponSQL } from './survival.js'
 import { guns, roundHealth } from '../src/arsenal.js'
 import { battleZone, routeForBattle, glideMs } from '../src/battleRules.js'
@@ -209,12 +210,12 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
   if (tableOps.includes(op))
     return response(await tableRequest(sql, id, member, msg, now, now - silence, seats))
   // Choose exactly one live successor in the same transaction as departure
-  // or expiry. Prefer current participants so the pause controls remain usable.
+  // or expiry. Match control is handed over separately.
   const elect = () =>
     sql(
       `UPDATE rooms SET owner=coalesce((
     SELECT member FROM players WHERE room=rooms.id AND updated>?
-    ORDER BY (entered>0 AND entered=(SELECT started FROM rooms WHERE id=players.room)) DESC,seat LIMIT 1),'')
+    ORDER BY seat LIMIT 1),'')
     WHERE id=? AND expires>? AND NOT EXISTS(
       SELECT 1 FROM players WHERE room=rooms.id AND member=rooms.owner AND updated>?)`,
       now - silence,
@@ -223,7 +224,11 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
       now - silence,
     )
   if (op === 'leave') {
-    await db.batch([sql('DELETE FROM players WHERE room=? AND member=?', id, member), elect()])
+    await db.batch([
+      sql('DELETE FROM players WHERE room=? AND member=?', id, member),
+      elect(),
+      handover(sql, id, now, now - silence),
+    ])
     return response({ ok: true })
   }
   if (op === 'close') {
@@ -333,7 +338,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
       sql(
         `UPDATE players SET updated=?,sequence=?,strike_pose=NULL
       WHERE room=? AND member=? AND sequence<? AND updated>? AND entered>0 AND EXISTS
-      (SELECT 1 FROM rooms WHERE id=players.room AND started=players.entered AND paused_at>0 AND finished=0)`,
+      (SELECT 1 FROM matches WHERE room=players.room AND started=players.entered AND paused_at>0 AND finished=0)`,
         now,
         sequence,
         id,
@@ -363,7 +368,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
     // SQLite evaluates these assignments against the same pre-shot row, including the last round.
     const shot =
       strike && msg.match?.round
-        ? `?>strike_at+(${battleCooldown})-1 AND reload_until=0 AND (ammo>0 OR gear IN ('hand','glove')) AND eliminated=0 AND health>0 AND entered>0 AND EXISTS (SELECT 1 FROM rooms r WHERE r.id=players.room AND r.started=players.entered AND r.finished=0 AND r.paused_at=0 AND json_extract(r.loot,'$.night') IS NULL)`
+        ? `?>strike_at+(${battleCooldown})-1 AND reload_until=0 AND (ammo>0 OR gear IN ('hand','glove')) AND eliminated=0 AND health>0 AND entered>0 AND EXISTS (SELECT 1 FROM matches r WHERE r.room=players.room AND r.started=players.entered AND r.finished=0 AND r.paused_at=0 AND json_extract(r.loot,'$.night') IS NULL)`
         : '?>strike_at+350'
     const ranged = !!(strike && msg.match?.round)
     const aim = ranged && validAim(f.aim) ? f.aim : null
@@ -384,11 +389,11 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
         `UPDATE players SET pose=${
           adminTravel && (pose[4] || isDrop(pose))
             ? `CASE WHEN nickname='administer' AND eliminated=0 AND health>0 AND entered=? AND EXISTS
-            (SELECT 1 FROM rooms WHERE id=players.room AND started=players.entered AND finished=0
+            (SELECT 1 FROM matches WHERE room=players.room AND started=players.entered AND finished=0
             AND paused_at=0 AND json_extract(loot,'$.night')=1 AND json_extract(loot,'$.shift') IS NULL) THEN ? ELSE pose END`
             : pose[4]
               ? `CASE WHEN EXISTS (
-          SELECT 1 FROM rooms WHERE id=players.room AND started=players.entered AND started>0
+          SELECT 1 FROM matches WHERE room=players.room AND started=players.entered AND started>0
           AND finished=0 AND (json_extract(loot,'$.night')=1 OR ${pose[4] === 2 ? 'car_fuel' : 'scooter'}<=0)
         ) THEN pose ELSE ? END`
               : '?'
@@ -455,14 +460,26 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
   }
   batch.push(
     elect(),
+    handover(sql, id, now, now - silence),
     sql(
-      `SELECT p.entities,p.sequence,r.paused_at,r.paused_ms,r.loot,p.health,p.wounds,p.kits,p.smoke,p.frag,p.armor,p.throw_seq,p.throw_at,
-       p.ammo,p.reserve,p.spare_reserve,p.reload_until,p.drop_at,p.spare,p.spare_ammo,p.weapon_slot,p.gear,p.car_fuel,p.scooter,r.started,r.finished,r.winner,p.ready,p.entered,p.spawn,p.eliminated,p.exposure,p.fight,p.strike_at,p.strike_pose,p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
+      `SELECT mode,started,paused_at,paused_ms,finished,winner,loot,substr(captain,1,16) AS leader
+       FROM matches WHERE room=? ORDER BY started DESC`,
+      id,
+    ),
+    sql(
+      `SELECT p.entities,p.sequence,p.signup,p.health,p.wounds,p.kits,p.smoke,p.frag,p.armor,p.throw_seq,p.throw_at,
+       p.ammo,p.reserve,p.spare_reserve,p.reload_until,p.drop_at,p.spare,p.spare_ammo,p.weapon_slot,p.gear,p.car_fuel,p.scooter,p.ready,p.entered,p.spawn,p.eliminated,p.exposure,p.fight,p.strike_at,p.strike_pose,p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
      p.trip, substr(p.member,1,16) AS uid, r.owner=p.member AS host, r.theatre, CASE WHEN p.member=? THEN r.duel END AS duel,
+      CASE WHEN p.member=? THEN r.football END AS football,
+      CASE WHEN p.member=? THEN r.basketball END AS basketball,
+      CASE WHEN p.member=? THEN r.item_race END AS item_race,
       CASE WHEN p.member=? THEN r.circuit END AS circuit,
       p.reading, CASE WHEN p.member=? AND p.reading IS NOT NULL THEN r.yellow END AS yellow
      FROM rooms r LEFT JOIN players p ON p.room=r.id AND p.updated>?
      WHERE r.id=? AND r.expires>? ORDER BY p.seat`,
+      member,
+      member,
+      member,
       member,
       member,
       member,
@@ -477,15 +494,13 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
   if (!rows.length) return gone()
   const self = rows.find((p) => p.mine)
   if (!self) return op === 'sync' ? response({ error: 'rejoin' }, 409) : response({ error: 'full' }, 409)
-  const loot = JSON.parse(self.loot)
-  const round = self.started && !self.finished ? self.started : 0
-  const clock = (self.paused_at || now) - self.paused_ms
-  const participating = (p) => round && p.entered === round
-  const visible = (p) =>
-    !round ||
-    (!participating(self) && !participating(p)) ||
-    (participating(self) && participating(p) && !self.eliminated && !p.eliminated)
-  const elapsed = clock - round
+  const match = partyView(results.at(-2).results, rows, self, msg.match)
+  const loot = match ? JSON.parse(match.loot) : {}
+  const round = match && !match.finished ? match.started : 0
+  const clock = (match?.paused_at || now) - (match?.paused_ms || 0)
+  const participating = (p) => round && p.round === round
+  const visible = (p) => self.round === p.round && (!p.round || (!self.eliminated && !p.eliminated))
+  const elapsed = Math.max(0, clock - round)
   const air = !!(round && loot.air)
   const players = rows.map((p) => ({
     flight:
@@ -500,8 +515,11 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
     shiftDifficulty: p.ready >= 3 && p.ready <= 5 ? p.ready - 3 : undefined,
     escaped: p.eliminated === 2,
     down: !!(loot.night && participating(p) && !p.eliminated && !p.health),
-    playing: !!participating(p),
-    ghost: !!(participating(p) && p.eliminated),
+    game: p.game || undefined,
+    captain: p.captain || undefined,
+    playing: !!p.round,
+    round: p.round || undefined,
+    ghost: !!(p.round && p.eliminated),
     seat: p.seat,
     name: p.nickname || seats[p.seat],
     pose: JSON.parse(p.pose),
@@ -522,7 +540,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
         : null,
     strike:
       visible(p) &&
-      !(participating(p) && self.paused_at) &&
+      !(participating(p) && match.paused_at) &&
       self.fight &&
       p.fight &&
       p.strike_pose &&
@@ -538,7 +556,9 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
     if (receipt && p.id !== self.uid && receipt.to !== self.uid) delete p.fight.receipt
   }
   linkSeats(players, rows, cutoff)
-  const circuit = await circuitSync(
+  const duels = duelList(self, now)
+  self.inDuel = duels.some((d) => d.phase !== 'result' && d.ids.includes(self.uid))
+  const { circuit, otherCircuit } = await circuitSync(
     sql,
     id,
     rows,
@@ -560,16 +580,24 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
   )
   return response({
     circuit,
+    otherCircuit,
     yellow,
     serverMs: Math.max(0, Date.now() - began),
     room: op === 'create' ? room : undefined,
     channel: op !== 'sync' ? id : undefined,
     match: {
       round,
+      refused:
+        (op === 'sync' &&
+          self.sequence === sequence &&
+          msg.match?.ready === true &&
+          !self.ready &&
+          !self.round) ||
+        undefined,
       night: loot.night ? loot : null,
-      finished: self.finished,
-      winner: self.winner,
-      paused: !!(round && self.paused_at),
+      finished: match?.finished || 0,
+      winner: match?.winner || null,
+      paused: !!(round && match.paused_at),
       elapsed,
       swapDelay:
         self.strike_pose && self.strike_at + drawMs > now && strikeFor(self, true).gear !== self.gear
@@ -617,7 +645,8 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
               .map((k) => Number(k.slice(1)))
           : [],
     },
-    duel: duelSummary(self.duel, now),
+    duel: duels.find((d) => d.phase !== 'result' && d.ids.includes(self.uid)) ?? duels[0] ?? null,
+    duels,
     self: self.uid,
     sequence: self.sequence,
     players,

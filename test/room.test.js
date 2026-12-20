@@ -51,6 +51,210 @@ async function service(t, db) {
     return reply
   }
 }
+async function partyFixture(t, poses = Array(6).fill([0, -90, 0, 0, 0])) {
+  const send = await service(t)
+  const people = [],
+    ids = []
+  let room
+  for (const pose of poses) {
+    const p = { ...participant(room), pose }
+    const r = await send(p)
+    room ??= r.room
+    people.push(p)
+    ids.push(r.self)
+  }
+  const act = (i, op, fields = {}, now = 2000, status = 200) =>
+    send({ ...people[i], room, op, ...fields }, status, now)
+  const sync = (i, fields = {}, now) =>
+    act(i, 'sync', { sequence: ++people[i].sequence, ...fields }, now)
+  const play = (i, match, now) => sync(i, { match }, now)
+  return { ids, act, sync, play }
+}
+
+test('同房分组 · 三种全图玩法同毫秒开局，按报名顺序选队长，各自暂停、受伤和结算', async (t) => {
+  const { ids, act, play } = await partyFixture(t)
+  const modes = [{}, { night: true }, { night: true, shift: true, difficulty: 2 }]
+  for (const [i, type] of modes.entries()) {
+    await play(2 * i + 1, { ...type, ready: true })
+    await play(2 * i, { ...type, ready: true })
+    const denied = await play(2 * i, { ...type, ready: true, start: true })
+    assert.equal(denied.match.round, 0)
+  }
+  const packets = await Promise.all(
+    modes.map((type, i) => play(2 * i + 1, { ...type, ready: true, start: true }, 2500)),
+  )
+  const [battle, night, shift] = packets.map((r) => r.match.round)
+  assert.equal(new Set([battle, night, shift]).size, 3)
+  assert.ok([battle, night, shift].every(Boolean))
+  const state = await play(0, { round: battle }, 2600)
+  assert.deepEqual(
+    state.players.map((p) => p.game),
+    ['battle', 'battle', 'night', 'night', 'shift', 'shift'],
+  )
+  assert.deepEqual(
+    state.players.filter((p) => p.captain).map((p) => p.id),
+    [ids[1], ids[3], ids[5]],
+  )
+  assert.ok(state.players[0].host && !state.players[0].captain)
+  assert.equal((await play(0, { round: battle, pause: true }, 2700)).match.paused, false)
+  assert.ok((await play(1, { round: battle, pause: true }, 2800)).match.paused)
+  const paused = await play(3, { round: night, night: true, pause: true }, 2850)
+  assert.ok(paused.match.paused)
+  const independent = await play(5, { round: shift, ...modes[2] }, 3000)
+  assert.equal(independent.match.paused, false)
+  assert.equal(independent.match.night.difficulty, 2)
+  assert.equal(independent.match.night.shift, 1)
+  // A captain can't resume another team, replace a running round or close the invite.
+  await play(3, { round: battle, pause: false }, 3100)
+  await act(3, 'close', {}, 3150, 403)
+  const other = await play(1, { round: battle, wounds: 45 }, 3200)
+  assert.equal(other.match.paused, true)
+  assert.equal(other.match.health, 150)
+  const resume = await play(1, { round: battle, pause: false }, 3300)
+  assert.equal(resume.match.paused, false)
+  const over = await play(0, { round: battle, out: true }, 3400)
+  assert.equal(over.match.round, 0)
+  assert.equal(over.match.winner, ids[1])
+  const nightAfter = await play(2, { round: night, night: true }, 3500)
+  assert.equal(nightAfter.match.round, night)
+  assert.equal(nightAfter.match.elapsed, paused.match.elapsed)
+  assert.ok(nightAfter.match.paused)
+  const again = await play(0, { night: true, ready: true, start: true }, 3600)
+  assert.ok(!again.players[0].playing && !again.players[0].nightReady)
+  assert.equal((await play(5, { ...modes[2], round: shift }, 3700)).match.round, shift)
+})
+
+test('同房分组 · 取消报名、换难度、队长退出和断线后由组内下一位接手，房主不变', async (t) => {
+  const { ids, act, play } = await partyFixture(t)
+  const type = { night: true, shift: true, ready: true }
+  await play(5, type)
+  await play(4, type)
+  const changed = await play(5, { ...type, difficulty: 0 })
+  assert.ok(changed.players[5].captain)
+  await play(5, {})
+  await play(3, type)
+  await play(2, type)
+  const start = await play(4, { ...type, start: true }, 2100)
+  const round = start.match.round
+  assert.ok(round)
+  const playing = { night: true, shift: true, round }
+  await play(4, { ...playing, pause: true }, 2200)
+  await act(4, 'leave', {}, 2300)
+  const next = await play(3, playing, 2400)
+  assert.ok(next.players.find((p) => p.id === ids[3]).captain)
+  assert.equal(next.match.paused, false)
+  await play(3, { ...playing, pause: true }, 2450)
+  for (const i of [0, 2]) await play(i, i === 2 ? playing : {}, 10000)
+  const late = await play(2, playing, 2500 + silence)
+  assert.deepEqual(
+    late.players.filter((p) => p.captain).map((p) => p.id),
+    [ids[2]],
+  )
+  assert.equal(late.match.paused, false)
+  assert.equal(late.players.find((p) => p.host).id, ids[0])
+  assert.ok((await play(2, { ...playing, pause: true }, 2600 + silence)).match.paused)
+})
+
+test('同房分组 · 竞速与道具战独立发车，不能同时报名两组或操控另一组', async (t) => {
+  const { sync, play, ids } = await partyFixture(t)
+  const race = async (i, circuit, now) => (await sync(i, { circuit }, now)).circuit
+  const first = await race(0, { cmd: 'join', mode: 'race', track: 'campus' })
+  await race(1, { cmd: 'join', mode: 'race' })
+  await race(0, { cmd: 'start', id: first.id })
+  assert.equal((await race(0, { cmd: 'join', mode: 'items' })).error, 'busy')
+  const second = await race(2, { cmd: 'join', mode: 'items', track: 'river' })
+  assert.notEqual(second.id, first.id)
+  await race(3, { cmd: 'join', mode: 'items' })
+  const active = await sync(2, { circuit: { cmd: 'start', id: second.id } })
+  assert.equal(active.circuit.phase, 'race')
+  assert.equal(active.otherCircuit.phase, 'race')
+  assert.deepEqual(
+    active.circuit.drivers.map((p) => p.id),
+    ids.slice(2, 4),
+  )
+  assert.deepEqual(
+    active.otherCircuit.drivers.map((p) => p.id),
+    ids.slice(0, 2),
+  )
+  assert.ok(active.circuit.battle)
+  assert.equal(active.otherCircuit.track, 'campus')
+  assert.ok(active.otherCircuit.drivers.every((d) => !d.car))
+  assert.equal((await race(4, { cmd: 'join', mode: 'race' })).error, 'running')
+  assert.equal((await race(1, { cmd: 'quit', id: second.id })).error, 'stale')
+  await play(5, { ready: true })
+  await play(4, { ready: true })
+  const game = await play(5, { ready: true, start: true }, 2100)
+  assert.ok(game.match.round)
+  assert.equal((await race(5, { cmd: 'join', mode: 'race' }, 2200)).error, 'busy')
+  await race(0, { cmd: 'quit', id: first.id }, 2300)
+  await race(1, { cmd: 'quit', id: first.id }, 2300)
+  const still = await sync(2, {}, 2400)
+  assert.equal(still.circuit.id, second.id)
+  assert.equal(still.circuit.phase, 'race')
+  assert.equal(still.otherCircuit.phase, 'result')
+  assert.equal((await play(5, { round: game.match.round }, 2600)).match.round, game.match.round)
+})
+
+test('同房分组 · 足球、篮球和擂台可同时约战，旁观与退出只影响指定场次', async (t) => {
+  const football = [200, 190, 0, 0, 0],
+    basketball = [-93, 170, 0, 0, 0],
+    arena = [0, -90, 0, 0, 0]
+  const { act, sync, ids } = await partyFixture(t, [
+    football,
+    football,
+    basketball,
+    basketball,
+    arena,
+    arena,
+  ])
+  const duel = (i, cmd, fields) => act(i, 'duel', { cmd, ...fields })
+  const games = []
+  for (const [n, sport] of ['football', 'basketball', undefined].entries()) {
+    const i = 2 * n
+    const { id } = await duel(i, 'offer', { peer: ids[i + 1], sport })
+    assert.ok(id)
+    const accepted = await duel(i + 1, 'accept', { id, sport })
+    assert.equal(accepted.phase, 'live')
+    games.push(id)
+    if (!n) assert.equal((await duel(4, 'offer', { peer: ids[0] })).error, 'busy')
+  }
+  const frame = await sync(3)
+  assert.equal(frame.duel.id, games[1])
+  assert.equal(frame.duels.length, 3)
+  assert.equal((await duel(3, 'quit', { id: games[0] })).error, 'denied')
+  assert.equal((await duel(1, 'quit', { id: games[0] })).phase, 'result')
+  assert.equal((await duel(1, 'watch', { id: games[1] })).game.sport, 'basketball')
+  assert.equal((await duel(4, 'state', { id: games[2] })).phase, 'live')
+})
+
+test('同房分组 · 同一席位不能同时占用两组，其他人可观战后另开一局', async (t) => {
+  const { sync, play, act, ids } = await partyFixture(t)
+  await Promise.all(['race', 'items'].map((mode) => sync(0, { circuit: { cmd: 'join', mode } })))
+  const { circuit, otherCircuit } = await sync(0)
+  assert.ok(circuit?.drivers.some((d) => d.id === ids[0]))
+  assert.ok(!otherCircuit?.drivers.some((d) => d.id === ids[0]))
+  assert.equal((await play(0, { night: true, ready: true, start: true })).match.refused, true)
+  assert.equal((await act(1, 'duel', { cmd: 'offer', peer: ids[0] })).error, 'busy')
+  const duel = await act(1, 'duel', { cmd: 'offer', peer: ids[2] })
+  await act(2, 'duel', { cmd: 'accept', id: duel.id })
+  assert.equal((await play(2, { ready: true })).match.refused, true)
+  assert.equal((await sync(1, { circuit: { cmd: 'join', mode: circuit.mode } })).circuit.error, 'busy')
+  const night = await play(3, { night: true, ready: true, start: true }, 3000)
+  const outside = await play(4, { view: 'night' }, 3100)
+  assert.equal(outside.match.round, 0)
+  assert.equal(outside.match.night, null)
+  const viewer = await play(4, { view: 'night', watch: true }, 3200)
+  assert.equal(viewer.match.round, night.match.round)
+  assert.equal(viewer.players[4].playing, false)
+  await play(4, { ready: true }, 3300)
+  await play(5, { ready: true }, 3400)
+  const battle = await play(4, { ready: true, start: true }, 3500)
+  assert.ok(battle.match.round && !battle.match.night)
+  assert.equal(battle.circuit.id, circuit.id)
+  assert.equal(battle.duel.id, duel.id)
+  assert.equal(battle.players[3].round, night.match.round)
+})
+
 for (const sport of ['football', 'basketball']) {
   test(sport + ' · 两台设备按不同间隔发送移动与蓄力，进球和重新开球同步', async (t) => {
     const send = await service(t)
@@ -842,7 +1046,7 @@ test('原地交手固定出招瞬间的位置和招式，格挡回执只携带�
   assert.deepEqual(again.fight, { hp: 3, action: null })
 })
 
-test('大逃杀仅房主能开局，随机分配、缩圈、淘汰、观战和结算', async (t) => {
+test('大逃杀仅队长能开局，随机分配、缩圈、淘汰、观战和结算', async (t) => {
   const send = await service(t)
   const a = participant(),
     { room } = await send(a),
@@ -919,6 +1123,7 @@ test('物资距离、唯一归属、装备、受击去重、治疗上限和车�
   let seq = 1
   const sync = (u, match, pose = [0, -90, 0, 0, 0]) =>
     send({ ...u, room, op: 'sync', sequence: ++seq, match, pose }, 200, 1100 + seq)
+  await sync(a, { ready: true })
   await sync(b, { ready: true })
   const {
     match: { round },
@@ -950,7 +1155,7 @@ test('物资距离、唯一归属、装备、受击去重、治疗上限和车�
   assert.equal((await sync(b, { round, wounds: 65, heal: true })).match.health, 130)
 })
 
-test('仅房主可暂停，期间冻结比赛时钟、圈伤、拾取和位移，恢复后接续计时', async (t) => {
+test('仅队长可暂停，期间冻结比赛时钟、圈伤、拾取和位移，恢复后接续计时', async (t) => {
   const send = await service(t)
   const a = participant(),
     { room } = await send(a),
@@ -959,6 +1164,7 @@ test('仅房主可暂停，期间冻结比赛时钟、圈伤、拾取和位移�
   let seq = 1
   const sync = (u, now, match, pose = [0, -90, 0, 0, 0]) =>
     send({ ...u, room, op: 'sync', sequence: ++seq, match, pose }, 200, now)
+  await sync(a, 1050, { ready: true })
   await sync(b, 1100, { ready: true })
   const {
     match: { round },
@@ -1028,7 +1234,7 @@ test('五种调查谜题可解且拒绝空操作、越界和错误答案', () =>
     }
 })
 import { routeFor, deadline } from '../src/nightRules.js'
-test('逃亡需房主启动，进度共享，禁止远程调查或提前逃离，逃出者观战', async (t) => {
+test('逃亡需队长启动，进度共享，禁止远程调查或提前逃离，逃出者观战', async (t) => {
   const send = await service(t)
   const a = participant()
   a.room = (await send(a)).room
@@ -1043,6 +1249,7 @@ test('逃亡需房主启动，进度共享，禁止远程调查或提前逃离�
       now++,
     )
   }
+  await sync(a, { ready: true })
   assert.equal((await sync(b, { ready: true, start: true })).match.round, 0)
   const {
     match: { round },
@@ -1105,6 +1312,7 @@ test('倒地后只允许同层近距离救援一次，保留已结算伤害', as
       200,
       now++,
     )
+  await sync(a, { ready: true })
   await sync(b, { ready: true })
   const {
     match: { round },
@@ -1259,6 +1467,7 @@ test('每局七辆电动车，远程空射扣弹，冷却内不重复扣弹，�
       200,
       now,
     )
+  await sync(a, { ready: true })
   await sync(b, { ready: true })
   const {
     match: { round },
@@ -1303,6 +1512,7 @@ test('双武器独立弹药，切换、满槽替换、最后一发和瞄准方�
       200,
       now,
     )
+  await sync(a, { ready: true })
   await sync(b, { ready: true })
   const {
     match: { round },
@@ -1399,6 +1609,7 @@ test('稀有物资固定分区，跑车撞击冷却、油耗与淘汰掉落唯�
         now,
       )
     ).match
+  await sync(a, { ready: true })
   await sync(b, { ready: true })
   await sync(c, { ready: true })
   round = (await sync(a, { ready: true, start: true })).round
@@ -1468,6 +1679,7 @@ async function equipmentRoom(t) {
     const p = supplies.filter((p) => kindAt(p.id, round) === kind)[index]
     return sync(u, { pick: p.id }, [p.x, p.z, 0, 0, 0])
   }
+  await sync(a, { ready: true })
   for (const u of [b, c]) {
     await send(u)
     await sync(u, { ready: true })
@@ -1495,6 +1707,7 @@ test('防弹衣先抵消车辆撞击，圈伤绕过护甲，下一局重置库�
   await sync(c, { out: true })
   await sync(a, { out: true })
   advance(100)
+  await sync(a, { ready: true })
   await sync(b, { ready: true })
   const next = await sync(a, { ready: true, start: true })
   assert.notEqual(next.round, round)
@@ -2168,7 +2381,7 @@ test('中途入房可见房主 superfish 及异闻录追逐者', async (t) => {
   assert.deepEqual((await send(participant(room))).players[0].entities, ghosts)
 })
 
-test('飞车道具战 · 第一人锁模式，三路乱序、重包、碰撞、挡弹、观战、掉线和再开竞速', async (t) => {
+test('飞车道具战 · 同模式首位锁定赛道，三路乱序、重包、碰撞、挡弹、观战、掉线和再开竞速', async (t) => {
   const send = await service(t)
   const a = participant()
   const { room } = await send(a)
@@ -2180,7 +2393,7 @@ test('飞车道具战 · 第一人锁模式，三路乱序、重包、碰撞、�
     return r.circuit
   }
   const { id } = await sync(0, { cmd: 'join', mode: 'items', track: 'river' })
-  const lobby = await sync(1, { cmd: 'join', mode: 'race', track: 'sky' })
+  const lobby = await sync(1, { cmd: 'join', mode: 'items', track: 'sky' })
   assert.equal(lobby.mode, 'items')
   assert.equal(lobby.track, 'river')
   await sync(2, { cmd: 'join' })
@@ -2259,7 +2472,7 @@ test('飞车道具战 · 第一人锁模式，三路乱序、重包、碰撞、�
   for (let i = 2; i >= 0; i--) await sync(i, { cmd: 'quit', id }, green + 7000)
   const again = await sync(0, { cmd: 'join', mode: 'race' }, green + 7100)
   assert.equal(again.mode, 'race')
-  await sync(1, { cmd: 'join', mode: 'items' }, green + 7110)
+  await sync(1, { cmd: 'join', mode: 'race' }, green + 7110)
   const race = await sync(0, { cmd: 'start', id: again.id }, green + 7200)
   assert.equal(race.battle, undefined)
   assert.equal(race.drivers[0].car.kit, undefined)
@@ -2347,6 +2560,7 @@ for (const direct of [true, false])
           now++,
         )
       }
+      await sync(a, 'dolts', { ready: true })
       await sync(b, 'administer', { ready: true })
       const {
         match: { round },
@@ -2396,6 +2610,7 @@ test('异闻录解除限制仅对本局管理员生效，关闭后正常扣血',
       now++,
     )
   }
+  await sync(a, 'administer', { ready: true })
   await sync(b, 'guest', { ready: true })
   const {
     match: { round },
@@ -2438,6 +2653,7 @@ test('错层 · 独立报名、同场同步、按人防重放、暂停、换层�
     )
   }
   await update(c, { shift: false, ready: true })
+  await update(a, { ready: true })
   await update(b, { ready: true })
   let r = await update(a, { ready: true, start: true, difficulty: 2 })
   round = r.match.round
@@ -2556,7 +2772,7 @@ test('错层 · 六人分别领取补给，近讲标记按席位关闭和过期'
       200,
       (now += 21),
     )
-  for (const p of team.slice(1)) await sync(p, { ready: true })
+  for (const p of team) await sync(p, { ready: true })
   const start = await sync(owner, { ready: true, start: true })
   round = start.match.round
   assert.equal(start.players.filter((p) => p.playing).length, 6)
@@ -2654,6 +2870,7 @@ test('错层 · 双端积攒三枚线路章，跨区换乘、双台断电与重�
     shift(p, n.i)
     await input(p, 'use', { id: n.id, lap: state.lap, answer })
   }
+  await sync(a, { ready: true })
   await sync(b, { ready: true })
   await sync(a, { ready: true, start: true, difficulty: 0 })
   round = reply.match.round

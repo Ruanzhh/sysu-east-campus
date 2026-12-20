@@ -5,7 +5,7 @@ import { waitPacket } from './roomTraffic.js'
 import { gun } from '../src/arsenal.js'
 const next = (p, ok) => waitPacket(p, (r) => r.match?.tactical && ok(r.match))
 async function signUp(a, b) {
-  for (const p of [b, a]) {
+  for (const p of [a, b]) {
     await p.locator('#onlineBtn').click()
     await p.selectOption('#roomMode', 'battle')
     if (p === a) assert.equal(await p.inputValue('#battleMode'), 'air')

@@ -180,7 +180,7 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
       present: true,
       hp: hero?.hp ?? 100,
       kits: hero?.kits ?? 1,
-      host: me?.host ?? true,
+      host: !me || !!me.captain,
       pitch: -0.06,
     }
     state.people[seat] ??= belongings()
@@ -364,7 +364,7 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
     hero.hp = m.health
     hero.kits = m.kits
     hero.downTime = m.exposure / 1000
-    hero.host = user.host
+    hero.host = !!user.captain
     players()
     if (m.paused !== pause || user.ghost || user.down) {
       pause = m.paused

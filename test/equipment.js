@@ -8,7 +8,7 @@ const local = !process.env.CAMPUS_URL
 const response = async (p, check) => (await waitPacket(p, (r) => r.match?.round && check(r.match))).match
 
 async function play({ host: a, guest: b, photo }) {
-  for (const p of [b, a]) {
+  for (const p of [a, b]) {
     p.setDefaultTimeout(85000)
     // Only the in-memory fixture places both players at the north gate.
     // They walk apart with the normal controls. A live game keeps random spawns.
@@ -107,7 +107,7 @@ async function play({ host: a, guest: b, photo }) {
   await a.locator('#roomPause').waitFor({ state: 'hidden' })
   await a.locator('#throwSmoke:enabled').waitFor()
   assert.equal(intact.throwSeq, 0)
-  console.log('取消、地图和房主暂停没有消耗库存')
+  console.log('取消、地图和队长暂停没有消耗库存')
   const smokeSeen = [a, b].map((p) => response(p, (m) => m.throws.some((e) => e.kind === 'smoke')))
   await a.keyboard.press('3')
   const [launched, seen] = await Promise.all(smokeSeen)

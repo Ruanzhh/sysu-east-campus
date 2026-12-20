@@ -16,7 +16,7 @@ export function nightGuide(rules, release, investigate) {
  <div id="exitNotice" hidden role="status"></div>
  <dialog id="fieldBook" aria-label="东校夜间生存手册">
  <header><strong>东校夜间生存手册</strong><button>收起　Tab</button></header>
- <small>房间仍在计时 · 房主可按 P 暂停</small>
+ <small>本局仍在计时 · 队长可按 P 暂停</small>
  <h3>调查记录</h3><div id="caseFull"></div>
  <p>按 M 看地图，沿绿灯下楼。全程步行，按住 Shift 奔跑。到菱形标记附近按 R，按提示完成现场小游戏。三处调查可分头完成，出口开放后每个人都要亲自撤离。</p>
  <h3>队伍</h3><div id="caseTeam"></div>

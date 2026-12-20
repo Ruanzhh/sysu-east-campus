@@ -12,8 +12,8 @@ export function nightMove(batch, sql, id, match, pose, now, fresh, binding, woun
   batch.push(
     sql(
       `UPDATE players SET health=CASE WHEN ${immune} THEN health ELSE max(0,health-max(0,?-wounds)) END,wounds=max(wounds,?),
- exposure=CASE WHEN ${immune} THEN exposure WHEN health<=max(0,?-wounds) THEN ?-(SELECT paused_ms FROM rooms WHERE id=players.room) ELSE exposure END
- WHERE ${live} AND EXISTS(SELECT 1 FROM rooms WHERE id=? AND ${clock})`,
+ exposure=CASE WHEN ${immune} THEN exposure WHEN health<=max(0,?-wounds) THEN ?-(SELECT paused_ms FROM matches WHERE room=players.room AND mode=2) ELSE exposure END
+ WHERE ${live} AND EXISTS(SELECT 1 FROM matches WHERE room=? AND mode=2 AND ${clock})`,
       Number(unrestricted),
       wounds,
       wounds,
@@ -30,9 +30,9 @@ export function nightMove(batch, sql, id, match, pose, now, fresh, binding, woun
     // Keep an already solved third clue and leave exactly one investigation open.
     batch.push(
       sql(
-        `UPDATE rooms SET loot=json_set(loot,'$.done',
+        `UPDATE matches SET loot=json_set(loot,'$.done',
       CASE WHEN ?=1 THEN 15 WHEN json_extract(loot,'$.done')=9 THEN 11 ELSE 7 END)
-      WHERE id=? AND ${clock} AND json_extract(loot,'$.done')<15
+      WHERE room=? AND mode=2 AND ${clock} AND json_extract(loot,'$.done')<15
       AND (?=1 OR json_extract(loot,'$.done') IN (0,1,3,5,9))
       AND EXISTS(SELECT 1 FROM players WHERE ${live} AND nickname='administer')`,
         Number(exit),
@@ -52,7 +52,7 @@ export function nightMove(batch, sql, id, match, pose, now, fresh, binding, woun
    WHERE room=? AND entered=? AND seat=? AND eliminated=0 AND health=0 AND exposure>0 AND updated>?
    AND abs(coalesce(json_extract(pose,'$[5]'),0)-?)<1
    AND (json_extract(pose,'$[0]')-?)*(json_extract(pose,'$[0]')-?)+(json_extract(pose,'$[1]')-?)*(json_extract(pose,'$[1]')-?)<=16
-   AND EXISTS(SELECT 1 FROM rooms WHERE id=? AND ${clock} AND ?-paused_ms-players.exposure<20000)
+   AND EXISTS(SELECT 1 FROM matches WHERE room=? AND mode=2 AND ${clock} AND ?-paused_ms-players.exposure<20000)
    AND EXISTS(SELECT 1 FROM players WHERE ${live} AND kits=1)`,
         id,
         match.round,
@@ -79,7 +79,7 @@ export function nightMove(batch, sql, id, match, pose, now, fresh, binding, woun
     batch.push(
       sql(
         `UPDATE players SET eliminated=2 WHERE ${live} AND EXISTS
-   (SELECT 1 FROM rooms WHERE id=? AND ${clock} AND json_extract(loot,'$.done')=15)`,
+   (SELECT 1 FROM matches WHERE room=? AND mode=2 AND ${clock} AND json_extract(loot,'$.done')=15)`,
         ...binding,
         id,
         ...args,
@@ -87,15 +87,15 @@ export function nightMove(batch, sql, id, match, pose, now, fresh, binding, woun
     )
     batch.push(
       sql(
-        "UPDATE rooms SET loot=json_set(loot,'$.escaped',json_extract(loot,'$.escaped')+1) WHERE id=? AND changes()=1",
+        "UPDATE matches SET loot=json_set(loot,'$.escaped',json_extract(loot,'$.escaped')+1) WHERE room=? AND mode=2 AND changes()=1",
         id,
       ),
     )
   } else {
     batch.push(
       sql(
-        `UPDATE rooms SET loot=json_set(loot,'$.done',json_extract(loot,'$.done') | ?)
-   WHERE id=? AND ${clock} AND (?=0 OR json_extract(loot,'$.done')>0)
+        `UPDATE matches SET loot=json_set(loot,'$.done',json_extract(loot,'$.done') | ?)
+   WHERE room=? AND mode=2 AND ${clock} AND (?=0 OR json_extract(loot,'$.done')>0)
    AND EXISTS(SELECT 1 FROM players WHERE ${live})`,
         1 << point.i,
         id,

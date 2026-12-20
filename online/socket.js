@@ -83,6 +83,8 @@ function snapshot(state, reply, now) {
     p.shiftReady,
     p.shiftDifficulty,
     p.playing,
+    p.captain,
+    p.game,
     p.ghost,
     p.entities?.length,
     p.entities?.[0]?.[0] === 4 && p.entities[0][8] > 0,
@@ -98,6 +100,8 @@ function snapshot(state, reply, now) {
     paused,
     reply.theatre,
     reply.circuit?.phase,
+    reply.circuit?.mode,
+    reply.otherCircuit?.phase,
   ])
   const notify = state.changes !== undefined && state.changes !== changed
   state.changes = changed

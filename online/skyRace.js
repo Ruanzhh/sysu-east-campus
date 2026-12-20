@@ -1,3 +1,4 @@
+import { grids as columns, occupied } from './teams.js'
 import { course } from '../src/skyTrack.js'
 import { freshToken, seats } from '../src/room-protocol.js'
 import { gridCar, stepCar, hz, historyTicks, finishWindow, raceLimit } from '../src/skyDrive.js'
@@ -119,7 +120,7 @@ function apply(s, rows, self, cmd, now) {
     for (const rider of s.drivers) {
       if (rider.out || rider.car.finish) continue
       const p = rows.find((v) => v.uid === rider.id)
-      if (!p || p.ready || (p.entered && p.entered === p.started && !p.finished)) {
+      if (!p || p.ready || p.round) {
         rider.out = dirty = true
       }
     }
@@ -130,8 +131,7 @@ function apply(s, rows, self, cmd, now) {
   if (!cmd || cmd.cmd === 'watch') return result()
   const old = s?.drivers.find((d) => d.id === me)
   if (cmd.cmd === 'join') {
-    if (self.ready || (self.entered && self.entered === self.started && !self.finished))
-      return result('busy')
+    if (self.ready || self.round || self.inDuel) return result('busy')
     if (s?.start && !standings(s, now).done) return result(old && !old.out ? undefined : 'running')
     if (!s || s.start) {
       const last = s
@@ -225,11 +225,31 @@ function apply(s, rows, self, cmd, now) {
 }
 
 export async function circuitSync(sql, room, rows, self, cmd, now, cutoff) {
-  let raw = self.circuit
-  if (!raw && !cmd) return
+  if (!self.circuit && !self.item_race && !cmd) return {}
+  const grids = columns.map((key) => self[key] && JSON.parse(self[key]))
+  const live = (s) => s && !standings(s, now).done
+  const member = (s) => live(s) && s.drivers.some((d) => d.id === self.uid && !d.out)
+  // Registration selects a mode. Inputs, spectating and late results
+  // follow the game id even when the other grid has already restarted.
+  const join = cmd?.cmd === 'join'
+  let index = grids.findIndex(member)
+  if (join && cmd.mode) index = cmd.mode === 'items' ? 1 : 0
+  else if (cmd?.id) index = grids.findIndex((s) => s && (s.id === cmd.id || s.last?.id === cmd.id))
+  if (index < 0) index = grids.findIndex(live)
+  if (index < 0) index = grids[0] || !grids[1] ? 0 : 1
+  const column = columns[index]
+  const available = join ? `? NOT IN (${occupied(column)})` : ''
+  const check = join ? [self.uid, room, now] : []
+  // Only public roster data from the second grid goes to the client.
+  const otherCircuit = pack(grids[1 - index], now, null)
+  const result = (circuit) => ({ circuit, otherCircuit })
+  if (join && member(grids[1 - index])) return result({ error: 'busy' })
+  if (join) cmd = { ...cmd, mode: index ? 'items' : 'race' }
+  let raw = self[column],
+    grid = grids[index]
   for (let attempt = 0; attempt < seats.length + 1; attempt++) {
-    const { s, dirty, error, one } = apply(raw ? JSON.parse(raw) : null, rows, self, cmd, now)
-    if (!dirty) return pack(s, now, self.uid, error, cmd?.cmd === 'watch' ? cmd.id : null)
+    const { s, dirty, error, one } = apply(grid, rows, self, cmd, now)
+    if (!dirty) return result(pack(s, now, self.uid, error, cmd?.cmd === 'watch' ? cmd.id : null))
     // Classic races can patch a single car. Item races atomically compare
     // and replace the full revision below, including all shared effects.
     const path = one && '$.drivers[' + one.index + ']'
@@ -249,33 +269,43 @@ export async function circuitSync(sql, room, rows, self, cmd, now, cutoff) {
           path + '.out',
         )
       : sql(
-          'UPDATE rooms SET circuit=? WHERE id=? AND expires>? AND circuit IS ? RETURNING circuit',
+          `UPDATE rooms SET ${column}=? WHERE id=? AND expires>? AND ${column} IS ?
+           ${join ? 'AND ' + available : ''} RETURNING ${column} AS circuit`,
           s ? JSON.stringify(s) : null,
           room,
           now,
           raw,
+          ...check,
         )
     const changed = (await update.all()).results[0]
     if (changed)
-      return pack(
-        changed.circuit ? JSON.parse(changed.circuit) : null,
-        now,
-        self.uid,
-        error,
-        cmd?.cmd === 'watch' ? cmd.id : null,
+      return result(
+        pack(
+          changed.circuit ? JSON.parse(changed.circuit) : null,
+          now,
+          self.uid,
+          error,
+          cmd?.cmd === 'watch' ? cmd.id : null,
+        ),
       )
     rows = (
       await sql(
-        `SELECT r.circuit,r.started,r.finished,p.entered,p.ready,
+        `SELECT r.circuit,r.item_race,m.started AS round,p.ready,
         substr(p.member,1,16) AS uid FROM rooms r JOIN players p ON p.room=r.id
+        LEFT JOIN matches m ON m.room=r.id AND m.started=p.entered AND m.finished=0
         WHERE r.id=? AND r.expires>? AND p.updated>?`,
         room,
         now,
         cutoff,
       ).all()
     ).results
-    if (!rows.some((p) => p.uid === self.uid)) return
-    raw = rows[0].circuit
+    const fresh = rows.find((p) => p.uid === self.uid)
+    if (!fresh) return {}
+    if (join && !(await sql(`SELECT 1 WHERE ${available}`, ...check).all()).results.length)
+      return result({ error: 'busy' })
+    self = { ...self, ...fresh }
+    raw = self[column]
+    grid = raw && JSON.parse(raw)
   }
-  return pack(raw ? JSON.parse(raw) : null, now, self.uid, 'retry')
+  return result(pack(grid, now, self.uid, 'retry'))
 }

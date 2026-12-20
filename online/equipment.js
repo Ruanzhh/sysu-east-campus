@@ -26,7 +26,7 @@ export function launch(batch, sql, filter, binding, pose, cmd, now) {
   batch.push(
     sql(
       `UPDATE players SET ${kind}=${kind}-1,throw_seq=?,throw_at=elapsed
-       FROM (SELECT ?-paused_ms-started AS elapsed FROM rooms WHERE id=?)
+       FROM (SELECT ?-paused_ms-started AS elapsed FROM matches WHERE room=? AND mode=1)
        WHERE ${filter} AND health>0 AND ${kind}>0 AND throw_seq=?
        AND (throw_seq=0 OR elapsed-throw_at>=${throwCooldown})`,
       seq,
@@ -36,9 +36,9 @@ export function launch(batch, sql, filter, binding, pose, cmd, now) {
       seq - 1,
     ),
     sql(
-      `UPDATE rooms SET loot=json_set(loot,
+      `UPDATE matches SET loot=json_set(loot,
        (SELECT '$.t'||seat||'_'||throw_seq FROM players WHERE room=? AND member=?),
-       json_set(?, '$.at', ?-paused_ms-started)) WHERE id=? AND changes()=1`,
+       json_set(?, '$.at', ?-paused_ms-started)) WHERE room=? AND mode=1 AND changes()=1`,
       id,
       member,
       event,
@@ -72,7 +72,7 @@ export function combatTick(pose, match, now, id, member) {
     ),0) AS blast FROM (
       SELECT ?-r.paused_ms AS clock,?-r.paused_ms-r.started AS elapsed,
         r.loot AS events,p.blast_ms AS previous,? AS px,? AS pz,? AS floorLevel
-      FROM rooms r JOIN players p ON p.room=r.id WHERE r.id=? AND p.member=?
+      FROM matches r JOIN players p ON p.room=r.room WHERE r.room=? AND r.mode=1 AND p.member=?
     )`,
     params: [JSON.stringify(cover), now, now, pose[0], pose[1], pose[5] ?? 0, id, member],
   }

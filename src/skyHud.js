@@ -241,19 +241,26 @@ export function skyHud() {
     $('skyAtlas').hidden = $('skyMenu').hidden && !enable
     lastMap = 0
   }
-  function room(s, id, connected, pending) {
+  function room(s, id, connected, pending, grids) {
     const waiting = s?.phase === 'lobby'
     const busy = s?.phase === 'race'
     const mode = s?.mode === 'items' ? '道具战' : '竞速'
     const member = s?.drivers?.some((d) => d.id === id && !d.out)
-    set(
-      'flightParty',
-      waiting
-        ? course(s.track).name + ' · ' + mode + ' · ' + s.drivers.length + ' 人待发车'
-        : busy
-          ? '东校飞车 · ' + mode + '中'
-          : '东校飞车 · 好友竞速',
-    )
+    for (const [key, type, name] of [
+      ['flightParty', 'race', '飞车竞速'],
+      ['itemParty', 'items', '飞车道具战'],
+    ]) {
+      const g = grids.find((v) => v.mode === type)
+      const detail =
+        g?.phase === 'lobby'
+          ? course(g.track).name + ' · ' + g.drivers.length + ' 人'
+          : g?.phase === 'race'
+            ? g.drivers.some((d) => d.id === id && !d.out)
+              ? '返回比赛'
+              : '比赛中 · 观战'
+            : '2～6 人 · 报名'
+      set(key, name + '\n' + detail)
+    }
     if (phase !== 'menu' && phase !== 'lobby' && phase !== 'result') return
     set('skyFriendType', '好友' + (waiting || busy ? mode : itemMode ? '道具战' : '竞速'))
     set(

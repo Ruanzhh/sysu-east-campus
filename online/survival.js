@@ -10,6 +10,7 @@ import {
   zoneRates,
 } from '../src/battleRules.js'
 import { newShift, difficultyIndex } from '../src/shift/rules.js'
+import { occupied } from './teams.js'
 import { nightMove } from './night.js'
 import { combatTick, launch } from './equipment.js'
 import { deadline } from '../src/nightRules.js'
@@ -52,34 +53,74 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
   const night = match?.night === true,
     shift = night && match.shift === true,
     mode = shift ? 3 : night ? 2 : 1
-  // Shift uses ready values 3–5 to advertise the selected difficulty in
-  // the lobby. All three enroll in the same match, at the host's setting.
+  // All difficulty choices belong to the same shift queue. Keep the
+  // original signup order when the captain changes the difficulty.
   const difficulty = difficultyIndex(match?.difficulty)
   const top = shift ? 5 : mode
   const ready = match?.ready === true ? mode + (shift ? difficulty : 0) : 0
-  batch.push(sql('UPDATE players SET ready=? WHERE ' + fresh + ' AND ready<>?', ready, ...args, ready))
-  if (match?.start === true) {
-    const tactical = !night && match.tactical === true
+  if (ready) {
     batch.push(
       sql(
-        `UPDATE rooms SET started=?,paused_at=0,paused_ms=0,finished=0,winner=NULL,loot=?
-    WHERE id=? AND owner=? AND expires>? AND (started=0 OR finished>0)
-    AND EXISTS(SELECT 1 FROM players WHERE ${fresh} AND ready BETWEEN ? AND ?)
-    AND (SELECT count(*) FROM players WHERE room=? AND ready BETWEEN ? AND ? AND updated>?)>=?`,
-        now,
-        shift
-          ? JSON.stringify(newShift(now, 0, 0, null, difficulty))
-          : night
-            ? JSON.stringify({ night: 1, done: 0, escaped: 0 })
-            : tactical
-              ? JSON.stringify({ air: 1 })
-              : '{}',
+        `UPDATE players SET ready=?,signup=CASE WHEN min(ready,3)=? THEN signup
+        ELSE (SELECT coalesce(max(signup),0)+1 FROM players WHERE room=?) END
+       WHERE ${fresh} AND ready<>? AND NOT EXISTS(
+         SELECT 1 FROM matches WHERE room=players.room AND finished=0 AND
+         (mode=? OR started=players.entered))
+         AND substr(member,1,16) NOT IN (${occupied('match')})`,
+        ready,
+        mode,
         id,
+        ...args,
+        ready,
+        mode,
+        id,
+        now,
+      ),
+    )
+  } else batch.push(sql('UPDATE players SET ready=0 WHERE ' + fresh + ' AND ready<>0', ...args))
+  if (ready && match.start === true) {
+    const tactical = !night && match.tactical === true
+    // Different teams can start during the same millisecond. Pick a free
+    // clock origin in this transaction, using that same seed for the map.
+    const candidates = [now, now + 1, now + 2, now + 3].flatMap((seed) => [
+      seed,
+      shift
+        ? JSON.stringify(newShift(seed, 0, 0, null, difficulty))
+        : night
+          ? '{"night":1,"done":0,"escaped":0}'
+          : tactical
+            ? '{"air":1}'
+            : '{}',
+    ])
+    batch.push(
+      sql(
+        `WITH clocks(seed,state) AS (VALUES (?,?),(?,?),(?,?),(?,?))
+        INSERT INTO matches(room,mode,started,captain,loot)
+        SELECT ?,?,seed,?,state FROM clocks
+        WHERE NOT EXISTS(SELECT 1 FROM matches WHERE room=? AND started=seed)
+          AND EXISTS(SELECT 1 FROM rooms WHERE id=? AND expires>?)
+          AND EXISTS(SELECT 1 FROM players WHERE ${fresh} AND ready BETWEEN ? AND ?)
+          AND ?=(SELECT member FROM players WHERE room=? AND ready BETWEEN ? AND ? AND updated>?
+            ORDER BY signup,seat LIMIT 1)
+          AND (SELECT count(*) FROM players WHERE room=? AND ready BETWEEN ? AND ? AND updated>?)>=?
+        ORDER BY seed LIMIT 1
+        ON CONFLICT(room,mode) DO UPDATE SET started=excluded.started,captain=excluded.captain,
+          loot=excluded.loot,paused_at=0,paused_ms=0,finished=0,winner=NULL WHERE matches.finished>0`,
+        ...candidates,
+        id,
+        mode,
         member,
+        id,
+        id,
         now,
         ...args,
         mode,
         top,
+        member,
+        id,
+        mode,
+        top,
+        expiry,
         id,
         mode,
         top,
@@ -95,13 +136,12 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
     }
     batch.push(
       sql(
-        `UPDATE players SET entered=?,pose=${shift ? "json_set(pose,'$[4]',0,'$[3]',0,'$[5]',0)" : night ? "json_set(pose,'$[4]',0,'$[3]',0)" : 'pose'},spawn=json_extract(?, '$['||seat||']'),
+        `UPDATE players SET entered=(SELECT started FROM matches WHERE room=players.room AND mode=?),pose=${shift ? "json_set(pose,'$[4]',0,'$[3]',0,'$[5]',0)" : night ? "json_set(pose,'$[4]',0,'$[3]',0)" : 'pose'},spawn=json_extract(?, '$['||seat||']'),
      reserve=0,spare_reserve=0,reload_until=0,drop_at=?,strike_at=0,
      eliminated=0,exposure=0,ready=0,health=${roundHealth(night)},wounds=0,kits=?,smoke=?,frag=?,armor=0,throw_seq=0,throw_at=0,blast_ms=0,
      scooter=0,car_fuel=0,ram_at=0,gear='hand',ammo=0,spare='hand',spare_ammo=0,weapon_slot=1,fight=NULL,strike_pose=NULL,trip=NULL
-     WHERE room=? AND ready BETWEEN ? AND ? AND updated>? AND EXISTS
-     (SELECT 1 FROM rooms WHERE id=? AND owner=? AND started=?)`,
-        now,
+     WHERE room=? AND ready BETWEEN ? AND ? AND updated>? AND changes()=1`,
+        mode,
         JSON.stringify(tactical ? slots.slice(0, 6).map((_, i) => (i + slots[0]) % 3) : slots),
         tactical ? autoExit : 0,
         night ? 1 : 0,
@@ -111,19 +151,16 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
         mode,
         top,
         expiry,
-        id,
-        member,
-        now,
       ),
     )
   }
   if (Number.isSafeInteger(match?.round) && match.round > 0) {
-    // Only an authenticated host with a fresh command can stop the round clock.
+    // Only the current captain with a fresh command can stop the round clock.
     // Keep wall time for heartbeats, invitation expiry and disconnect detection.
     if (match.pause === true) {
       batch.push(
         sql(
-          `UPDATE rooms SET paused_at=? WHERE id=? AND owner=? AND started=?
+          `UPDATE matches SET paused_at=? WHERE room=? AND captain=? AND started=?
         AND paused_at=0 AND finished=0 AND EXISTS(SELECT 1 FROM players WHERE ${fresh})`,
           now,
           id,
@@ -133,28 +170,26 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
         ),
       )
     }
-    batch.push(
-      sql(
-        `UPDATE rooms SET paused_ms=paused_ms+max(0,?-paused_at),paused_at=0
-      WHERE id=? AND started=? AND paused_at>0 AND finished=0 AND
-      ((? AND owner=? AND EXISTS(SELECT 1 FROM players WHERE ${fresh})) OR
-       NOT EXISTS(SELECT 1 FROM players WHERE room=rooms.id AND member=rooms.owner AND updated>?))`,
-        now,
-        id,
-        match.round,
-        match.pause === false ? 1 : 0,
-        member,
-        ...args,
-        expiry,
-      ),
-    )
+    if (match.pause === false)
+      batch.push(
+        sql(
+          `UPDATE matches SET paused_ms=paused_ms+max(0,?-paused_at),paused_at=0
+         WHERE room=? AND started=? AND paused_at>0 AND finished=0 AND captain=?
+         AND EXISTS(SELECT 1 FROM players WHERE ${fresh})`,
+          now,
+          id,
+          match.round,
+          member,
+          ...args,
+        ),
+      )
     // The same round clock drives the circle and partial exposure intervals.
     const distance = Math.hypot(pose[0], pose[1] + 90)
     const wounds =
       Number.isSafeInteger(match.wounds) && match.wounds >= 0 && match.wounds <= 5000 ? match.wounds : 0
     const filter =
       fresh +
-      " AND entered=? AND eliminated=0 AND EXISTS(SELECT 1 FROM rooms WHERE id=players.room AND started=players.entered AND paused_at=0 AND finished=0 AND json_extract(loot,'$.night') IS NULL)"
+      " AND entered=? AND eliminated=0 AND EXISTS(SELECT 1 FROM matches WHERE room=players.room AND mode=1 AND started=players.entered AND paused_at=0 AND finished=0 AND json_extract(loot,'$.night') IS NULL)"
     const binding = [...args, match.round]
     if (night && match.out === true)
       batch.push(
@@ -182,7 +217,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
         batch.push(
           sql(
             `UPDATE players SET spawn=?,drop_at=CASE WHEN ? THEN max(1,elapsed) ELSE drop_at END
-          FROM (SELECT ?-paused_ms-started AS elapsed FROM rooms WHERE id=?)
+          FROM (SELECT ?-paused_ms-started AS elapsed FROM matches WHERE room=? AND mode=1)
           WHERE ${filter} AND drop_at=? AND elapsed<?`,
             match.land,
             match.jump === true ? 1 : 0,
@@ -197,7 +232,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
       batch.push(
         sql(
           `UPDATE players SET updated=?,sequence=?,fight=NULL,strike_pose=NULL,eliminated=?
-        WHERE ${filter} AND drop_at>0 AND EXISTS(SELECT 1 FROM rooms WHERE id=players.room
+        WHERE ${filter} AND drop_at>0 AND EXISTS(SELECT 1 FROM matches WHERE room=players.room AND mode=1
         AND ?-paused_ms-started<players.drop_at+${glideMs})`,
           now,
           sequence,
@@ -339,7 +374,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
           gear=CASE WHEN ${weapon} THEN kind ELSE gear END,
           ammo=CASE WHEN ${weapon} THEN amount ELSE ammo END
           FROM (SELECT json_extract(bundle,'$[0]') AS kind,json_extract(bundle,'$[1]') AS amount,coalesce(json_extract(bundle,'$[2]'),0) AS stock,x,z,level
-          FROM (SELECT ${source} FROM rooms WHERE id=? AND json_extract(loot,?) IS ${dropped ? 'NOT ' : ''}NULL ${cargo ? "AND json_extract(loot,'$.air') AND ?-paused_ms-started>=?" : ''}))
+          FROM (SELECT ${source} FROM matches WHERE room=? AND mode=1 AND json_extract(loot,?) IS ${dropped ? 'NOT ' : ''}NULL ${cargo ? "AND json_extract(loot,'$.air') AND ?-paused_ms-started>=?" : ''}))
           WHERE ${filter} AND health>0 AND kind<>'hand' AND (amount>0 OR stock>0 OR kind='glove')
           AND (kind<>'bike' OR scooter=0) AND (kind<>'car' OR car_fuel=0)
           AND (kind<>'armor' OR armor<amount)
@@ -358,7 +393,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
         )
         batch.push(
           sql(
-            `UPDATE rooms SET loot=${dropped ? 'json_remove(loot,?)' : 'json_set(loot,?,1)'} WHERE id=? AND changes()=1`,
+            `UPDATE matches SET loot=${dropped ? 'json_remove(loot,?)' : 'json_set(loot,?,1)'} WHERE room=? AND mode=1 AND changes()=1`,
             slot,
             id,
           ),
@@ -368,7 +403,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
         batch.push(
           sql(
             `UPDATE players SET reload_until=elapsed+${reloadMs}
-          FROM (SELECT ?-paused_ms-started AS elapsed FROM rooms WHERE id=?)
+          FROM (SELECT ?-paused_ms-started AS elapsed FROM matches WHERE room=? AND mode=1)
           WHERE ${filter} AND health>0 AND reserve>0 AND ammo<${magSize} AND reload_until=0`,
             now,
             id,
@@ -391,9 +426,9 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
     sql(
       `UPDATE players SET eliminated=1 WHERE room=? AND entered>0 AND eliminated=0
    AND (updated<=? OR (health<=0 AND NOT EXISTS(
-     SELECT 1 FROM rooms r WHERE r.id=players.room AND r.started=players.entered AND json_extract(r.loot,'$.night')
+     SELECT 1 FROM matches r WHERE r.room=players.room AND r.started=players.entered AND json_extract(r.loot,'$.night')
      AND (CASE WHEN r.paused_at>0 THEN r.paused_at ELSE ? END)-r.paused_ms-players.exposure<20000
-     AND EXISTS(SELECT 1 FROM players helper WHERE helper.room=r.id AND helper.entered=r.started
+     AND EXISTS(SELECT 1 FROM players helper WHERE helper.room=r.room AND helper.entered=r.started
      AND helper.health>0 AND helper.eliminated=0 AND helper.kits>0 AND helper.updated>?)
    )))`,
       id,
@@ -404,10 +439,10 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
   )
   batch.push(
     sql(
-      `UPDATE rooms SET finished=?,winner=CASE WHEN json_extract(loot,'$.night') THEN NULL ELSE (SELECT substr(member,1,16) FROM players
-   WHERE room=rooms.id AND entered=rooms.started AND eliminated=0 LIMIT 1) END
-   WHERE id=? AND started>0 AND finished=0 AND (
-   (SELECT count(*) FROM players WHERE room=rooms.id AND entered=rooms.started AND eliminated=0)<= CASE WHEN json_extract(loot,'$.night') THEN 0 ELSE 1 END
+      `UPDATE matches SET finished=?,winner=CASE WHEN json_extract(loot,'$.night') THEN NULL ELSE (SELECT substr(member,1,16) FROM players
+   WHERE room=matches.room AND entered=matches.started AND eliminated=0 LIMIT 1) END
+   WHERE room=? AND finished=0 AND (
+   (SELECT count(*) FROM players WHERE room=matches.room AND entered=matches.started AND eliminated=0)<= CASE WHEN json_extract(loot,'$.night') THEN 0 ELSE 1 END
    OR (json_extract(loot,'$.night') AND (CASE WHEN paused_at>0 THEN paused_at ELSE ? END)-paused_ms-started>=${deadline}))`,
       now,
       id,

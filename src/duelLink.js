@@ -19,7 +19,8 @@ export function duelLink({ canPlay, begin, exit, toast }) {
   notice.hidden = true
   notice.innerHTML = '<span></span><button id="duelYes">应战</button><button id="duelNo">婉拒</button>'
   document.body.append(notice)
-  let info
+  let info,
+    games = []
   const lobby = document.createElement('div')
   $('duelChoice').parentElement.after(lobby)
   function renderTeams() {
@@ -32,16 +33,19 @@ export function duelLink({ canPlay, begin, exit, toast }) {
       b.onclick = () => command({ cmd, id: info?.id, ...data })
       lobby.append(b)
     }
-    if (info?.phase === 'live') {
-      if (!info.ids.includes(me))
-        button('观战 · ' + ({ football: '足球', basketball: '篮球' }[info.sport] || '擂台'), 'watch')
-      return
-    }
+    if (info?.phase === 'offer' || info?.phase === 'live') return
+    if (!info)
+      for (const g of games) {
+        if (g.phase === 'live')
+          button('观战 · ' + ({ football: '足球', basketball: '篮球' }[g.sport] || '擂台'), 'watch', {
+            id: g.id,
+          })
+      }
     const pose = roster.find((p) => p.id === me)?.pose
     const sport = pose && sportAt(pose)
-    const team = info?.phase === 'lineup' ? info : null
-    if (team?.ids.includes(me)) button('退出报名', 'withdraw')
-    if (!sport || (team && team.sport !== sport) || info?.phase === 'offer') return
+    const team = info ?? games.find((g) => g.sport === sport && g.phase !== 'result')
+    if (team?.phase === 'lineup' && team.ids.includes(me)) button('退出报名', 'withdraw')
+    if (!sport || (team && (team.sport !== sport || team.phase !== 'lineup'))) return
     for (const [i, name] of ['蓝队', '红队'].entries()) {
       const names = team?.ids
         .filter((_, k) => team.teams[k] === i)
@@ -75,7 +79,7 @@ export function duelLink({ canPlay, begin, exit, toast }) {
   const reasons = {
     settling: '上一场正在结算，请稍后再约战',
     venue: '请双方先前往对应球场',
-    busy: '房间已有约战或对手已报名其他比赛',
+    busy: '这个项目已有比赛，或对方正在参加其他活动',
     invalid: '无法发起这场约战',
     expired: '房间已断开',
     stale: '这场约战已结束',
@@ -219,7 +223,8 @@ export function duelLink({ canPlay, begin, exit, toast }) {
       room = client
       me = packet.self
       roster = packet.players
-      info = packet.duel
+      games = packet.duels ?? (packet.duel ? [packet.duel] : [])
+      info = games.find((g) => g.phase !== 'result' && g.ids.includes(me))
       if (loading || session) return
       if (!info?.ids.includes(me)) {
         if (offer) message('约战已结束或对方已婉拒')
@@ -232,6 +237,8 @@ export function duelLink({ canPlay, begin, exit, toast }) {
     disconnect() {
       room = null
       roster = []
+      games = []
+      info = null
       me = ''
       lost()
     },

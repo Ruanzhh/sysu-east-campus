@@ -1,5 +1,5 @@
 #aside #flightOpen,
-#party #flightParty {
+#party .raceChoices button {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -17,9 +17,23 @@
   font-size: 12px;
   font-weight: 700;
 }
-#party #flightParty {
-  justify-content: center;
+#party .raceChoices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
   margin: 14px 0;
+}
+#party .raceChoices button {
+  justify-content: center;
+  margin: 0;
+  padding: 10px 6px;
+  text-align: center;
+  white-space: pre-line;
+  line-height: 1.45;
+  font-size: 14px;
+}
+#party #itemParty {
+  background: linear-gradient(112deg, #ffce82, #ffeba2);
 }
 body.sky-mode > :is(main, #shade, #pause, #scope, #reticle, #mjDoor, #liftCall, #roomPause) {
   display: none;
