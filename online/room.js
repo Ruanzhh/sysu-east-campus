@@ -12,6 +12,7 @@ import { tableRequest, tableOps } from './mahjong.js'
 import { handover, partyView } from './teams.js'
 import { survival, zoneAt, weaponSQL } from './survival.js'
 import { guns, roundHealth } from '../src/arsenal.js'
+import { stationStatus } from './stations.js'
 import { battleZone, routeForBattle, glideMs } from '../src/battleRules.js'
 import { scope } from '../src/seventhRules.js'
 import {
@@ -467,7 +468,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
       id,
     ),
     sql(
-      `SELECT p.entities,p.sequence,p.signup,p.health,p.wounds,p.kits,p.smoke,p.frag,p.armor,p.throw_seq,p.throw_at,
+      `SELECT p.entities,p.sequence,p.signup,p.health,p.wounds,p.kits,p.smoke,p.frag,p.armor,p.throw_seq,p.throw_at,p.blast_ms AS combat_ms,
        p.ammo,p.reserve,p.spare_reserve,p.reload_until,p.drop_at,p.spare,p.spare_ammo,p.weapon_slot,p.gear,p.car_fuel,p.scooter,p.ready,p.entered,p.spawn,p.eliminated,p.exposure,p.fight,p.strike_at,p.strike_pose,p.seat,p.nickname,p.pose,p.updated,p.member=? AS mine,
      p.trip, substr(p.member,1,16) AS uid, r.owner=p.member AS host, r.theatre, CASE WHEN p.member=? THEN r.duel END AS duel,
       CASE WHEN p.member=? THEN r.football END AS football,
@@ -502,6 +503,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
   const visible = (p) => self.round === p.round && (!p.round || (!self.eliminated && !p.eliminated))
   const elapsed = Math.max(0, clock - round)
   const air = !!(round && loot.air)
+  const plan = air && routeForBattle(round)
   const players = rows.map((p) => ({
     flight:
       air && participating(p) && !p.eliminated && p.drop_at && elapsed < p.drop_at + glideMs
@@ -605,7 +607,8 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
           : undefined,
       ...(air
         ? {
-            ...battleZone(routeForBattle(round), elapsed),
+            ...battleZone(plan, elapsed),
+            stations: participating(self) ? stationStatus(plan, loot, rows, self, elapsed) : undefined,
             tactical: true,
             cargoTaken: !!loot.cargo,
             exit: self.drop_at,

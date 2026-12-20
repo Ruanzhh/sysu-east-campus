@@ -1784,6 +1784,8 @@ function campusChart(c, full, x, z, schoolDetail, detail) {
   if (full || (x < U(785) && x > U(350) && z > W(448) && z < W(818))) schoolMap(c, schoolDetail, full)
   if (detail) interiorMap(c, detail)
 }
+// Store the exact displayed transform so a tap also works while the zone moves.
+let chartFrame
 function renderChart(full, x, z, view, yaw, airborne) {
   const el = full ? $('chart') : $('mini')
   const detail = !full && indoorY > 0 && interiorAt(x, z, indoorY)
@@ -1806,11 +1808,17 @@ function renderChart(full, x, z, view, yaw, airborne) {
   if (full) {
     el.width = el.clientWidth * 2
     el.height = el.clientHeight * 2
+    chartFrame = team?.match.field.frame({ x, z }) || {
+      x: U(610),
+      z: W(775),
+      width: mwid * S,
+      height: mhei * S,
+    }
   }
   const w = el.width,
     h = el.height,
     s = full
-      ? min(w / (mwid * S), h / (mhei * S))
+      ? min(w / chartFrame.width, h / chartFrame.height)
       : airborne
         ? 0.61
         : detail
@@ -1825,7 +1833,7 @@ function renderChart(full, x, z, view, yaw, airborne) {
   c.translate(w / 2, h / 2)
   c.scale(s, s)
   if (!full) c.rotate(view + pi)
-  c.translate(full ? -U(610) : -x, full ? -W(775) : -z)
+  c.translate(full ? -chartFrame.x : -x, full ? -chartFrame.z : -z)
   campusChart(c, full, x, z, schoolDetail, detail)
   if (!detail && !full && !schoolDetail) entrancesMap(c, x, z)
   if (flightHere()) gt.sky.markPads(c)
@@ -1968,9 +1976,10 @@ function renderChart(full, x, z, view, yaw, airborne) {
     c.fillStyle = '#fffced'
     c.font = 'bold 26px sans-serif'
     c.fillText('↑ 北', 23, 45)
-    c.fillRect(24, h - 24, 200 * s, 4)
+    const metres = [200, 100, 50, 20, 10].find((n) => n * s <= w * 0.28) ?? 10
+    c.fillRect(24, h - 24, metres * s, 4)
     c.font = '20px Arial'
-    c.fillText('200 m', 24, h - 35)
+    c.fillText(metres + ' m', 24, h - 35)
   }
 }
 
@@ -2068,11 +2077,11 @@ function select(id) {
 }
 $('chart').onclick = (e) => {
   const el = $('chart'),
-    s = min(el.clientWidth / (mwid * S), el.clientHeight / (mhei * S))
-  let a = (e.offsetX - el.clientWidth / 2) / s + U(610),
-    b = (e.offsetY - el.clientHeight / 2) / s + W(775)
+    s = min(el.clientWidth / chartFrame.width, el.clientHeight / chartFrame.height)
+  let a = (e.offsetX - el.clientWidth / 2) / s + chartFrame.x,
+    b = (e.offsetY - el.clientHeight / 2) / s + chartFrame.z
   if (map && team?.match.active && !team.match.night && !team.match.paused)
-    return team.match.field.pin(a, b)
+    return team.match.field.pin(a, b, s)
   if (team?.match.unrestricted && !team.match.paused && map) {
     const target = team.match.horror.destinations.find((p) => hypot(p.x - a, p.z - b) * s < 12)
     if (target) return nightTeleport(target.x, target.z, target.level, yaw, 0.115)

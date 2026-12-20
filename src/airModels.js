@@ -117,6 +117,104 @@ export function crateModel() {
   return finish()
 }
 
+// Two silhouettes that are easy to distinguish from the red airdrop.
+// The 7 m outline follows the same radius as the server's ground check.
+export function stationModel(recon, radius, color, glyph) {
+  const { box, tube, rod, finish } = kit()
+  const hull = recon ? green : 0xb06823
+  const trim = recon ? 0x75f5e0 : gold
+  box(black, 0, 0.09, 0, 1.6, 0.18, 1.06)
+  box(hull, 0, 0.4, 0, 1.5, 0.52, 0.98)
+  box(black, 0, 0.69, 0, 1.59, 0.11, 1.04)
+  for (const side of [-1, 1]) {
+    box(trim, 0, 0.62, side * 0.505, 1.42, 0.047, 0.04)
+    for (const x of [-0.62, 0.62]) {
+      box(black, x, 0.43, side * 0.49, 0.13, 0.59, 0.08)
+      box(white, x, 0.54, side * 0.54, 0.077, 0.13, 0.03)
+    }
+    if (recon) {
+      box(black, 0, 0.39, side * 0.49, 0.78, 0.28, 0.05)
+      for (let n = 0; n < 5; n++)
+        box(trim, n * 0.12 - 0.24, 0.35 + n * 0.014, side * 0.52, 0.065, 0.06 + n * 0.03, 0.02)
+    } else {
+      box(white, 0, 0.37, side * 0.5, 0.34, 0.105, 0.04)
+      box(white, 0, 0.37, side * 0.5, 0.105, 0.34, 0.04)
+    }
+  }
+  if (recon) {
+    for (const sign of [-1, 1]) {
+      rod(new T.Vector3(sign * 0.53, 0.71, 0), new T.Vector3(0, 1.24, 0), 0.045, white)
+      rod(new T.Vector3(sign * 0.69, 0.72, -0.32), new T.Vector3(sign * 0.69, 1.78, -0.32), 0.019, black)
+    }
+    tube(black, 0, 1.19, 0, 0.08, 0.13, 0.98).rotation.x = 0
+    tube(trim, 0, 1.56, 0, 0.12, 0.12, 0.12).rotation.x = 0
+  } else {
+    for (const sign of [-1, 1]) {
+      box(hull, sign * 0.39, 0.9, 0, 0.7, 0.3, 0.88)
+      box(trim, sign * 0.39, 1.08, 0, 0.72, 0.09, 0.91)
+      box(black, sign * 0.39, 0.94, 0, 0.11, 0.39, 0.95)
+    }
+  }
+  const model = finish()
+  let dish
+  if (recon) {
+    const head = kit()
+    head.put(new T.SphereGeometry(0.63, 20, 7, 0, Math.PI * 2, 2.03, Math.PI - 2.03), white, 0, 0.57, 0)
+    head.put(new T.TorusGeometry(0.57, 0.035, 6, 24), green, 0, 0.29, 0).rotation.x = Math.PI / 2
+    for (const side of [-1, 1])
+      head.rod(new T.Vector3(side * 0.54, 0.28, 0), new T.Vector3(0, 0.61, 0), 0.021, black)
+    head.box(trim, 0, 0.61, 0, 0.13, 0.16, 0.13)
+    dish = head.finish()
+    dish.position.y = 1.76
+    dish.rotation.order = 'YXZ'
+    dish.rotation.x = 1.08
+    model.add(dish)
+  }
+  const light = new T.MeshBasicMaterial({
+    color,
+    side: T.DoubleSide,
+    transparent: true,
+    depthWrite: false,
+  })
+  const rim = new T.Mesh(new T.RingGeometry(radius - 0.19, radius, 96), light)
+  rim.position.y = 0.105
+  rim.rotation.x = -Math.PI / 2
+  const wall = new T.Mesh(new T.CylinderGeometry(radius, radius, 0.15, 96, 1, true), light)
+  wall.position.y = 0.105
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 128
+  const c = canvas.getContext('2d')
+  c.translate(64, 60)
+  c.rotate(Math.PI / 4)
+  c.fillStyle = '#0a2631'
+  c.strokeStyle = color
+  c.lineWidth = 6
+  c.beginPath()
+  c.roundRect(-38, -38, 76, 76, 9)
+  c.fill()
+  c.stroke()
+  c.rotate(-Math.PI / 4)
+  c.fillStyle = color
+  c.font = 'bold 51px sans-serif'
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+  c.fillText(glyph, 0, 2)
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  const badge = new T.Sprite(new T.SpriteMaterial({ map, depthWrite: false }))
+  model.add(rim, wall, badge)
+  model.userData.animate = (ms, distance, active, busy, alarm) => {
+    if (dish) dish.rotation.y = ms * (active ? 0.0018 : 0.0004)
+    light.color.set(alarm ? '#ff604e' : active ? color : '#d3dbe3')
+    light.opacity = active ? (busy ? 0.75 + 0.22 * Math.sin(ms * 0.013) : 0.8) : 0.4
+    badge.visible = distance > 6
+    badge.scale.setScalar(Math.min(5, 1.1 + distance * 0.047))
+    badge.position.y = 3.45 + distance * 0.035 + 0.08 * Math.sin(ms * 0.003)
+    badge.material.opacity = active ? 1 : 0.68
+  }
+  return model
+}
+
 export function signalSmoke() {
   const group = new T.Group(),
     canvas = document.createElement('canvas')

@@ -12,6 +12,8 @@ import {
   routeForBattle,
   battleArrival,
   battleZone,
+  battleFrame,
+  reconTarget,
   airplane,
   descent,
   glideMs,
@@ -19,6 +21,8 @@ import {
   cargoTime,
   zoneDamage,
   zonePeriod,
+  stationRadius,
+  captureMs,
 } from '../src/battleRules.js'
 
 test('七条航线均可达，偏心缩圈完全嵌套，画面与圈伤边界逐毫秒一致', () => {
@@ -27,6 +31,17 @@ test('七条航线均可达，偏心缩圈完全嵌套，画面与圈伤边界�
     const plan = routeForBattle(1788040000000 + i)
     names.add(plan.name)
     assert.equal(plan.circles[0].start, 90000)
+    const [recon, aid] = plan.stations
+    assert.ok(recon.start >= autoExit + glideMs && recon.start + captureMs < cargoTime)
+    assert.ok(recon.end < aid.start && aid.start + captureMs < aid.end)
+    for (const p of plan.stations) {
+      const safe = battleZone(plan, p.end + 8000)
+      assert.ok(
+        Math.hypot(p.x - safe.x, p.z - safe.z) + stationRadius <= safe.radius,
+        plan.name + p.place,
+      )
+      for (const q of [plan.box, ...plan.sites]) assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > 45)
+    }
     assert.equal(plan.circles.at(-1).end, 480000)
     assert.equal(new Set(plan.sites.map((p) => kindAt(p.id, 1788040000000 + i, true))).size, 3)
     for (const [index, p] of plan.sites.entries()) {
@@ -167,7 +182,7 @@ test('换肩后右键开镜保留原来对准的点，侧向速度不受朝向�
 })
 
 const round = 1000000
-async function match(t) {
+async function match(t, tactical = true) {
   const db = await memoryDB()
   t.after(() => db.close())
   const keys = Array.from({ length: 3 }, freshToken)
@@ -193,19 +208,161 @@ async function match(t) {
     await send(i, -100, { op: i ? 'join' : 'create' })
     await send(i, -50, { op: 'sync', match: { ready: true } })
   }
-  const a = await send(0, 0, { op: 'sync', match: { start: true, ready: true, tactical: true } })
-  assert.equal(a.match.tactical, true)
+  const a = await send(0, 0, { op: 'sync', match: { start: true, ready: true, tactical } })
+  assert.equal(!!a.match.tactical, tactical)
   assert.equal(a.match.round, round)
   return async (i, time, cmd = {}, point, fire = false) => {
     const data = await send(i, time, {
       op: 'sync',
-      pose: point ? [point.x, point.z, 0, 0, 0, point.level ?? 0] : pose,
+      pose: Array.isArray(point) ? point : point ? [point.x, point.z, 0, 0, 0, point.level ?? 0] : pose,
       fight: { hp: 150, aim: [0, 0], punch: fire },
       match: { round, ...cmd },
     })
     return { ...data.match, me: data.players.find((p) => p.id === data.self) }
   }
 }
+async function arrive(t, time, tactical = true) {
+  const sync = await match(t, tactical)
+  const center = routeForBattle(round).sites[1]
+  for (let ms = 12000; ms < time; ms += 12000) {
+    for (const i of [0, 1, 2]) await sync(i, ms, {}, center)
+  }
+  return sync
+}
+test('侦察站公开争夺状态，不传姓名或位置，敌人进圈清零，胜者独享奖励', async (t) => {
+  const [p] = routeForBattle(round).stations
+  const sync = await arrive(t, p.start)
+  const at = (i, ms, point = p) => sync(i, p.start + ms, {}, point)
+  assert.deepEqual((await at(0, -1)).stations, {})
+  assert.deepEqual((await at(0, 0)).stations.recon, { since: p.start, mine: true })
+  assert.deepEqual((await at(1, 500, { ...p, x: p.x + stationRadius + 0.01 })).stations.recon, {
+    since: p.start,
+    mine: false,
+  })
+  await at(0, 2000)
+  await at(0, 4000)
+  const edge = { ...p, x: p.x + stationRadius }
+  assert.deepEqual((await at(1, 5900, edge)).stations.recon, { contested: true })
+  const stalled = await at(0, 6000)
+  assert.deepEqual(stalled.stations.recon, { contested: true })
+  assert.equal(stalled.smoke, 1)
+  await at(1, 6100, { ...edge, x: edge.x + 1 })
+  assert.equal((await at(0, 6200)).stations.recon.since, p.start + 6200)
+  for (const ms of [8200, 10200, 12199]) assert.equal((await at(0, ms)).smoke, 1)
+  const win = await at(0, 6200 + captureMs)
+  assert.deepEqual(win.stations.recon, { won: true, mine: true })
+  assert.equal(win.smoke, 2)
+  assert.equal((await at(0, 12500)).smoke, 2)
+  const other = await at(2, 12600)
+  assert.deepEqual(other.stations.recon, { won: true, mine: false })
+  assert.equal(other.smoke, 1)
+})
+
+test('离圈、跳起、楼上、掉线和旧局不能累积占点时间，队长暂停冻结进度', async (t) => {
+  const [p] = routeForBattle(round).stations
+  const sync = await arrive(t, p.start)
+  const at = (ms, cmd = {}, point = p) => sync(0, p.start + ms, cmd, point)
+  await at(0)
+  await at(1600, {}, { ...p, x: p.x + 8 })
+  assert.equal((await at(1900)).stations.recon.since, p.start + 1900)
+  assert.deepEqual((await at(2100, {}, [p.x, p.z, 0, 0, 0, 0, 1, 0, 1, 1])).stations, {})
+  assert.equal((await at(2400)).stations.recon.since, p.start + 2400)
+  assert.deepEqual((await at(2600, {}, { ...p, level: 4 })).stations, {})
+  await at(2800)
+  assert.equal((await at(9000)).stations.recon.since, p.start + 9000)
+  assert.equal((await at(9200, { round: round - 1 })).smoke, 1)
+  // Keep a second player online through the pause and the final sync.
+  await sync(1, p.start + 9300)
+  await at(10000, { pause: true })
+  assert.equal((await at(12000)).elapsed, p.start + 10000)
+  // More than the normal presence timeout passes with no paused heartbeat.
+  const back = await at(15000, { pause: false })
+  assert.equal(back.stations.recon.since, p.start + 9000)
+  for (const ms of [17000, 19000, 19999]) assert.equal((await at(ms)).smoke, 1)
+  assert.equal((await at(20000)).smoke, 2)
+})
+
+test('补给站单次补甲、加急救包和手雷，武器和烟雾弹不变，错过窗口不结算', async (t) => {
+  const [, p] = routeForBattle(round).stations
+  const sync = await arrive(t, p.start)
+  const before = await sync(0, p.start - 1, { pick: 'cargo' }, routeForBattle(round).box)
+  for (const offset of [0, 2000, 4000]) await sync(0, p.start + offset, { wounds: 34 }, p)
+  const win = await sync(0, p.start + captureMs, { wounds: 34 }, p)
+  assert.equal(win.armor, 50)
+  assert.deepEqual(
+    [win.kits, win.frag, win.gear, win.ammo, win.smoke],
+    [before.kits + 1, before.frag + 1, before.gear, before.ammo, before.smoke],
+  )
+  assert.deepEqual(win.stations.aid, { won: true, mine: true })
+  const again = await sync(0, p.start + captureMs + 50, { wounds: 45 }, p)
+  assert.deepEqual([again.kits, again.frag, again.armor], [win.kits, win.frag, 39])
+  const late = await arrive(t, p.end - captureMs)
+  for (const offset of [-6000, -4000, -2000, 0]) {
+    const m = await late(1, p.end + offset, {}, p)
+    assert.equal(m.kits, 0)
+    assert.deepEqual(m.stations, {})
+  }
+})
+
+test('战区图保留玩家、标点与下一圈，后期不被圈外空投拉远，侦察只额外预告两次', () => {
+  for (let seed = 0; seed < 80; seed++) {
+    const plan = routeForBattle(seed)
+    for (const elapsed of [0, 90000, 170000, 269999, 270000, 400000, 479000, 480000]) {
+      const m = { ...battleZone(plan, elapsed), elapsed, stations: {} }
+      assert.equal(reconTarget(plan, m), undefined)
+      m.stations.recon = { won: true, mine: false }
+      assert.equal(reconTarget(plan, m), undefined)
+      m.stations.recon.mine = true
+      assert.deepEqual(reconTarget(plan, m), m.stage <= 2 ? plan.circles[m.stage].target : undefined)
+      const player = { x: m.nextX + 240, z: m.nextZ - 185 }
+      const pin = { x: m.nextX - 150, z: m.nextZ + 240 }
+      const frame = battleFrame(plan, m, player, pin)
+      for (const p of [
+        player,
+        pin,
+        { x: m.nextX, z: m.nextZ, r: m.nextRadius },
+        ...plan.stations.filter((s) => s.end > elapsed),
+      ]) {
+        assert.ok(Math.abs(p.x - frame.x) + (p.r || 0) < frame.width / 2)
+        assert.ok(Math.abs(p.z - frame.z) + (p.r || 0) < frame.height / 2)
+      }
+      if (m.phase === 'closed') {
+        const end = battleFrame(plan, m, { x: m.x, z: m.z })
+        assert.deepEqual([end.width, end.height], [180, 180])
+      }
+    }
+  }
+})
+
+test('车上不能防守或获奖，占领最后一刻被淘汰也拿不到奖励', async (t) => {
+  const [p] = routeForBattle(round).stations
+  const sync = await arrive(t, p.start)
+  const bike = item('bike')
+  const rider = [p.x, p.z, 0, 0, 1]
+  assert.ok((await sync(1, p.start - 1, { pick: bike.id }, bike)).scooter)
+  for (const dt of [0, 2000, 4000, 6000]) {
+    const pass = await sync(1, p.start + dt, {}, rider)
+    assert.equal(pass.smoke, 1)
+    assert.ok(!pass.stations.recon?.mine)
+    const m = await sync(0, p.start + dt, dt === 6000 ? { wounds: 150 } : {}, p)
+    if (dt < 6000) assert.deepEqual(m.stations.recon, { since: p.start, mine: true })
+    else assert.ok(m.me.ghost)
+  }
+  const take = await sync(2, p.start + 6100, {}, p)
+  assert.deepEqual(take.stations.recon, { since: p.start + 6100, mine: true })
+  assert.equal(take.drops.find((d) => d.kind === 'smoke')?.amount, 1)
+})
+
+test('经典模式不会进入同坐标的战术争夺点', async (t) => {
+  const [p] = routeForBattle(round).stations
+  const sync = await arrive(t, p.start, false)
+  for (const offset of [0, 2000, 4000, 6000]) {
+    const m = await sync(0, p.start + offset, {}, p)
+    assert.equal(m.stations, undefined)
+    assert.equal(m.smoke, 1)
+  }
+})
+
 const item = (kind) => supplies.find((p) => kindAt(p.id, round, true) === kind)
 test('跳机锁定落点、超时自动离机，空中不能提前抢枪或开火', async (t) => {
   const sync = await match(t),

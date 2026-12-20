@@ -26,6 +26,8 @@ await withFriends('v', async ({ host: a, guest: b, photo }) => {
   const other = (slot + 1) % 3
   await a.keyboard.press(String(slot + 1))
   await b.locator('#landingSites button').nth(other).tap()
+  for (const p of [a, b])
+    assert.match(await p.locator('#dropIntel').textContent(), /侦察站 \d+ m.*补给站 \d+ m/)
   await photo(a, 'flight')
   await photo(b, 'flight-mobile')
   await a.keyboard.press('Space')
@@ -102,6 +104,12 @@ await withFriends('v', async ({ host: a, guest: b, photo }) => {
   assert.ok(full.match.reserve <= w.reserve - 2)
   console.log('右键瞄准同时按住左键连射，备弹换入弹匣', fired.match.ammo, full.match.reserve)
   await a.keyboard.press('m')
+  await a.locator('#stationList [data-station="recon"]').click()
+  assert.match(await a.locator('#pinText').textContent(), /侦察站/)
+  await a.locator('#mapFocus').click()
+  assert.equal(await a.locator('#mapFocus').textContent(), '放大战区')
+  await a.locator('#mapFocus').click()
+  await a.locator('#clearPin').click()
   await a.locator('#chart').click({ position: { x: 120, y: 150 } })
   await a.locator('#clearPin').waitFor()
   const count = () =>

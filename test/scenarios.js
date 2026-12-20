@@ -1,7 +1,7 @@
 import { buildingTest } from '../test/indoorWalk.js'
 import { escapePath } from './nightPath.js'
 import { supplies } from './supplies.js'
-import { routeForBattle, landingPoint } from './battleRules.js'
+import { routeForBattle, landingPoint, stationRadius } from './battleRules.js'
 import { trajectory, behindCover } from './ordnance.js'
 import { wingDoor } from './thirdRooms.js'
 import { companions } from './companions.js'
@@ -29,6 +29,22 @@ function runScenarios() {
       const plan = routeForBattle(seed)
       if (visited.has(plan.name)) continue
       visited.add(plan.name)
+      for (const p of plan.stations) {
+        const y = floorAt(p.x, p.z, 0)
+        for (let dx = -stationRadius; dx <= stationRadius; dx += 0.5)
+          for (let dz = -stationRadius; dz <= stationRadius; dz += 0.5) {
+            if (dx * dx + dz * dz > stationRadius ** 2) continue
+            const x = p.x + dx,
+              z = p.z + dz
+            if (
+              collision(x, z, 0, 0, 0) ||
+              isEntry(x, z) ||
+              inRoom(x, z, 0) ||
+              abs(floorAt(x, z, 0) - y) > 0.1
+            )
+              throw Error('争夺点阻塞 ' + [plan.name, p.place, x, z])
+          }
+      }
       for (const [i, p] of plan.sites.entries()) {
         for (let seat = 0; seat < 6; seat++) {
           const a = landingPoint(plan, i, seat)

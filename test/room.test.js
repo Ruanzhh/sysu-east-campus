@@ -13,6 +13,7 @@ import {
 import { checked, pump, campusPose } from '../src/shift/rules.js'
 import { gridCar, rival, order, stepCar } from '../src/skyDrive.js'
 import { botInput, startBattle, stepBattle } from '../src/skyItems.js'
+import { routeForBattle } from '../src/battleRules.js'
 import { zoneAt, zoneArrival } from '../online/survival.js'
 import { supplies, kindAt } from '../src/supplies.js'
 import { fuse, throwCooldown, duration } from '../src/ordnance.js'
@@ -121,6 +122,48 @@ test('同房分组 · 三种全图玩法同毫秒开局，按报名顺序选队�
   const again = await play(0, { night: true, ready: true, start: true }, 3600)
   assert.ok(!again.players[0].playing && !again.players[0].nightReady)
   assert.equal((await play(5, { ...modes[2], round: shift }, 3700)).match.round, shift)
+})
+
+test('同房分组 · 只有本局落地的玩家能争夺，旁观、漫游与异闻录不触发警报或共享情报', async (t) => {
+  const { sync, play } = await partyFixture(t)
+  const air = { ready: true, tactical: true }
+  const dark = { ready: true, night: true }
+  await play(0, air)
+  await play(1, air)
+  await play(2, dark)
+  await play(3, dark)
+  const night = (await play(2, { ...dark, start: true }, 3000)).match.round
+  const round = (await play(0, { ...air, start: true }, 3000)).match.round
+  assert.ok(round && night && night !== round)
+  const [site] = routeForBattle(round).stations
+  const pose = [site.x, site.z, 0, 0, 0]
+  const actors = [
+    { round },
+    { round },
+    { round: night, night: true },
+    { round: night, night: true },
+    { view: 'battle', watch: true },
+    {},
+  ]
+  for (const ms of [12000, 24000]) {
+    for (const [i, match] of actors.entries()) await play(i, match, round + ms)
+  }
+  for (const ms of [0, 2000, 4000, 6000]) {
+    const now = round + site.start + ms
+    for (const i of [2, 4, 5]) {
+      const other = await sync(i, { pose, match: actors[i] }, now)
+      assert.equal(other.match.stations, undefined)
+      if (i === 2) assert.equal(other.match.round, night)
+    }
+    const mine = await sync(0, { pose, match: { round } }, now)
+    const opponent = await play(1, { round }, now)
+    if (ms < 6000) assert.deepEqual(mine.match.stations.recon, { since: site.start, mine: true })
+    else {
+      assert.deepEqual(mine.match.stations.recon, { won: true, mine: true })
+      assert.deepEqual(opponent.match.stations.recon, { won: true, mine: false })
+      assert.deepEqual([mine.match.smoke, opponent.match.smoke], [2, 1])
+    }
+  }
 })
 
 test('同房分组 · 取消报名、换难度、队长退出和断线后由组内下一位接手，房主不变', async (t) => {

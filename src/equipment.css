@@ -70,9 +70,12 @@ body:has(#shade:not([hidden]), #party[open], #roomPause:not([hidden]))
 #lootKinds button[hidden] {
   display: none !important;
 }
-.inFlight #lootMap > :not(#tactics),
-.inFlight #mapZone {
+.inFlight #lootMap > :not(#tactics) {
   display: none;
+}
+.inFlight #stationList button:disabled {
+  opacity: 1;
+  cursor: default;
 }
 #battleChoice {
   font-size: 13px;
@@ -148,6 +151,18 @@ body:has(#shade:not([hidden]), #party[open], #roomPause:not([hidden]))
   display: block;
   font-size: 12px;
   margin-top: 6px;
+}
+#dropIntel {
+  display: block;
+  margin: 0 auto 5px;
+  border: none;
+  color: #9df2e1;
+  background: transparent;
+  font: 600 clamp(10px, 2.9vw, 12px) / 1.5 sans-serif;
+  padding: 2px 0 4px;
+}
+#dropIntel:hover {
+  text-decoration: underline;
 }
 #bail {
   width: 100%;
@@ -264,6 +279,112 @@ body:has(#shade:not([hidden]), #party[open], #roomPause:not([hidden]))
 #aside #mapZone {
   color: #fff1a8 !important;
   margin: 0 0 4px !important;
+}
+#tactics #mapFocus {
+  float: right;
+  margin: 0 0 6px 8px;
+  padding: 6px 9px;
+  border: 1px solid #83d6c641;
+  color: #b3fff1;
+  background: #193f42;
+  font-size: 12px;
+}
+#aside #tactics #intelKey {
+  color: #e5bfff;
+  font-weight: 700;
+}
+#intelKey::before {
+  content: '';
+  display: inline-block;
+  width: 20px;
+  vertical-align: middle;
+  border-top: 3px dotted #db9cff;
+  margin-right: 6px;
+}
+#stationPanel {
+  clear: both;
+  padding: 7px 0;
+}
+#stationList {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+#stationList button {
+  display: grid;
+  grid-template-columns: 26px 1fr auto;
+  align-items: center;
+  gap: 3px 7px;
+  margin: 0;
+  padding: 8px;
+  text-align: left;
+  background: #112f37;
+  border: 1px solid #739a9b55;
+  color: #f0f7f5;
+  font-size: 12px;
+  line-height: 1.3;
+}
+#stationList b {
+  grid-row: 1/3;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid var(--site);
+  color: var(--site);
+  font-size: 15px;
+}
+#stationList span {
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--site);
+}
+#stationList small {
+  grid-column: 2/-1;
+  font-weight: 400;
+  font-size: 11px;
+  color: #c8dcdd;
+}
+#stationList [data-state='open'] b {
+  color: #102f32;
+  background: var(--site);
+}
+#stationList [data-state='alarm'] {
+  --site: #ff917d !important;
+  background: #472d2a;
+}
+#stationList [data-state='done'] {
+  opacity: 0.58;
+}
+#stationList button:is(:hover, :focus-visible):enabled {
+  border-color: var(--site);
+}
+#stationList button[aria-pressed='true'] {
+  border-color: #ffe171;
+  box-shadow: inset 3px 0 #ffe171;
+}
+#aside #tactics #stationTip {
+  color: #aad4cd;
+}
+#battleSignal.station {
+  background: #071c28eb;
+  color: var(--site);
+  box-shadow: 0 1px 7px #0004;
+  border-radius: 7px;
+}
+#battleSignal.capturing {
+  padding-bottom: 9px;
+  overflow: hidden;
+}
+#battleSignal.capturing::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 4px;
+  background: linear-gradient(to right, var(--site) var(--captured), #456470 var(--captured));
 }
 #scope[data-optic='reflex'],
 #scope[data-optic='ring'] {

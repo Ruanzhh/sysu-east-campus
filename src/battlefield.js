@@ -1,3 +1,4 @@
+import { stationView } from './stations.js'
 import { gunSound } from './attackFx.js'
 import { T, $, scene, cam, clamp } from './engine.js'
 import { gun } from './arsenal.js'
@@ -7,6 +8,8 @@ import {
   autoExit,
   glideMs,
   routeForBattle,
+  battleFrame,
+  stationRadius,
   cargoTime,
   cargoFall,
   airplane,
@@ -62,6 +65,17 @@ export function battlefield({ ground, sample, toast, wake, refreshMap, land, aud
   const group = new T.Group()
   group.visible = false
   scene.add(group)
+  const focusButton = $('mapFocus')
+  let focused = true
+  focusButton.onclick = () => {
+    focused = !focused
+    focusButton.textContent = focused ? '查看全校' : '放大战区'
+    refreshMap()
+  }
+  function track(p) {
+    setGuide(guide?.key === p.key ? null : p)
+  }
+  const stations = stationView(group, ground, track)
   let plane, crate, parachute, plume
   const canopies = new Map()
   const spots = $('landingSites')
@@ -84,6 +98,8 @@ export function battlefield({ ground, sample, toast, wake, refreshMap, land, aud
   const elapsed = (now = performance.now()) =>
     state.elapsed + (state.paused ? 0 : clamp(now - stamp, 0, 350))
   const waiting = () => airborne && me.flight && me.flight[1] === autoExit && state.elapsed < autoExit
+  const intelButton = $('dropIntel')
+  intelButton.onclick = () => $('mapBtn').click()
   function refreshLanding() {
     const choose = waiting()
     const at = me.flight?.[1] ?? autoExit
@@ -99,6 +115,19 @@ export function battlefield({ ground, sample, toast, wake, refreshMap, land, aud
       (choose
         ? '选择落点　' + Math.ceil((autoExit - state.elapsed) / 1000) + ' 秒后自动跳伞'
         : '正在滑翔　' + clockText(at + glideMs - state.elapsed))
+    $('mapZone').textContent = choose
+      ? '落点 · ' + point.name + '　' + Math.ceil((autoExit - state.elapsed) / 1000) + ' 秒后跳伞'
+      : '滑翔至' + point.name
+    intelButton.hidden = !state.stations
+    if (state.stations) {
+      const [recon, aid] = plan.stations
+      intelButton.textContent =
+        '落点距侦察站 ' +
+        Math.round(distance(point, recon)) +
+        ' m　·　补给站 ' +
+        Math.round(distance(point, aid)) +
+        ' m　查看战区 ›'
+    }
     jump.hidden = !choose
     jump.disabled = commit
     jump.textContent = commit
@@ -120,10 +149,11 @@ export function battlefield({ ground, sample, toast, wake, refreshMap, land, aud
   }
   function setGuide(p) {
     guide = p
+    stations.guideChanged(p)
     $('clearPin').hidden = !guide
     $('pinText').textContent = guide
       ? '已标记 · ' + guide.name + '，金色方向标指向目标。'
-      : '点击地图标点，点同一处取消。地图打开时比赛继续。'
+      : '点图标记目的地，再点取消。看地图时比赛继续。'
     refreshMap()
   }
   $('clearPin').onclick = () => setGuide(null)
@@ -161,6 +191,10 @@ export function battlefield({ ground, sample, toast, wake, refreshMap, land, aud
   }
   function reset() {
     group.visible = false
+    stations.reset()
+    focusButton.hidden = true
+    focusButton.textContent = '查看全校'
+    focused = true
     state = plan = me = guide = threat = ping = shot = null
     roster = []
     seenCargo = commit = airborne = false
@@ -169,7 +203,7 @@ export function battlefield({ ground, sample, toast, wake, refreshMap, land, aud
     document.body.classList.remove('inFlight')
     head.hidden = nav.hidden = card.hidden = note.hidden = arc.hidden = true
     $('cargoPin').hidden = $('clearPin').hidden = true
-    $('pinText').textContent = '点击地图标点，点同一处取消。地图打开时比赛继续。'
+    $('pinText').textContent = '点图标记目的地，再点取消。看地图时比赛继续。'
   }
   function update(m, player, players) {
     const started = !state
@@ -189,12 +223,15 @@ export function battlefield({ ground, sample, toast, wake, refreshMap, land, aud
       if (!waiting()) selected = me.flight[0]
       refreshLanding()
     } else if (plan && (previous || started) && !me.ghost) {
-      $('pinText').textContent = '点击地图标点，点同一处取消。地图打开时比赛继续。'
+      $('pinText').textContent = '点图标记目的地，再点取消。看地图时比赛继续。'
       land(landingPoint(plan, m.spawn, me.seat))
       toast('已抵达' + plan.sites[m.spawn].name + ' · R 拾取武器')
       wake(true)
     }
     head.hidden = airborne || me.ghost
+    focusButton.hidden = !m.stations || me.ghost
+    if (guide?.key && (m.stations?.[guide.key]?.won || m.elapsed >= guide.end)) setGuide(null)
+    stations.update(plan, m, airborne, me.ghost, guide)
     if (m.paused) return
     if (plan && !me.ghost && !airborne) listen(stamp)
     const announced = plan && !m.cargoTaken && m.elapsed >= cargoTime - cargoFall
@@ -209,10 +246,10 @@ export function battlefield({ ground, sample, toast, wake, refreshMap, land, aud
           ' 秒' +
           (m.phase === 'wait' ? '后收缩' : '后合拢') +
           '　实线为当前圈，虚线为下一圈。'
-    if ($('mapZone').textContent !== legend) $('mapZone').textContent = legend
+    if (!airborne && $('mapZone').textContent !== legend) $('mapZone').textContent = legend
     if (announced && !seenCargo) {
       seenCargo = true
-      toast('空投接近' + plan.box.name + ' · M 查看红色标记')
+      if (m.elapsed < cargoTime) toast('空投接近' + plan.box.name + ' · 地图查看红色标记')
     }
     if (m.cargoTaken && !last?.cargoTaken) {
       if (guide?.cargo) setGuide(null)
@@ -417,18 +454,21 @@ export function battlefield({ ground, sample, toast, wake, refreshMap, land, aud
       const heading = bearing(target.x - x, target.z - z)
       const d = Math.ceil(Math.hypot(target.x - x, target.z - z))
       nav.textContent = target.name + ' · ' + direction(heading) + '° · ' + d + ' m'
-      if (d < 4 && !target.cargo) setGuide(null)
+      if (target.key) nav.hidden = d <= stationRadius
+      else if (d < 4 && !target.cargo) setGuide(null)
     }
   }
   function draw(now, walker, view, dt) {
     if (!state) return
     const ms = elapsed(now)
     if (plan) airScene(ms, walker, dt)
+    const pose = sample()
+    const station = stations.draw(ms, pose, airborne)
     if (airborne || me.ghost) {
       arc.hidden = note.hidden = nav.hidden = true
       return
     }
-    const [x, z] = sample()
+    const [x, z] = pose
     drawCompass(x, z, view, now)
     const d = Math.hypot(x - (state.nextX ?? 0), z - (state.nextZ ?? -90))
     const delta = Math.ceil(d - state.nextRadius)
@@ -445,25 +485,31 @@ export function battlefield({ ground, sample, toast, wake, refreshMap, land, aud
         ' m'
     }
     if (warning) signal = '前往下一圈 · ' + delta + ' m　' + Math.ceil(delta / 5) + ' 秒步程'
+    if (station) signal = station.text
+    note.classList.toggle('station', !!station)
+    note.classList.toggle('capturing', station?.progress != null)
+    if (station) note.style.setProperty('--site', station.color)
+    if (station?.progress != null) note.style.setProperty('--captured', 100 * station.progress + '%')
     note.hidden = !signal
     if (signal && note.textContent !== signal) note.textContent = signal
   }
-  function pin(x, z) {
+  function pin(x, z, scale = 1) {
     if (!state) return
     const p = { x, z, name: '标记点' }
+    const site = stations.nearest(p, 16 / scale)
     if (waiting()) {
       let i = 0
       for (let n = 1; n < 3; n++) if (distance(p, plan.sites[n]) < distance(p, plan.sites[i])) i = n
       select(i)
-    } else if (guide && distance(p, guide) < 25) setGuide(null)
-    else if (
-      plan &&
-      !state.cargoTaken &&
-      state.elapsed >= cargoTime - cargoFall &&
-      distance(p, plan.box) < 28
-    )
-      $('cargoPin').click()
-    else setGuide(p)
+    } else if (airborne) return
+    else {
+      const box = plan && !state.cargoTaken && state.elapsed >= cargoTime - cargoFall ? plan.box : null
+      const cargo = box ? distance(p, box) : Infinity
+      if (site && distance(p, site) <= cargo) track(site)
+      else if (guide && distance(p, guide) * scale < 16) setGuide(null)
+      else if (cargo * scale < 16) $('cargoPin').click()
+      else setGuide(p)
+    }
   }
   function mark(c, s, full) {
     if (!state) return
@@ -522,8 +568,16 @@ export function battlefield({ ground, sample, toast, wake, refreshMap, land, aud
       const end = { x: x + (guide.x - x) * k, z: z + (guide.z - z) * k }
       line(c, here, end, '#101f33', s, 8)
       line(c, here, end, markerColor, s, 4)
-      point(c, end, s, full ? 17 : 12, guide.cargo ? '#ff8056' : markerColor, guide.cargo ? '投' : '◆')
+      if (!guide.key)
+        point(c, end, s, full ? 17 : 12, guide.cargo ? '#ff8056' : markerColor, guide.cargo ? '投' : '◆')
     }
+    stations.mark(
+      c,
+      s,
+      full,
+      airborne ? airPos(me, m.elapsed) || airplane(plan, m.elapsed) : here,
+      guide,
+    )
     const now = performance.now()
     const alert = shot?.until > now ? shot : ping
     if (!full && alert?.until > now) {
@@ -545,6 +599,9 @@ export function battlefield({ ground, sample, toast, wake, refreshMap, land, aud
     mark,
     report,
     pin,
+    frame(player) {
+      if (focused && plan && state?.stations && !me.ghost) return battleFrame(plan, state, player, guide)
+    },
     gunshot: (kind) => gunSound(audio?.(), kind),
     get tactical() {
       return !!plan

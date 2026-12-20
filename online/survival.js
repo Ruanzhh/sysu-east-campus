@@ -1,5 +1,6 @@
 import { guns, gun, battleHealth, roundHealth } from '../src/arsenal.js'
 import {
+  atStation,
   autoExit,
   glideMs,
   cargoTime,
@@ -11,6 +12,7 @@ import {
 } from '../src/battleRules.js'
 import { newShift, difficultyIndex } from '../src/shift/rules.js'
 import { occupied } from './teams.js'
+import { enterStation, claimStation } from './stations.js'
 import { nightMove } from './night.js'
 import { combatTick, launch } from './equipment.js'
 import { deadline } from '../src/nightRules.js'
@@ -241,6 +243,9 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
           now,
         ),
       )
+      const site =
+        !match.out && plan.stations.find((p) => now - match.round >= p.start && atStation(pose, p))
+      if (site) enterStation(batch, sql, site, now, filter, binding)
       const tick = combatTick(pose, match, now, id, member)
       batch.push(
         sql(
@@ -419,6 +424,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
             ...binding,
           ),
         )
+      if (site) claimStation(batch, sql, site, now, filter, binding)
     }
   }
   // A disconnected participant cannot come back to life when a seat is reused.

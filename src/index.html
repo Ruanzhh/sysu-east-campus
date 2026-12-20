@@ -946,6 +946,7 @@
     </button>
     <section id="flightCard" hidden>
       <div id="approach"></div><div id="landingSites"></div>
+      <button id="dropIntel" hidden></button>
       <button id="bail">空格　跳伞</button>
     </section>
     <div id="battleCompass" hidden><canvas width="660" height="100"></canvas></div>
@@ -1036,7 +1037,17 @@
           <button id="close">×</button>
         </div>
         <div id="lootMap" hidden>
-          <div id="tactics"><p id="mapZone">青线是安全区边界，白色虚线是下一圈。</p><button id="cargoPin" hidden>追踪空投</button><button id="clearPin" hidden>清除标记</button><p id="pinText">点击地图标记目的地。地图打开时比赛继续。</p></div>
+          <div id="tactics">
+            <button id="mapFocus" hidden>查看全校</button>
+            <p id="mapZone">青线是安全区边界，白色虚线是下一圈。</p>
+            <p id="intelKey" hidden></p>
+            <section id="stationPanel" hidden>
+              <div id="stationList"></div>
+              <p id="stationTip"></p>
+            </section>
+            <button id="cargoPin" hidden>追踪空投</button><button id="clearPin" hidden>清除标记</button>
+            <p id="pinText">点击地图标记目的地。地图打开时比赛继续。</p>
+          </div>
           <details id="battleView">
             <summary>持枪视角与灵敏度 <output id="viewSummary"></output></summary>
             <label>视野角度<input type="range" id="fightFov" min="60" max="88" step="1" value="72" /><output for="fightFov"></output></label>
@@ -1175,7 +1186,7 @@
         <select id="battleMode"><option value="air">战术空降 · 动态圈</option><option value="classic">地标速开 · 经典圈</option></select>
       </label>
       <div class="row" id="battleCard"><button id="joinMatch">报名大逃杀</button><button class="primary" id="startMatch" hidden>队长开局</button></div>
-      <small id="battleHelp">初始生命 150，护甲最高 50。战术空降第 90 秒开始缩圈，地标速开第 120 秒开始。持枪后按 M 可调视野和灵敏度。</small>
+      <small id="battleHelp">初始生命 150，护甲最高 50。战术空降第 90 秒开始缩圈，地标速开第 120 秒开始。按 M 查看争夺点或调整视野和灵敏度。</small>
       <button class="primary wide" id="pauseMatch" hidden>暂停比赛</button><p id="matchInfo"></p>
       <label class="field" for="invite">邀请链接 · 直连好友可能看到你的公网 IP</label>
       <div class="row">
