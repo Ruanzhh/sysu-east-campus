@@ -1,3 +1,4 @@
+import { readMessage } from './message.js'
 import { shiftMove } from './shift.js'
 import { encodeEntities, sharedEntities } from './entities.js'
 import { validPose, validAim, isDrop } from '../src/room-motion.js'
@@ -149,29 +150,6 @@ function combatReceipt(receipt, now, round) {
         : undefined
     return { to: receipt.to, at: receipt.at, result: receipt.result, loss, armor }
   }
-}
-
-async function readMessage(request) {
-  if (
-    !request.headers.get('Content-Type')?.toLowerCase().startsWith('application/json') ||
-    Number(request.headers.get('Content-Length')) > 960 ||
-    !request.body
-  )
-    return
-  const reader = request.body.getReader()
-  const buf = new Uint8Array(960)
-  let offset = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    if (offset + value.length > buf.length) {
-      await reader.cancel()
-      return
-    }
-    buf.set(value, offset)
-    offset += value.length
-  }
-  return JSON.parse(new TextDecoder().decode(buf.subarray(0, offset)))
 }
 
 export async function roomAPI(request, db, now = Date.now()) {

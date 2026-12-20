@@ -1,38 +1,90 @@
 // World coordinates, in metres. The first clue is upstairs in the tile room.
+export const encounterGrace = { first: 4, repeat: 1.5 }
 export const deadline = 20 * 60 * 1000
+const start = { name: '麻将桌 · 拿手电和纸条', x: -85.3, z: 891, level: 9.45 }
 const clues = [
-  ['图书馆 · 借书证', 0, -22.6, 'card'],
-  ['公教楼 · 合上电闸', 70.3, -177.8, 'panel'],
-  ['一饭 · 切断广播', -195.4, 761.4, 'echo'],
-  ['隧道 · 遗失的钥匙', -376.1, 590.7, 'key'],
-  ['体育馆 · 修复电台', 3.6, 160.4, 'radio'],
-]
+  ['图书馆外 · 借书证', 0, -22.6, 0, 'card', '还书箱吐出了五张卡，借阅人都是你。'],
+  [
+    '图书馆 1F · 借书证',
+    -16.9,
+    37.5,
+    4.2,
+    'card',
+    '闭馆后还有人在借书。把借书证按编号排好，查出最后一位读者。',
+  ],
+  ['图书馆 2F · 借书证', -16.9, 37.5, 10.16, 'card', '阅览室里空着五把椅子，座位上各留了一张借书证。'],
+  ['公教楼外 · 合上电闸', 70.3, -177.8, 0, 'panel', '整栋楼只剩一间教室亮着灯，配电箱里传来敲门声。'],
+  [
+    '公教楼 A 栋 1F · 合上电闸',
+    99.17,
+    -242.88,
+    5.36,
+    'panel',
+    '停电后点名还在继续。接通备用电源，看看讲台上是谁。',
+  ],
+  [
+    '超算中心 2F · 恢复供电',
+    248.29,
+    -411.9,
+    9.3,
+    'panel',
+    '值班记录停在凌晨两点。恢复供电，找回被删掉的那一分钟。',
+  ],
+  [
+    '传设学院 1F · 切断广播',
+    -327.39,
+    173.51,
+    0.14,
+    'echo',
+    '广播室反复播放你的名字。照原样回放四声提示音，打断循环。',
+  ],
+  [
+    '心理学系 2F · 切断广播',
+    -250.64,
+    127.64,
+    4.32,
+    'echo',
+    '听觉实验早已结束，耳机里还在点名。记住那四次闪光。',
+  ],
+  ['隧道 · 遗失的钥匙', -375.176, 590.317, 0, 'key', '末班车司机最后在这里出现。地上只剩一截断钥匙。'],
+  [
+    '门诊部 1F · 打开药柜',
+    -223.42,
+    560.36,
+    0.14,
+    'key',
+    '药柜里有人轻声报出你的学号。按锁上的齿纹复原钥匙。',
+  ],
+  ['体育馆外 · 修复电台', 3.6, 160.4, 0, 'radio', '散场后，巡夜人的电台还在呼叫末班车。'],
+  ['北门外 · 修复电台', 0, -436.8, 0, 'radio', '门卫室无人应答，只有对讲机里传来末班车的报站声。'],
+].map(([name, x, z, level, game, story]) => ({ name, x, z, level, game, story }))
 const gates = [
   ['北门 · 刷卡离校', 0, -436.8],
   ['格致园 · 接驳车', -306, 738.7],
   ['真草体育场 · 救援点', 150.4, 143.8],
-]
-export function routeFor(round) {
-  let seed = round >>> 0
-  function pick(list) {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-    return list.splice(Math.floor((seed / 4294967296) * list.length), 1)[0]
+].map(([name, x, z]) => ({ name, x, z, level: 0 }))
+
+// Precompute legal combinations once. All clients and the room draw from the same list.
+const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) >= 180
+const routes = []
+for (const gate of gates) {
+  function collect(path, from) {
+    if (path.length === 4) {
+      const inside = path.slice(1).filter((p) => p.level).length
+      if (inside === 1 || inside === 2) routes.push([...path, gate])
+      return
+    }
+    for (let i = from; i < clues.length; i++) {
+      const p = clues[i]
+      if (apart(p, gate) && path.every((q) => q.game !== p.game && apart(p, q)))
+        collect([...path, p], i + 1)
+    }
   }
-  const pool = clues.slice()
-  return [
-    ['麻将桌 · 拿手电和纸条', -85.3, 891, 9.45],
-    pick(pool),
-    pick(pool),
-    pick(pool),
-    pick(gates.slice()),
-  ].map(([name, x, z, extra], i) => ({
-    name,
-    x,
-    z,
-    level: i === 0 ? extra : 0,
-    game: i > 0 && i < 4 ? extra : undefined,
-    i,
-  }))
+  if (apart(start, gate)) collect([start], 0)
+}
+export function routeFor(round) {
+  const index = ((Math.imul(round, 1664525) + 1013904223) >>> 0) % routes.length
+  return routes[index].map((point, i) => ({ ...point, i }))
 }
 export function objectives(route, done) {
   return route.filter((p) =>
@@ -40,17 +92,24 @@ export function objectives(route, done) {
   )
 }
 export function inReach(p, [x, z, , , ride, h = 0]) {
-  return !ride && Math.abs(p.level - h) < 1 && Math.hypot(x - p.x, z - p.z) < (p.i ? 6 : 3.5)
+  return (
+    !ride &&
+    (!p.game || !!p.level === !!h) &&
+    Math.abs(p.level - h) < 1 &&
+    Math.hypot(x - p.x, z - p.z) < (p.i ? 6 : 3.5)
+  )
 }
 
 // Kinds follow the field guide: watcher, runner, inspector, impostor.
-export function pursuitSpeed(kind, evacuating, obeying, disguised, solo = false) {
-  if (evacuating) return [5.2, 6.2, 5.5, 5.9][kind]
+export function pursuitSpeed(kind, evacuating, obeying, disguised, solo = false, grace = false) {
+  // The runner can close in during protection, but attacks still wait for it to end.
+  if (grace && !disguised && (evacuating || kind !== 1 || obeying)) return 0
+  if (evacuating) return [5.6, 6.6, 5.9, 6.3][kind]
   if (disguised) return 5
   // Even a player on stairs (2.9 m/s) can gain ground while following the rules.
   const walk = kind === 1 || kind === 2 || (kind === 3 && solo) ? 2.1 : 0
   if (obeying) return walk
-  return [9.1, 9.5, 9.3, 9.2][kind]
+  return [9.1, 12, 9.3, 9.2][kind]
 }
 
 // A clear close-range warning also counts when the attacker is behind the player.
@@ -99,10 +158,30 @@ export function pursuit(done, inspection = false) {
   const second = count >= 2
   return {
     second,
-    size: inspection || !second ? 1 : count === 3 ? 5 : 3,
+    size: inspection || !second ? 1 : count === 3 ? 6 : 3,
     delay: count === 3 ? 3 : 22,
     jitter: count === 3 ? 1 : 16,
   }
+}
+
+// Prefer the usual bearing, then search other directions and shorter indoor corridors.
+export function encounterSites(x, z, angle, kind, size, indoors, blocked) {
+  const sites = []
+  for (let i = 0; i < size; i++) {
+    const aim = angle + (i - (size - 1) / 2) * 0.48
+    for (let n = 0; n < 48; n++) {
+      const bearing = aim + n * 2.399963
+      const radius = indoors
+        ? [14, 10, 7, 5.5][Math.floor(n / 12)]
+        : (kind === 3 ? 23 : 16) + (i % 2) * 3 - Math.floor(n / 12) * 2
+      const a = x + Math.sin(bearing) * radius,
+        b = z + Math.cos(bearing) * radius
+      if (sites.some((p) => Math.hypot(p.x - a, p.z - b) < 3) || blocked(a, b)) continue
+      sites.push({ x: a, z: b })
+      break
+    }
+  }
+  return sites
 }
 
 export const escapeRadius = 40
@@ -116,18 +195,21 @@ export function escapeGap(angles) {
   return gap
 }
 
-export function escapeBatch(active, x, z, last, random, blocked) {
+export function escapeBatch(active, x, z, last, random, blocked, yaw = 0, indoors = false) {
   const missing = pursuit(15).size - active.length
   if (missing <= 0) return []
   const nearby = active.slice()
   const angles = active.map((m) => Math.atan2(m.x - x, m.z - z))
   const start = (last + 1 + Math.floor(random() * 3)) % 4
-  const rotation = random() * Math.PI * 2
+  // Bias some waves toward the player’s heading, including single replacements.
+  const rotation = yaw + (random() - 0.5) * Math.PI * (random() < 0.3 ? 1 : 2)
   const batch = []
-  // Sweep five of six sectors first, then look for alternate clear ground.
+  // Alternate sides from the center, leaving a wide escape route opposite.
+  const sectors = [0.5, -0.5, 1.5, -1.5, 2.5, -2.5]
   for (let i = 0; i < 48 && batch.length < missing; i++) {
-    const angle = rotation + (i < 5 ? (i * Math.PI) / 3 : i * 2.399963) + (random() - 0.5) * 0.22
-    const radius = 12 + random() * 8
+    const offset = i < sectors.length ? (sectors[i] * Math.PI) / 4 : i * 2.399963
+    const angle = rotation + offset + (random() - 0.5) * 0.22
+    const radius = indoors && i >= 16 ? 6 + random() * 6 : 12 + random() * 8
     const a = x + Math.sin(angle) * radius,
       b = z + Math.cos(angle) * radius
     if (nearby.some((m) => Math.hypot(m.x - a, m.z - b) < 3)) continue

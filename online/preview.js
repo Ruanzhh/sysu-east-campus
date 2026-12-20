@@ -15,6 +15,10 @@ export async function memoryDB() {
   const dir = new URL('./drizzle/', import.meta.url)
   for (const name of (await readdir(dir)).filter((n) => n.endsWith('.sql')).sort())
     sql.exec(await readFile(new URL(name, dir), 'utf8'))
+  return adapter(sql)
+}
+
+function adapter(sql) {
   return {
     prepare(text) {
       const s = sql.prepare(text)
@@ -43,7 +47,14 @@ export async function memoryDB() {
     },
   }
 }
-export async function preview(port = 0, html) {
+// CLI previews retain feedback across restarts. Automated tests stay isolated.
+export async function preview(port = 0, html, feedbackFile) {
+  let feedbackDB
+  if (feedbackFile) {
+    const sql = new DatabaseSync(feedbackFile)
+    sql.exec(await readFile(new URL('./drizzle/0020_feedback.sql', import.meta.url), 'utf8'))
+    feedbackDB = adapter(sql)
+  }
   const db = await memoryDB()
   const app = gameApp(html ?? (await offlineHtml({ online: true })))
   const server = createServer(async (req, res) => {
@@ -52,7 +63,7 @@ export async function preview(port = 0, html) {
       let length = 0
       for await (const chunk of req) {
         length += chunk.length
-        if (length > 1024) {
+        if (length > (req.url === '/api/feedback' ? 8192 : 1024)) {
           res.writeHead(413).end()
           return
         }
@@ -64,7 +75,7 @@ export async function preview(port = 0, html) {
           headers: req.headers,
           body: data.length ? Buffer.concat(data) : undefined,
         }),
-        { DB: db },
+        { DB: db, feedbackDB },
       )
       res.writeHead(r.status, Object.fromEntries(r.headers))
       res.end(Buffer.from(await r.arrayBuffer()))
@@ -111,6 +122,7 @@ export async function preview(port = 0, html) {
         for (const ws of sockets.clients) ws.terminate()
         sockets.close()
         server.close(() => {
+          feedbackDB?.close()
           db.close()
           done()
         })
@@ -118,6 +130,6 @@ export async function preview(port = 0, html) {
   }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const server = await preview(Number(process.env.PORT || 5174))
+  const server = await preview(Number(process.env.PORT || 5174), undefined, 'feedback.sqlite')
   console.log('东校漫游 · 联机预览 ' + server.origin)
 }

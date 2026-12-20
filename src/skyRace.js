@@ -22,7 +22,6 @@ const codes = {
   ControlLeft: 'nitro',
   ControlRight: 'nitro',
   KeyX: 'spray',
-  KeyR: 'recover',
   KeyQ: 'item1',
   KeyE: 'item2',
 }

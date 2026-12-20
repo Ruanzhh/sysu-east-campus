@@ -1,3 +1,4 @@
+import { mistGlimpse } from './nightMist.js'
 import { nightAudio } from './nightAudio.js'
 import { lookFor } from './looks.js'
 import { decorate } from './accessories.js'
@@ -14,6 +15,8 @@ import {
   clearLine,
   attackReady,
   pursuitSpeed,
+  encounterGrace,
+  encounterSites,
   escapeBatch,
   escapeRadius,
   deadline,
@@ -38,6 +41,7 @@ export function nightGame({
   release,
   invincible,
   carefulWalking,
+  inRoom,
   npcs,
   blocks,
   playing,
@@ -53,6 +57,7 @@ export function nightGame({
   const sound = nightAudio(audio)
   const { tone } = sound
   const decay = campusDecay()
+  const mist = mistGlimpse(ground, blocks)
   let currentRound, inputs
   const desk = nightDesk(release, tone, (index, moves) => {
     inputs = moves
@@ -65,7 +70,7 @@ export function nightGame({
   const hud = $('matchHud'),
     hint = $('nightHint')
   const hemi = scene.children.find((o) => o.isHemisphereLight)
-  const beam = new T.SpotLight(0xffedc3, 150, 46, 0.48, 0.68, 1.4)
+  const beam = new T.SpotLight(0xffedc3, 0, 42, 0.52, 0.55, 1.4)
   const signal = new T.Mesh(new T.OctahedronGeometry(0.48), new T.MeshBasicMaterial({ color: 0xffcc85 }))
   const shade = new T.MeshBasicMaterial({ color: 0x080612 })
   const label = document.createElement('div')
@@ -121,6 +126,7 @@ export function nightGame({
   function begin(round, user) {
     currentRound = round
     decay.begin()
+    mist.reset()
     $('names').append(label)
     if (!rig) {
       rig = makePerson()
@@ -143,7 +149,7 @@ export function nightGame({
     trail.begin()
     trail.add(-85.3, 9.45, 889.6, 1.4)
     scene.add(beam, beam.target, signal)
-    scene.fog = new T.FogExp2(0x101627, 0.033)
+    scene.fog = new T.FogExp2(0x101627, 0.058)
     scene.background = new T.Color(0x101627)
     sky.visible = clouds.visible = false
     sun.intensity = 0.09
@@ -211,6 +217,7 @@ export function nightGame({
     desk.close()
     inputs = undefined
     decay.reset()
+    mist.reset()
     guide.reset()
     stairs.reset()
     trail.reset()
@@ -350,22 +357,39 @@ export function nightGame({
       label.style.setProperty('--player', colors[copy.seat])
     }
   }
-  function spawn(x, z, yaw, check = false) {
-    const kind = check ? 2 : (last + 1 + Math.floor(random() * 3)) % 4
-    last = kind
+  function habitat(x, z, h) {
+    const indoors = inRoom(x, z, h)
+    const floor = ground.floorAt(x, z, h)
+    const blocked = (a, b) =>
+      ground.collision(a, b, 0, 0, h) ||
+      inRoom(a, b, h) !== indoors ||
+      Math.abs(ground.floorAt(a, b, h) - floor) > (indoors ? 0.6 : 2)
+    return { indoors, blocked }
+  }
+  function spawn(x, z, yaw, h, check = false) {
+    const { indoors, blocked } = habitat(x, z, h)
+    const clue = targets.find((p) => p.game && distance(p, x, z) < 35 && Math.abs(p.level - h) < 1)
+    const local = { card: 0, panel: 2, echo: 3, key: 1, radio: 1 }[clue?.game]
+    const kind = check
+      ? 2
+      : local != null && local !== last && random() < 0.55
+        ? local
+        : (last + 1 + Math.floor(random() * 3)) % 4
     const a = yaw + (kind === 0 ? Math.PI : random() - 0.5)
     const copy = kind === 3 ? alive.find((p) => p.id !== me.id) || me : null
     const { size } = pursuit(done, check)
-    const grace = kind !== 3 && guide.discover(kind) ? 8 : 3
-    for (let i = 0; i < size; i++) {
-      const angle = a + (i - (size - 1) / 2) * 0.48
-      const radius = (kind === 3 ? 23 : 16) + (i % 2) * 3
-      addMonster(kind, x + Math.sin(angle) * radius, z + Math.cos(angle) * radius, grace, copy)
+    const sites = encounterSites(x, z, a, kind, size, indoors, blocked)
+    if (!sites.length) {
+      next = clock + 1
+      return
     }
+    last = kind
+    const grace = kind !== 3 && guide.discover(kind) ? encounterGrace.first : encounterGrace.repeat
+    for (const site of sites) addMonster(kind, site.x, site.z, grace, copy)
     monster = wave[0]
     sound.encounter(clock, kind)
   }
-  function reinforce(x, z, h) {
+  function reinforce(x, z, h, yaw) {
     // A flash or a hit clears the group briefly. Distance replacements never wait.
     if (clock < next && wave.length === 0) return
     for (let i = wave.length - 1; i >= 0; i--) {
@@ -376,7 +400,8 @@ export function nightGame({
       if (monster === m) monster = null
     }
     if (wave.length === pursuit(15).size) return
-    const batch = escapeBatch(wave, x, z, last, random, (a, b) => ground.collision(a, b, 0, 0, h))
+    const { indoors, blocked } = habitat(x, z, h)
+    const batch = escapeBatch(wave, x, z, last, random, blocked, yaw, indoors)
     for (const entry of batch) {
       last = entry.kind
       // Masks are already revealed in the final stampede.
@@ -392,17 +417,17 @@ export function nightGame({
       sound.bell()
       bellFor = inspection
     }
-    if (done === 15) reinforce(x, z, h)
+    if (done === 15) reinforce(x, z, h, yaw)
     else if (countdown <= 0) {
       inspection = Math.floor(clock / 150) + 1
       if (done && done !== 15) {
         vanish()
-        spawn(x, z, yaw, true)
+        spawn(x, z, yaw, h, true)
       }
     } else if (countdown < 8 && done && done !== 15) {
       if (monster) vanish()
       say('点名 · 八秒内熄灯，保持步行。', 1)
-    } else if (!monster && clock >= next && done) spawn(x, z, yaw)
+    } else if (!monster && clock >= next && done) spawn(x, z, yaw, h)
     if (clock >= beat && !monster) {
       beat = clock + 7 + random() * 7
       tone(52, 2.9)
@@ -474,10 +499,7 @@ export function nightGame({
 
     m.violating = !evacuating && !hidden && age >= m.grace && !safe
     m.rule = solo ? '模仿者 · 独处时步行拉开距离' : rules[m.kind]
-    const velocity =
-      d < 2.8 || (age < m.grace && (!hidden || evacuating))
-        ? 0
-        : pursuitSpeed(m.kind, evacuating, safe, hidden, solo)
+    const velocity = d < 2.8 ? 0 : pursuitSpeed(m.kind, evacuating, safe, hidden, solo, age < m.grace)
     const step =
       Math.min(Math.max(0, d - 2.8), (stairs ? Math.min(velocity, 2.1) : velocity) * dt) /
       Math.max(0.01, d)
@@ -601,7 +623,13 @@ export function nightGame({
       $('detail').textContent =
         p.i != null && inReach(p, sample())
           ? 'R ' + (p.i === 4 ? '撤离' : p.game ? '开始挑战' : p.name.split(' · ')[1])
-          : arrow + ' ' + Math.ceil(distance(p, x, z)) + ' m · ' + (step ? '跟随绿色箭头' : 'M 查看目标')
+          : p.game && distance(p, x, z) < 12 && Math.abs(p.level - h) >= 1
+            ? (p.level > h ? '↑ 上楼' : '↓ 下楼') + ' · ' + p.name.split(' · ')[0]
+            : arrow +
+              ' ' +
+              Math.ceil(distance(p, x, z)) +
+              ' m · ' +
+              (step ? '跟随绿色箭头' : 'M 查看目标')
       hud.style.background = monster && monster.disguise == null ? '#721d32ed' : '#121624ed'
       hud.textContent =
         time +
@@ -635,13 +663,13 @@ export function nightGame({
           : monster && monster.disguise == null
             ? done === 15
               ? monster.warning + 'Shift 冲刺 · C 驱散'
-              : monster.grace === 8 && clock - monster.start < 8
+              : monster.grace === encounterGrace.first && clock - monster.start < monster.grace
                 ? '首次遭遇 · ' +
                   monster.rule +
                   '\n' +
                   (cool <= clock ? 'C 拍照驱散' : '相机冷却中') +
                   '　保护 ' +
-                  Math.ceil(8 - clock + monster.start) +
+                  Math.ceil(monster.grace - clock + monster.start) +
                   ' 秒'
                 : monster.warning + (monster.violating ? '违规加速 · ' : '') + monster.rule
             : clock < until
@@ -651,14 +679,29 @@ export function nightGame({
                 : ''
     beam.position.set(x, ground.floorAt(x, z, h) + 1.65, z)
     beam.target.position.set(x + Math.sin(yaw) * 12, beam.position.y - 1.6, z + Math.cos(yaw) * 12)
-    beam.intensity =
-      clock < flash
-        ? 650
-        : light || me.ghost
-          ? monster && monster.disguise == null && Math.sin(clock * 9) > 0.85
-            ? 28
-            : 165
-          : 0
+    const lit = light || me.ghost || clock < flash
+    // Ease the fog separately so a brief lamp flicker never blinds the player.
+    const blend = 1 - Math.exp(-9 * dt)
+    scene.fog.density += ((lit ? 0.026 : 0.058) - scene.fog.density) * blend
+    hemi.intensity += ((lit ? 0.24 : 0.14) - hemi.intensity) * blend
+    const flicker = monster && monster.disguise == null && Math.sin(clock * 9) > 0.85
+    beam.intensity = clock < flash ? 950 : !lit ? 0 : flicker ? 105 : 420
+    mist.frame(
+      clock,
+      done &&
+        done !== 15 &&
+        !monster &&
+        !me.down &&
+        !me.ghost &&
+        !guide.open &&
+        !desk.active &&
+        playing() &&
+        inspection * 150 - clock > 8,
+      x,
+      z,
+      h,
+      yaw,
+    )
   }
   function mark(c, s, full) {
     const [x, z] = sample()

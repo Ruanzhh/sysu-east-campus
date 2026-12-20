@@ -25,7 +25,7 @@ const set = (id, value) => {
 }
 const carColor = (el, d) => el.style.setProperty('--car', liveries[d.seat])
 const keyboard =
-  '<span><b>W A S D</b> 驾驶</span><span><b>Shift</b> 漂移</span><span><b>N</b> 氮气</span><span><b>X</b> 小喷</span><span><b>R</b> 复位</span><span><b>M</b> 路线</span>'
+  '<span><b>W A S D</b> 驾驶</span><span><b>Shift</b> 漂移</span><span><b>N</b> 氮气</span><span><b>X</b> 小喷</span><span><b>M</b> 路线</span>'
 
 export function skyHud() {
   const style = document.createElement('style')
@@ -104,7 +104,7 @@ export function skyHud() {
       <div id="skyControls">
         <div class="sky-steer"><button data-drive="left" aria-label="向左">◀</button><button data-drive="right" aria-label="向右">▶</button></div>
         <div class="sky-pedals">
-          <button data-drive="recover">复位</button><button data-drive="spray">小喷</button><button data-drive="nitro">氮气</button>
+          <button data-drive="spray">小喷</button><button data-drive="nitro">氮气</button>
           <button data-drive="brake">刹车</button><button data-drive="drift">漂移</button><button data-drive="gas">油门</button>
         </div>
       </div>

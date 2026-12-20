@@ -1275,7 +1275,37 @@ test('五种调查谜题可解且拒绝空操作、越界和错误答案', () =>
       assert.ok(!replay(p, moves.slice(0, -1))?.solved)
     }
 })
-import { routeFor, deadline } from '../src/nightRules.js'
+import { routeFor, deadline, encounterSites, inReach } from '../src/nightRules.js'
+
+test('校园异闻录 · 同局同路线，室内外混合，起点、三条线索与出口彼此分散', () => {
+  const sites = new Set()
+  for (let seed = 0; seed < 1000; seed++) {
+    const round = 1797722662000 + seed
+    const route = routeFor(round)
+    assert.deepEqual(route, routeFor(round))
+    const clues = route.slice(1, 4)
+    assert.equal(new Set(clues.map(p => p.game)).size, 3)
+    assert.ok(clues.some(p => p.level > 0) && clues.some(p => !p.level))
+    for (const p of route) {
+      for (const q of route.slice(p.i + 1)) assert.ok(Math.hypot(p.x - q.x, p.z - q.z) >= 180)
+      assert.ok(inReach(p, [p.x, p.z, 0, 0, 0, p.level]))
+      if (p.game) {
+        sites.add(p.name)
+        assert.ok(p.story)
+        if (p.level) assert.ok(!inReach(p, [p.x, p.z, 0, 0, 0, 0]))
+      }
+    }
+  }
+  assert.equal(sites.size, 12)
+})
+
+test('校园异闻录 · 室内小空间向内寻找空位，无有效落点就延后', () => {
+  const sites = encounterSites(0, 0, 0, 1, 3, true, (x, z) => Math.hypot(x, z) > 8)
+  assert.equal(sites.length, 3)
+  assert.ok(sites.every(p => Math.hypot(p.x, p.z) >= 5 && Math.hypot(p.x, p.z) <= 8))
+  assert.deepEqual(encounterSites(0, 0, 0, 3, 1, false, () => true), [])
+})
+
 test('逃亡需队长启动，进度共享，禁止远程调查或提前逃离，逃出者观战', async (t) => {
   const send = await service(t)
   const a = participant()
@@ -1371,7 +1401,7 @@ test('倒地后只允许同层近距离救援一次，保留已结算伤害', as
   )
 })
 
-import { clearLine, attackReady, pursuitSpeed } from '../src/nightRules.js'
+import { clearLine, attackReady, pursuitSpeed, encounterGrace } from '../src/nightRules.js'
 test('鬼怪需要先现身，扑击中断和掉帧都不能跳过预警', () => {
   const m = { seen: 0, windup: 0 }
   for (let i = 0; i < 200; i++) assert.equal(attackReady(m, false, true, 0.1), false)
@@ -1932,7 +1962,7 @@ test('异闻录按已完成的线索数进入群影阶段，查寝独立', () =>
     assert.equal(pursuit(mask).delay, pursuit(1).delay)
     assert.equal(pursuit(mask).jitter, pursuit(1).jitter)
   }
-  assert.equal(pursuit(15).size, 5)
+  assert.equal(pursuit(15).size, 6)
   assert.equal(pursuit(15, true).size, 1)
 })
 function clubSession(kind, n) {
@@ -2418,6 +2448,8 @@ test('中途入房可见房主 superfish 及异闻录追逐者', async (t) => {
     [2, -200, 400, 500, -30],
     [3, 200, 0, 500, 20, 0], // still disguised as seat zero
     [3, 220, 0, 520, 20], // revealed
+    [1, 450, 0, 320, 10],
+    [2, 510, 0, 640, -40],
   ]
   await sync(ghosts, { night: true, round })
   assert.deepEqual((await send(participant(room))).players[0].entities, ghosts)
@@ -2623,10 +2655,33 @@ for (const direct of [true, false])
     },
   )
 
+test('晚归者 · 保护期内持续冲刺仍被追上，保护结束后可扑击，步行可以脱离', () => {
+  for (const grace of Object.values(encounterGrace)) {
+    const m = { seen: 0, windup: 0 }
+    let distance = 19
+    let hit = false
+    for (let frame = 1; frame <= 600; frame++) {
+      const t = frame / 60
+      const speed = pursuitSpeed(1, false, false, false, false, t < grace)
+      distance = Math.max(2.8, distance + (8.5 - speed) / 60)
+      const near = distance < 3.4
+      hit = attackReady(m, near, near && t > grace, 1 / 60)
+      if (hit) {
+        assert.ok(t > grace + 1)
+        break
+      }
+    }
+    assert.ok(hit)
+    assert.ok(pursuitSpeed(1, false, true, false) < 5)
+    assert.equal(pursuitSpeed(1, false, true, false, false, true), 0)
+  }
+})
+
 test('异闻录违规追击快于冲刺，守规时晚归者和查寝人仍会逼近', () => {
   for (let kind = 0; kind < 4; kind++) {
     assert.ok(pursuitSpeed(kind, false, false, false) > 8.5)
-    assert.ok(pursuitSpeed(kind, true, false, false) <= 6.2)
+    const finalSpeed = pursuitSpeed(kind, true, false, false)
+    assert.ok(finalSpeed > [5.2, 6.2, 5.5, 5.9][kind] && finalSpeed < 8.5)
     const slow = pursuitSpeed(kind, false, true, false)
     if (kind === 1 || kind === 2) assert.ok(slow > 0 && slow < 2.9)
     else assert.equal(slow, 0)
@@ -2848,14 +2903,28 @@ test('错层 · 六人分别领取补给，近讲标记按席位关闭和过期'
   assert.ok(!Object.values(state.people).some((p) => p.voice > state.at || p.speech > state.at))
 })
 
-test('最终阶段从四周按距离补足五只，单只离开也立即补位', () => {
+test('最终追逐补位偏向玩家朝向，同时允许后方刷新', () => {
+  let seed = 17
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+  const active = Array.from({ length: 5 }, () => ({ x: 0, z: 30 }))
+  for (const yaw of [0, Math.PI]) {
+    let ahead = 0
+    for (let i = 0; i < 1000; i++) {
+      const [m] = escapeBatch(active, 0, 0, 0, random, () => false, yaw)
+      if (m.z * Math.cos(yaw) > 0) ahead++
+    }
+    assert.ok(ahead > 550 && ahead < 750)
+  }
+})
+
+test('最终阶段从四周按距离补足六只，单只离开也立即补位', () => {
   let seed = 73
   const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
   const sectors = new Set()
   for (let i = 0; i < 120; i++) {
     const spawn = (active, blocked = () => false) => escapeBatch(active, 0, 0, i % 4, random, blocked)
     const first = spawn([])
-    assert.equal(first.length, 5)
+    assert.equal(first.length, 6)
     assert.equal(new Set(first.map((m) => m.kind)).size, 4)
     const angles = first.map((m) => Math.atan2(m.x, m.z))
     assert.ok(escapeGap(angles) >= Math.PI / 2)

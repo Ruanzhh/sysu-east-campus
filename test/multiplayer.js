@@ -133,8 +133,11 @@ try {
     await a.keyboard.press('m')
     await a.locator('#caseMap').filter({ hasText: '出口尚未开放' }).waitFor()
     await a.keyboard.press('m')
+    await photo(a, 'night-lit')
     await a.keyboard.press('f')
     await a.locator('#matchHud').filter({ hasText: '灯灭' }).waitFor()
+    if (shots) await a.waitForTimeout(600)
+    await photo(a, 'night-dark')
     // Advance only the displayed room clock to exercise a personal apparition.
     let advance = 0
     wire.receive = (json) => {
@@ -193,7 +196,7 @@ try {
     assert.equal(await a.locator('#fuel').evaluate((el) => el.style.width), '100%')
     await a.keyboard.up('w')
     await a.keyboard.up('Shift')
-    await a.locator('#matchHud').filter({ hasText: '5只追逐' }).waitFor()
+    await a.locator('#matchHud').filter({ hasText: '6只追逐' }).waitFor()
     assert.match(await a.locator('#nightHint').textContent(), /Shift 冲刺 · C 驱散/)
     await a.keyboard.press('j')
     await a.locator('#adminOpen').click()

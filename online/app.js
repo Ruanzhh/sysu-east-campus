@@ -1,8 +1,9 @@
 import { captureScript } from '../src/shift/mic.js'
+import { feedbackAPI } from './feedback.js'
 import { roomAPI } from './room.js'
 import { socketChannel } from './socket.js'
 
-// Only the playable bundle and same-origin room endpoints are served.
+// Only the playable bundle and same-origin APIs are served.
 export function gameApp(html) {
   return {
     async fetch(request, env) {
@@ -14,8 +15,10 @@ export function gameApp(html) {
         const id = env.ROOMS.idFromName(channel)
         return env.ROOMS.get(id, { locationHint: 'apac' }).fetch(request)
       }
-      if (pathname === '/api/room') {
+      if (pathname === '/api/room' || pathname === '/api/feedback') {
         try {
+          if (pathname === '/api/feedback')
+            return await feedbackAPI(request, env.feedbackDB ?? env.DB)
           return await roomAPI(request, env.DB)
         } catch {
           return Response.json(

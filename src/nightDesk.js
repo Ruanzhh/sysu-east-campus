@@ -133,7 +133,7 @@ export function nightDesk(release, tone, submit) {
       el.dataset.game = p.kind
       const [title, tip] = prompts[p.kind]
       get('h2').textContent = title
-      get('p').textContent = tip
+      get('p').textContent = point.story ? point.story + '　' + tip : tip
       get('footer button:last-child').textContent = p.kind === 'echo' ? '重听' : '重置'
       el.showModal()
       restart()

@@ -1,3 +1,4 @@
+import { routeFor as nightRoute } from './nightRules.js'
 import { buildingTest } from '../test/indoorWalk.js'
 import { escapePath } from './nightPath.js'
 import { supplies } from './supplies.js'
@@ -23,7 +24,45 @@ import {
   riser,
 } from './xiaoyuanPlan.js'
 function runScenarios() {
+  {
+    const original = { yaw, riding, keys, v, ...controls }
+    for (const bikeMode of [true, false]) {
+      riding = bikeMode
+      const field = bikeMode ? 'bike' : 'walk'
+      for (const key of ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight']) {
+        keys = { [key]: true }
+        v = yaw = 0
+        controls[field] = 1
+        drive(1 / 60)
+        const turn = yaw
+        yaw = 0
+        controls[field] = 0.5
+        drive(1 / 60)
+        if (!turn || abs(yaw - turn / 2) > 1e-8) throw Error('转向灵敏度异常 ' + field + key)
+      }
+      controls[field] = original[field]
+    }
+    ;({ yaw, riding, keys, v } = original)
+  }
+
   function scan() {
+    const checkedSites = new Set()
+    for (let seed = 1; seed <= 500; seed++) {
+      for (const p of nightRoute(seed).slice(1)) {
+        if (checkedSites.has(p.name)) continue
+        checkedSites.add(p.name)
+        const inside = p.level > 0
+        if (
+          !validPose([p.x, p.z, 0, 0, 0, p.level]) ||
+          collision(p.x, p.z, 0, 0, p.level) ||
+          (inside
+            ? abs(floorAt(p.x, p.z, p.level) - p.level) > 0.02 || !inRoom(p.x, p.z, p.level)
+            : isEntry(p.x, p.z))
+        )
+          throw Error('异闻录地点不可达 ' + p.name)
+      }
+    }
+    if (checkedSites.size !== 15) throw Error('异闻录地点覆盖不足 ' + checkedSites.size)
     const visited = new Set()
     for (let seed = 1; seed < 350; seed++) {
       const plan = routeForBattle(seed)
@@ -853,7 +892,7 @@ function runScenarios() {
     if (abs(v - cruise) > 0.01) throw Error('微调方向不应减速')
     advanceFrame(0.25)
     advanceFrame(0.12)
-    if (v > 12.6 || v < 9 || yaw < 0.9) throw Error('持续转向控速异常 ' + [v, yaw])
+    if (v > 12.6 || v < 9 || yaw < 0.9 * controls.bike) throw Error('持续转向控速异常 ' + [v, yaw])
     home()
     keys = {}
     return {

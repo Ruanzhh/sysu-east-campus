@@ -1,5 +1,7 @@
+import { setupControls } from './controlSettings.js'
 import { shiftGame } from './shift/index.js'
 import { rooftop } from './rooftops.js'
+import { setupFeedback } from './feedback.js'
 import { setupBulletin } from './bulletin.js'
 import { follower } from './accessories.js'
 import { armory } from './armory.js'
@@ -1107,7 +1109,7 @@ function drive(dt) {
     const accel = (target ? 10 : 1.6) * dt
     if (target && t - jump.start < 0.12) v = target
     else v += clamp(target - v, -accel, accel)
-    yaw += steer * 1.95 * dt
+    yaw += steer * 1.95 * dt * (armedFoot() ? 1 : controls.walk)
     return steer
   }
   const careful = carefulWalking()
@@ -1152,12 +1154,12 @@ function drive(dt) {
   if (riding && team?.match.active && !team.match.unrestricted) v = min(v, speedLimit.bike)
   if (careful) v = clamp(v, -2.1, 2.9)
   const turnRate = riding ? lerp(2.66, 1.61, clamp(abs(v) / 24, 0, 1)) : 3.65
-  yaw += steer * turnRate * dt
+  yaw += steer * turnRate * dt * (riding ? controls.bike : controls.walk)
   return steer
 }
 function followHeading(heading, dt) {
   const base = view - lookOffset
-  lookOffset = !riding && gun(team?.match.loot.gear) ? 0 : sideView(keys, lookOffset, dt)
+  lookOffset = !riding && gun(team?.match.loot.gear) ? 0 : sideView(keys, lookOffset, dt * controls.glance)
   const target = heading + (lookOffset ? 0 : orbit)
   view = base + wrap(target - base) * (1 - Math.exp(-9 * dt)) + lookOffset
 }
@@ -2835,11 +2837,14 @@ addEventListener('keyup', (e) => {
   keys[e.code] = false
   theatre.up(e.code)
 })
-setupBulletin(() => {
+function releaseForDialog() {
   street.release()
   keys = {}
   drag = mouseTap = null
-})
+}
+const controls = setupControls(releaseForDialog)
+setupBulletin(releaseForDialog)
+if (__ROOMS__) setupFeedback(releaseForDialog)
 addEventListener('blur', () => {
   unlockAim()
   footwork.reset()
@@ -3016,12 +3021,12 @@ gl.domElement.onpointermove = (e) => {
     }
     if (mouseTap && hypot(e.clientX - mouseTap.x, e.clientY - mouseTap.y) < 5) return
     mouseTap = null
-    const dx = (e.clientX - drag) * 0.009
+    const dx = (e.clientX - drag) * 0.009 * controls.drag
     orbit = team?.car.inside || gt.flight?.inside ? clamp(orbit - dx, -1.48, 1.77) : wrap(orbit + dx)
-    tilt = clamp(tilt + (e.clientY - dragY) * 0.004, -0.46, 1.02)
+    tilt = clamp(tilt + (e.clientY - dragY) * 0.004 * controls.drag * controls.vertical, -0.46, 1.02)
     dragY = e.clientY
     drag = e.clientX
-    hold = t + 1.7
+    hold = t + controls.delay
   }
 }
 function releaseTrigger(e) {
@@ -3384,6 +3389,7 @@ if (__ROOMS__) {
       !theatre.active &&
       race < 0,
     nightScene: {
+      inRoom,
       shift,
       carefulWalking,
       superfish,

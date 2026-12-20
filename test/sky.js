@@ -178,9 +178,11 @@ try {
   await p.keyboard.down('w')
   await tick(4200)
   await snap('09-curve')
+  assert.equal(await p.locator('[data-drive="recover"]').count(), 0)
+  assert.doesNotMatch(await read('skyKeys'), /复位/)
   await press('r')
   await tick(40)
-  assert.match(await read('skyGuide'), /复位/)
+  assert.doesNotMatch(await read('skyGuide'), /复位/)
   for (let i = 0; i < 32; i++) {
     await tick(10000)
     if (await p.locator('#skyResults').isVisible()) break
@@ -191,7 +193,7 @@ try {
   const summary = await read('skySummary')
   console.log('完赛', await read('skyTable'), summary)
   assert.match(await read('skyTable'), /X1/)
-  assert.match(summary, /复位 [1-9]\d* 次/)
+  assert.match(summary, /复位 0 次/)
   assert.equal(await p.locator('#skyTable>div').count(), 5)
   assert.ok(
     await p.evaluate(
@@ -491,7 +493,7 @@ try {
   }
   assert.deepEqual(errors, [])
   console.log(
-    '离线飞车、地图与快捷键入口、空中加速、暂停复位、结算重赛、恢复校园、保留机甲形态、恢复楼层和直达链接通过',
+    '离线飞车、地图与快捷键入口、空中加速、暂停与 R 键防误触、结算重赛、恢复校园、保留机甲形态、恢复楼层和直达链接通过',
   )
 } finally {
   await b.close()

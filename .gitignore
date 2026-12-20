@@ -7,3 +7,6 @@ dist/
 .vscode/
 .idea/
 .workflow/
+
+# Local player feedback and SQLite sidecars
+/feedback.sqlite*

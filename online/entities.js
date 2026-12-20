@@ -1,6 +1,6 @@
 // Positions are in centimetres. These snapshots never carry combat or inventory commands.
 export function encodeEntities(value) {
-  if (!Array.isArray(value) || !value.length || value.length > 5) return null
+  if (!Array.isArray(value) || !value.length || value.length > 6) return null
   if (
     !value.every(
       (row) => Array.isArray(row) && row.every((n) => Number.isSafeInteger(n) && Math.abs(n) <= 200000),

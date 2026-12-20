@@ -871,27 +871,64 @@
     #liftFloors { display:grid; grid-template-columns:repeat(3,56px); gap:10px; margin:16px }
     #liftFloors button { height:50px; border-radius:10px; background:#275655 }
     #liftFloors button:disabled { background:#dfc28e; color:#103938 }
-    #bulletinBtn {
+    #campusNotices {
       position:absolute;right:var(--pad);top:calc(var(--pad) + 166px);
+      display:grid;gap:7px
+    }
+    #campusNotices button {
       display:flex;align-items:center;gap:7px;background:#123d39f5;color:#fff5d9;
       border:1px solid #e1cc8b99;border-radius:24px;padding:11px 16px;font-size:14px;font-weight:700;
       box-shadow:0 4px 16px #13252635
     }
-    #bulletinBtn svg {width:19px;height:19px;stroke:var(--gold);stroke-width:1.8;stroke-linejoin:round;fill:none}
-    #bulletinBtn:hover {background:#21655b}
-    .inBattle #bulletinBtn {display:none}
+    #campusNotices svg {width:19px;height:19px;stroke:var(--gold);stroke-width:1.8;stroke-linejoin:round;fill:none}
+    #campusNotices button:hover {background:#21655b}
+    .inBattle #campusNotices {display:none}
     @media(pointer:coarse),(max-width:680px){
-      #bulletinBtn {top:calc(var(--pad) + 142px);padding:9px 11px;font-size:13px}
+      #campusNotices {top:calc(var(--pad) + 142px)}
+      #campusNotices button {padding:9px 11px;font-size:13px}
     }
     @media(max-height:500px) and (max-width:960px){
-      #bulletinBtn {top:calc(var(--pad) + 111px)}
+      #campusNotices {top:calc(var(--pad) + 111px);gap:4px}
     }
-    #bulletin {padding:0;border:1px solid #ffe6a8;border-radius:21px;width:min(500px,92vw);background:#fcf7e9;color:#153c38;box-shadow:0 22px 70px #061d2366}
-    #bulletin::backdrop {background:#061f28aa}
-    #bulletin header {display:flex;align-items:center;justify-content:space-between;background:#123f39;color:white;padding:16px 21px}
-    #bulletin small {color:#ffdc85;letter-spacing:.09em}
-    #bulletin h2 {margin:4px 0 0;font-size:22px}
-    #bulletin button {width:38px;height:38px;border:0;border-radius:50%;background:#ffffff20;color:white;font-size:24px}
+    :is(#bulletin,#feedbackPanel,#controlPanel) {padding:0;border:1px solid #ffe6a8;border-radius:21px;width:min(500px,92vw);background:#fcf7e9;color:#153c38;box-shadow:0 22px 70px #061d2366}
+    :is(#bulletin,#feedbackPanel,#controlPanel)::backdrop {background:#061f28aa}
+    :is(#bulletin,#feedbackPanel,#controlPanel) header {display:flex;align-items:center;justify-content:space-between;background:#123f39;color:white;padding:16px 21px}
+    :is(#bulletin,#feedbackPanel,#controlPanel) small {color:#ffdc85;letter-spacing:.09em}
+    :is(#bulletin,#feedbackPanel,#controlPanel) h2 {margin:4px 0 0;font-size:22px}
+    #feedbackPanel {max-height:90dvh;overflow:auto}
+    #feedbackPanel,#feedbackPanel * {touch-action:pan-y}
+    #feedbackPanel form {padding:18px 22px;display:grid;gap:14px}
+    #feedbackPanel label {display:grid;gap:6px;font-size:14px;font-weight:700}
+    #feedbackPanel :is(input,textarea,select) {
+      font-family:inherit;font-size:16px;line-height:1.5;color:#153c38;background:#fffefa;
+      border:1px solid #bdcfc3;border-radius:10px;padding:10px;width:100%;user-select:text;touch-action:auto
+    }
+    #feedbackPanel textarea {resize:vertical;min-height:96px}
+    #feedbackPanel p {font-size:13px;margin:0;line-height:1.6}
+    #feedbackPanel footer {display:flex;align-items:center;justify-content:space-between;gap:12px}
+    #feedbackSend {background:#12574a;border:0;border-radius:24px;color:white;padding:12px 20px;white-space:nowrap;font-weight:700}
+    #feedbackSend:disabled {opacity:.5}
+    #feedbackStatus[data-error] {color:#9b301e}
+    #bulletin button,:is(#feedbackPanel,#controlPanel) header button {width:38px;height:38px;border:0;border-radius:50%;background:#ffffff20;color:white;font-size:24px}
+    #controlPanel[open] {display:flex;flex-direction:column;max-height:92dvh}
+    #controlPanel section {padding:0 21px;overflow:auto;overscroll-behavior:contain}
+    #controlPanel section,#controlPanel section * {touch-action:pan-y}
+    #controlPanel h3 {font-size:15px;margin:16px 0 6px}
+    #controlPanel label {display:grid;grid-template-columns:6em 1fr 4em;align-items:center;gap:6px;min-height:42px;font-size:14px}
+    #controlPanel input {accent-color:#147063;margin:0;width:100%;min-width:0;height:32px}
+    #controlPanel .reverse {display:flex;gap:9px}
+    #controlPanel input[type=checkbox] {width:18px}
+    #controlPanel output {text-align:right;color:#126657;font-variant-numeric:tabular-nums}
+    #controlPanel p {font-size:13px;line-height:1.6;color:#506762;margin:6px 0 11px}
+    #controlPanel footer {display:flex;justify-content:space-between;padding:10px 21px;border-top:1px solid #ddd5be}
+    #controlPanel footer button {padding:10px 16px;font-size:14px}
+    #doneControls {border-radius:22px;background:#146356;color:white;min-width:100px}
+    #controlPanel [role=status] {color:#126657}
+    @media(max-height:500px) {
+      #controlPanel[open] header,#controlPanel footer {padding:6px 16px}
+      #controlPanel small {display:none}
+      #campusNotices #controlsBtn {position:absolute;right:calc(100% + 6px);top:0;white-space:nowrap}
+    }
     #bulletin section,#bulletin section * {touch-action:pan-y}
     #bulletin section {max-height:min(60dvh,510px);overflow:auto;overscroll-behavior:contain;padding:0 22px 12px}
     #bulletin article {padding:15px 0;border-top:1px solid #dbcfae}
@@ -975,9 +1012,17 @@
     <div id="throwHint" hidden></div>
     <div id="blastWarning" hidden></div>
     <button id="matchHud" hidden></button>
-    <button id="bulletinBtn" aria-haspopup="dialog" aria-controls="bulletin">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h5l12-5v16L8 15H3zM8 9v6l2 6H6l-2-6"/></svg>公示栏
-    </button>
+    <div id="campusNotices">
+      <button id="bulletinBtn" aria-haspopup="dialog" aria-controls="bulletin">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h5l12-5v16L8 15H3zM8 9v6l2 6H6l-2-6"/></svg>公示栏
+      </button>
+      <button id="feedbackBtn" hidden aria-haspopup="dialog" aria-controls="feedbackPanel">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H9l-6 4zM7 9h10M7 13h6"/></svg>反馈栏
+      </button>
+      <button id="controlsBtn" aria-haspopup="dialog" aria-controls="controlPanel">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m5 0h9M3 17h10m5 0h3"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>操作设置
+      </button>
+    </div>
     <a id="onlineBtn" hidden href="#play" title="和朋友跨网同游">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8.5" cy="7.5" r="3.5"/><path d="M2 20v-1a6.5 5 0 0 1 13 0v1M15.5 4.5a3.5 3.5 0 0 1 0 6.7M18 14a5.5 5.5 0 0 1 4 5v1"/></svg>
       <span id="onlineLabel">好友联机</span>
@@ -1048,6 +1093,7 @@
             <button id="cargoPin" hidden>追踪空投</button><button id="clearPin" hidden>清除标记</button>
             <p id="pinText">点击地图标记目的地。地图打开时比赛继续。</p>
           </div>
+          <button aria-haspopup="dialog" aria-controls="controlPanel">基础操作设置</button>
           <details id="battleView">
             <summary>持枪视角与灵敏度 <output id="viewSummary"></output></summary>
             <label>视野角度<input type="range" id="fightFov" min="60" max="88" step="1" value="72" /><output for="fightFov"></output></label>
@@ -1108,6 +1154,39 @@
   </div>
   <button id="mjDoor" hidden>竹影牌室 · R 打川麻</button>
   <button id="liftCall" hidden>R · 乘坐电梯</button>
+  <dialog id="controlPanel" aria-labelledby="controlTitle">
+    <header>
+      <div><small>东校漫游</small><h2 id="controlTitle">操作设置</h2></div>
+      <button type="button" aria-label="关闭操作设置">×</button>
+    </header>
+    <section>
+      <h3>方向灵敏度 · A / D 或 ← / →</h3>
+      <label>步行转向<input type="range" name="walk" min="25" max="150" step="5" value="75"><output></output></label>
+      <label>电动车转向<input type="range" name="bike" min="25" max="150" step="5" value="85"><output></output></label>
+      <p>100% 为原版速度。数值越小，转弯越慢。</p>
+      <h3>自由视角</h3>
+      <label>Q / E 环视<input type="range" name="glance" min="25" max="175" step="5" value="100"><output></output></label>
+      <label>拖动灵敏度<input type="range" name="drag" min="25" max="175" step="5" value="100"><output></output></label>
+      <label>拖动后回正<input type="range" name="delay" min="0" max="50" value="17"><output></output></label>
+      <label class="reverse"><input type="checkbox" id="invertLook">反转上下拖动方向</label>
+      <p>大逃杀持枪时，按 M 在「持枪视角与灵敏度」中单独调整。</p>
+      <p role="status">调整立即生效，自动保存在此浏览器</p>
+    </section>
+    <footer><button id="resetControls">恢复默认</button><button id="doneControls">完成</button></footer>
+  </dialog>
+  <dialog id="feedbackPanel" aria-labelledby="feedbackTitle">
+    <header>
+      <div><small>东校漫游</small><h2 id="feedbackTitle">玩家反馈</h2></div>
+      <button type="button" aria-label="关闭反馈栏">×</button>
+    </header>
+    <form>
+      <label>反馈类型<select name="category"><option>建议</option><option>问题</option><option>其他</option></select></label>
+      <label>反馈内容<textarea name="message" rows="5" maxlength="1000" required placeholder="想增加什么玩法？遇到问题时，可以写下所在地点和操作步骤。"></textarea></label>
+      <label>昵称（选填）<input name="nickname" maxlength="20" placeholder="留空即匿名" autocomplete="off" /></label>
+      <p>反馈会保存到服务器，仅供维护者查看。请勿填写密码、房间链接或联系方式。</p>
+      <footer><p id="feedbackStatus" role="status"></p><button id="feedbackSend" type="submit">提交反馈</button></footer>
+    </form>
+  </dialog>
   <dialog id="bulletin" aria-labelledby="bulletinTitle">
     <header><div><small>东校漫游 · 最近 24 小时</small><h2 id="bulletinTitle">校园公示栏</h2></div><button aria-label="关闭公示栏" autofocus>×</button></header>
     <section tabindex="0" aria-label="更新内容"></section>
