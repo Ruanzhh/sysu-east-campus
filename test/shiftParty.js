@@ -18,7 +18,7 @@ import {
   lastFloor,
   locations,
 } from '../src/shift/layout.js'
-import { pump } from '../src/shift/rules.js'
+import { pump, campusPose } from '../src/shift/rules.js'
 import { signCode } from '../src/shift/wings.js'
 import { tour, fullRoute } from './shiftRoute.js'
 import { prepareVoice, probe } from './shiftVoice.js'
@@ -48,7 +48,7 @@ const prepare = async (page) => {
       return deliver.apply(this, arguments)
     }
     const $ = (id) => document.getElementById(id)
-    window.follow = async ({ targets, run, hint, traffic }) =>
+    window.follow = async ({ targets, run, hint, traffic, site }) =>
       new Promise((resolve, reject) => {
         const keys = new Set()
         const tap = (code, on) =>
@@ -68,6 +68,7 @@ const prepare = async (page) => {
             }
         }
         let moved = performance.now(),
+          closest = Infinity,
           lastCare = 0
         function frame() {
           const now = performance.now(),
@@ -97,23 +98,36 @@ const prepare = async (page) => {
               moved = now
               return requestAnimationFrame(frame)
             }
-            const [x, z] = p
+            const dx = p[0] - site.left,
+              dz = p[1] - site.top
+            const x = dx * site.c + dz * site.s,
+              z = dz * site.c - dx * site.s
+            // Centre the body before turning into a one-metre doorway.
+            const tolerance = run ? 0.53 : 0.285
             while (
               targets.length &&
-              Math.abs(targets[0].x - x) < 0.57 &&
-              Math.abs(targets[0].z - z) < 0.57
+              Math.abs(targets[0].x - x) < tolerance &&
+              Math.abs(targets[0].z - z) < tolerance
             ) {
               targets.shift()
+              closest = Infinity
               moved = now
             }
             if (!targets.length) {
               steer([])
               return resolve([x, z])
             }
+            // A real gallery takes longer than the stall timeout to
+            // traverse. Count steady progress even on a single long leg.
             const d = targets[0],
-              next = []
-            if (Math.abs(d.x - x) > 0.45) next.push(d.x > x ? 'KeyD' : 'KeyA')
-            if (Math.abs(d.z - z) > 0.45) next.push(d.z > z ? 'KeyS' : 'KeyW')
+              next = [],
+              remaining = Math.hypot(d.x - x, d.z - z)
+            if (remaining < closest - 0.4) {
+              moved = now
+              closest = remaining
+            }
+            if (Math.abs(d.x - x) > (run ? 0.34 : 0.18)) next.push(d.x > x ? 'KeyD' : 'KeyA')
+            if (Math.abs(d.z - z) > (run ? 0.34 : 0.18)) next.push(d.z > z ? 'KeyS' : 'KeyW')
             if (run) next.push('ShiftLeft')
             steer(next)
             if (!run && now - lastCare > 1900) {
@@ -216,7 +230,7 @@ await withFriends(
               .waitFor({ timeout: 8000 }),
           )
         const walkTo = (p, target) =>
-          p.evaluate((arg) => window.follow(arg), { targets: [target], hint })
+          p.evaluate((arg) => window.follow(arg), { targets: [target], hint, site: m.site })
         await both(async (p) => {
           await p.locator('#shiftVoice').click()
           await p.locator('#shiftConsent').click()
@@ -280,6 +294,7 @@ await withFriends(
         await both((p) => waitPacket(p, (r) => r.match?.night?.split && r.match.night.east === 2))
         const walk = (p, from, to) =>
           p.evaluate((arg) => window.follow(arg), {
+            site: m.site,
             targets: route(m, from, to).map((cell) => point(m, cell)),
             run: false,
             hint,
@@ -313,6 +328,7 @@ await withFriends(
         await both((p) =>
           p.evaluate((arg) => window.follow(arg), {
             targets,
+            site: m.site,
             run: level === lastFloor,
             hint,
             traffic: level === gym,
@@ -408,9 +424,9 @@ await withFriends(
           break
         } else if (n.type === 'seam') {
           await bothKeys('r')
-          const target = point(m, n.other)
+          const target = campusPose(m, point(m, n.other))
           await wait(host, (a, b) =>
-            [a, b].every((p) => Math.hypot(p.pose[0] - target.x, p.pose[1] - target.z) < 0.8),
+            [a, b].every((p) => Math.hypot(p.pose[0] - target[0], p.pose[1] - target[1]) < 0.8),
           )
         } else {
           await player.keyboard.press('r')
@@ -424,13 +440,13 @@ await withFriends(
           if ((n.type === 'choice' && state.done < 2) || n.type === 'room') {
             // A passage resets both positions and clears held keys. Wait for
             // both clients to acknowledge it before walking in the new hall.
-            const start = point(m, m.start)
+            const start = campusPose(m, point(m, m.start))
             await both((p) =>
               waitPacket(
                 p,
                 (r) =>
                   r.match?.night?.lap > state.lap &&
-                  r.players.every((a) => Math.hypot(a.pose[0] - start.x, a.pose[1] - start.z) < 1),
+                  r.players.every((a) => Math.hypot(a.pose[0] - start[0], a.pose[1] - start[1]) < 1),
               ),
             )
           }

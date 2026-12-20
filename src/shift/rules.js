@@ -30,6 +30,7 @@ import {
   space,
   reach,
 } from './layout.js'
+import { campusPoint, localPoint } from './sites.js'
 
 import {
   aimed,
@@ -117,9 +118,26 @@ export function pump(round, index, steps) {
   }
   return wheels
 }
+// Send positions in the same campus frame as free roam. The south dorms
+// are over 800 m south of the library. Their local negative metre
+// coordinates there would be rejected by the room's campus limits.
+const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a))
+export function campusPose(map, { x, z, yaw = 0, speed = 0 }) {
+  const p = campusPoint(map.site, x, z)
+  return [
+    rounding(p.x),
+    rounding(p.z),
+    rounding(wrapAngle(yaw + map.site.yaw)),
+    rounding(speed),
+    0,
+    floorHint(map.level),
+  ]
+}
 export function person(seat, pose, map, hp = 100, kits = 1) {
-  const [x, z, yaw, speed, ride, level] = pose
-  const present = !ride && level === floorHint(map.level) && space(map, x, z, 0.56)
+  const [cx, cz, direction, speed, ride, level] = pose
+  const { x, z } = localPoint(map.site, cx, cz)
+  const yaw = wrapAngle(direction - map.site.yaw)
+  const present = !ride && level === floorHint(map.level) && space(map, x, z, 0.15)
   return { seat, hp, kits, present, ...(present ? { x, z, yaw, speed } : spawn(map, seat)) }
 }
 export function walkingSpeed(who, sprint, crouched, level) {
@@ -194,8 +212,7 @@ export function nearbyFriend(map, actors, a) {
 }
 export function usable(s, p, n) {
   if (n.type === 'supply') return !(p.taken & (1 << n.id))
-  if (n.type === 'crank' && s.done === 3 && Object.values(s.people).some((b) => b.waiting))
-    return false
+  if (n.type === 'crank' && s.done === 3 && Object.values(s.people).some((b) => b.waiting)) return false
   if (n.type === 'room') return s.done < 2
   if (n.type === 'drum') return s.done < 3
   if (n.type === 'scope' || n.type === 'receiver') return !s.done
@@ -517,7 +534,7 @@ function pursue(s, map, actors, dt) {
       let pool = map.patrol
       if (anchor) {
         const d = flood(map, at(map, anchor))
-        const local = pool.filter((j) => d[j] >= 1 && d[j] <= 4 && j !== i)
+        const local = pool.filter((j) => d[j] >= 4 && d[j] <= 14 && j !== i)
         if (local.length) pool = local
       }
       h.goal = pool[Math.floor(randomFor(s.born * 1000 + t * 1000 + i)() * pool.length)]

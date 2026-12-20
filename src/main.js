@@ -124,7 +124,8 @@ import {
   storey,
   doorCoords,
 } from './diningPlan.js'
-import { plantCampus } from './landscape.js'
+import { plantCampus, streetLamps } from './landscape.js'
+import { campusDecay } from './nightDecay.js'
 import { createActors, seatRider, meetups } from './actors.js'
 import { wardrobe } from './wardrobe.js'
 import { animatePerson, equipArmor } from './people.js'
@@ -151,7 +152,7 @@ buildCampus()
 const updateDiningDoors = dining()
 buildXiaoyuan()
 buildPoolCourt()
-plantCampus()
+const lawnBlades = plantCampus()
 const nearbyBlocks = spatialIndex(blocks),
   nearbyRoofs = spatialIndex(roofs),
   nearbyTrees = spatialIndex(trees)
@@ -184,6 +185,9 @@ for (let i = 0; i < 25; i++) {
 }
 combine(clouds, new T.MeshBasicMaterial({ vertexColors: true, fog: false }))
 bake()
+// Everything built before the actors belongs to the shared campus. The
+// night shift brings its own crew, sky and lamps, never another campus.
+const shiftScenery = new Set(scene.children.filter((o) => o !== sky && o !== clouds && !o.isLight))
 
 const { bike, brake, rider, walker, npcs } = createActors()
 const closet = wardrobe(walker, rider)
@@ -240,12 +244,12 @@ function roadHeight(x, z, upper = onDeck) {
   if (z > W(840) && z < W(950)) return bridgeHeight(x, z)
   return max(grade(z, x), crossingHeight(x, z))
 }
-function floorAt(x, z, near = indoorY) {
+function floorAt(x, z, near = indoorY, upper = onDeck) {
   const roof = rooftop(x, z, near)
   if (roof) return roof
   const inside = interiorAt(x, z, near)
   if (inside) return inside.y
-  if (z > W(840)) return diningHeight(x, z, 0, near) || roadHeight(x, z)
+  if (z > W(840)) return diningHeight(x, z, 0, near) || roadHeight(x, z, upper)
   return (
     schoolHeight(x, z, near) ||
     standHeight(x, z) ||
@@ -649,8 +653,8 @@ function check() {
     updateRoute()
   }
 }
-function collision(a, b, camH = 0, extra = 0, foot = indoorY, airY) {
-  if (onDeck) {
+function collision(a, b, camH = 0, extra = 0, foot = indoorY, airY, upper = onDeck) {
+  if (upper) {
     const wall = upperBlocked(a, b, extra)
     if (wall !== undefined) return wall
   }
@@ -1750,6 +1754,36 @@ function chart(full) {
   const a = team?.match.field.focus
   renderChart(full, a?.x ?? x, a?.z ?? z, a?.yaw ?? view, a?.yaw ?? yaw, !!a)
 }
+function campusChart(c, full, x, z, schoolDetail, detail) {
+  c.drawImage(miniCan, U(0), W(0), mwid * S, mhei * S)
+  // Overhead galleries should connect the wings visually without closing the
+  // lanes underneath on either the map or the navigation grid.
+  c.fillStyle = full ? '#ac71558f' : '#3159566b'
+  for (const r of roofs) {
+    c.save()
+    c.translate(r.x, r.z)
+    c.rotate(-r.a)
+    c.fillRect(-r.w, -r.d, 2 * r.w, 2 * r.d)
+    c.restore()
+  }
+  c.fillStyle = full ? '#efbe67' : '#315956'
+  diningMap(c)
+  for (let o of blocks)
+    if (o.h - o.base >= 7 && (!o.overhead || schoolDetail?.floor)) {
+      c.save()
+      c.translate(o.x, o.z)
+      c.rotate(-o.a)
+      c.fillStyle = full ? (mw(o.z) > 930 ? '#efbe67' : '#c27557') : '#315956'
+      if (o.outline) {
+        c.beginPath()
+        o.outline(c)
+        c.fill()
+      } else c.fillRect(-o.w, -o.d, o.w * 2, o.d * 2)
+      c.restore()
+    }
+  if (full || (x < U(785) && x > U(350) && z > W(448) && z < W(818))) schoolMap(c, schoolDetail, full)
+  if (detail) interiorMap(c, detail)
+}
 function renderChart(full, x, z, view, yaw, airborne) {
   const el = full ? $('chart') : $('mini')
   const detail = !full && indoorY > 0 && interiorAt(x, z, indoorY)
@@ -1792,35 +1826,8 @@ function renderChart(full, x, z, view, yaw, airborne) {
   c.scale(s, s)
   if (!full) c.rotate(view + pi)
   c.translate(full ? -U(610) : -x, full ? -W(775) : -z)
-  c.drawImage(miniCan, U(0), W(0), mwid * S, mhei * S)
-  // Overhead galleries should connect the wings visually without closing the
-  // lanes underneath on either the map or the navigation grid.
-  c.fillStyle = full ? '#ac71558f' : '#3159566b'
-  for (const r of roofs) {
-    c.save()
-    c.translate(r.x, r.z)
-    c.rotate(-r.a)
-    c.fillRect(-r.w, -r.d, 2 * r.w, 2 * r.d)
-    c.restore()
-  }
-  c.fillStyle = full ? '#efbe67' : '#315956'
-  diningMap(c)
-  for (let o of blocks)
-    if (o.h - o.base >= 7 && (!o.overhead || schoolDetail?.floor)) {
-      c.save()
-      c.translate(o.x, o.z)
-      c.rotate(-o.a)
-      c.fillStyle = full ? (mw(o.z) > 930 ? '#efbe67' : '#c27557') : '#315956'
-      if (o.outline) {
-        c.beginPath()
-        o.outline(c)
-        c.fill()
-      } else c.fillRect(-o.w, -o.d, o.w * 2, o.d * 2)
-      c.restore()
-    }
-  if (full || (x < U(785) && x > U(350) && z > W(448) && z < W(818))) schoolMap(c, schoolDetail, full)
-  if (detail) interiorMap(c, detail)
-  else if (!full && !schoolDetail) entrancesMap(c, x, z)
+  campusChart(c, full, x, z, schoolDetail, detail)
+  if (!detail && !full && !schoolDetail) entrancesMap(c, x, z)
   if (flightHere()) gt.sky.markPads(c)
   function dot(X, Z, r, color) {
     c.beginPath()
@@ -3249,7 +3256,31 @@ function openShift() {
   shift.start()
 }
 $('shiftOpen').onclick = openShift
+const shiftCampus = {
+  scene,
+  lawnBlades,
+  scenery: shiftScenery,
+  streetLamps,
+  decay: campusDecay(0.53),
+  overview: { x: U(mwid / 2), z: W(mhei / 2), span: Math.max(mwid, mhei) * S },
+  findPath,
+  drawMap(c, full, { x, z }, hint) {
+    const detail = !full && hint && interiorAt(x, z, hint)
+    const school = !full && !detail && locateSchool(x, z, hint)
+    campusChart(c, full, x, z, school, detail)
+  },
+  ground: (a, b, hint) => floorAt(a, b, hint, false),
+  grass: (a, b) => terrain(mu(a), mw(b)) < 152 && !inRoom(a, b, 0),
+  clear: (a, b, hint) => !collision(a, b, 0, -0.215, indoorHeight(a, b, hint) || 0, undefined, false),
+  refresh(a, b, y, dt) {
+    updateSouthDoors(a, b, dt)
+    updateDiningDoors(a, b, dt, y)
+    sharpen(a, b)
+    updateTiles(a, b, false, 190, false, y)
+  },
+}
 const shift = shiftGame({
+  campus: shiftCampus,
   unlock: sound,
   openAudio,
   audio: () => (state.sound ? ac : null),

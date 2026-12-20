@@ -9,6 +9,7 @@ import {
   route,
   point,
   hub,
+  lab,
   gym,
   canal,
   district,
@@ -125,7 +126,8 @@ try {
   assert.match(await text('shiftTask'), /02:17/)
   await key('Tab')
   await advance()
-  let interchange
+  let interchange,
+    checkedChart = false
   async function play(itinerary) {
     for (const [step, level] of itinerary.entries()) {
       const destination = itinerary[step + 1]
@@ -163,6 +165,52 @@ try {
       }
       await advance()
       await photo('walk' + level)
+      if (level === hub && !checkedChart) {
+        checkedChart = true
+        await key('Tab')
+        await advance()
+        assert.match(await text('shiftClues'), /站牌直达/)
+        await click('sOverview')
+        await advance()
+        assert.equal(await text('sOverview'), '附近')
+        // Click the 公教 stop in the north-up campus chart, then clear it.
+        const tap = (u, v) =>
+          p.locator('#shiftChart').evaluate(
+            (el, [u, v]) => {
+              const r = el.getBoundingClientRect()
+              el.dispatchEvent(
+                new MouseEvent('click', {
+                  bubbles: true,
+                  clientX: r.left + u * r.width,
+                  clientY: r.top + v * r.height,
+                }),
+              )
+            },
+            [u, v],
+          )
+        await tap(0.785, 0.26)
+        await advance()
+        assert.match(await text('shiftClues'), /步行至分光实验室/)
+        await photo('campus')
+        await key('Tab')
+        await advance()
+        const metres = (await text('shiftWarning')).match(/(\d+)m/)
+        const target = m.nodes.find((n) => n.local && n.to === lab)
+        const start = spawn(m, 0)
+        assert.ok(
+          Number(metres?.[1]) > Math.hypot(target.x - start.x, target.z - start.z),
+          '导航应显示沿路步行距离',
+        )
+        await key('Tab')
+        await advance()
+        await click('sOverview')
+        await advance()
+        await tap(0.125, 0.12)
+        await advance()
+        assert.doesNotMatch(await text('shiftClues'), /步行至/)
+        await key('Tab')
+        await advance()
+      }
       if (level === canal) {
         await key('Tab')
         await advance()

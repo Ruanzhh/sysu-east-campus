@@ -136,7 +136,10 @@ function bush(x, z, len, flowers = false) {
         )
   }
 }
+// Share the actual lamp positions with the night modes.
+export const streetLamps = []
 function lamp(x, z, j) {
+  streetLamps.push({ x, z, y: placement.level ?? grade(z, x) })
   placement.prop = { x, z }
   cyl(steel, x, 2.5, z, 0.072, 5)
   cyl(steel, x, 0.5, z, 0.15, 1)
@@ -728,6 +731,7 @@ export function plantCampus() {
     for (let i = 0; i < 3; i++) palm(edge - j * (2.75 + i * 2), 116 + i * 3.2, 5.7 + (i % 2) * 2)
   }
   xiaoyuanTrees()
+  return turf
 }
 
 function palm(x, z, h) {

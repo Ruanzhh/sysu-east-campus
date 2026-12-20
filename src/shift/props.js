@@ -1,5 +1,7 @@
 import { T } from '../engine.js'
-import { arrow, clockFace, plate, windowView } from './art.js'
+import { tunnelLocal, tunnelWorld } from '../tunnel.js'
+import { campusPoint, localPoint } from './sites.js'
+import { arrow, clockFace, plate, reflectionPlate } from './art.js'
 import {
   locations,
   nextFloor,
@@ -21,83 +23,26 @@ function flat(texture, width, height) {
   return new T.Mesh(new T.PlaneGeometry(width, height), material)
 }
 
-// Keep the cabin outside the traversable grid. Waiting players keep their
-// submitted position on the landing and can step back out to rescue a friend.
-export const cabinX = -110
-export function cabin(kit, level) {
-  const put = (x, y, z, w, h, d, color, light = false) =>
-    kit.block(cabinX + x, y, z, w, h, d, color, 0, 1, light)
-  put(0, -0.05, 0, 3.32, 0.1, 3.1, 0x3a3935)
-  put(0, 2.79, 0, 3.32, 0.1, 3.1, 0x635c4c)
-  put(0, 1.38, -1.52, 3.34, 2.8, 0.12, 0x373732)
-  put(0, 1.38, 1.52, 3.34, 2.8, 0.12, 0x5b645b)
-  for (const k of [-1, 1]) {
-    put(1.66 * k, 1.38, 0, 0.14, 2.8, 3.1, 0x696e62)
-    for (let j = -3; j <= 3; j++) {
-      put(1.58 * k, 1.45, j * 0.42, 0.018, 2.95, 0.012, 0x34352e)
-      put(k * (0.53 + 0.37 * j), 0.001, 0, 0.012, 0.004, 3.03, 0x20211e)
-    }
-    put(1.49 * k, 0.94, 0, 0.07, 0.09, 2.81, 0xb4a479)
-    put(1.49 * k, 0.94, -1.39, 0.14, 0.15, 0.16, 0x4d4336)
-    put(0.56 * k, 1.107, -1.42, 1.105, 2.225, 0.09, 0x898a80)
-    put(0.046 * k, 1.115, -1.371, 0.013, 2.19, 0.01, 0x4b504a)
-    put(1.158 * k, 1.163, -1.336, 0.084, 2.332, 0.121, 0xa5a592)
-    put(1.405 * k, 1.39, -1.408, 0.404, 2.82, 0.149, 0x52605a)
-    put(k * 0.72, 2.715, 0, 0.39, 0.08, 2.71, 0xebdeb8, true)
-    put(k * 1.11, 2.73, 0, 0.04, 0.1, 3, 0x3d4239)
+// Follow the same arcs, grades and lane offsets as the campus tunnel.
+// The shortest grid route hugs a wall and has right-angle stair steps.
+function tunnel(map, world, ground, mark) {
+  const along = (i) => {
+    const { x, z } = point(map, i)
+    const p = campusPoint(map.site, x, z)
+    return tunnelLocal(p.x, p.z)[0]
   }
-  put(0, 1.0, 1.355, 3.16, 0.069, 0.081, 0xb4a479)
-  put(0, 2.251, -1.333, 2.33, 0.102, 0.13, 0xb0ad99)
-  put(0, 0.027, -1.23, 2.39, 0.046, 0.184, 0x9a9b92)
-  for (let i = 0; i < 6; i++) put(0, 0.059, -1.29 + i * 0.024, 2.33, 0.009, 0.011, 0x383c36)
-  put(1.345, 1.32, -1.32, 0.239, 0.812, 0.034, 0x262c2b)
-  for (let j = 0; j < 4; j++) {
-    put(1.345, 1.077 + j * 0.156, -1.272, 0.111, 0.104, 0.05, 0x79766a)
-    put(
-      1.345,
-      1.077 + j * 0.156,
-      -1.239,
-      0.077,
-      0.065,
-      0.017,
-      j === level ? 0xffca6e : 0x55514a,
-      j === level,
-    )
+  const from = along(map.start),
+    to = along(map.gate)
+  const lane = (s, q) => localPoint(map.site, ...tunnelWorld(s, q))
+  for (let s = from + 4; s < to - 1; s += 5) {
+    const a = lane(s, 3),
+      b = lane(s + 1, 3)
+    const arrow = mark(a, heading(a, b), '#9effba', 0.045)
+    arrow.rotation.x += Math.atan2(ground(b.x, b.z) - ground(a.x, a.z), Math.hypot(a.x - b.x, a.z - b.z))
   }
-  kit.panel(
-    plate(
-      '↓  ' + (locations[nextFloor(level)]?.number ?? '换乘'),
-      '等 待 同 行　 /　 WAIT',
-      '#ffc664',
-      '#191d19',
-    ),
-    cabinX,
-    2.515,
-    -1.421,
-    1.14,
-    0.347,
-    0,
-  )
-  kit.panel(
-    plate('东校后勤　/　17 号梯', '核 载 六 人', '#ede5d7', '#21443b'),
-    cabinX,
-    1.67,
-    1.432,
-    1.13,
-    0.39,
-    Math.PI,
-  )
-}
-
-// The front travels continuously along the marked route. Loose attendance
-// slips are drawn back into it. Two instanced draws cover the rolling edge.
-function blackout(map, world) {
   const group = new T.Group(),
     pose = new T.Object3D()
-  const slabs = new T.Mesh(
-    new T.BoxGeometry(3.62, 3.46, 3.5),
-    new T.MeshBasicMaterial({ color: 0x080505 }),
-  )
+  const slabs = new T.Mesh(new T.BoxGeometry(24, 6.5, 3.5), new T.MeshBasicMaterial({ color: 0x080505 }))
   slabs.position.set(0, 1.69, 2)
   const ash = new T.InstancedMesh(new T.SphereGeometry(1, 10, 7), new T.MeshLambertMaterial(), 55)
   const slips = new T.InstancedMesh(
@@ -111,16 +56,15 @@ function blackout(map, world) {
   group.add(slabs, ash, slips)
   world.add(group)
   return (s, view, t) => {
-    const u = Math.min(map.path.length - 1, tide(s) / tile)
-    const j = Math.min(map.path.length - 2, Math.floor(u))
-    const a = point(map, map.path[j]),
-      b = point(map, map.path[j + 1])
-    group.visible = u > 0 && Math.hypot(a.x - view.x, a.z - view.z) < 35
+    const progress = Math.min(1, tide(s) / ((map.path.length - 1) * tile))
+    const d = from + progress * (to - from)
+    const a = lane(d, 0)
+    group.visible = progress > 0 && Math.hypot(a.x - view.x, a.z - view.z) < 35
     if (!group.visible) return
-    group.position.set(a.x + (b.x - a.x) * (u - j), 0, a.z + (b.z - a.z) * (u - j))
-    group.rotation.y = -heading(a, b)
+    group.position.set(a.x, ground(a.x, a.z), a.z)
+    group.rotation.y = -heading(a, lane(d + 1, 0))
     for (let i = 0; i < ash.count; i++) {
-      const x = ((i % 9) - 4) * 0.42,
+      const x = ((i % 9) - 4) * 2.21,
         y = 3.93 * ((i * 0.137 + t * 0.197) % 1) - 0.23
       const r = 0.46 + 0.181 * Math.cos(i * 1.3 + t * 3)
       pose.position.set(x + 0.162 * Math.sin(i + t * 3), y, 0.1 + 0.325 * Math.sin(i * 8.4 - t * 2.1))
@@ -150,19 +94,19 @@ export function props(round, map, world, kit) {
   // The same two or three lamps above the lift show which contacts are live.
   const circuit = []
   if (map.level < lastFloor) {
-    const entry = mount(map.start - map.w, 0)
-    const y = kit.height - 0.46
+    const entry = mount(map.start - map.w * 5 + (map.level === 0 ? 4 : map.level === 2 ? 3 : 0), 0)
+    const y = kit.height - 0.78
     const time = map.level === 0
-    const width = time ? 3.05 : 1.73
+    const width = time ? 3.32 : 2.46
     for (const u of [-width * 0.4, width * 0.4])
-      entry.box(u, y + 0.34, 0.34, 0.025, 0.4, 0.025, 0x252720)
+      entry.box(u * 1.19, y / 2, 0.34, 0.063, y, 0.063, 0x37403d)
     entry.box(0, y, 0.34, width, time ? 0.63 : 0.47, 0.119, 0x272b25)
     entry.box(0, y, 0.406, width - 0.12, time ? 0.57 : 0.39, 0.016, 0x0a1212)
-    const symbols = [map.times, '↑ ↑ ↑', map.order.map((i) => doorNames[i]).join(' ')]
+    const symbols = [map.times, '↑ ↑ ↑', map.order?.map((i) => doorNames[i]).join(' ')]
     const face = pic('indicator', () =>
       plate(symbols[map.level], '', ['#ffc172', '#8be4da', '#e7e1b9'][map.level], '#131c19'),
     )
-    entry.image(face, -0.2, y, 0.422, time ? 2.35 : 1.18, time ? 0.56 : 0.355)
+    entry.image(face, -0.2, y, 0.422, time ? 2.58 : 1.53, time ? 0.56 : 0.355)
     const targets =
       map.level === 0 ? map.bells.map((v) => map.tasks.find((n) => n.minute === v)) : map.tasks
     function lights(f, offset, level, z) {
@@ -172,7 +116,7 @@ export function props(round, map, world, kit) {
           new T.MeshBasicMaterial({ color: 0x724535 }),
         )
         const [x, w] = f.pos(offset + 0.135 * (index - (targets.length - 1) / 2), z)
-        lamp.position.set(x, level, w)
+        lamp.position.set(x, level + f.base, w)
         circuit.push({ lamp, target })
         world.add(lamp)
       }
@@ -183,7 +127,7 @@ export function props(round, map, world, kit) {
   const isTunnel = map.level === lastFloor
   let sign, lap
   for (const n of map.nodes) {
-    const { box, image, pos, angle } = mount(n.i, n.face, 0.97)
+    const { box, image, pos, angle, base: floor } = mount(n.i, n.face, 0.97)
     const tag = (name, info, c = '#fff4c9', base = '#376361') =>
       pic(name + info, () => plate(name, info, c, base))
     const top = (name, info, tone) => image(tag(name, info, undefined, tone), 0, 2.49, 0.2, 1.35, 0.42)
@@ -193,7 +137,7 @@ export function props(round, map, world, kit) {
         new T.MeshBasicMaterial({ color: 0xffa432 }),
       )
       const [px, pz] = pos(x, v)
-      lamp.position.set(px, y, pz)
+      lamp.position.set(px, y + floor, pz)
       world.add(lamp)
       pool.push({ n, lamp })
     }
@@ -205,7 +149,7 @@ export function props(round, map, world, kit) {
       })
       const model = new T.Mesh(new T.CircleGeometry(0.49, 48), mat)
       const [x, z] = pos(0, 0.118)
-      model.position.set(x, 1.66, z)
+      model.position.set(x, 1.66 + floor, z)
       model.rotation.y = angle
       world.add(model)
       box(0, 0.8, 0.16, 0.65, 0.49, 0.27, 0x59412b)
@@ -235,7 +179,7 @@ export function props(round, map, world, kit) {
           new T.MeshLambertMaterial({ color: 0xf66824 }),
         )
         const [x, z] = pos(k * 0.353, 0.375)
-        wheel.position.set(x, 1.26, z)
+        wheel.position.set(x, 1.26 + floor, z)
         wheel.rotation.y = angle
         world.add(wheel)
         box(k * 0.353, 1.26, 0.369, 0.036, 0.315, 0.035, 0xc65828)
@@ -270,11 +214,16 @@ export function props(round, map, world, kit) {
         box(k * 0.553, 1.65, 0.18, 0.81, 0.87, 0.03, 0xf7c885, true)
         box(k * 0.14, 0.98, 0.24, 0.075, 0.44, 0.071, 0xac8964)
       }
-      image(tag(n.index ? '≠   ↶' : '=   ↑', ''), 0, n.index ? 2.67 : 3.5, 0.25, 1.45, 0.45)
+      image(tag(n.index ? '≠   ↶' : '=   ↑', ''), 0, 2.67, 0.25, 1.45, 0.45)
     } else if (n.type === 'gate') {
       const w = isTunnel ? 3.35 : 2.35
       box(0, 1.28, 0.086, w, 2.52, 0.168, isTunnel ? 0xd59a4f : 0x23343a)
       if (isTunnel) {
+        box(0, 1.28, -3.24, 3.31, 2.49, 6.47, 0xc38e46)
+        box(0, 2.61, -3.24, 3.34, 0.15, 6.51, 0xf0d4b0)
+        for (const side of [-1, 1])
+          for (let j = 0; j < 5; j++)
+            box(side * 1.654, 1.79, -0.67 - j * 1.24, 0.06, 0.92, 1.12, 0x27363b)
         box(0, 1.74, 0.22, 3.08, 0.93, 0.085, 0x213137)
         box(0, 0.948, 0.231, 3.23, 0.18, 0.064, 0xf9e8bf)
         box(0, 0.364, 0.283, 3.49, 0.265, 0.186, 0x18212a)
@@ -291,7 +240,7 @@ export function props(round, map, world, kit) {
             new T.MeshLambertMaterial({ color: 0x8f9b94 }),
           )
           const [x, z] = pos(k * 0.444, 0.201)
-          door.position.set(x, 1.126, z)
+          door.position.set(x, 1.126 + floor, z)
           door.rotation.y = angle
           world.add(door)
           doors.push({ k, door, pos })
@@ -316,32 +265,39 @@ export function props(round, map, world, kit) {
     }
   }
   if (map.level === landing) {
-    // The glass at the far threshold is the only pane with a numbered sign.
-    const plane = new T.Mesh(new T.PlaneGeometry(3.43, 2.97), new T.MeshBasicMaterial())
-    plane.position.set(2 * tile, 1.701, tile * 0.5 + 0.42)
-    world.add(plane)
-    kit.block(2 * tile, 3.21, tile * 0.5 + 0.42, 3.6, 0.1, 0.15, 0x2a352f)
-    kit.block(2 * tile, 0.18, tile * 0.5 + 0.42, 3.6, 0.1, 0.15, 0x25332c)
-    sign = plane
+    sign = []
+    for (const z of [36, 12]) {
+      const x = 8
+      const plaque = new T.Mesh(new T.PlaneGeometry(1.93, 0.63), new T.MeshBasicMaterial())
+      const pool = new T.Mesh(
+        new T.PlaneGeometry(1.93, 1.45),
+        new T.MeshBasicMaterial({ transparent: true, opacity: 0.92 }),
+      )
+      plaque.position.set(x, 2.5, z)
+      pool.position.set(x, 0.036, z + 1.62)
+      pool.rotation.x = -Math.PI / 2
+      kit.block(x, 2.53, z - 0.046, 2, 0.78, 0.079, 0x192426)
+      for (const u of [-0.8, 0.8]) kit.block(x + u, 3.16, z, 0.033, 0.79, 0.028, 0xc1d3c5)
+      world.add(plaque, pool)
+      sign.push(plaque, pool)
+    }
   }
 
   const signs = new Map()
-  function mark(i, yaw, color, y = 0.142) {
+  function mark({ x, z }, yaw, color, y = 0.142) {
     const texture = pic('arrow' + color, () => arrow(color))
     const mesh = flat(texture, 1.26, 1.55)
-    const { x, z } = point(map, i)
-    mesh.position.set(x, y, z)
+    mesh.position.set(x, y + kit.ground(x, z), z)
     mesh.rotation.set(-Math.PI / 2, -yaw, 0, 'YXZ')
     world.add(mesh)
     return mesh
   }
-  for (const { i, dir } of map.signs) mark(i, (dir * Math.PI) / 2, '#9effba', 0.035)
   const beam = new T.Mesh(
     new T.SphereGeometry(0.094, 12, 8),
     new T.MeshBasicMaterial({ color: 0xffd28a }),
   )
   world.add(beam)
-  const wave = isTunnel ? blackout(map, world) : null
+  const wave = isTunnel ? tunnel(map, world, kit.ground, mark) : null
   let last = ''
   return (s, p, a, t) => {
     const open = unlocked(s, map)
@@ -359,14 +315,26 @@ export function props(round, map, world, kit) {
       door.position.z = z
     }
     beam.visible = !!s.lure
-    if (beam.visible) beam.position.set(s.lure.x, 0.21 + Math.sin(t * 8) * 0.062, s.lure.z)
+    if (beam.visible)
+      beam.position.set(
+        s.lure.x,
+        kit.ground(s.lure.x, s.lure.z) + 0.21 + Math.sin(t * 8) * 0.062,
+        s.lure.z,
+      )
     wave?.(s, a, t)
     if (sign && lap !== s.lap) {
       lap = s.lap
       const mirrors = reflection(round, s.done)
-      sign.material.map?.dispose()
-      sign.material.map = windowView(mirrors.wall, mirrors.water, round, s.done)
-      sign.material.needsUpdate = true
+      sign.forEach((plane, i) => {
+        plane.material.map?.dispose()
+        plane.material.map = reflectionPlate(
+          i % 2 ? mirrors.water : mirrors.wall,
+          !!(i % 2),
+          round,
+          s.done,
+        )
+        plane.material.needsUpdate = true
+      })
     }
     const index = at(map, a)
     const showing = s.difficulty === 0 && p.guide > s.at + 6 && s.level < lastFloor
@@ -377,7 +345,7 @@ export function props(round, map, world, kit) {
     function put(i, angle, color, y) {
       const id = [i, angle, color].join(':')
       need.add(id)
-      if (!signs.has(id)) signs.set(id, mark(i, angle, color, y))
+      if (!signs.has(id)) signs.set(id, mark(point(map, i), angle, color, y))
     }
     for (const q of s.marks) put(q.i, q.yaw, colors[q.seat], 0.137)
     if (showing && map.open[index]) {

@@ -36,7 +36,7 @@ export function devices(map, world, kit) {
   }
   function local(f) {
     const [x, z] = f.pos(0, 0)
-    return group(x, 0, z, f.angle)
+    return group(x, f.base, z, f.angle)
   }
   function display(g, u, y, v, w, h, read) {
     const mat = lit(0xffffff),
@@ -75,7 +75,9 @@ export function devices(map, world, kit) {
     const plane = mesh(g, flat, x, y, 0.264, new T.MeshBasicMaterial({ map: tex }))
     plane.scale.set(0.743, 0.883, 1)
     const c = tex.image.getContext('2d')
-    const left = west ? 8 : 1
+    const other = map.tasks[west ? 1 : 0],
+      left = (other.i % map.w) - 5,
+      top = Math.floor(other.i / map.w) - 2
     let due = -1
     update.push((s, p, a, t, crew) => {
       if (t < due || Math.hypot(a.x - map.tasks[west ? 0 : 1].x, a.z - map.tasks[west ? 0 : 1].z) > 9)
@@ -87,20 +89,20 @@ export function devices(map, world, kit) {
       ink(c, west ? 'CAM  /  02' : 'CAM  /  01', 69, 14, 15, '#7bdac6', 'monospace')
       c.fillStyle = connected ? '#8ef7ca' : '#fb8368'
       c.fillRect(147, 9, 10, 10)
-      for (let i = 0; i < 6; i++)
-        for (let j = 0; j < 7; j++) {
-          c.fillStyle = map.open[(2 + j) * map.w + i + left] ? '#245156' : '#0d2327'
-          c.fillRect(13 + i * 25, 27 + j * 25, 24, 24)
+      for (let i = 0; i < 11; i++)
+        for (let j = 0; j < 12; j++) {
+          c.fillStyle = map.open[(top + j) * map.w + left + i] ? '#245156' : '#0d2327'
+          c.fillRect(11 + i * 14, 29 + j * 14, 13, 13)
         }
       c.strokeStyle = '#ffc459'
-      c.lineWidth = 3
-      c.strokeRect(18 + (west ? 4 : 1) * 25, 31, 15, 15)
+      c.lineWidth = 2
+      c.strokeRect(81, 57, 14, 14)
       for (const b of crew) {
-        const u = b.x / tile - left + 0.5,
-          v = b.z / tile - 1.5
-        if (!b.present || u < 0 || u > 6 || v < 0 || v > 7) continue
+        const u = b.x - left + 0.5,
+          v = b.z - top + 0.5
+        if (!b.present || u < 0 || u > 11 || v < 0 || v > 12) continue
         c.save()
-        c.translate(13 + u * 25, 27 + v * 25)
+        c.translate(11 + u * 14, 29 + v * 14)
         c.rotate(b.yaw)
         c.fillStyle = b.hp ? '#b4fff2' : '#ff654a'
         c.beginPath()
@@ -126,9 +128,11 @@ export function devices(map, world, kit) {
       w * 0.3125,
     )
   }
-  const nearSign = mount(map.start - map.w, 0)
+  const nearSign = mount(map.start - (l === hub ? 26 * map.w + 5 : (l === lab ? 1 : 4) * map.w), 0)
   function suspended(f, title, value, base = '#152426', w = 2.45, y = height - 0.63) {
-    if (l !== district)
+    if (l === canal)
+      for (const k of [-1, 1]) f.box(k * w * 0.51, y * 0.5, 0.29, 0.054, y, 0.054, 0x314448)
+    else if (l !== district)
       for (const k of [-1, 1])
         f.box(k * w * 0.38, (height + y) / 2, 0.29, 0.022, height - y, 0.023, 0x121a1e)
     f.box(0, y, 0.29, w + 0.13, w * 0.3125 + 0.11, 0.088, 0x1e211f)
@@ -136,11 +140,11 @@ export function devices(map, world, kit) {
   }
   if (l === hub) {
     const g = local(nearSign)
-    const y = 3.53,
-      depth = -2.08
+    const y = 2.68,
+      depth = -0.25
     nearSign.box(0, y, depth, 4.55, 1.34, 0.13, 0x182323)
     nearSign.box(0, y - 0.69, depth, 4.55, 0.055, 0.17, 0xbf8952)
-    for (const k of [-1, 1]) nearSign.box(k * 1.89, 4.14, depth, 0.026, 0.93, 0.03, 0xe2bb7e)
+    for (const k of [-1, 1]) nearSign.box(k * 1.89, 1.33, depth, 0.084, 2.66, 0.085, 0x27443e)
     display(g, 0, y, depth + 0.077, 4.38, 1.27, (s) => {
       const n = map.nodes[picked(s)]
       const seals = ['雨', '光', '声']
@@ -148,40 +152,36 @@ export function devices(map, world, kit) {
         .join('　')
       return [
         n ? ['↖', '↑', '↗', '→', '↓', '←', '↙'][n.index] + ' ' + n.name : seals,
-        s.pass
-          ? '后方  /  东隧道　　检修  ·  V'
-          : s.stamps
-            ? '右侧  /  筱园书库　→'
-            : '任选一线　 /　 换乘 · 筱园',
+        s.pass ? '东隧道　 /　 检修 · V' : s.stamps ? '右侧  /  筱园书库　→' : '零点站　 /　 任选一线',
         n ? '#95f8e7' : '#fee1a0',
         '#152928',
       ]
     })
-    for (const x of [3, 6, 9]) {
-      const z = 2.69
-      for (let k = 0; k < 5; k++)
+    for (const n of map.tasks.slice(0, 3))
+      for (let k = 0; k < 5; k++) {
+        const u = (k + 1) * 0.14
         block(
-          x * tile,
-          0.016,
-          (z + k * 0.51) * tile,
+          n.x + (45 - n.x) * u,
+          0.022,
+          n.z + 1 + k * 1.8,
           0.089,
-          0.02,
-          1.15,
-          [0, 0x69bfce, 0xb393c7, 0xdfad54][x / 3],
-          0,
+          0.024,
+          1.22,
+          Number.parseInt(n.color.slice(1), 16),
+          -Math.atan2(45 - n.x, 13),
           1,
           true,
         )
-    }
+      }
   }
   if (l === lab) {
     suspended(nearSign, '←　光谱　/　V', '01   •   TRANSMIT', '#2b2445')
     suspended(mount(map.east - map.w, 0), '接收　→　/　R', '02   •   RECEIVE', '#2b2445')
   }
-  if (l === dorm) suspended(nearSign, '301　 302　 303', '找出异样　/　× 2', '#442823')
+  if (l === dorm) suspended(nearSign, '301　302　303', '找出异样　/　× 2', '#442823', 1.42, 2.48)
   if (l === stacks) suspended(nearSign, 'Ⅰ　　Ⅱ　　Ⅲ', '← 手轮　 /　 V', '#38352d')
   if (l === gym) {
-    const board = mount(2 * map.w + 6, 0)
+    const board = mount(map.tasks[1].i, 0)
     const g = local(board)
     board.box(0, 6.35, 0.31, 8.4, 2.68, 0.32, 0x142225)
     display(g, 0, 6.35, 0.49, 8.23, 2.5, (s) => [
@@ -191,7 +191,7 @@ export function devices(map, world, kit) {
       '#141b21',
     ])
     for (const side of [0, 1, 2, 3]) {
-      const f = mount([map.w * 2 + 6, map.w * 7 + 10, map.w * 12 + 6, map.w * 7 + 2][side], side)
+      const f = mount([map.tasks[1].i, map.tasks[2].i, map.gate, map.tasks[0].i][side], side)
       const lamp = bar(local(f), 0, 3.07, 0.38, 8.35, 0.14, 0.11, 0xc1e8ba, true)
       update.push((s) =>
         lamp.material.color.setHex(
@@ -199,34 +199,18 @@ export function devices(map, world, kit) {
         ),
       )
     }
-    const cx = 6 * tile,
-      cz = 7 * tile
-    for (const k of [-1, 1]) {
-      block(cx + 12 * k, 0.018, cz, 0.091, 0.027, 31, 0xf6e7c5)
-      block(cx, 0.018, cz + k * 15.48, 24, 0.027, 0.09, 0xf6e7c5)
-      for (const j of [-1, 1]) block(cx + j * 3.1, 0.023, cz + k * 12, 0.069, 0.025, 6.85, 0xf7e2b5)
-      block(cx, 0.016, cz + k * 12, 6.13, 0.024, 6.78, 0x447372)
-      const hoop = mesh(
-        world,
-        new T.TorusGeometry(0.29, 0.033, 7, 28),
-        cx,
-        3.12,
-        cz + k * 14.1,
-        lit(0xff4d26),
-      )
-      hoop.rotation.x = Math.PI / 2
-      block(cx, 3.53, cz + k * 14.54, 2.04, 1.21, 0.075, 0xf5ede0)
-      for (const side of [-1, 1])
-        block(cx + side * 0.91, 6.5, cz + k * 14.8, 0.069, 6.5, 0.069, 0x1b2731)
-    }
-    block(cx, 0.018, cz, 24.08, 0.024, 0.078, 0xf6e7c5)
-    for (const z of [-8.6, 0, 8.6])
-      mesh(world, new T.RingGeometry(2.04, 2.13, 64), cx, 0.039, cz + z, lit(0xf9dfac)).rotation.x =
-        -Math.PI / 2
   }
   if (l === canal) suspended(nearSign, '←　Ⅰ　 /　 Ⅱ', '泄 压　·　下 潜', '#113443')
   if (l === district) {
-    const f = mount(map.start - map.w, 0)
+    const f = nearSign
+    for (const i of map.shelter) {
+      const { x, z } = point(map, i)
+      block(x + 0.86, 1.5, z, 0.093, 3, 0.093, 0x2b3b40)
+      block(x + 0.4, 3, z, 1.18, 0.086, 0.2, 0x19222b)
+      block(x, 2.95, z, 0.45, 0.07, 0.16, 0xffeec3, 0, 1, true)
+      const ring = mesh(world, new T.RingGeometry(2.76, 2.81, 48), x, 0.043, z, lit(0xeac681))
+      ring.rotation.x = -Math.PI / 2
+    }
     suspended(f, '西 ◇　  北站 ↑　  ◇ 东', '夜 间　/　灯 下', '#20384b', 3.15, 3.48)
     // Shorten the suspension below the open sky with a street gantry.
     for (const x of [-1.57, 1.57]) f.box(x, 1.72, 0.29, 0.08, 3.5, 0.08, 0x26343a)
@@ -238,50 +222,40 @@ export function devices(map, world, kit) {
       g = local(f),
       b = f.box
     if (n.type === 'station') {
-      if (n.hidden) {
-        const screen = group(0, 0, 0, 0, g)
-        bar(screen, 0, 1.32, 0.289, 2.16, 2.66, 0.098, 0x364746)
-        for (let j = 0; j < 9; j++) {
-          bar(screen, 0, 0.19 + j * 0.274, 0.34, 2.14, 0.017, 0.025, 0x192727)
-        }
-        for (const k of [-1, 1]) bar(screen, k * 0.67, 1.33, 0.354, 0.048, 2.59, 0.038, 0x192727)
-        bar(screen, 0, 1.48, 0.374, 0.44, 0.44, 0.04, 0xd2a959).rotation.z = Math.PI / 4
-        bar(screen, 0, 1.48, 0.41, 0.367, 0.367, 0.04, 0x324442).rotation.z = Math.PI / 4
-        const strip = bar(screen, 0, 1.47, 0.449, 0.2, 0.023, 0.038, 0x9bdbd2, true)
-        update.push((s, p, a, t) => {
-          const visible = !!(s.revealed & (1 << n.index)) || (stationOpen(s, n.to) && scanning(s, p))
-          const lift = visible ? 2.77 : 0
-          screen.position.y += (lift - screen.position.y) * 0.24
-          screen.visible = screen.position.y < 2.58
-          strip.scale.x = 0.103 + 0.091 * Math.sin(t * 2.32)
-        })
-      }
+      // Direction posts keep both the library facade and the footpaths open.
       const tint = Number.parseInt(n.color.slice(1), 16)
-      for (const q of [-1, 1]) {
-        b(q * 1.17, 1.36, 0.127, 0.16, 2.72, 0.31, 0x1e2d30)
-        b(q * 1.069, 1.34, 0.14, 0.036, 2.7, 0.12, tint, true)
-        b(q * 0.56, 1.31, 0.09, 1.081, 2.61, 0.155, n.hidden ? 0x435553 : 0x524f42)
-        for (let j = 0; j < 7; j++) b(q * 0.54, 0.35 + j * 0.19, 0.188, 0.88, 0.017, 0.018, 0x202424)
-        if (!n.hidden) b(q * 0.52, 1.94, 0.18, 0.62, 0.55, 0.025, 0x27353e)
-      }
-      b(0, 2.68, 0.176, 2.51, 0.17, 0.31, 0x272e31)
-      b(0, 3.18, 0.127, 2.54, 0.867, 0.19, 0x162326)
-      display(g, 0, 3.18, 0.238, 2.45, 0.78, (s, p) => {
+      const hidden = (s, p) =>
+        n.hidden && !(s.revealed & (1 << n.index)) && !(stationOpen(s, n.to) && scanning(s, p))
+      const label = (s, p) => {
+        if (hidden(s, p))
+          return ['检修口　' + (n.to === canal ? 'Ⅱ' : 'Ⅲ'), '◇   /   V', '#b2c1b8', '#21312c']
         const ok = stationOpen(s, n.to)
-        if (n.hidden && !scanning(s, p) && !(s.revealed & (1 << n.index)))
-          return ['检修口　' + (n.to === canal ? 'Ⅱ' : 'Ⅲ'), '◇   /   V', '#879594']
         return [
           n.name,
-          (s.stamps & n.bit ? '✓　 ' : '') + n.line + '　 /　 ' + (ok ? 'OPEN' : 'LOCK'),
-          ok ? n.color : '#af8a73',
+          (s.stamps & n.bit ? '✓  ' : '') +
+            n.line +
+            '  /  ' +
+            (ok ? (n.local ? '本站' : '直达') : '未开放'),
+          ok ? n.color : '#b9a68c',
+          '#113c37',
         ]
-      })
-      display(g, 0, 1.51, 0.227, 1.01, 0.316, (s, p) =>
-        n.hidden && !scanning(s, p) && !(s.revealed & (1 << n.index))
-          ? ['⚡', '', '#ffc672']
-          : [n.line, '', n.color],
-      )
-      status(g, 0, 2.68, 0.362, (s) => stationOpen(s, n.to), 0.082)
+      }
+      b(0, 0.09, 0, 1.28, 0.18, 0.62, 0x263638)
+      for (const k of [-1, 1]) b(k * 0.47, 1.4, 0, 0.078, 2.8, 0.115, 0x193934)
+      b(0, 1.85, 0, 2.35, 0.97, 0.16, 0x142927)
+      b(0, 2.37, 0, 2.36, 0.047, 0.19, n.hidden ? 0xb88d60 : tint, true)
+      b(0, 2.7, 0, 1.16, 0.5, 0.145, 0x183231)
+      for (const side of [0, Math.PI]) {
+        const sidePanel = group(0, 0, 0, side, g)
+        display(sidePanel, 0, 1.85, 0.088, 2.23, 0.79, label)
+        display(sidePanel, 0, 2.7, 0.079, 1.05, 0.392, (s, p) => [
+          hidden(s, p) ? '◇' : n.line,
+          '',
+          n.hidden ? '#d3ae76' : n.color,
+          '#102923',
+        ])
+        status(sidePanel, 0, 1.24, 0.061, (s) => stationOpen(s, n.to), 0.082)
+      }
     } else if (n.type === 'charger') {
       b(0, 1.04, 0.168, 0.91, 2.08, 0.331, 0x304751)
       b(0, 1.23, 0.364, 0.73, 0.53, 0.08, 0x161d25)
@@ -489,8 +463,18 @@ export function devices(map, world, kit) {
   if (map.barriers) {
     for (const gate of map.barriers) {
       const { x, z } = point(map, gate.i)
+      const doorHeight = l === canal ? 1.94 : height
       const b = group(x, 0, z, l === lab ? Math.PI / 2 : 0)
-      bar(b, 0, height / 2, 0, tile - 0.1, height, tile - 0.32, l === lab ? 0x383f5b : 0x3d463f)
+      bar(
+        b,
+        0,
+        doorHeight / 2,
+        0,
+        l === canal ? 1.8 : tile - 0.1,
+        doorHeight,
+        tile - 0.32,
+        l === lab ? 0x383f5b : 0x3d463f,
+      )
       for (const face of [1, -1]) {
         const end = group(0, 0, ((tile - 0.3) / 2) * face, face === 1 ? 0 : Math.PI, b)
         if (l === stacks) {
@@ -502,16 +486,17 @@ export function devices(map, world, kit) {
             0.02,
             new T.MeshLambertMaterial({ map: pic('moving', () => books(992)) }),
           )
-          shelf.scale.set(3.32, 2.84, 1)
-          for (let i = 0; i < 8; i++) bar(end, 0, 0.153 + i * 0.403, 0.079, 3.41, 0.061, 0.135, 0x5b5148)
+          shelf.scale.set(0.99, 2.84, 1)
+          for (let i = 0; i < 8; i++) bar(end, 0, 0.153 + i * 0.403, 0.079, 0.99, 0.061, 0.135, 0x5b5148)
         } else {
-          for (let i = 0; i < 23; i++) bar(end, 0, 0.06 + i * 0.143, 0.019, 3.47, 0.042, 0.05, 0x5e695a)
-          for (let k of [-1, 1]) bar(end, k * 0.69, 1.53, 0.091, 0.35, 0.076, 0.036, 0xfba44d, true)
+          for (let i = 0; i < Math.floor(doorHeight / 0.143); i++)
+            bar(end, 0, 0.06 + i * 0.143, 0.019, 0.99, 0.042, 0.05, 0x5e695a)
+          for (let k of [-1, 1]) bar(end, k * 0.24, 1.53, 0.091, 0.35, 0.076, 0.036, 0xfba44d, true)
         }
       }
       update.push((s) => {
         const closed = gate.closed(s)
-        const travel = l === stacks ? tile : height + 0.19
+        const travel = l === stacks ? tile : doorHeight + 0.19
         const axis = l === stacks ? 'x' : 'y'
         const origin = l === stacks ? x : 0
         b.position[axis] += (origin + (closed ? 0 : travel) - b.position[axis]) * 0.185
@@ -521,21 +506,44 @@ export function devices(map, world, kit) {
   }
 
   if (l === canal) {
-    for (const i of map.flooded) {
-      const { x, z } = point(map, i)
+    // Transparent inspection hoods preserve the view across the river.
+    const glass = new T.MeshPhongMaterial({
+      color: 0x358892,
+      transparent: true,
+      opacity: 0.33,
+      shininess: 76,
+      specular: 0x90eeff,
+      depthWrite: false,
+      side: T.DoubleSide,
+    })
+    const rib = new T.TorusGeometry(1.123, 0.046, 6, 22, Math.PI)
+    const metal = new T.MeshLambertMaterial({ color: 0x698584 })
+    const edge = lit(0x8ef7dc)
+    for (const [x, a, b] of map.tubes) {
+      const length = b - a + 1,
+        mid = (a + b) / 2
+      const hood = new T.CylinderGeometry(1.12, 1.12, length, 28, 1, true, Math.PI / 2, Math.PI)
+      mesh(world, hood, x, 0.92, mid, glass).rotation.x = Math.PI / 2
+      block(x, -0.05, mid, 2.25, 0.14, length, 0x124257)
       for (const k of [-1, 1]) {
-        block(x + k * 1.48, 0.57, z, 0.046, 0.074, tile, 0x78f7e3, 0, 1, true)
-        block(x + k * 1.34, 1.38, z, 0.041, 0.025, tile, 0x66abbb, 0, 1, true)
+        block(x + k * 1.11, 0.43, mid, 0.13, 1.04, length, 0x235361)
+        block(x + k * 1.08, 0.98, mid, 0.13, 0.095, length, 0x22757e)
+        block(x + k * 1.154, 0.88, mid, 0.054, 0.07, length, 0x77ede2, 0, 0.72, true)
+        block(x + k * 0.99, 0.55, mid, 0.065, 0.057, length, 0x7defc9, 0, 0.85, true)
       }
-      block(x, 2.2, z, 3.51, 0.88, 3.61, 0x31434b)
-      for (let k of [-1, 1])
-        block(x + k * 0.28, 0.04, z, 0.73, 0.047, 0.079, 0xfdf881, -k * 0.55, 1, true)
-    }
-    for (const [x, z] of [
-      [3, 15],
-      [9, 8],
-    ]) {
-      const f = mount(z * map.w + x, 0)
+      for (let j = 0; j <= length; j += 1) {
+        const z = a - 0.5 + j
+        if (j === 0 || j === length || j % 3 === 0) {
+          const end = !j || j === length
+          mesh(world, rib, x, 0.92, z, end ? edge : metal)
+          for (const k of [-1, 1])
+            block(x + k * 1.12, 0.49, z, 0.135, 0.97, 0.09, end ? 0x88ffd4 : 0x698584, 0, 1, end)
+        }
+        if (j < length)
+          for (const k of [-1, 1])
+            block(x + k * 0.28, 0.04, z + 0.5, 0.73, 0.047, 0.079, 0xfdf881, -k * 0.55, 1, true)
+      }
+      const f = mount((b + 2) * map.w + x, 0)
       suspended(f, '↓  O₂', '潜 水　 /　 DIVE', '#21424a', 1.68, 2.24)
     }
   }
@@ -546,9 +554,9 @@ export function devices(map, world, kit) {
     for (let k = 0; k < 4; k++) {
       if (map.open[i + map.delta[k]]) continue
       const f = mount(i, k)
-      for (let col = -7; col <= 7; col++) {
+      for (let col = -2; col <= 2; col++) {
         const [x, z] = f.pos(0.224 * col, 0.34)
-        for (let j = 0; j < 11; j++) samples.push(x, 0.24 + j * 0.246, z)
+        for (let j = 0; j < 11; j++) samples.push(x, f.base + 0.24 + j * 0.246, z)
       }
     }
   }
@@ -596,7 +604,7 @@ export function devices(map, world, kit) {
       const d = list[i]
       g.visible = !!d
       if (!d) return
-      g.position.set(d.x, l === 1 ? 0.15 : 0, d.z)
+      g.position.set(d.x, kit.ground(d.x, d.z) + (l === 1 ? 0.15 : 0), d.z)
       strip.material.color.set([0x91ffbc, 0xffc24f, 0xcfabff][d.index])
       flash.position.y = 0.43 + 0.063 * Math.sin(t * 3)
       flash.rotation.y = t

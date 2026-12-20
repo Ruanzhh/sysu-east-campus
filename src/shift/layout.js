@@ -1,7 +1,8 @@
-import { wingPlan, hub, lab, dorm, stacks, gym, canal, district } from './wings.js'
+import { stopPlan } from './stops.js'
+import { hub, lab, dorm, stacks, gym, canal, district } from './wings.js'
 
 // The same metre grid drives rendering, foot collision, visibility, interaction and sound.
-export const tile = 3.6
+export const tile = 1
 export const reach = 2.45
 // The motion protocol uses slot 5 for a floor in [0,10] unless standing
 // on a real roof. Reserve zero for the campus and half-steps for new wings.
@@ -41,7 +42,7 @@ export const locations = [
     rule: '听写员没有眼睛。蹲行能消声，拿错会重置。被跟到柜边要尽快换地方。',
   },
   {
-    title: '谷河 · 倒灌泵房',
+    title: '谷河桥 · 倒灌泵站',
     number: 'B2',
     threat: '寻光藻',
     task: '关闭两座水阀，警铃时登上黄边检修台',
@@ -62,21 +63,21 @@ export const locations = [
     rule: '隧道会从身后被黑暗吞没。这里冲刺不限体力，别回头，在灯灭前抵达末班车。',
   },
   {
-    title: '谷河 · 双影连廊',
+    title: '公教 · 双影连廊',
     number: 'B½',
     threat: '静默区',
     task: '连续核对三次门牌与倒影。相同就前行，不同就回头',
     rule: '这里没有追逐者，能慢慢恢复清醒。朝远处的门走是前行，入口处的门是回头。根据水中倒影选择一端，靠近后开门。',
   },
   {
-    title: '候车厅 · 零点站',
+    title: '图书馆 · 零点站',
     number: '◎',
     threat: '安全区',
     task: '完成任意一线，去筱园取通行证',
-    rule: '亮灯可通行。按 R 选站，全队到同一道门。多跑一条线，试试扫描检修墙。',
+    rule: '到亮灯的站牌按 R，全队在同一块牌前集合。多跑一条线，试试扫描检修牌。',
   },
   {
-    title: '物理楼 · 分光实验室',
+    title: '公教 · 分光实验室',
     number: 'C1',
     threat: '脉冲',
     task: '扫描西侧光谱台，按序校准东侧接收器',
@@ -111,7 +112,7 @@ export const locations = [
     rule: '蓝色管道自动下潜，留意氧气。到黄台换气，按 R 操作闸柄。',
   },
   {
-    title: '大学城 · 无人环线',
+    title: '北门 · 无人环线',
     number: 'E2',
     threat: '夜巡',
     task: '点亮两座站牌，等校巴停靠北站',
@@ -130,28 +131,64 @@ export function randomFor(seed) {
 }
 export const distance = (a, b) => Math.hypot(b.x - a.x, b.z - a.z)
 export const heading = (a, b) => Math.atan2(b.x - a.x, a.z - b.z)
-export const cell = (map, x, z) => Math.round(z / tile) * map.w + Math.round(x / tile)
-export const point = (map, i) => ({ x: (i % map.w) * tile, z: Math.floor(i / map.w) * tile })
-export const at = (map, p) => cell(map, p.x, p.z)
-export const walkable = (map, i) => !!map.open[i]
-// The deepest wall-mounted prop is the locker handle at 52 cm.
-export function space(map, x, z, r = 0.57) {
+// In the safe chapter the compact graph covers the transfer plaza. The player
+// can continue into the ordinary campus. Negative indices encode metre marks
+// outside the plaza without allocating a multi-million cell graph per room.
+export function cell(m, x, z) {
+  const u = Math.round(x),
+    v = Math.round(z)
+  if (u >= 0 && u < m.w && v >= 0 && v < m.h) return v * m.w + u
+  if (m.level === hub && Math.abs(u) < 950 && v > -1250 && v < 700)
+    return -((v + 1400) * 2048 + u + 1024)
+  return NaN
+}
+export const point = (m, i) =>
+  i < 0
+    ? { x: (-i % 2048) - 1024, z: Math.floor(-i / 2048) - 1400 }
+    : { x: i % m.w, z: Math.floor(i / m.w) }
+export const at = (m, p) => cell(m, p.x, p.z)
+export const walkable = (m, i) => !!m.open[i] || (m.level === hub && i < 0)
+// The campus survey already includes a 39 cm body clearance. The small
+// residual radius prevents clipping a corner while preserving narrow aisles.
+export function space(map, x, z, r = 0.16) {
   return (
     walkable(map, cell(map, x - r, z - r)) &&
     walkable(map, cell(map, x + r, z - r)) &&
     walkable(map, cell(map, x + r, z + r)) &&
-    walkable(map, cell(map, x - r, z + r)) &&
-    x > 0 &&
-    x < map.w * tile &&
-    z > 0 &&
-    z < map.h * tile
+    walkable(map, cell(map, x - r, z + r))
   )
 }
-export function move(map, p, dx, dz) {
+export function move(map, p, dx, dz, canStand) {
+  const clear = (x, z) => space(map, x, z) && (!canStand || canStand(x, z))
   const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.18))
+  // Slide towards the centre of a narrow doorway if a shoulder catches
+  // the jamb. Only follow a clear, adjacent surveyed edge. Never warp
+  // through furniture or correct an ordinary collision against a wall.
+  const slide = (axis, other, amount) => {
+    if (!amount) return
+    const a = p[axis],
+      b = p[other],
+      end = a + amount / steps
+    const test = (u, v) => (axis === 'x' ? clear(u, v) : clear(v, u))
+    if (test(end, b)) {
+      p[axis] = end
+      return
+    }
+    const lane = Math.round(b)
+    if (
+      !canStand ||
+      map.level === hub ||
+      Math.abs(b - lane) > 0.34 ||
+      !test(end, lane) ||
+      !test(a, lane)
+    )
+      return
+    const next = b + Math.sign(lane - b) * Math.min(Math.abs(lane - b), Math.abs(amount / steps))
+    if (test(a, next)) p[other] = next
+  }
   for (let i = 0; i < steps; i++) {
-    if (space(map, p.x + dx / steps, p.z)) p.x += dx / steps
-    if (space(map, p.x, p.z + dz / steps)) p.z += dz / steps
+    slide('x', 'z', dx)
+    slide('z', 'x', dz)
   }
 }
 
@@ -160,7 +197,7 @@ export function visible(map, a, b) {
   let i = at(map, a)
   const end = at(map, b)
   if (!walkable(map, i) || !walkable(map, end)) return false
-  if (i === end) return true
+  if (i === end || i < 0 || end < 0) return true
   const dx = b.x - a.x,
     dz = b.z - a.z,
     sx = Math.sign(dx),
@@ -204,220 +241,53 @@ export function nearer(map, i, d) {
   return map.links[i].find((j) => d[j] === d[i] - 1) ?? i
 }
 export function route(map, start, goal) {
+  if (start < 0 || goal < 0) return [start, goal]
   const d = flood(map, goal),
     nodes = [start]
   while (d[nodes.at(-1)] > 0) nodes.push(nearer(map, nodes.at(-1), d))
   return nodes
 }
-function passages(map, rand) {
-  const { open, start, delta, w, h, level } = map
-  const pending = [start]
-  open[start] = 1
-  while (pending.length) {
-    const k = rand() < 0.68 ? pending.length - 1 : Math.floor(rand() * pending.length)
-    const i = pending[k]
-    const options = delta.filter((step) => {
-      const j = i + 2 * step
-      return (
-        j >= w &&
-        j < w * (h - 1) &&
-        j % w > 0 &&
-        j % w < w - 1 &&
-        Math.abs((j % w) - (i % w)) <= 2 &&
-        !open[j]
-      )
-    })
-    if (!options.length) {
-      pending.splice(k, 1)
-      continue
-    }
-    const step = options[Math.floor(rand() * options.length)]
-    open[i + step] = open[i + step * 2] = 1
-    pending.push(i + 2 * step)
-  }
-  // Collapsed partitions, larger halls and paired stacks keep the floors distinct.
-  for (let z = 1; z < h - 1; z++)
-    for (let x = 1; x < w - 1; x++) {
-      const i = z * w + x
-      if (
-        !open[i] &&
-        ((open[i - 1] && open[i + 1]) || (open[i - w] && open[i + w])) &&
-        rand() < [0.24, 0.38, 0.14][level]
-      )
-        open[i] = 1
-      if (level === 2 && (x % 6 === 3 || z % 6 === 1)) open[i] = 1
-    }
-  const rooms = level === 1 ? 5 : level === 0 ? 4 : 2
-  for (let r = 0; r < rooms; r++) {
-    const x = 1 + 2 * Math.floor(rand() * ((w - 3) / 2 - 1)),
-      z = 1 + 2 * Math.floor(rand() * ((h - 3) / 2 - 1))
-    for (let a = x; a < x + 3; a++) for (let b = z; b < z + 3; b++) open[a + b * w] = 1
-  }
-  open[start - w] = open[start - w * 2] = 1
-}
-
-function tunnel(map, rand) {
-  const { w, h, open } = map
-  let x = map.start % w
-  for (let z = h - 2; z >= 1; z--) {
-    open[z * w + x] = 1
-    if (z > 3 && z < h - 5 && z % 5 === 0) {
-      const next = x + (x <= 3 ? 3 : x >= w - 4 ? -3 : rand() < 0.5 ? -3 : 3)
-      for (let a = Math.min(x, next); a <= Math.max(x, next); a++) open[z * w + a] = 1
-      for (let b = 1; b < 3; b++) open[(z - b) * w + x] = 1
-      x = next
-    }
-    if (z % 5 === 2 && z > 3) open[z * w + x + (x > w / 2 ? -1 : 1)] = 1
-  }
-  map.gate = w + x
-}
-
 const cache = new Map()
 export function layout(round, level) {
   const key = round + '/' + level
   if (cache.has(key)) return cache.get(key)
   const rand = randomFor((round >>> 0) ^ Math.imul(level + 1, 0x91da0271))
-  const wing = level >= hub ? wingPlan(level, rand) : undefined
-  const w = wing?.w ?? [19, 17, 21, 13, 5][level],
-    h = wing?.h ?? [17, 19, 17, 47, 8][level]
-  const open = new Uint8Array(w * h)
-  const start = wing?.start ?? (level === landing ? 4 * w + 2 : (h - 2) * w + (Math.floor(w / 2) | 1))
-  const map = { w, h, open, start, level, delta: [-w, 1, w, -1], nodes: [], dry: new Set(), signs: [] }
-  if (wing) wing.carve(map)
-  else if (level === landing) {
-    for (let z = 1; z < h - 1; z++) open[z * w + 2] = 1
-    map.gate = w + 2
-  } else if (level === lastFloor) tunnel(map, rand)
-  else passages(map, rand)
-  map.links = Array.from(open, (v, i) => (v ? map.delta.map((s) => i + s).filter((j) => open[j]) : []))
-  map.cells = map.links.flatMap((_, i) => (open[i] ? [i] : []))
-  const d = flood(map, start)
-  const walls = (i) => map.delta.flatMap((step, n) => (open[i + step] ? [] : [n]))
-  const slots = map.cells.filter((i) => walls(i).length > 0)
-  const used = new Set([start]),
-    separation = d.slice()
-  function choose(minimum = 5) {
-    let score = -Infinity,
-      best
-    for (const i of slots) {
-      if (used.has(i) || d[i] < minimum) continue
-      const value = separation[i] * (0.77 + rand() * 0.4) + (map.links[i].length === 1 ? 1 : 0)
-      if (value > score) {
-        score = value
-        best = i
+  const m = stopPlan(level, rand, directions)
+  const { w, h, open, start, gate } = m
+  for (const n of m.nodes)
+    if (n.local) {
+      n.i = at(m, n)
+      if (n.i >= 0) {
+        const post = n.i + m.delta[n.face]
+        open.fill(0, post - 1, post + 2)
       }
     }
-    return best
-  }
-  function place(type, i, extra = {}, wall) {
-    const side = walls(i)
-    const face =
-      wall ??
-      (side.length === 3
-        ? map.delta.indexOf(i - map.links[i][0])
-        : side[Math.floor(rand() * side.length)])
-    const [dx, dz] = directions[face]
-    const center = point(map, i)
-    const node = {
-      id: map.nodes.length,
-      type,
-      i,
-      face,
-      x: center.x + dx * 1.38,
-      z: center.z + dz * 1.38,
-      ...extra,
-    }
-    map.nodes.push(node)
-    const dist = flood(map, i)
-    for (const j of map.cells) separation[j] = Math.min(separation[j], dist[j])
-    used.add(i)
-    map.dry.add(i)
-    return node
-  }
-  if (wing) {
-    wing.install(map, place)
-    map.toExit = flood(map, map.gate)
-    map.patrol = map.cells.filter((i) => d[i] > 3 && map.links[i].length > 1)
-    cachePlan(key, map)
-    return map
-  }
-  map.gate ??= choose()
-  map.exit = level === landing ? place('choice', map.gate, { index: 0 }, 0) : place('gate', map.gate)
-  map.toExit = flood(map, map.gate)
-  map.dry.add(start)
-  if (level === landing) {
-    place('choice', 6 * w + 2, { index: 1 }, 2)
-  } else if (level === lastFloor) {
-    map.path = route(map, start, map.gate)
-    for (let k = 0; k < map.path.length - 1; k++) {
-      const i = map.path[k],
-        j = map.path[k + 1]
-      if (k % 3 === 0 || j - i !== -w || map.links[i].length > 2)
-        map.signs.push({ i, dir: map.delta.indexOf(j - i) })
-    }
-  } else {
-    const mix = (list) => {
-      for (let i = list.length - 1; i > 0; i--) {
-        const j = Math.floor(rand() * (i + 1))
-        ;[list[i], list[j]] = [list[j], list[i]]
-      }
-      return list
-    }
-    const clocks = mix([17, 22, 12, 27])
-    map.bells = [17, clocks.find((n) => n !== 17)]
-    map.times = map.bells.map((n) => '02:' + n).join(' → ')
-    const order = mix([0, 1, 2]),
-      digits = mix([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
-    map.order = order
-    map.code = order.map((i) => digits[i]).join('')
-    map.tasks = []
-    for (let n = 0; n < [4, 2, 3][level]; n++) {
-      const i = choose()
-      const item =
-        level === 0
-          ? place('clock', i, { minute: clocks[n], index: n })
-          : level === 1
-            ? place('valve', i, { index: n })
-            : place('file', i, { digit: digits[n], index: n })
-      map.tasks.push(item)
-    }
-    // A torn wall joins two distant landings. Keep it out of the walking graph:
-    // it is optional and neither the hunter nor a line of sight can cross it.
-    let gap,
-      length = -1
-    for (const i of slots) {
-      if (used.has(i)) continue
-      const dist = flood(map, i)
-      for (const face of [1, 2]) {
-        const step = map.delta[face],
-          j = i + 2 * step
-        if (open[i + step] || !open[j] || used.has(j) || dist[j] <= length) continue
-        gap = { i, j, face }
-        length = dist[j]
-      }
-    }
-    if (gap) {
-      const { i, j, face } = gap
-      place('seam', i, { other: j }, face)
-      place('seam', j, { other: i }, (face + 2) % 4)
-    }
-    // A known landmark a short walk from the arrival, also a guaranteed tutorial pickup.
-    place('supply', start)
-    for (let n = 0; n < 9; n++) place(n % 2 ? 'supply' : 'locker', choose(2))
-    map.patrol = map.cells.filter((i) => d[i] > 5 && map.links[i].length > 1)
-    map.hunter = map.patrol.filter((i) => d[i] > 9)[0] ?? map.gate
-    if (level === 1) {
-      // Keep every wet cell within a short run of an insulated platform.
-      for (const i of map.cells) {
-        if (separation[i] <= 2) continue
-        map.dry.add(i)
-        const dist = flood(map, i)
-        for (const j of map.cells) separation[j] = Math.min(separation[j], dist[j])
-      }
+  const neighbours = (i) =>
+    m.delta.flatMap((d, q) => {
+      if ((q === 1 && i % w === w - 1) || (q === 3 && i % w === 0)) return []
+      return open[i + d] ? [i + d] : []
+    })
+  m.links = Array.from(open, (ok, i) => (ok ? neighbours(i) : []))
+  const d = flood(m, start)
+  m.cells = []
+  // A survey sees both sides of a locked door and nearby unconnected rooms.
+  // Keep only the component reached from this chapter's actual entrance.
+  for (let i = 0; i < w * h; i++) {
+    if (d[i] >= 0) m.cells.push(i)
+    else {
+      open[i] = 0
+      m.links[i] = []
     }
   }
-  cachePlan(key, map)
-  return map
+  m.toExit = flood(m, gate)
+  if (m.hunter !== undefined) m.patrol = m.cells.filter((i) => d[i] > 12 && m.links[i].length > 1)
+  if (level === lastFloor) m.path = route(m, start, gate)
+  if (level === 1) {
+    // One strip of yellow rubber matting per bridge bay. All devices are insulated.
+    for (const i of m.cells) if (Math.floor(i / w) % 10 < 3) m.dry.add(i)
+  }
+  cachePlan(key, m)
+  return m
 }
 function cachePlan(key, map) {
   if (cache.size >= 24) cache.delete(cache.keys().next().value)
@@ -447,8 +317,8 @@ export function spawn(map, seat, s) {
   const p = point(map, map.level === lab && s?.east & (1 << seat) ? map.east : map.start)
   return {
     ...p,
-    x: p.x + ((seat % 3) - 1) * 0.76,
-    z: p.z + (Math.floor(seat / 3) - 0.5) * 0.68,
+    x: p.x + ((seat % 3) - 1) * 0.3,
+    z: p.z + (Math.floor(seat / 3) - 0.5) * 0.54,
     yaw: 0,
     speed: 0,
   }

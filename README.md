@@ -208,7 +208,9 @@ npm run dev
 
 自由漫游时按 **N**，也可以在地图里点「错层」。单人可以离线玩。联机版按 **J** 创建房间，选择「东校异闻录 · 错层」。所有参加者各自报名，队长选难度并开局。支持 1～6 人，限时 20 分钟。
 
-从公教楼进入零点站，任选雨、光、声一条线。盖章后经筱园书库取得通行证，返回车站选择出口。整个模式有 **12 个区域、3 个出口、4 个结局**。多跑几条线，可以在换乘站找到其他出路。
+从公教楼西门出发，进 B、C 栋找点名钟。过关后站在中央草坪上，朝图书馆北门走，在广场选雨、光、声任一线路。盖章后到筱园 C 座取通行证，再回站选出口。共有 **12 个区域、3 个出口、4 个结局**。
+
+错层与自由漫游共用校园场景。零点站可沿校道自由步行，按 **Tab → 全校** 点站名导航，到目的地站牌按 **R**。也可以直接用图书馆前的站牌换乘。联机时全队要到同一块站牌集合。追逐和谜题保留活动范围，沿途的机关、检修台和异常通道属于游戏设定。
 
 按 **R** 互动、躲藏或救人，**Tab** 查手记，**Q** 听铃辨路，**C** 投铃，**E** 留箭头，**V** 扫描，**G** 打开背包交接物资，**P** 暂停。初探和标准单人局在每个区域入口存档。卡住时打开手记里的「线索」。
 
@@ -455,7 +457,7 @@ npm run dev
 
 | 要改的内容 | 从这里开始 |
 | --- | --- |
-| 异闻录 · 错层 | [布局](src/shift/layout.js) · [支线](src/shift/wings.js) · [机关和物资](src/shift/operations.js) · [规则](src/shift/rules.js) · [场景](src/shift/world.js) · [联机](online/shift.js) · [近讲与对讲](src/shift/radio.js) |
+| 异闻录 · 错层 | [校内位置](src/shift/sites.js) · [通行图](src/shift/layout.js) · [机关布置](src/shift/stops.js) · [步行导航](src/shift/chart.js) · [机关和物资](src/shift/operations.js) · [规则](src/shift/rules.js) · [场景](src/shift/world.js) · [联机](online/shift.js) · [近讲与对讲](src/shift/radio.js) |
 | 道路折线、湖岸和广场边界 | [roads.js](src/roads.js) |
 | 路面绘制和通行区域 | [terrain.js](src/terrain.js) |
 | 图书馆北立面、楼梯、人物踩踏高度 | [library.js](src/library.js) |
@@ -554,7 +556,7 @@ npm run online
 
 `npm run test:parties` 在本机用六个模拟席位验证独立开局、队长交接和跨组权限，再用四个浏览器客户端验证两种飞车同时发车、异闻录与大逃杀分别暂停和继续。
 
-`npm run test:shift` 检查错层的地图、追逐者、机关、语音权限和联机同步，步行走完 12 个区域和 3 个出口。`npm run test:shift:party` 双人实跑，追加 `-- --river` 从谷河撤离，追加 `-- --city` 走三条线去大学城。语音测试只用合成音。
+`npm run test:shift` 核对错层的校园碰撞、七条步行导航、追逐者、机关、语音权限和联机同步，步行走完 12 个区域和 3 个出口。改变建筑、道路或树木后，若测绘检查提示通行范围变化，运行 `node test/shiftSurvey.js --write` 更新[通行数据](src/shift/footprints.js)并复测。`npm run test:shift:party` 双人实跑，追加 `-- --river` 从谷河撤离，追加 `-- --city` 走三条线去大学城。语音测试只用合成音。
 
 `npm run test:rtc` 用三个浏览器页面检查混合连接、逐人延迟、移动帧去重、刹停丢包、单向断流后的回退与重连。可设置 `CAMPUS_URL` 指向本机 Worker 预览地址。
 

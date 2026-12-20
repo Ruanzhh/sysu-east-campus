@@ -15,7 +15,6 @@ import {
   distance,
   visible,
   lastFloor,
-  tile,
   point,
   locations,
   itinerary,
@@ -51,7 +50,7 @@ import {
 } from './wings.js'
 import { ending, offered, names, goods, covered, scanning, underwater } from './operations.js'
 import { departure } from './departure.js'
-import { colors } from '../room-protocol.js'
+import { sketch, directionsFor } from './chart.js'
 import css from './shift.css' with { type: 'text' }
 
 const touch = matchMedia('(pointer: coarse)').matches
@@ -195,7 +194,11 @@ function signal(s, m, p, a, crew, time, ghost) {
   if (ghost) return ['room', a.name, '观战']
   if (a.hp === 0) return ['hp', Math.max(0, 20 - Math.floor(a.downTime || 0)), '等待救援']
   if (p.waiting)
-    return ['room', crew.filter((b) => s.people[b.seat]?.waiting).length + ' / ' + crew.length, '电梯内']
+    return [
+      'room',
+      crew.filter((b) => s.people[b.seat]?.waiting).length + ' / ' + crew.length,
+      s.level === hub ? '站牌旁' : '候梯',
+    ]
   if (p.hidden) return p.knock > s.at ? ['threat', Math.ceil(p.knock - s.at), '柜门松动'] : null
   if (s.level === landing) return
   if (s.level === lastFloor) {
@@ -230,77 +233,6 @@ function signal(s, m, p, a, crew, time, ghost) {
   if (time < 5) return ['threat', Math.ceil(time), '即将结束']
 }
 
-function sketch(canvas, m, s, a, seen, crew) {
-  const ctx = canvas.getContext('2d'),
-    size = canvas.width
-  const k = (size - 28) / Math.max(m.w, m.h)
-  ctx.fillStyle = '#181f1d'
-  ctx.fillRect(0, 0, size, size)
-  ctx.save()
-  ctx.translate((size - m.w * k) / 2, (size - m.h * k) / 2)
-  ctx.scale(k, k)
-  const dot = (i, col, r = 0.23) => {
-    ctx.fillStyle = col
-    ctx.beginPath()
-    ctx.arc((i % m.w) + 0.5, Math.floor(i / m.w) + 0.5, r, 0, Math.PI * 2)
-    ctx.fill()
-  }
-  for (const i of seen) {
-    ctx.fillStyle = m.level === 1 && m.dry.has(i) ? '#ad8848' : '#506359'
-    ctx.fillRect(i % m.w, Math.floor(i / m.w), 1.025, 1.025)
-  }
-  ctx.font = 'bold .67px sans-serif'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  for (const n of m.nodes) {
-    if (!seen.has(n.i) || (n.hidden && !(s.revealed & (1 << n.index)) && !scanning(s, s.people[a.seat])))
-      continue
-    const icon = {
-      seam: '◊',
-      locker: '柜',
-      gate: '梯',
-      file: doorNames[n.index],
-      clock: '钟',
-      valve: '阀',
-      supply: '+',
-      choice: '门',
-      station: n.line,
-      charger: '电',
-      scope: '光',
-      receiver: '收',
-      room: n.index + 1,
-      crank: '轮',
-      drum: glyphs[n.index],
-      sluice: '闸',
-      beacon: '灯',
-      bus: '站',
-      raft: '艇',
-    }[n.type]
-    ctx.fillStyle = ['clock', 'file', 'valve'].includes(n.type) && checked(s, n) ? '#89a292' : '#ffe2a1'
-    ctx.fillText(icon, (n.i % m.w) + 0.5, Math.floor(n.i / m.w) + 0.56)
-  }
-  for (const d of s.drops || []) if (seen.has(at(m, d))) dot(at(m, d), '#ffb851')
-  for (const g of m.barriers || []) if (seen.has(g.i) && g.closed(s)) dot(g.i, '#df915c')
-  for (const item of s.marks) {
-    ctx.save()
-    ctx.translate((item.i % m.w) + 0.5, Math.floor(item.i / m.w) + 0.5)
-    ctx.rotate(item.yaw)
-    ctx.fillStyle = colors[item.seat]
-    ctx.fillText('↑', 0, 0)
-    ctx.restore()
-  }
-  for (const b of crew) if (b.hp === 0) dot(at(m, b), '#ff725e', 0.43)
-  ctx.translate(a.x / tile + 0.5, a.z / tile + 0.5)
-  ctx.rotate(a.yaw)
-  ctx.fillStyle = '#faf6e7'
-  ctx.beginPath()
-  ctx.moveTo(0, -0.62)
-  ctx.lineTo(0.38, 0.34)
-  ctx.lineTo(0, 0.17)
-  ctx.lineTo(-0.38, 0.34)
-  ctx.fill()
-  ctx.restore()
-}
 // A plug in the lower row reads the signal from one of the upper sockets.
 // Keep the path visible with no hovering, including on a touch screen.
 function cables(leads) {
@@ -346,7 +278,8 @@ function sockets(id, values) {
   })
   el.replaceChildren(parts[0], '  ', parts[1], '  ', parts[2])
 }
-export function headsUp(action, control, turn) {
+export function headsUp(action, control, turn, campus) {
+  const navigation = directionsFor(campus)
   const style = document.createElement('style')
   style.textContent = css
   document.head.append(style)
@@ -384,6 +317,7 @@ export function headsUp(action, control, turn) {
   document.body.append(root)
   const layer = $('shiftLayer')
   const seen = new Set()
+  let wide = false
   let gear = '',
     gearUntil = 0,
     panel = '',
@@ -511,8 +445,12 @@ export function headsUp(action, control, turn) {
     }
   }
   root.onclick = (e) => {
+    if (e.target.id === 'shiftChart') return navigation.click(e.target, e)
     const key = e.target.closest('[data-shift]')?.dataset.shift
-    if (key) action(key)
+    if (key === 'chart') {
+      wide = !wide
+      $('sOverview').textContent = wide ? '附近' : '全校'
+    } else if (key) action(key)
   }
   function say(value, t, seconds = 1.7) {
     notice = value
@@ -537,6 +475,7 @@ export function headsUp(action, control, turn) {
     gear = ''
     gearUntil = 0
     seen.clear()
+    navigation.select()
     notice = ''
     until = 0
     open('')
@@ -569,7 +508,7 @@ export function headsUp(action, control, turn) {
   function practice(record) {
     open(
       'practice',
-      '<article><small>重访已完成的区域</small><h2>分层练习</h2><p>使用新布局，练习不影响整局存档。</p><div class="sMenu">' +
+      '<article><small>重访已完成的区域</small><h2>分层练习</h2><p>线索重新抽取，练习不影响整局存档。</p><div class="sMenu">' +
         itinerary
           .filter((i) => record.cleared & (1 << i))
           .map((i) => choice('practice' + i, locations[i].number + '　' + locations[i].title))
@@ -595,13 +534,14 @@ export function headsUp(action, control, turn) {
 
   function guide(s, m, online, practice) {
     const loc = locations[s.level]
+    wide = false
     open(
       'guide',
       `<article>
       <div class="sStrip"><small>${challenge(s).name}　/　${online ? '计时中' : '暂停'}　<span id="sWatch"></span></small>${choice('close', '收起　×')}</div>
       <h2>${loc.number}　${loc.title}</h2>
       <div class="sSpread">
-      <section><canvas id="shiftChart" width="500" height="500" aria-label="走过的路，白箭头是自己，红点是倒地队友"></canvas><div id="sReadings"></div></section>
+      <section><div class="sStrip"><small>${m.site.name}</small>${choice('chart', '全校', 'sOverview')}</div><canvas id="shiftChart" width="500" height="500" aria-label="走过的路，白箭头是自己，红点是倒地队友"></canvas><div id="sReadings"></div></section>
       <section>
       <div id="shiftClues"></div>
       <div id="sPack">${instructions.map(([, name, key, glyph]) => '<div>' + icon(glyph) + '<span>' + name + '</span>' + (touch ? '' : '<kbd>' + key + '</kbd>') + '<b></b></div>').join('')}</div>
@@ -732,14 +672,20 @@ export function headsUp(action, control, turn) {
   function draw(s, m, p, a, crew, t, online, ghost, paused, practice) {
     const l = s.level,
       corner = at(m, a)
+    const trail = navigation.update(s, m, a)
     const quiet = l === landing || l === lastFloor
     const remaining = Math.max(0, maxTime - s.at)
     if (index !== corner) {
       index = corner
-      for (const i of m.cells) {
-        const q = point(m, i)
-        if (distance(q, a) < 8.5 && visible(m, a, q)) seen.add(i)
-      }
+      if (l === hub) seen.add(corner)
+      else
+        for (let y = -8; y <= 8; y++)
+          for (let x = -8; x <= 8; x++) {
+            const i = corner + y * m.w + x
+            if (!m.open[i]) continue
+            const q = point(m, i)
+            if (distance(q, a) < 8.5 && visible(m, a, q)) seen.add(i)
+          }
     }
     const readings = [a.hp, p.air, p.focus, p.power]
     const airLabel = l === canal ? '氧气' : stats[1][0]
@@ -766,7 +712,7 @@ export function headsUp(action, control, turn) {
               ? '检修口 Ⅱ、Ⅲ 都可扫描'
               : seals(s) === 2
                 ? '扫描检修口 Ⅱ'
-                : '东隧道已开。多盖一枚章，扫描检修墙。'
+                : '东隧道已开。多盖一枚章，扫描检修牌。'
             : s.stamps
               ? '筱园书库已开'
               : locations[hub].task
@@ -782,7 +728,7 @@ export function headsUp(action, control, turn) {
         const el = $('sPack').children[i].lastElementChild
         if (el.textContent !== String(label)) el.textContent = label
       }
-      sketch($('shiftChart'), m, s, a, seen, crew)
+      sketch($('shiftChart'), m, s, a, seen, crew, campus, wide, navigation.spots, trail)
       const files =
         l === 2
           ? digits(m, s)
@@ -807,7 +753,18 @@ export function headsUp(action, control, turn) {
           .slice(0, 3)
           .map((r) => (s.stamps & r.bit ? '● ' : '○ ') + r.line)
           .join('　') + (s.pass ? '　✓ 证' : '')
-      words('shiftClues', (files ? files + '\n' : '') + (l === 0 ? evidence.join('　') : pass))
+      words(
+        'shiftClues',
+        (files ? files + '\n' : '') +
+          (l === 0 ? evidence.join('　') : pass) +
+          (l === hub
+            ? trail
+              ? '\n步行至' + trail.node.name + ' · 点空白取消'
+              : wide
+                ? '\n点站名沿校道导航'
+                : '\n站牌直达 · 全校图可步行导航'
+            : ''),
+      )
       words(
         'sEvidence',
         ['校卡上写着何迟。', '背面有一行字，车上少算了一人。', '末班车的空座号与校卡相同。']
@@ -825,7 +782,7 @@ export function headsUp(action, control, turn) {
                 (b.hp === 0
                   ? '倒地'
                   : s.people[b.seat]?.waiting
-                    ? '梯内'
+                    ? '已到站'
                     : s.people[b.seat]?.hidden
                       ? '躲藏'
                       : s.people[b.seat]?.speech > s.at
@@ -897,7 +854,15 @@ export function headsUp(action, control, turn) {
     root.classList.toggle('sHide', !!p.hidden)
     root.classList.toggle('sDim', p.focus < 24)
     root.classList.toggle('sQuiet', quiet || !!ghost || p.waiting || !!p.hidden)
-    const cue = signal(s, m, p, a, crew, remaining, ghost),
+    const cue =
+        signal(s, m, p, a, crew, remaining, ghost) ??
+        (trail && !p.waiting
+          ? [
+              'sonar',
+              dir(a, trail.via) + ' ' + Math.ceil(trail.metres) + 'm',
+              '步行至' + trail.node.name,
+            ]
+          : null),
       warning = $('shiftWarning')
     warning.hidden = !cue
     if (cue) {

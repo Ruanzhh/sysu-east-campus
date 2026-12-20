@@ -163,14 +163,14 @@ const distant = new Map([
   [cone, new T.CylinderGeometry(0.54, 1, 1, 5, 1, true)],
   [tube, new T.CylinderGeometry(1, 1, 1, 5)],
 ])
-function updateTiles(x, z, aerial = false, range = 190, race = false) {
+function updateTiles(x, z, aerial = false, range = 190, race = false, viewY = cam.position.y) {
   // Signs are textured planes, outside the instanced batches.
   for (const m of signs) {
     const y = m.userData.room
     m.visible =
       (!aerial ||
         (race && y === undefined && m.geometry.parameters.width >= 2.1 && !m.userData.closed)) &&
-      (y === undefined || (cam.position.y > y - 0.5 && cam.position.y < y + 4.95)) &&
+      (y === undefined || (viewY > y - 0.5 && viewY < y + 4.95)) &&
       (m.position.x - x) ** 2 + (m.position.z - z) ** 2 < 170 ** 2
   }
   for (const { mesh, near, far, full, coarse, room, flight } of tiles3d) {
@@ -185,18 +185,16 @@ function updateTiles(x, z, aerial = false, range = 190, race = false) {
     // Repeated storeys share a furniture batch. Only the nearest storey is
     // visible through a doorway, while the fixed stairs and slabs span levels.
     if (Array.isArray(room)) {
-      mesh.visible = d < 17 && cam.position.y > room[0] - 0.22 && cam.position.y < room.at(-1) + 3.2
+      mesh.visible = d < 17 && viewY > room[0] - 0.22 && viewY < room.at(-1) + 3.2
       if (mesh.visible) {
         let y = room[0]
-        for (const level of room) if (cam.position.y > level - 0.22) y = level
+        for (const level of room) if (viewY > level - 0.22) y = level
         mesh.position.y = y - room[0]
       }
     } else if (flight) {
       // Keep a complete flight in view from both adjacent landings.
-      mesh.visible = d < 34 && cam.position.y >= room - 0.4 && cam.position.y <= room + 8.8
-    } else
-      mesh.visible =
-        room === null ? d < range : d < 47 && cam.position.y > room - 0.5 && cam.position.y < room + 4.95
+      mesh.visible = d < 34 && viewY >= room - 0.4 && viewY <= room + 8.8
+    } else mesh.visible = room === null ? d < range : d < 47 && viewY > room - 0.5 && viewY < room + 4.95
     if (!mesh.visible) continue
     // Looking down from the race deck, tiny hardware is subpixel even in the nearest tile.
     if ((aerial && !race) || d > (race ? 46 : 69)) {

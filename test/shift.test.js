@@ -1,4 +1,6 @@
 import { shortRoute, orderedClocks } from './shiftRoute.js'
+import { campusPoint, localPoint } from '../src/shift/sites.js'
+import { validPose } from '../src/room-motion.js'
 import { ending } from '../src/shift/operations.js'
 import { proximity } from '../src/shift/radio.js'
 import { gameApp } from '../online/app.js'
@@ -37,6 +39,7 @@ import {
   interactable,
   checked,
   person,
+  campusPose,
   pump,
   unlocked,
   voltage,
@@ -49,7 +52,7 @@ function solve(round, n) {
   for (let i = 0; i < 3; i++) while (pump(round, n.index, path)[i]) path += i
   return path
 }
-const pose = (map, i = map.start) => [...Object.values(point(map, i)), 0, 0, 0, floorHint(map.level)]
+const pose = (map, i = map.start) => campusPose(map, point(map, i))
 test('错层 · 250 个种子四层连通，出生点与机关可达，泵房有就近避险点，暗门确实缩短路程', () => {
   for (let round = 22000; round < 22250; round++) {
     for (let level = 0; level < 4; level++) {
@@ -73,14 +76,21 @@ test('错层 · 250 个种子四层连通，出生点与机关可达，泵房有
       assert.ok(!visible(m, point(m, seam.i), point(m, seam.other)))
       if (level === 0) assert.equal(new Set(orderedClocks(m)).size, 2)
       if (level === 1) {
-        const pads = [...m.dry].map((i) => flood(m, i))
-        assert.ok(m.cells.every((i) => pads.some((d) => d[i] <= 2)))
+        // The former two 3.6 m tiles gave a maximum 7.2 m run to safety.
+        const dry = new Set(m.dry)
+        for (let step = 1; step * tile <= 7.2; step++)
+          for (const i of [...dry]) for (const j of m.links[i]) dry.add(j)
+        assert.ok(m.cells.every((i) => dry.has(i)))
         for (const n of m.tasks) assert.deepEqual(pump(round, n.index, solve(round, n)), [0, 0, 0])
       }
       if (level === 2) assert.equal(m.code, m.order.map((i) => m.tasks[i].digit).join(''))
     }
   }
-  assert.notDeepEqual(layout(1, 0).open, layout(2, 0).open)
+  assert.deepEqual(layout(1, 0).open, layout(2, 0).open)
+  assert.notDeepEqual(
+    layout(1, 0).tasks.map((n) => n.minute),
+    layout(2, 0).tasks.map((n) => n.minute),
+  )
 })
 test('错层 · 冲刺不能穿过隔墙，隐藏通路由交互触发，错误层号无效', () => {
   const m = layout(5500, 0),
@@ -280,16 +290,16 @@ test('错层 · 电击按预警生效且黄台绝缘，末班接驳限时且冲�
 })
 
 test('错层 · 近讲在无阻隔通道衰减，穿墙后八米截断，说话会暴露静止玩家', () => {
-  const open = new Uint8Array(100).fill(1),
-    hall = { open, w: 10, h: 10 }
-  const a = point(hall, 11),
-    b = point(hall, 13)
+  const open = new Uint8Array(720).fill(1),
+    hall = { open, w: 30, h: 24 }
+  const a = point(hall, 31),
+    b = { x: a.x + 7.2, z: a.z }
   assert.equal(proximity(hall, a, a), 1)
   assert.ok(Math.abs(proximity(hall, a, b) - 0.6) < 1e-6)
-  assert.equal(proximity(hall, a, point(hall, 17)), 0)
-  open[12] = 0
+  assert.equal(proximity(hall, a, { x: a.x + 18, z: a.z }), 0)
+  open[33] = 0
   assert.ok(proximity(hall, a, b) > 0 && proximity(hall, a, b) < 0.05)
-  assert.equal(proximity(hall, a, point(hall, 14)), 0)
+  assert.equal(proximity(hall, a, { x: a.x + 8, z: a.z }), 0)
   for (const level of [0, 1]) {
     const m = layout(82, level),
       s = newShift(82, level),
@@ -403,8 +413,15 @@ test('错层 · 100 组新区域的机关均可达，活动墙、人体和视线
         s = newShift(r, l)
       const d = flood(m, m.start)
       for (const n of m.nodes) {
-        assert.ok(d[n.i] >= 0)
-        assert.equal(m.open[n.i + m.delta[n.face]], 0, n.type + ' 须贴墙')
+        if (n.local) {
+          assert.equal(l, hub)
+          assert.ok(space(m, n.x, n.z))
+          assert.equal(at(m, point(m, n.i)), n.i)
+          assert.equal(m.tasks[n.index].to, n.to)
+        } else {
+          assert.ok(d[n.i] >= 0)
+          assert.equal(m.open[n.i + m.delta[n.face]], 0, n.type + ' 后方不可穿过')
+        }
         assert.equal(interactable(s, m, {}, point(m, n.i)), n)
       }
       for (let k = 0; k < 6; k++) {
@@ -703,4 +720,67 @@ test('错层 · 泄压要按顺序，入水消耗氧气，上岸恢复。北站�
   tick(14)
   use(0, map.exit)
   assert.equal(s.escaped, 1)
+})
+
+test('错层 · 每段出生点都落在东校实景，局部坐标往返无缩放，步行站点与直达站点保持独立', () => {
+  const anchors = [
+    [56, -179],
+    [-114, -38],
+    [-235, 144],
+    [-407, 542],
+    [118, -106],
+    [0, -68],
+    [114, -152],
+    [-28, 819],
+    [0, 37],
+    [1, 247],
+    [-141, -48],
+    [0, -389],
+  ]
+  for (const [l, [x, z]] of anchors.entries()) {
+    const m = layout(404, l),
+      u = point(m, m.start),
+      site = m.site,
+      v = campusPoint(site, u.x, u.z)
+    assert.ok(Math.hypot(x - v.x, z - v.z) < 2, site.name + JSON.stringify(v))
+    for (const n of m.nodes) {
+      const packet = campusPose(m, n)
+      assert.ok(validPose(packet))
+      const p = campusPoint(site, n.x, n.z),
+        q = localPoint(site, p.x, p.z)
+      assert.ok(Math.hypot(n.x - q.x, n.z - q.z) < 1e-8)
+      assert.ok(Math.abs(Math.hypot(p.x - v.x, p.z - v.z) - Math.hypot(n.x - u.x, n.z - u.z)) < 1e-8)
+    }
+  }
+  const { map, s, use } = encounter(hub, 2)
+  const local = map.nodes.find((n) => n.local && n.to === 1)
+  use(0, local)
+  assert.equal(s.people[0].board, local.id)
+  use(1, map.tasks[0])
+  assert.equal(s.people[1].waiting, false)
+  use(1, local)
+  assert.equal(s.people[1].board, local.id)
+})
+
+test('错层 · 零点站向南走进生活区，联机坐标、朝向和地面标记保持一致', () => {
+  const m = layout(404, hub)
+  for (const [x, z] of [
+    [0, -68],
+    [-407, 542],
+    [-28, 819],
+    [-115, 1035],
+    [-124, 1121],
+  ]) {
+    const p = localPoint(m.site, x, z)
+    const i = at(m, p),
+      mark = point(m, i)
+    assert.ok(Math.hypot(p.x - mark.x, p.z - mark.z) < 0.01)
+    const packet = campusPose(m, { ...p, yaw: 2.41, speed: 3 })
+    assert.ok(Math.hypot(packet[0] - x, packet[1] - z) < 0.001)
+    assert.ok(validPose(packet))
+    const peer = person(2, packet, m)
+    assert.ok(peer.present)
+    assert.ok(Math.hypot(peer.x - p.x, peer.z - p.z) < 0.001)
+    assert.ok(Math.abs(peer.yaw - 2.41) < 0.001)
+  }
 })

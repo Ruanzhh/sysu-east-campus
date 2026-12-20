@@ -591,6 +591,11 @@
   grid-template-columns: 43% 1fr;
   gap: 20px;
 }
+#shiftLayer #sOverview {
+  padding: 3px 9px;
+  margin: 0;
+  font-size: 12px;
+}
 #shiftChart {
   width: 100%;
   display: block;
@@ -923,8 +928,14 @@
     flex-direction: column;
     gap: 11px;
   }
+  #shiftLayer.sguide {
+    padding: 3vh 4vw;
+  }
   #shiftChart {
-    max-width: 230px;
+    max-width: 346px;
+  }
+  #shiftLayer #sOverview {
+    padding: 6px 12px;
   }
   #shiftLayer .sMenu {
     margin-top: 18px;

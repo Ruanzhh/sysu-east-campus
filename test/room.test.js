@@ -1,7 +1,6 @@
 import { shortRoute, fullRoute, tour, orderedClocks } from './shiftRoute.js'
 import {
   hub,
-  floorHint,
   lab,
   district,
   mirrorSteps,
@@ -11,7 +10,7 @@ import {
   reflection,
   spawn,
 } from '../src/shift/layout.js'
-import { checked, pump } from '../src/shift/rules.js'
+import { checked, pump, campusPose } from '../src/shift/rules.js'
 import { gridCar, rival, order, stepCar } from '../src/skyDrive.js'
 import { botInput, startBattle, stepBattle } from '../src/skyItems.js'
 import { zoneAt, zoneArrival } from '../online/survival.js'
@@ -2662,8 +2661,7 @@ test('错层 · 独立报名、同场同步、按人防重放、暂停、换层�
   assert.equal(roster.length, 2)
   assert.equal(r.match.night.shift, 1)
   const pos = (p, m, i) => {
-    const { x, z } = point(m, i)
-    p.pose = [x, z, 0, 0, 0, floorHint(m.level)]
+    p.pose = campusPose(m, point(m, i))
   }
   let m = layout(round, 0)
   pos(a, m, m.start)
@@ -2780,8 +2778,7 @@ test('错层 · 六人分别领取补给，近讲标记按席位关闭和过期'
   const supply = m.nodes.find((n) => n.i === m.start)
   const act = { id: 1, level: 0, type: 'use', arg: { id: supply.id } }
   for (const [i, p] of team.entries()) {
-    const { x, z } = spawn(m, i)
-    p.pose = [x, z, 0, 0, 0, 1]
+    p.pose = campusPose(m, spawn(m, i))
     await sync(p)
   }
   // A burst of concurrent actions can contend on the revision. Retry the
@@ -2859,8 +2856,7 @@ test('错层 · 双端积攒三枚线路章，跨区换乘、双台断电与重�
     state = reply.match.night
   }
   const shift = (p, i) => {
-    const { x, z } = point(map, i)
-    p.pose = [x, z, 0, 0, 0, floorHint(map.level)]
+    p.pose = campusPose(map, point(map, i))
   }
   const input = (p, type, arg) =>
     sync(p, {

@@ -1,9 +1,10 @@
 import { distance, heading, visible, lastFloor } from './layout.js'
 import { voltage, margin, isDry, objective } from './rules.js'
 
-import { dorm, gym, canal, lab, district, whistle, ward, nightfall, arrived } from './wings.js'
+import { campusPoint } from './sites.js'
+import { hub, dorm, gym, canal, lab, district, whistle, ward, nightfall, arrived } from './wings.js'
 import { underwater } from './operations.js'
-export function acoustics(audio) {
+export function acoustics(audio, campus) {
   let ctx, bus, hum, air, buffer, echo, feedback
   let foot = 0,
     steps = 0,
@@ -45,9 +46,10 @@ export function acoustics(audio) {
     bus.gain.value = 0.74
     bus.connect(ctx.destination)
     echo = ctx.createDelay(1)
-    echo.delayTime.value = level === 1 ? 0.27 : 0.145
+    echo.delayTime.value = level === lastFloor ? 0.236 : level === gym ? 0.195 : 0.115
     feedback = ctx.createGain()
-    feedback.gain.value = 0.153
+    feedback.gain.value =
+      level === lastFloor ? 0.29 : [hub, 1, canal, district].includes(level) ? 0.058 : 0.153
     echo.connect(feedback).connect(echo)
     feedback.connect(bus)
     buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
@@ -94,6 +96,23 @@ export function acoustics(audio) {
     source.stop(time + length)
   }
 
+  // Surface tone changes at actual grass/paving boundaries. Detection is
+  // still governed by the common movement rules, including crouch noise.
+  function footstep(map, actor, volume, pan) {
+    const l = map.level
+    if ((l === 1 && !isDry(map, actor)) || underwater(map, actor))
+      return sound(2800, 270, 0.42, volume, pan, 0, 'noise')
+    if (l === hub || l === 0 || l === 2 || l === district) {
+      const p = campusPoint(map.site, actor.x, actor.z)
+      if (campus.grass(p.x, p.z)) {
+        sound(1940, 285, 0.26, volume * 0.54, pan, 0, 'noise')
+        return sound(860, 270, 0.17, volume * 0.32, pan, 0.054, 'noise')
+      }
+    }
+    const wood = l === gym || l === canal
+    sound(wood ? 1280 : 950, 94, 0.18, volume, pan, 0, 'noise')
+    sound(wood ? 195 : 116, wood ? 69 : 39, wood ? 0.21 : 0.15, volume * 0.7, pan)
+  }
   function buzzer(volume, pan) {
     sound(160, 124, 0.47, volume * 0.66, pan, 0, 'triangle')
     sound(157, 109, 0.58, volume * 0.56, pan, 0.2, 'triangle')
@@ -181,10 +200,8 @@ export function acoustics(audio) {
     }
     if (t >= foot && a.speed > 0.1 && !p.hidden) {
       foot = t + (a.speed > 4 ? 0.29 : a.speed < 2 ? 0.64 : 0.48)
-      const wet = l === canal || (l === 1 && !isDry(map, a))
       const volume = a.speed > 4 ? 0.083 : a.speed < 2 ? 0.015 : 0.046
-      sound(wet ? 2800 : 950, wet ? 270 : 94, wet ? 0.42 : 0.18, volume, 0, 0, 'noise')
-      sound(116, 39, 0.15, volume * 0.7)
+      footstep(map, a, volume, 0)
     }
     for (const b of crew) {
       if (
@@ -202,7 +219,7 @@ export function acoustics(audio) {
         pan = Math.sin(heading(a, b) - a.yaw)
       const volume = (run ? 0.066 : 0.033) * (1 - d / 14) * (visible(map, a, b) ? 1 : 0.28)
       companionStep[b.seat] = t + (run ? 0.29 : 0.48)
-      sound(l === 1 && !isDry(map, b) ? 2400 : 730, 120, 0.27, volume, pan, 0, 'noise')
+      footstep(map, b, volume, pan)
     }
     if (s.noise && heardNoise !== s.noise.end) {
       heardNoise = s.noise.end

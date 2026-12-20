@@ -11,7 +11,6 @@ import {
   locations,
   field,
   hub,
-  floorHint,
 } from './layout.js'
 import {
   advance,
@@ -22,6 +21,7 @@ import {
   walkingSpeed,
   maxTime,
   person,
+  campusPose,
   interactable,
   nearbyFriend,
 } from './rules.js'
@@ -33,9 +33,8 @@ import { acoustics } from './audio.js'
 const slot = 'sysu.east.night.shift.1'
 const seed = () => crypto.getRandomValues(new Uint32Array(1))[0] || 1
 const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x))
-const round3 = (x) => Math.round(x * 1000) / 1000
 
-export function shiftGame({ unlock, audio, openAudio, release, team }) {
+export function shiftGame({ unlock, audio, openAudio, release, team, campus }) {
   let active = false,
     online = false,
     pause = false,
@@ -60,7 +59,7 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
     sprint = false,
     crouch = false,
     playing = false
-  const sound = acoustics(audio)
+  const sound = acoustics(audio, campus)
   let record = { unlocked: 0, cleared: 0, difficulty: 1 }
   try {
     const stored = JSON.parse(localStorage.getItem(slot))
@@ -105,6 +104,7 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
       hero.yaw = wrap(hero.yaw + dx * (touch ? 0.007 : 0.0046))
       hero.pitch = Math.max(-1.12, Math.min(1.14, hero.pitch - dy * (touch ? 0.005 : 0.0035)))
     },
+    campus,
   )
   const talk = radio({
     team,
@@ -149,6 +149,7 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
     sound.stop()
     world?.dispose()
     world = null
+    campus.decay.reset()
     ui.reset()
     ui.root.hidden = true
     document.body.classList.remove('shiftMode')
@@ -158,6 +159,7 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
   function activate(multiplayer) {
     release()
     unlock()
+    if (!active) campus.decay.begin(campus.scenery)
     active = true
     online = multiplayer
     finished = pause = practice = false
@@ -183,10 +185,12 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
       host: !me || !!me.captain,
       pitch: -0.06,
     }
+    if (level === hub) hero.pitch = 0.105
+    if (level === 0) hero.pitch = 0.042
     state.people[seat] ??= belongings()
     if (m !== (map?.base ?? map) || !world) {
       world?.dispose()
-      world = buildWorld(round, m, online)
+      world = buildWorld(round, m, campus)
     }
     map = field(m, state)
     ui.reset()
@@ -608,6 +612,7 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
       hero,
       (x * Math.cos(h) + z * Math.sin(h)) * amount,
       (x * Math.sin(h) - z * Math.cos(h)) * amount,
+      world.canStand,
     )
     hero.speed = Math.min(v, distance(hero, old) / dt)
   }
@@ -649,14 +654,7 @@ export function shiftGame({ unlock, audio, openAudio, release, team }) {
     finish,
     reset,
     frame,
-    pose: () => [
-      round3(hero.x),
-      round3(hero.z),
-      round3(hero.yaw),
-      round3(hero.speed),
-      0,
-      floorHint(state.level),
-    ],
+    pose: () => campusPose(map, hero),
     command: () => pending,
     receive: talk.receive,
     get voice() {

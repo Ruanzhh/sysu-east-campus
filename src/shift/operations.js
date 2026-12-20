@@ -19,7 +19,7 @@ export const goods = ['bottles', 'cells', 'bells']
 export const names = ['凉茶', '电池', '铃铛']
 export const scanning = (s, p) => p?.scan > s.at
 export const covered = (map, a) =>
-  map.shelter?.has(at(map, a)) ||
+  (map.shelter && [...map.shelter].some((i) => distance(a, point(map, i)) < 2.8)) ||
   map.nodes.some((n) => ['beacon', 'bus'].includes(n.type) && distance(a, n) < 3.3)
 export const underwater = (map, a) => map.flooded?.has(at(map, a)) || false
 export const exitDoor = (m, p) => m.nodes[p.board] ?? m.exit
