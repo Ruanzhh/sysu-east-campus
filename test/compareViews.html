@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>东校漫游 · 校园日景对比</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      color-scheme: light;
+      --ink: #182f2c;
+      --muted: #526662;
+      --green: #145549;
+      --paper: #f5f6f2;
+    }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--paper);
+      font:
+        15px/1.5 'Microsoft YaHei UI',
+        'PingFang SC',
+        system-ui,
+        sans-serif;
+    }
+    main {
+      width: min(1450px, 94vw, max(730px, calc(160svh - 456px)));
+      margin: auto;
+      padding: 20px 0;
+    }
+    header,
+    section,
+    footer,
+    .modes,
+    header div,
+    a,
+    .paging {
+      display: flex;
+      align-items: center;
+    }
+    header,
+    section,
+    footer {
+      justify-content: space-between;
+    }
+    header div {
+      gap: 12px;
+      font-weight: 700;
+      font-size: 18px;
+      letter-spacing: 0.05em;
+    }
+    .symbol {
+      height: 26px;
+      width: 30px;
+      display: block;
+      color: var(--green);
+    }
+    small {
+      font-size: 13px;
+      font-weight: 400;
+      color: var(--muted);
+      letter-spacing: 0.04em;
+    }
+    header small {
+      border-left: 1px solid #bdcbc4;
+      padding-left: 13px;
+    }
+    a {
+      gap: 8px;
+      background: var(--green);
+      color: white;
+      text-decoration: none;
+      padding: 8px 17px;
+      border-radius: 6px;
+      font-size: 14px;
+    }
+    a:hover {
+      background: #0d3f36;
+    }
+    section {
+      margin: 16px 0 12px;
+    }
+    h1 {
+      font-size: clamp(20px, 2.3vw, 28px);
+      font-weight: 650;
+      letter-spacing: 0.03em;
+      line-height: 1.4;
+      margin: 0;
+    }
+    .modes {
+      background: #e6eae4;
+      border-radius: 7px;
+      padding: 3px;
+      gap: 2px;
+    }
+    button {
+      font: inherit;
+      cursor: pointer;
+      background: none;
+      border: 0;
+      color: var(--muted);
+      padding: 0;
+    }
+    button:focus-visible,
+    a:focus-visible,
+    figure:focus-within {
+      outline: 3px solid #308e7e;
+      outline-offset: 3px;
+    }
+    .modes button {
+      font-size: 14px;
+      line-height: 28px;
+      border-radius: 5px;
+      min-width: 63px;
+    }
+    .modes button[aria-pressed='true'] {
+      background: white;
+      color: var(--ink);
+      font-weight: 600;
+      box-shadow: 0 1px 4px #192e2415;
+    }
+    figure {
+      margin: 0;
+      position: relative;
+      overflow: hidden;
+      isolation: isolate;
+      aspect-ratio: 1.6;
+      border-radius: 9px;
+      background: #dfe3db;
+      --split: 50%;
+    }
+    figure img,
+    figure input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    figure img {
+      pointer-events: none;
+      user-select: none;
+    }
+    #prior {
+      clip-path: inset(0 calc(100% - var(--split)) 0 0);
+    }
+    figure input {
+      z-index: 3;
+      cursor: ew-resize;
+      opacity: 0;
+      margin: 0;
+      touch-action: pan-y;
+      appearance: none;
+    }
+    figure input::-webkit-slider-thumb {
+      appearance: none;
+      width: 1px;
+      height: 100%;
+    }
+    figure input::-moz-range-thumb {
+      border: none;
+      width: 1px;
+    }
+    #handle {
+      position: absolute;
+      inset: 0 auto 0 var(--split);
+      border-left: 2px solid white;
+      transform: translateX(-1px);
+      box-shadow: 0 0 4px #1229253d;
+    }
+    #handle svg {
+      position: absolute;
+      left: -1px;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: white;
+      color: var(--green);
+      box-shadow: 0 3px 12px #112f2833;
+      width: 38px;
+      height: 38px;
+    }
+    .badge {
+      position: absolute;
+      top: 15px;
+      padding: 4px 11px;
+      color: white;
+      border-radius: 5px;
+      background: #112723bd;
+      backdrop-filter: blur(7px);
+      font-size: 13px;
+    }
+    #old {
+      left: 15px;
+    }
+    #current {
+      right: 15px;
+      background: #12473cdd;
+    }
+    footer {
+      margin: 10px 0 15px;
+      gap: 10px;
+    }
+    .paging {
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .paging span {
+      font: 600 13px/1.5 system-ui;
+      letter-spacing: 0.06em;
+      font-variant-numeric: tabular-nums;
+    }
+    .paging button {
+      width: 28px;
+      height: 28px;
+      background: #e3e9e4;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      color: var(--green);
+    }
+    .paging button:hover {
+      background: #d1ded7;
+    }
+    nav {
+      display: grid;
+      grid-template-columns: repeat(9, minmax(0, 1fr));
+      gap: 10px;
+    }
+    nav button {
+      font-size: 13px;
+      line-height: 2.2;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    nav button[aria-current='true'] {
+      font-weight: 650;
+      color: var(--green);
+    }
+    nav img {
+      border-radius: 5px;
+      width: 100%;
+      aspect-ratio: 2.1;
+      object-fit: cover;
+      display: block;
+      opacity: 0.77;
+    }
+    nav button[aria-current='true'] img,
+    nav button:hover img {
+      opacity: 1;
+      outline: 2px solid var(--green);
+      outline-offset: 2px;
+    }
+    @media (max-width: 780px) {
+      main {
+        width: 94vw;
+        padding: 16px 0;
+      }
+      header div {
+        font-size: 16px;
+        gap: 8px;
+      }
+      header small {
+        font-size: 12px;
+        padding-left: 8px;
+      }
+      a {
+        font-size: 13px;
+        padding: 7px 12px;
+      }
+      section {
+        margin-top: 20px;
+      }
+      .modes button {
+        font-size: 13px;
+        min-width: 48px;
+      }
+      .badge {
+        top: 9px;
+        font-size: 12px;
+        padding: 2px 8px;
+      }
+      #old {
+        left: 9px;
+      }
+      #current {
+        right: 9px;
+      }
+      #handle svg {
+        width: 32px;
+        height: 32px;
+      }
+      footer {
+        margin: 12px 0 18px;
+      }
+      footer small {
+        font-size: 12px;
+        max-width: 62%;
+      }
+      .paging {
+        gap: 7px;
+      }
+      nav {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px 12px;
+      }
+      nav img {
+        aspect-ratio: 1.9;
+      }
+    }
+    @media (max-width: 360px) {
+      header small {
+        display: none;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <div>
+        <svg class="symbol" viewBox="0 0 34 30" fill="none" aria-hidden="true">
+          <path
+            stroke="currentColor"
+            stroke-width="3"
+            d="M2 28V3h30v25M7 26V9l9 2v15M27 26V9l-9 2v15M1 27h32"
+          />
+        </svg>
+        东校漫游<small>校园日景对比</small>
+      </div>
+      <a id="play" href="./东校漫游.html" target="_blank" rel="noopener"
+        >进入漫游
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+        >
+          <path d="M3 13 13 3M4 3h9v9" />
+        </svg>
+      </a>
+    </header>
+    <section>
+      <h1 aria-live="polite"></h1>
+      <div class="modes" role="group" aria-label="画面模式">
+        <button data-cut="100">原版</button><button data-cut="50">对比</button
+        ><button data-cut="0">新版</button>
+      </div>
+    </section>
+    <figure>
+      <img id="day" alt="" /><img id="prior" alt="" /> <span class="badge" id="old">原版</span
+      ><span class="badge" id="current">新版</span>
+      <div id="handle">
+        <svg
+          viewBox="0 0 38 38"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="m15 14-5 5 5 5m8-10 5 5-5 5" />
+        </svg>
+      </div>
+      <input type="range" min="0" max="100" step="0.1" value="50" aria-label="原版画面占比" />
+    </figure>
+    <footer>
+      <small>拖动分界线查看同一机位的变化。画面取自游戏，已隐藏人物和界面。</small>
+      <div class="paging">
+        <button aria-label="上一处">
+          <svg
+            viewBox="0 0 16 16"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+          >
+            <path d="M10 3 5 8l5 5" />
+          </svg>
+        </button>
+        <span></span>
+        <button aria-label="下一处">
+          <svg
+            viewBox="0 0 16 16"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+          >
+            <path d="m6 3 5 5-5 5" />
+          </svg>
+        </button>
+      </div>
+    </footer>
+    <nav aria-label="切换机位"></nav>
+  </main>
+  <script>
+    const pairs = /*__PAIRS__*/ []
+    const q = (selector) => document.querySelector(selector)
+    const range = q('input'),
+      bar = q('nav')
+    let index = 0
+    function cut(value) {
+      range.value = value
+      range.setAttribute('aria-valuetext', '原版 ' + Math.round(value) + '%')
+      q('figure').style.setProperty('--split', value + '%')
+      q('#old').hidden = value < 14
+      q('#current').hidden = value > 86
+      q('#handle').hidden = value === 0 || value === 100
+      const mode = value === 0 || value === 100 ? value : 50
+      for (const button of document.querySelectorAll('[data-cut]'))
+        button.setAttribute('aria-pressed', Number(button.dataset.cut) === mode)
+    }
+    function select(i) {
+      index = (i + pairs.length) % pairs.length
+      const { name, link, images, caption } = pairs[index]
+      q('footer small').textContent = caption
+      q('h1').textContent = name
+      q('#day').src = images[1]
+      q('#prior').src = images[0]
+      q('#day').alt = name + '新版'
+      q('#prior').alt = name + '原版'
+      history.replaceState(null, '', '#' + (index + 1))
+      q('#play').href = './东校漫游.html#view=' + encodeURIComponent(link)
+      const pad = (n) => String(n).padStart(2, '0')
+      q('.paging span').textContent = pad(index + 1) + ' / ' + pad(pairs.length)
+      for (const [j, button] of Array.from(bar.children).entries())
+        button.setAttribute('aria-current', j === index)
+    }
+    pairs.forEach(({ name, images }, i) => {
+      const button = document.createElement('button'),
+        image = new Image()
+      image.alt = ''
+      image.src = images[1]
+      button.append(image, name)
+      button.onclick = () => select(i)
+      bar.append(button)
+    })
+    range.oninput = () => cut(range.valueAsNumber)
+    for (const button of document.querySelectorAll('[data-cut]'))
+      button.onclick = () => cut(Number(button.dataset.cut))
+    q('.paging button:first-child').onclick = () => select(index - 1)
+    q('.paging button:last-child').onclick = () => select(index + 1)
+    document.onkeydown = (e) => {
+      if (e.target === range || e.altKey || e.ctrlKey || e.metaKey) return
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault()
+        select(index + (e.key === 'ArrowLeft' ? -1 : 1))
+      }
+    }
+    cut(50)
+    select(Math.min(pairs.length, Math.max(1, parseInt(location.hash.slice(1), 10) || 1)) - 1)
+  </script>
+</html>

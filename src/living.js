@@ -1,3 +1,4 @@
+import { outdoorGround } from './outdoorMaterials.js'
 import {
   T,
   pi,
@@ -58,7 +59,7 @@ export function hillMesh(map, width, height) {
   }
   p.needsUpdate = uv.needsUpdate = true
   geo.computeVertexNormals()
-  mesh(geo, new T.MeshLambertMaterial({ map, alphaTest: 0.45 }), hx, 0, hz, 1, 1, 1, 0, -pi / 2)
+  mesh(geo, outdoorGround({ map, alphaTest: 0.45 }), hx, 0, hz, 1, 1, 1, 0, -pi / 2)
 }
 
 export function livingPlace(u, w) {

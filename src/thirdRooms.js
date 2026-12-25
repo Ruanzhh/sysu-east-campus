@@ -1,5 +1,7 @@
 // Third and fourth dining rooms share a kitchen wall. The island end and
 // the stairs are left open, so the rooms can be toured in a continuous loop.
+import { meal } from './diningPeople.js'
+import { softPanel, indoorPlant } from './furnishings.js'
 import { T, pi, sin, cos, box, cyl, oval, rod, sign, white, steel, block, placement } from './engine.js'
 import { third, frame, storey, roomBlock } from './diningPlan.js'
 import { seated, table, counters, contact, bakeContacts } from './diningRooms.js'
@@ -44,15 +46,7 @@ function queue(x, z) {
   roomBlock(x, z - 0.86, 0.213, 1.86, 1.04)
 }
 function plant(x, z) {
-  cyl(paper, x, 0.299, z, 0.337, 0.59)
-  cyl(0x594637, x, 0.617, z, 0.319, 0.058)
-  for (let j = 0; j < 6; j++) {
-    const t = (j * pi) / 3,
-      dx = 0.183 * cos(t),
-      dz = 0.183 * sin(t)
-    rod(0x588442, [x, 0.62, z], [x + dx, 0.985, z + dz], 0.021)
-    oval(j % 2 ? 0x71a548 : 0x52873e, x + dx, 0.94 + (j % 3) * 0.093, z + dz, 0.174, 0.304, 0.157)
-  }
+  indoorPlant(x, z, 1.09)
   contact(x, z, 0.61, 0.6)
   roomBlock(x, z, 0.56, 0.56)
 }
@@ -66,17 +60,14 @@ function banquette(x, z, i) {
     const d = z + j * 1.02
     box(0x918779, x, 0.115, d, 1.96, 0.23, 0.55)
     box(0xe6dcca, x, 0.264, d, 2.09, 0.32, 0.624)
-    box(tan, x, 0.48, d, 2.09, 0.148, 0.676)
+    softPanel(tan, x, 0.48, d, 2.09, 0.148, 0.676)
     box(paper, x, 0.76, d + j * 0.306, 2.13, 1.34, 0.139)
     box(0xd0c4b1, x, 1.433, d + j * 0.306, 2.16, 0.052, 0.165)
-    for (const h of [0.713, 1.009]) box(tan, x, h, d + j * 0.185, 2.095, 0.281, 0.156)
+    for (const h of [0.713, 1.009]) softPanel(tan, x, h, d + j * 0.185, 2.095, 0.281, 0.156)
     if ((i + j) % 4 === 0) {
       const q = x - j * 0.42
       seated(q, d - j * 0.174, j, [0x8cb097, 0xc0896b, 0x6692b3, 0xc9a764][(i >> 1) % 4])
-      box(0x648784, q, 0.842, z + j * 0.235, 0.692, 0.034, 0.437)
-      cyl(white, q, 0.898, z + j * 0.235, 0.18, 0.081)
-      cyl(i % 3 ? 0xad743f : 0x70a847, q, 0.946, z + j * 0.235, 0.145, 0.028)
-      cyl(0xf2c47b, q + j * 0.393, 0.963, z + j * 0.247, 0.075, 0.28)
+      meal(q, 0.817, z + 0.26 * j, j)
     }
   }
 }
@@ -278,8 +269,8 @@ function auditorium() {
         contact(q, z, 3.2, 0.76)
         for (let i = -2; i <= 2; i++) {
           const x = q + 0.959 * i
-          box(blue, x, 0.471, z, 0.651, 0.094, 0.56)
-          box(blue, x, 0.856, z - 0.258, 0.672, 0.402, 0.122)
+          softPanel(blue, x, 0.471, z, 0.651, 0.094, 0.56)
+          softPanel(blue, x, 0.856, z - 0.258, 0.672, 0.402, 0.122)
           box(0x8d97a7, x, 1.005, z - 0.327, 0.192, 0.048, 0.032)
           for (const k of [-1, 1]) {
             const a = x + k * 0.268

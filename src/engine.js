@@ -1,6 +1,10 @@
 import { S, U, W, mu, mw, pt, grade, rise } from './campusGround.js'
 export { terrace } from './campusGround.js'
 import * as T from 'three'
+import { lightSource, glassPane, skylight, slabBox, bookRun } from './roomLight.js'
+import { bouncedLight, roomSurface } from './interiorMaterials.js'
+import { crown, farCrown, leaves, frond, palmLeaves, trunk, palmStem } from './canopy.js'
+import { campusSky, bakeShade, campusWalls, barkMaterial } from './outdoorMaterials.js'
 const $ = (id) => document.getElementById(id),
   pi = Math.PI,
   tau = 2 * pi,
@@ -39,10 +43,10 @@ if (gl) {
   resize()
   addEventListener('resize', resize)
 }
-scene.background = new T.Color(0xffefc9)
-scene.fog = new T.FogExp2(0xfff2d9, 0.0057)
-scene.add(new T.HemisphereLight(0xfff9ff, 0xffdfc0, 1.64))
-const sun = new T.DirectionalLight(0xffebc6, 2.08)
+scene.background = new T.Color(0xe0e9ef)
+scene.fog = new T.FogExp2(0xd6e2ea, 0.0033)
+scene.add(new T.HemisphereLight(0xdceaff, 0xe2cbb5, 1.04))
+const sun = new T.DirectionalLight(0xffefd9, 3.48)
 scene.add(sun, sun.target)
 if (gl) {
   gl.shadowMap.enabled = true
@@ -50,30 +54,36 @@ if (gl) {
 }
 sun.castShadow = true
 sun.shadow.mapSize.set(2048, 2048)
-Object.assign(sun.shadow.camera, { left: -44, right: 44, bottom: -44, top: 44, near: 1, far: 185 })
+const span = 70
+Object.assign(sun.shadow.camera, {
+  left: -span,
+  right: span,
+  bottom: -span,
+  top: span,
+  near: 1,
+  far: 220,
+})
 sun.shadow.camera.updateProjectionMatrix()
-sun.shadow.bias = -0.00022
-sun.shadow.normalBias = 0.032
-const sky = new T.Mesh(
-  new T.SphereGeometry(380, 40, 20),
-  new T.ShaderMaterial({
-    side: T.BackSide,
-    depthWrite: false,
-    vertexShader:
-      'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `varying vec3 d;
-void main(){vec3 v=normalize(d);
-float y=max(v.y,0.);
-vec3 rgb=mix(vec3(1.,.92,.73),vec3(.145,.61,.92),smoothstep(-.08,.39,y));
-rgb=mix(rgb,vec3(.036,.29,.75),smoothstep(.24,1.,y));
-float s=max(dot(v,normalize(vec3(-.57,.35,.84))),0.);
-gl_FragColor=vec4(rgb+vec3(1.,.7,.37)*(.5*pow(s,16.)+.55*pow(s,240.)+1.1*smoothstep(.998,.999,s)),1.);
-#include <colorspace_fragment>
-}`,
-  }),
-)
-// The custom sky shader does not write logarithmic depth. Draw it as background.
-sky.material.depthTest = false
+sun.shadow.bias = -0.00013
+sun.shadow.normalBias = 0.047
+// Include the approaching facades as well as the rider. Snap in light space
+// so the shadow does not crawl along the wall when the camera turns.
+const daylight = V(-72, 70, -38)
+const lightX = V(0, 1, 0).cross(daylight).normalize()
+const lightY = daylight.clone().cross(lightX).normalize()
+const lightAxes = [lightX, lightY]
+const forward = V()
+function placeSun(x, z) {
+  cam.getWorldDirection(forward)
+  const focus = sun.target.position.set(x + 33 * forward.x, 5, z + 33 * forward.z)
+  const texel = (2 * span) / sun.shadow.mapSize.x
+  for (const axis of lightAxes) {
+    const d = focus.dot(axis)
+    focus.addScaledVector(axis, Math.round(d / texel) * texel - d)
+  }
+  sun.position.copy(focus).add(daylight)
+}
+const sky = new T.Mesh(new T.SphereGeometry(380, 40, 20), campusSky())
 sky.renderOrder = -1000
 scene.add(sky)
 const cube = new T.BoxGeometry(),
@@ -170,6 +180,18 @@ function mesh(geo, c, x, y, z, w, h, d, ry = 0, rx = 0, rz = 0, p = null) {
       : placement.interior
         ? level
         : null
+    const source =
+      geo.name === 'seating' && h === 1
+        ? 'chair'
+        : geo === panelLight || c.r > 2
+          ? 'lamp'
+          : geo === glassPane
+            ? 'glass'
+            : geo === skylight
+              ? 'sky'
+              : null
+    if (source || (room !== null && geo === cube))
+      lightSource(x, y, z, w, h, d, ry, level, placement.interior, source)
     batch
       .get(geo)
       .push([
@@ -196,6 +218,9 @@ function mesh(geo, c, x, y, z, w, h, d, ry = 0, rx = 0, rz = 0, p = null) {
 // boxes, stairs and all collision shapes are identical at every distance.
 const distantCrown = new T.SphereGeometry(1, 6, 4)
 const distant = new Map([
+  [crown, farCrown],
+  [trunk, new T.CylinderGeometry(0.63, 1, 1, 6, 1, true)],
+  [palmStem, new T.CylinderGeometry(0.86, 1, 1, 6, 1, true)],
   [orb, distantCrown],
   [round, distantCrown],
   [cone, new T.CylinderGeometry(0.54, 1, 1, 5, 1, true)],
@@ -235,6 +260,13 @@ function updateTiles(x, z, aerial = false, range = 190, race = false, viewY = ca
     } else mesh.visible = room === null ? d < range : d < 47 && viewY > room - 0.5 && viewY < room + 4.95
     if(chapter&&hiddenFurniture(chapter)&&(chapter!==1||mesh.position.y>14))mesh.visible=false
     if (!mesh.visible) continue
+    if (near.userData.coarse) {
+      // Coarse furniture survives on the far side of a hall. No new draws.
+      const span = near.name === 'diner' ? 6 : 14
+      if (d > span + 2) mesh.geometry = near.userData.coarse
+      else if (d < span - 2) mesh.geometry = near
+      continue
+    }
     // Looking down from the race deck, tiny hardware is subpixel even in the nearest tile.
     if ((aerial && !race) || d > (race ? 46 : 69)) {
       mesh.count = coarse
@@ -245,11 +277,32 @@ function updateTiles(x, z, aerial = false, range = 190, race = false, viewY = ca
     }
   }
 }
+const wallMaterial = bouncedLight(campusWalls())
+const interior = roomSurface('interior'),
+  slab = roomSurface('slab'),
+  furnished = roomSurface('furnished')
+const bark = barkMaterial()
+const diners = roomSurface('diner')
+const furniture = roomSurface('furniture')
+const planting = roomSurface('planting')
+planting.side = T.DoubleSide
+const surfaces = new Map([
+  [crown, leaves],
+  [frond, palmLeaves],
+  [panelLight, luminous],
+  [bookRun, roomSurface('books')],
+  [slabBox, slab],
+  [skylight, roomSurface('skylight')],
+  [glassPane, roomSurface('window')],
+  [trunk, bark],
+  [palmStem, bark],
+])
 function bake() {
+  bakeShade(trees, blocks)
   for (const [geo, all] of batch) {
     const tiles = new Map()
     for (let v of all) {
-      const size = Array.isArray(v[4]) ? 24 : 56
+      const size = geo.name === 'diner' ? 14 : geo.userData.coarse ? 28 : Array.isArray(v[4]) ? 24 : 56
       let a = v[0].elements,
         k =
           Math.floor(a[12] / size + 0.5) +
@@ -265,7 +318,22 @@ function bake() {
       for (const shadow of [true, false]) {
         const list = items.filter((i) => i[2] === shadow).sort((a, b) => a[3] - b[3])
         if (!list.length) continue
-        const m = new T.InstancedMesh(geo, geo === panelLight ? luminous : geo.attributes.color ? painted : base, list.length)
+        const outside = list[0][4] === null
+        const finish =
+          geo.name === 'diner'
+            ? diners
+            : geo.name === 'seating'
+              ? furniture
+              : geo.name === 'planting'
+                ? planting
+                : geo === cube
+                  ? outside
+                    ? wallMaterial
+                    : interior
+                  : geo.name === 'slab'
+                    ? slab
+                    : (surfaces.get(geo) ?? (outside ? base : furnished))
+        const m = new T.InstancedMesh(geo, finish, list.length)
         list.forEach(([a, b], i) => {
           m.setMatrixAt(i, a)
           m.setColorAt(i, b)
@@ -470,6 +538,7 @@ export {
   cam,
   gl,
   sun,
+  placeSun,
   sky,
   cube,
   panelLight,

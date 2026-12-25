@@ -17,6 +17,8 @@ import {
   combine,
   scene,
 } from './engine.js'
+import { canteenFigure, meal, foodWell } from './diningPeople.js'
+import { chair as placeChair } from './furnishings.js'
 import { west, east, frame, storey, roomBlock, cx, cz, bend, slab, outline } from './diningPlan.js'
 const wood = 0xb67546,
   aluminium = 0xc4cbc5,
@@ -24,37 +26,12 @@ const wood = 0xb67546,
 const glow = new T.Color(2.5, 2.93, 3.14),
   warm = new T.Color(2.79, 1.75, 0.64)
 const seats = [0x6e7485, 0x74a03f, 0x248374]
-import { campusHead, campusLook, flattenDetails } from './campusCast.js'
-// Static diners share batched portraits, so they still disappear with the dining room.
-const portraits = new Map()
-let diner = 0
-function diningHead(n,x,y,z,yaw){
-  if(!portraits.has(n)){
-    const p=new T.Group()
-    flattenDetails(p,h=>campusHead(h,n))
-    combine(p)
-    portraits.set(n,p.children[0].geometry)
-  }
-  mesh(portraits.get(n),0xffffff,x,y,z,campusLook(n).width,1,1,yaw)
-}
 const tones = [0x82b699, 0xe49063, 0x739db7, 0xe8c96f, 0xcb807b]
 export function seated(x, z, j, shirt) {
   placement.diningPerson = true
-  const n=diner++ % 8
-  const {skin}=campusLook(n)
-  oval(shirt, x, 0.732, z, 0.236, 0.301, 0.163)
-  cyl(skin, x, 1.008, z, 0.08, 0.156)
-  diningHead(n,x,1.022,z-j*.038,j>0?pi:0)
-  for (const d of [-1, 1]) {
-    rod(shirt, [x + d * 0.178, 0.906, z], [x + d * 0.328, 0.78, z - j * 0.17], 0.085)
-    rod(skin, [x + d * 0.328, 0.78, z - j * 0.17], [x + d * 0.21, 0.91, z - j * 0.46], 0.065)
-    rod(0x334755, [x + d * 0.115, 0.568, z], [x + d * 0.116, 0.512, z - j * 0.37], 0.098)
-    cyl(0x334755, x + d * 0.116, 0.306, z - j * 0.37, 0.092, 0.427)
-    oval(white, x + d * 0.116, 0.093, z - j * 0.425, 0.11, 0.082, 0.171)
-  }
+  canteenFigure(x, z, j > 0 ? 1 : 0, shirt)
   placement.diningPerson = false
 }
-
 // Soft contact shadows are shared by all the chairs at one table. Indoor
 // furniture is lit diffusely and does not need to enter the campus shadow map.
 const shadows = []
@@ -96,30 +73,14 @@ export function table(x, z, level, order, layout) {
     for (const f of bar ? [-1, 0, 1] : [-1, 1]) {
       const q = x + w * f * (bar ? 0.32 : 0.235),
         d = z + s * 0.87
-      box(chair, q, 0.474, d, 0.492, 0.093, 0.46)
-      for (const a of [-1, 1]) box(frameColor, q + a * 0.202, 0.45, d + s * 0.18, 0.056, 0.9, 0.065)
-      for (const a of [-1, 1]) box(frameColor, q + a * 0.202, 0.218, d - s * 0.165, 0.052, 0.43, 0.057)
-      if (wall) oval(chair, q, 0.8, d + s * 0.21, 0.288, 0.286, 0.069)
-      else
-        box(
-          level === 0 ? chair : frameColor,
-          q,
-          0.863,
-          d + s * 0.21,
-          0.496,
-          level === 0 ? 0.29 : 0.13,
-          0.077,
-        )
+      placeChair(q, 0.013, d, s < 0 ? pi : 0, chair, frameColor, wall, 1.02, 1.01)
     }
   }
   if (order % 8 === 1) {
     for (const side of [-1, 1]) {
       const q = x - 0.49 * side
       seated(q, z + side * 0.87, side, tones[(order + side + level * 2) % tones.length])
-      box(0x8b948b, q, 0.854, z + 0.21 * side, 0.67, 0.032, 0.46)
-      cyl(white, q, 0.91, z + 0.21 * side, 0.148, 0.103)
-      cyl(side > 0 ? 0xd99b45 : 0x78a151, q, 0.964, z + 0.21 * side, 0.121, 0.023)
-      cyl(0x5e999d, q + 0.32, 0.965, z + 0.23 * side, 0.071, 0.228)
+      meal(q, 0.842, z + 0.226 * side, side)
     }
   }
   placement.interior = false
@@ -169,14 +130,9 @@ export function counters(tr, count, level, start = 0, stalls = null) {
     // The food warmers leave a narrow serving opening under the sign.
     if (j % 2 === 0) {
       placement.diningPerson = true
-      const q = x - 0.47
-      oval(white, q, 1.37, 0.56, 0.324, 0.364, 0.175)
-      diningHead(10,q,1.594,.583,0)
-      cyl(white, q, 1.913, 0.583, 0.214, 0.177)
-      for (const s of [-1, 1]) {
-        rod(white, [q + s * 0.21, 1.46, 0.59], [q + s * 0.35, 1.314, 0.88], 0.082)
-      }
+      canteenFigure(x - 0.47, 0.56, 2)
       placement.diningPerson = false
+      box(0x475657, x - 0.45, 1.24, 0.91, 1.21, 0.05, 0.185)
     }
     for (let k = 0; k < 6; k++) cyl(white, x + 1.51, 1.217 + k * 0.057, 1.434, 0.207, 0.045)
     placement.interior = !!stalls
@@ -222,8 +178,7 @@ export function counters(tr, count, level, start = 0, stalls = null) {
     }
     for (let n = -3; n <= 3; n++) {
       const q = x + 0.664 * n
-      box(0x858f89, q, 1.201, 1.22, 0.613, 0.071, 0.656)
-      box([0x89a541, 0xeead59, 0xcf7144, 0xe4dc8e][(3 + j + n) % 4], q, 1.265, 1.22, 0.523, 0.084, 0.512)
+      foodWell(q, 1.22, 3 + j + n)
     }
   }
   placement.interior = false

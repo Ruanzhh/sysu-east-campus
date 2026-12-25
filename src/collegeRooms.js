@@ -1,3 +1,4 @@
+import { chair, tumbler, softPanel } from './furnishings.js'
 import { box, clamp, grade, max, min, pi, placement, sign, cube, mesh, white } from './engine.js'
 import { barrier, buildingPlan, buildFloors, zone, viewpoint, partition } from './indoorPlan.js'
 import { businessSchool } from './campusSites.js'
@@ -8,6 +9,7 @@ import {
   shelf,
   planter,
   lamp,
+  windowLight,
   liftDoors,
   floorPlate,
   wallWithDoors,
@@ -142,9 +144,7 @@ function archive(f, x, z, w, d) {
     }
     for (let k = -4; k <= 4; k++) {
       const Z = z + k * 0.88
-      box(iron, x + side * 1.58, 0.29, Z, 0.42, 0.54, 0.47)
-      box(0xd8ce79, x + side * 1.58, 0.52, Z, 0.67, 0.11, 0.61)
-      box(ivory, x + side * 1.84, 0.94, Z, 0.11, 0.72, 0.62)
+      chair(x + side * 1.58, 0, Z, (side * pi) / 2, 0xaf9357, iron, true, 1.17, 1.13)
       box(ivory, x + side * 0.86, 0.84, Z, 0.44, 0.032, 0.33)
       box(0x43724c, x + side * 0.75, 0.862, Z, 0.027, 0.016, 0.29)
     }
@@ -189,7 +189,7 @@ function managementMeeting(p, f, x, z, w, d) {
   box(0xf6f4ec, x, 2.11, rear + 0.1, w - 0.21, 2.86, 0.16)
   for (const s of [-1, 1]) {
     const side = x + s * (w / 2 - 0.22)
-    box(0xc7ddd9, x + s * 4.83, 2.23, rear - 0.02, 4.34, 1.73, 0.12)
+    windowLight(0xc7ddd9, x + s * 4.83, 2.23, rear - 0.02, 4.34, 1.73, 0.12)
     for (let i = 0; i < 5; i++)
       box(0x196c68, x + s * (2.69 + i * 1.07), 2.23, rear - 0.12, 0.097, 1.78, 0.094)
     box(0xe2d1c3, side, 1.79, z, 0.15, 3.56, d - 0.07)
@@ -218,11 +218,20 @@ function managementMeeting(p, f, x, z, w, d) {
       for (let i = 0; i < count; i++) {
         const a = (i - (count - 1) / 2) * (across ? 0.97 : 0.81)
         place(iron, a - 0.33, 0.37, 0.19, 0.039, 0.74, 0.056)
-        place(0x747787, a, 0.47, 0.72, 0.54, 0.091, 0.51)
-        place(0xf8f8ef, a, 0.784, 0.97, 0.553, 0.54, 0.08)
-        for (const k of [-1, 1]) place(0xbcbdb7, a + k * 0.21, 0.22, 0.74, 0.045, 0.44, 0.082)
+        chair(
+          across ? x + a : x + s * 4.03,
+          0,
+          across ? z + s * 5.2 : z + a,
+          across ? (s > 0 ? 0 : pi) : (s * pi) / 2,
+          0xbcbab0,
+          0x717477,
+          true,
+          1.128,
+          1.072,
+        )
         if (i % 3 === 1) place(0x587674, a, 0.818, 0.036, 0.27, 0.035, 0.2)
-        if (i % 2) place(0xfdf6ec, a + 0.25, 0.884, -0.04, 0.098, 0.172, 0.098)
+        if (i % 2)
+          tumbler(across ? x + a + 0.25 : x + s * 3.27, 0.798, across ? z + s * 4.44 : z + a + 0.25)
       }
     }
   }
@@ -313,9 +322,7 @@ function lectureRoom(p, f, x, w, name) {
       }
       for (let k = 0; k < seats; k++) {
         const a = X + (k - (seats - 1) / 2) * 0.56
-        box(iron, a, y + 0.23, z + 0.59, 0.17, 0.46, 0.17)
-        box(smallHall ? 0x3f6996 : 0xd3dadd, a, y + 0.48, z + 0.59, 0.51, 0.11, 0.45)
-        box(smallHall ? 0x3f6996 : 0xf4f5ef, a, y + 0.75, z + 0.84, 0.51, 0.61, 0.075)
+        chair(a, y, z + 0.59, 0, smallHall ? 0x426382 : 0xb6bcb8, 0x555c5e, true, 1.04, 1)
       }
     }
   }
@@ -415,16 +422,17 @@ function businessHall(p, f, x, w, gaps) {
       barrier(f, x + C, Z, n * 0.72, 0.74, 1.12)
       for (let k = 0; k < n; k++) {
         const X = x + C + (k - (n - 1) / 2) * 0.72
-        box(0x573e33, X, 0.24, Z, 0.52, 0.48, 0.46)
-        box(0x33759a, X, 0.47, Z, 0.65, 0.14, 0.62)
-        box(0x437fa2, X, 0.79, Z + 0.27, 0.66, 0.73, 0.18)
-        box(0x823f30, X, 0.74, Z + 0.376, 0.61, 0.67, 0.069)
-        box(0xdab27d, X, 0.998, Z + 0.414, 0.16, 0.058, 0.01)
+        box(0x423833, X, 0.216, Z, 0.196, 0.438, 0.26)
+        softPanel(0x285777, X, 0.47, Z, 0.622, 0.133, 0.546)
+        softPanel(0x2a5e7b, X, 0.812, Z + 0.254, 0.629, 0.705, 0.157)
+        softPanel(0x683e2f, X, 0.777, Z + 0.339, 0.563, 0.602, 0.054)
+        box(0x997052, X + 0.333, 0.668, Z, 0.061, 0.068, 0.475)
+        box(0x514034, X + 0.333, 0.492, Z + 0.108, 0.049, 0.329, 0.065)
+        box(0xdab27d, X, 0.998, Z + 0.37, 0.16, 0.058, 0.01)
       }
     }
     if (i % 3 === 0)
-      for (const j of [-2, -1, 0, 1, 2])
-        box(0xfff2cf, x + j * 5.04, ceiling - 0.043, Z, 1.06, 0.08, 0.53)
+      for (const j of [-2, -1, 0, 1, 2]) lamp({ height: ceiling + 0.217 }, x + j * 5.04, Z, 1.06, 0.53)
   }
   viewpoint(p, '管院 106 讲学厅', x - 6.72, -8.44, 157, 1, 0.008)
 }
@@ -462,7 +470,7 @@ function sideRooms(p, f, j, side, accent) {
     f.roomDoors.push([door, side, name])
     sign(name, door, 2.66, side * 2.21, 2.23, 0.41, side === 1 ? pi : 0)
     box(accent, x, 1.64, side * (p.d - 0.6), w - 0.21, 1.56, 0.106)
-    box(0xa5c8ce, x, 1.76, side * (p.d - 0.52), w - 0.55, 1.13, 0.31)
+    windowLight(0xa5c8ce, x, 1.76, side * (p.d - 0.52), w - 0.55, 1.13, 0.31)
     for (let n = -1; n <= 1; n++)
       box(white, x + w * 0.27 * n, 1.76, side * (p.d - 0.37), 0.095, 1.42, 0.11)
     if (tiered) lectureRoom(p, f, x, w, name)

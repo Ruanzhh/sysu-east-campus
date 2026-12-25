@@ -57,7 +57,7 @@ function carPose({ car: c, egret, celebrate }, elapsed) {
   const peek = road.bends && !c.air ? turn(deck(road, d + min(11, c.speed * 0.32)).yaw - p.yaw) : 0
   return { p, x, y, z, yaw, pitch, bank, slope, peek, joints, lift: joints ? liftOf(joints) : 0 }
 }
-export function skyView(clouds, npcs, tags, menu, atlas, results) {
+export function skyView(npcs, tags, menu, atlas, results) {
   const root = new T.Group()
   const cars = []
   const effects = itemView(root)
@@ -95,7 +95,7 @@ export function skyView(clouds, npcs, tags, menu, atlas, results) {
     tyre ??= tyreEffects()
     root.visible = true
     originalFov = cam.fov
-    original = { sky: sky.material, fog: scene.fog, clouds: clouds.visible, sun: sun.color.clone() }
+    original = { sky: sky.material, fog: scene.fog, sun: sun.color.clone() }
     reset()
   }
   function route(track) {
@@ -129,12 +129,10 @@ export function skyView(clouds, npcs, tags, menu, atlas, results) {
         }`
       }
       sky.material = dusk
-      clouds.visible = false
       sun.color.setHex(0xffbc95)
       scene.fog = new T.FogExp2(0xffcfab, 0.0034)
     } else {
       sky.material = original.sky
-      clouds.visible = original.clouds
       sun.color.copy(original.sun)
       scene.fog = new T.FogExp2(0xe6f3f6, 0.0033)
     }
@@ -160,7 +158,6 @@ export function skyView(clouds, npcs, tags, menu, atlas, results) {
     reopen = null
     scene.fog = original.fog
     sky.material = original.sky
-    clouds.visible = original.clouds
     sun.color.copy(original.sun)
     if (cam.view?.enabled) cam.clearViewOffset()
     cam.fov = originalFov
@@ -352,7 +349,6 @@ export function skyView(clouds, npcs, tags, menu, atlas, results) {
       tag.style.top = 100 * v + '%'
     }
     sky.position.copy(cam.position)
-    clouds.position.copy(cam.position)
     if (c.track === 'river') sun.position.set(x - 31, y + 45, z + 69)
     else sun.position.set(x - 46, y + 65, z - 34)
     sun.target.position.set(x, y, z)

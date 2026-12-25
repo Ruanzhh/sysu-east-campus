@@ -599,6 +599,7 @@ export function createEncounters(
       n.p.visible = (n.x - me.x) ** 2 + (n.z - me.z) ** 2 < 67 * 67
       if (!n.p.visible) continue
       n.y = ground(n)
+      n.setDistance(distance(me, n))
       n.p.position.set(n.x, n.y, n.z)
       n.p.rotation.y = n.yaw
       animatePerson(n, n.phase, n.speed, n.action, clock + n.t)

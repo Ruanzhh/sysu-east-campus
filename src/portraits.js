@@ -4,12 +4,18 @@ const { sin, cos, PI: P, sqrt, abs, exp } = Math,
 const bead = new T.SphereGeometry(1, 10, 8)
 
 // Build in portrait coordinates, then fit to the head joint before skinning.
-export function portrait(parent, index, skin, ride) {
+export function portrait(parent, index, skin, ride, style) {
+  const crowd = style.crowd
+  const student = index < 7,
+    pony = index === 1 || index === 6
+  const capped = student && (index === 3 || index === 4) && !style.fighter
+  const crop = ride || capped || style.fighter
   const qian = index === 7,
     hai = index === 8,
     dong = index === 10,
     xin = index === 11
   const first = parent.children.length
+  const eyeLine = []
   function add(g, c) {
     return mesh(g, c, 0, 0, 0, 1, 1, 1, 0, 0, 0, parent)
   }
@@ -22,13 +28,25 @@ export function portrait(parent, index, skin, ride) {
   }
   function path(c, r, pts, n = 24) {
     return add(
-      new T.TubeGeometry(new T.CatmullRomCurve3(pts.map((a) => V(...a))), Math.ceil(n * 0.68), r, 5),
+      new T.TubeGeometry(
+        new T.CatmullRomCurve3(pts.map((a) => V(...a))),
+        Math.ceil(n * (crowd ? 0.26 : student ? 0.44 : 0.62)),
+        r,
+        5,
+      ),
       c,
     )
   }
   function surface(c, n, m, f, direction = 1) {
-    n = Math.max(5, Math.round(n * (index >= 9 ? 0.85 : 0.46)))
-    m = Math.max(4, Math.round(m * (index >= 9 ? 0.8 : 0.4)))
+    // Allocate vertices where the nose, eyelids and jaw turn. The back of the
+    // head and hair use a much coarser grid, including on named portraits.
+    if (n === 184) {
+      n = crowd ? 36 : student ? 74 : 80
+      m = crowd ? 26 : student ? 50 : 56
+    } else {
+      n = Math.max(5, Math.round(n * (crowd ? 0.18 : student ? 0.36 : 0.5)))
+      m = Math.max(4, Math.round(m * (crowd ? 0.18 : student ? 0.32 : 0.45)))
+    }
     const g = new T.PlaneGeometry(1, 1, n, m),
       a = g.attributes.position
     for (let j = 0; j <= m; j++)
@@ -89,6 +107,14 @@ export function portrait(parent, index, skin, ride) {
       if (i < 5) ring[2] += dong ? -0.022 : 0.032
     })
   }
+  if (student) {
+    const jaw = [0.94, 0.735, 1.024, 0.87, 1.02, 0.89, 0.8][index]
+    rings.forEach((ring, i) => {
+      if (i > 0 && i < 6) ring[1] *= 1 + (jaw - 1) * Math.min((6 - i) * 0.37, 1)
+      if (i === 2 || i === 3) ring[2] += pony ? 0.052 : 0.018
+      if (i === 5) ring[1] *= index === 2 ? 1.025 : 0.994
+    })
+  }
   function section(y) {
     let j = 1
     while (j < rings.length - 1 && rings[j][0] < y) j++
@@ -129,15 +155,19 @@ export function portrait(parent, index, skin, ride) {
         cheek()
       )
     return (
-      0.154 * b(0, -0.07, 0.132, 0.39) +
-      (qian ? 0.214 : 0.255) * b(0, -0.358, qian ? 0.201 : 0.181, 0.154) +
-      (qian ? 0.112 : 0.146) * b(qian ? 0.228 : 0.192, -0.386, 0.106, 0.102) -
+      (pony ? 0.143 : 0.171) * b(0, -0.07, 0.137, 0.39) +
+      (qian ? 0.214 : pony ? 0.169 : student ? 0.225 : 0.255) *
+        b(0, -0.358, qian ? 0.201 : 0.181, 0.154) +
+      (qian ? 0.112 : student ? 0.111 : 0.146) * b(qian ? 0.228 : 0.192, -0.386, 0.106, 0.102) -
       0.069 * b(0.152, -0.431, 0.07, 0.029) +
       cheek()
     )
     function cheek() {
       return (
-        -0.085 * b(0.406, 0.124, 0.267, 0.13) +
+        -0.09 * b(0.406, 0.124, 0.267, 0.13) -
+        0.029 * b(0.162, -0.085, 0.064, 0.264) +
+        0.018 * b(0.067, -0.54, 0.043, 0.098) -
+        0.021 * b(0.309, -0.455, 0.056, 0.124) +
         (hai ? 0.058 : 0.078) * b(0.43, 0.327, 0.266, 0.103) +
         (hai ? 0.032 : 0.052) * b(0.594, -0.247, 0.241, 0.218) +
         0.013 * b(0.41, -0.021, 0.177, 0.045) +
@@ -151,13 +181,36 @@ export function portrait(parent, index, skin, ride) {
     const [w, f, b] = section(y)
     return (f + b) / 2 + ((f - b) / 2) * Math.max(0, 1 - (x / w) ** 2) ** 0.375 + relief(x, y)
   }
-  surface(skin, 184, 180, (u, v) => {
-    const y = -1.28 + v * 2.82,
+  const face = surface(skin, 184, 180, (u, v) => {
+    const q = 2 * u - 1
+    const y = v < 0.68 ? -1.28 + v * 2.34 : 0.3112 + (v - 0.68) * 3.84,
       [w, f, b] = section(y),
-      a = (u - 0.5) * 2 * P,
+      a = q * P * (0.414 + 0.586 * q * q),
       x = w * sin(a)
     return [x, y, cos(a) >= 0 ? depth(x, y) : (f + b) / 2 - ((f - b) / 2) * abs(cos(a)) ** 0.75]
   })
+  // Subtle warmth across cheeks, eyelid depth and shadow below the jaw.
+  const pos = face.geometry.attributes.position,
+    rgb = []
+  for (let i = 0; i < pos.count; i++) {
+    const x = abs(pos.getX(i)),
+      y = pos.getY(i),
+      z = pos.getZ(i)
+    const spot = (cx, cy, w, h) => (z < 0.24 ? 0 : exp(-(((x - cx) / w) ** 2 + ((y - cy) / h) ** 2)))
+    const blush = 0.093 * spot(0.57, -0.303, 0.33, 0.239) + 0.085 * spot(0, -0.356, 0.185, 0.15)
+    const ao =
+      1 -
+      0.31 * spot(0.409, 0.111, 0.35, 0.23) -
+      0.093 * spot(0.167, -0.041, 0.105, 0.28) -
+      0.126 * spot(0.265, -0.387, 0.043, 0.12) -
+      0.078 * spot(0.334, -0.58, 0.067, 0.171) -
+      0.22 * spot(0.094, -0.467, 0.27, 0.089) -
+      0.18 * spot(0, -0.913, 0.31, 0.1) -
+      0.33 * spot(0, 0.949, 0.971, 0.393) -
+      0.19 * Math.max(0, -y - 0.7)
+    rgb.push(ao + blush * 0.19, ao - blush, ao - blush * 0.75)
+  }
+  face.geometry.setAttribute('color', new T.Float32BufferAttribute(rgb, 3))
   function trace(c, r, fn) {
     path(
       c,
@@ -201,16 +254,31 @@ export function portrait(parent, index, skin, ride) {
                 ? 0.099 - 0.035 * u
                 : qian
                   ? 0.079 + 0.024 * u
-                  : 0.063 + 0.048 * u) +
+                  : (pony ? 0.069 : 0.063) + (index === 2 ? 0.018 : 0.048) * u) +
           sin(P * u) ** 0.79 *
             ((hai ? -0.05 : -0.059) +
-              (dong ? 0.135 : xin ? 0.104 : hai ? 0.116 : qian ? 0.119 : 0.165) * v)
+              (dong
+                ? 0.135
+                : xin
+                  ? 0.104
+                  : hai
+                    ? 0.116
+                    : qian
+                      ? 0.119
+                      : student && !pony
+                        ? 0.137
+                        : 0.165) *
+                v)
       return [x, y, depth(x, y) + 0.006 + sin(P * u) * (0.031 + 0.012 * sin(P * v))]
     }
-    surface(0xffead1, 36, 10, eye, s)
+    // Close the eyelids in the local frame of each eye. Keeping the two
+    // pivots separate is important for the tilted, glasses-wearing heads.
+    const eyelid = parent.children.length
+    eyeLine.push(V(...eye(0.49, 0.171)))
+    surface(0xdbc5b6, 36, 10, eye, s)
     for (const [col, r, z] of [
-      [0x39231d, 0.087, 0.005],
-      [0x160f12, 0.05, 0.011],
+      [0x41322d, 0.07, 0.005],
+      [0x211c1b, 0.039, 0.011],
     ]) {
       surface(
         col,
@@ -231,17 +299,20 @@ export function portrait(parent, index, skin, ride) {
     }
     const glint = eye(0.49 - 0.053 * s, 0.68)
     oval(0xfff2d8, glint[0], glint[1], glint[2] + 0.014, 0.014, 0.013, 0.009)
-    trace(0x39201b, 0.012, (u) => eye(u, 1))
-    trace(0xb87456, 0.005, (u) => eye(u, 0))
+    trace(0x402923, 0.009, (u) => eye(u, 1))
+    for (let i = eyelid; i < parent.children.length; i++)
+      parent.children[i].userData.eye = eyeLine.length - 1
+    // The lower lid stays put, leaving a thin crease while the eye is shut.
+    trace(0x97543e, 0.0085, (u) => eye(u, 0))
     trace(0xb37556, 0.006, (u) => {
       let [x, y] = eye(0.07 + 0.87 * u, 1)
       y += hai ? 0.041 : 0.029
       return [x, y, depth(x, y) + 0.004]
     })
-    surface(
-      0x2c1f20,
-      34,
-      6,
+    const brow = surface(
+      pony ? 0x4e3530 : 0x382825,
+      44,
+      12,
       (u, v) => {
         if (dong || xin) {
           const x = s * (0.185 + 0.528 * u),
@@ -257,16 +328,28 @@ export function portrait(parent, index, skin, ride) {
             y = 0.315 + 0.061 * sin(u * P) - 0.026 * u + (0.012 + 0.086 * sin(P * u) ** 0.66) * (v - 0.5)
           return [x, y, depth(x, y) + 0.012]
         }
-        const x = s * ((qian ? 0.225 : 0.149) + (qian ? 0.548 : 0.536) * u),
+        const x = s * ((qian ? 0.225 : 0.154) + (qian ? 0.548 : 0.546) * u),
           y =
-            (qian ? 0.362 + 0.069 * sin(u * P) + 0.044 * u : 0.348 + 0.03 * sin(u * P) - 0.036 * u) +
-            (0.008 + (qian ? 0.117 : 0.094) * sin(P * u) ** 0.77) * (v - 0.5)
+            (qian
+              ? 0.362 + 0.069 * sin(u * P) + 0.044 * u
+              : (pony ? 0.319 : 0.29) +
+                (pony ? 0.048 : 0.035) * sin(u * P) -
+                (index === 5 ? 0.039 : 0.015) * u) +
+            (0.005 + (qian ? 0.098 : pony ? 0.058 : 0.076) * sin(P * u) ** 0.57 * (1.43 - 0.92 * u)) *
+              (v - 0.5)
         return [x, y, depth(x, y) + 0.012]
       },
       s,
     )
+    brow.userData.fibre = 2
   }
   function mouth(u) {
+    if (student) {
+      const t = 2 * u - 1,
+        x = (pony ? 0.323 : 0.308) * t
+      const y = -0.704 + (0.023 + 0.021 * sin(index * 2.5)) * t * t + 0.006 * cos(2 * P * t) - t * 0.006
+      return [x, y, depth(x, y) + 0.017]
+    }
     if (dong || xin) {
       const t = 2 * u - 1,
         x = (xin ? 0.414 : 0.352) * t,
@@ -303,7 +386,7 @@ export function portrait(parent, index, skin, ride) {
   }
   for (const side of [-1, 1])
     surface(
-      side > 0 ? 0x9e5547 : 0xbf7466,
+      student && !pony ? (side > 0 ? 0xb1715b : 0xc3826e) : side > 0 ? 0x9e5547 : 0xbf7466,
       56,
       12,
       (u, v) => {
@@ -312,6 +395,7 @@ export function portrait(parent, index, skin, ride) {
         y +=
           side *
           v *
+          (student ? 0.79 : 1) *
           (side > 0
             ? (dong || xin ? 0.038 : qian ? 0.042 : 0.068) +
               0.018 * exp(-(((abs(x) - 0.09) / 0.063) ** 2))
@@ -327,13 +411,13 @@ export function portrait(parent, index, skin, ride) {
       },
       side,
     )
-  if (!dong && !xin) trace(0x6e392e, 0.008, mouth)
+  if (!dong && !xin) trace(0x733c32, 0.006, mouth)
 
-  if (hai) {
+  if (hai || index === 5) {
     for (const s of [-1, 1]) {
       const frame = (t) => [
         s * (0.448 + 0.343 * cos(t)),
-        -0.013 + 0.278 * sin(t) - 0.014 * cos(t),
+        0.045 + 0.25 * sin(t) - 0.009 * cos(t),
         1.141 - 0.148 * cos(t),
       ]
       for (const top of [true, false])
@@ -352,14 +436,14 @@ export function portrait(parent, index, skin, ride) {
       oval(0xbeb4a9, s * 0.875, 0.125, 0.965, 0.045, 0.029, 0.035)
     }
     path(0x938377, 0.017, [
-      [-0.109, 0.023, 1.29],
-      [0, 0.069, 1.294],
-      [0.109, 0.023, 1.29],
+      [-0.109, 0.076, 1.29],
+      [0, 0.116, 1.294],
+      [0.109, 0.076, 1.29],
     ])
   }
   function lock(c, pts, w, d) {
     const cr = new T.CatmullRomCurve3(pts.map((a) => V(...a)))
-    surface(c, 14, 32, (u, v) => {
+    const strand = surface(c, 14, 32, (u, v) => {
       const t = cr.getTangent(v),
         p = cr.getPoint(v),
         r = 0.014 + 0.986 * sin(P * v) ** 0.58
@@ -370,9 +454,167 @@ export function portrait(parent, index, skin, ride) {
         .addScaledVector(b, d * r * sin(2 * P * u))
         .toArray()
     })
+    strand.userData.fibre = Math.max(4, Math.round(w * 220))
+  }
+  function studentHair() {
+    const hair = style.hair
+    const shade = (k) => new T.Color(hair).multiplyScalar(k).getHex()
+    const swept = index === 0 || index === 5
+    const part = index === 6 ? -0.19 : swept ? 0.329 : 0.119
+    // Let the hairline turn over the temples and fall to a short nape.
+    function scalp(u, v) {
+      const a = (2 * u - 1) * P,
+        t = cos(a)
+      const base =
+        t < 0 ? 0.088 + 0.923 * t : 0.079 + 0.89 * t ** 1.38 - 0.285 * exp(-(((t - 0.34) / 0.131) ** 2))
+      const h = base + (1.54 - base) * v
+      const [w, f, b] = section(h)
+      const bulk = (crop ? 0.075 : 0.134) + 0.017 * sin(12 * a + 2 * v)
+      const k = 1 + bulk * (1 - 0.56 * v),
+        x = w * sin(a)
+      return [
+        x * k - 0.082 * v * (1 - v),
+        h + v * (crop ? 0.024 : 0.107),
+        (t > 0 ? depth(x, h) : (f + b) / 2 - ((f - b) / 2) * abs(t) ** 0.75) * k - 0.031,
+      ]
+    }
+    surface(hair, 128, 43, scalp).userData.fibre = 219
+    for (const s of [-1, 1]) {
+      lock(
+        hair,
+        [
+          [s * 0.806, 1.009, 0.346],
+          [s * 0.98, 0.659, 0.402],
+          [s * 0.985, 0.279, 0.319],
+          [s * 0.976, -0.099, 0.237],
+        ],
+        0.127,
+        0.106,
+      )
+      if (pony && !ride)
+        lock(
+          shade(1.26),
+          [
+            [s * 0.771, 1.105, 0.64],
+            [s * 0.928, 0.476, 0.548],
+            [s * 1.012, -0.121, 0.324],
+            [s * 0.986, -0.513, 0.42],
+          ],
+          0.034,
+          0.029,
+        )
+    }
+    if (!crop) {
+      // A swept crown under the separated locks gives a continuous skull profile.
+      const crown = oval(hair, -0.056, 1.163, -0.082, 0.872, 0.526, 0.946)
+      crown.rotation.z = 0.039
+      crown.userData.fibre = 214
+      if (!crowd)
+        for (let j = -4; j <= 4; j++) {
+          const t = j / 4
+          lock(
+            shade(1.2 + 0.15 * cos(j * 2)),
+            [
+              [0.621 * t, 0.284, -1.023 + 0.55 * t * t],
+              [0.617 * t, 1.001, -0.993 + 0.47 * t * t],
+              [0.641 * t, 1.591 - 0.217 * t * t, -0.444],
+              [0.466 * t, 1.666 - 0.145 * t * t, 0.013],
+              [0.492 * t, 1.383 - 0.24 * abs(t), 0.433],
+            ],
+            0.08,
+            0.025,
+          )
+        }
+      for (const s of [-1, 1]) {
+        const count = crowd ? 5 : swept ? (s < 0 ? 13 : 6) : 9
+        for (let j = 0; j < count; j++) {
+          const t = j / (count - 1)
+          const end = part * (1 - t) + s * (0.32 * (1 - t) + 0.985 * t)
+          const h = 1 - end * end
+          const drop = pony ? 0.776 : swept ? 0.546 : 0.457
+          lock(
+            shade(0.87 + 0.56 * (j % 3) * 0.5),
+            [
+              [part * 0.637 + s * t * 0.291, 1.476, -0.29 + 0.144 * t],
+              [part * 0.52 + s * t * 0.583, 1.61 - 0.27 * t + 0.025 * sin(5 * j), 0.42 - 0.25 * t],
+              [end * 0.88 - part * 0.32, 1.308 - 0.34 * t, 0.929 - 0.523 * end * end],
+              [end, drop + 0.31 * h - 0.29 * t + 0.067 * sin(j * 2.12), 1.07 - 0.535 * end * end],
+            ],
+            0.139 - 0.052 * t,
+            0.105,
+          )
+        }
+      }
+      // Finer broken ends interrupt the uniform silhouette above the brow.
+      if (!crowd)
+        for (let j = 0; j < 11; j++) {
+          const x = -0.654 + 0.131 * j + 0.049 * sin(9 * j)
+          lock(
+            shade(1.21),
+            [
+              [x * 0.68, 1.27, 0.58],
+              [x, 1.004, 1.037 - 0.61 * x * x],
+              [x - (swept ? 0.156 : 0.062), 0.84 + 0.082 * sin(4 * j), 1.055 - 0.503 * x * x],
+              [
+                x - 0.104 - 0.048 * sin(5 * j),
+                (swept ? 0.77 : 0.885) + 0.096 * cos(4.1 * j),
+                0.992 - 0.472 * (x - 0.104) ** 2,
+              ],
+            ],
+            0.018 + 0.006 * sin(7 * j),
+            0.019,
+          )
+        }
+    }
+    if (pony && !ride) {
+      oval(style.edge, 0, 0.329, -1.32, 0.274, 0.239, 0.144)
+      for (let i = -2; i <= 2; i++)
+        lock(
+          shade(1 + i * 0.084),
+          [
+            [0, 0.351, -1.236],
+            [0.103 * i, 0.411, -1.562],
+            [0.121 * i, -0.301, -1.778],
+            [0.147 * i, -1.163, -1.822],
+            [0.138 * i - 0.098, -1.985 + 0.096 * i * i, -1.622 - 0.046 * i],
+          ],
+          0.239,
+          0.161,
+        )
+    }
+    if (capped && !ride) {
+      const cap = style.edge
+      const dome = (u, v) => {
+        const a = u * P * 2,
+          b = v * P * 0.5
+        return [
+          1.183 * sin(a) * cos(b),
+          0.616 + 1.122 * sin(b) + 0.106 * cos(a) * cos(b),
+          1.293 * cos(a) * cos(b) - 0.051,
+        ]
+      }
+      surface(cap, 108, 42, dome)
+      for (let j = 0; j < 6; j++) trace(0x635e56, 0.009, (t) => dome((j + 0.5) / 6, t))
+      oval(cap, 0, 1.739, -0.051, 0.076, 0.041, 0.073)
+      for (const s of [-1, 1])
+        surface(
+          s > 0 ? cap : 0x383e43,
+          48,
+          14,
+          (u, v) => {
+            const x = 2 * u - 1
+            return [
+              x * 1.022,
+              0.639 + 0.081 * v - 0.137 * x * x + 0.024 * s,
+              0.627 + (0.723 + 0.604 * (1 - x * x) ** 0.62) * (1 - v),
+            ]
+          },
+          s,
+        )
+    }
   }
   function hairStyle() {
-    if (ride) return
+    if (student || ride) return studentHair()
     if (hai) {
       const hair = 0x191820
       oval(hair, 0, 0.451, -0.45, 0.964, 1.001, 0.69)
@@ -539,7 +781,7 @@ export function portrait(parent, index, skin, ride) {
       const f = (x) => Math.sign(x) * abs(x) ** 0.503
       const frame = (t) => [
         s * (0.462 + 0.382 * f(cos(t)) + 0.026 * f(sin(t))),
-        -0.068 + 0.261 * f(sin(t)) + 0.006 * cos(t),
+        0.042 + 0.219 * f(sin(t)) + 0.006 * cos(t),
         1.154 - 0.141 * f(cos(t)),
       ]
       path(
@@ -564,12 +806,12 @@ export function portrait(parent, index, skin, ride) {
         oval(0xccc9c0, s * (0.952 + j * 0.016), 0.178, 0.93 - j * 0.032, 0.02, 0.033, 0.019)
     }
     path(rim, 0.029, [
-      [-0.111, 0.056, 1.286],
-      [0, 0.081, 1.315],
-      [0.111, 0.056, 1.286],
+      [-0.092, 0.118, 1.286],
+      [0, 0.152, 1.315],
+      [0.092, 0.118, 1.286],
     ])
   }
-  if (dong || xin) {
+  if (dong || xin || index === 2) {
     const dark = dong ? 0x332a25 : 0x181822
     for (const s of [-1, 1]) {
       const edge = (t) => Math.sign(t) * abs(t) ** (dong ? 0.64 : 0.48)
@@ -578,7 +820,7 @@ export function portrait(parent, index, skin, ride) {
           y = edge(sin(t))
         return [
           s * (0.451 + 0.368 * x + 0.021 * y),
-          0.02 + (dong ? 0.22 : 0.175) * y + 0.016 * x,
+          0.065 + (dong ? 0.199 : 0.178) * y + 0.012 * x,
           1.144 - 0.141 * x,
         ]
       }
@@ -603,18 +845,19 @@ export function portrait(parent, index, skin, ride) {
     ])
   }
   hairStyle()
-  const scale = 0.106
+  const scale = student ? 0.085 : 0.083
   const matrix = new T.Matrix4().compose(
-    V(0, 0.124, 0.009),
+    V(0, 0.159, 0.026),
     new T.Quaternion().setFromAxisAngle(
       V(0, 0, 1),
-      ride ? 0 : dong ? 0.018 : xin ? -0.117 : hai ? -0.097 : qian ? 0.155 : -0.056,
+      ride || student ? 0 : dong ? 0.018 : xin ? -0.117 : hai ? -0.097 : qian ? 0.155 : -0.056,
     ),
     V(
-      xin ? 0.94 : hai ? 0.965 : qian ? 1 : 0.971,
-      dong ? 1.035 : hai ? 1.047 : qian ? 1 : 1.113,
+      student ? (pony ? 0.96 : 1.022) : xin ? 0.94 : hai ? 0.965 : qian ? 1 : 0.971,
+      student ? 1.021 : dong ? 1.023 : hai ? 1.027 : qian ? 1 : 1.055,
       1,
     ).multiplyScalar(scale),
   )
   for (const child of parent.children.slice(first)) child.applyMatrix4(matrix)
+  return eyeLine.map((point) => point.applyMatrix4(matrix).y)
 }

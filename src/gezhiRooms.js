@@ -1,3 +1,7 @@
+import { mesh } from './engine.js'
+import { slabBox } from './roomLight.js'
+import { softPanel } from './furnishings.js'
+import { windowLight } from './indoorKit.js'
 import { pi, abs, box, sign, placement } from './engine.js'
 import { buildingPlan, buildFloors, partition, barrier, viewpoint, zone } from './indoorPlan.js'
 import {
@@ -22,9 +26,9 @@ function bed(f, x, z, j, w, color) {
   box(oak, x, 0.28, z, w, 0.43, 2.21)
   box(ivory, x, 0.56, z, w, 0.19, 2.21)
   box(oak, x, 0.61, z + j * 1.08, w, 0.99, 0.14)
-  box(0xf9edc7, x, 0.718, z + j * 0.68, w * 0.71, 0.16, 0.51)
-  box(color, x, 0.698, z - j * 0.39, w, 0.14, 1.39)
-  box(ivory, x, 0.78, z + j * 0.121, w, 0.04, 0.33)
+  softPanel(0xf1ebdc, x, 0.733, z + j * 0.68, w * 0.71, 0.17, 0.49, 0.021 * j, true)
+  softPanel(color, x, 0.698, z - j * 0.39, w, 0.14, 1.39)
+  softPanel(ivory, x, 0.78, z + j * 0.121, w, 0.04, 0.33)
 }
 function apartment(f, x, j, office) {
   const l = x - 4.72,
@@ -59,7 +63,8 @@ function apartment(f, x, j, office) {
 function staffSlab(p, f) {
   const [s] = p.stairs,
     k = 11.375
-  const slab = (l, r, a, b) => box(0xe4cbaa, (l + r) / 2, -0.106, (a + b) / 2, r - l, 0.212, b - a)
+  const slab = (l, r, a, b) =>
+    mesh(slabBox, 0xe4cbaa, (l + r) / 2, -0.106, (a + b) / 2, r - l, 0.212, b - a)
   slab(-p.w, -k, -p.d, p.d)
   slab(k, p.w, -p.d, p.d)
   if (f.i) {
@@ -112,7 +117,8 @@ export function staffUnits(label, n) {
 const inner = 13.45,
   gallery = 17.84
 function guestSlab(p, f) {
-  const slab = (l, r, a, b) => box(0xe9cba9, (l + r) / 2, -0.107, (a + b) / 2, r - l, 0.214, abs(b - a))
+  const slab = (l, r, a, b) =>
+    mesh(slabBox, 0xe9cba9, (l + r) / 2, -0.107, (a + b) / 2, r - l, 0.214, abs(b - a))
   for (const j of [-1, 1]) {
     slab(-65, 65, inner * j, gallery * j)
     let start = -65
@@ -141,7 +147,7 @@ function guestRoom(f, x, j, index) {
   }
   desk(f, x + 1.67, j * 26.74, 1.69)
   lamp(f, x, j * 22.32, 0.43, 2.65)
-  box(0x809ea1, x, 1.71, j * 28.109, 4.94, 1.79, 0.12)
+  windowLight(0x809ea1, x, 1.71, j * 28.109, 4.94, 1.79, 0.12)
   box(ivory, x, 1.71, j * 28.02, 0.092, 1.79, 0.12)
 }
 function lobby(f) {

@@ -61,7 +61,6 @@ export function nightGame({
   npcs,
   blocks,
   playing,
-  clouds,
   audio,
   ground,
   sample,
@@ -226,7 +225,6 @@ export function nightGame({
       sun: sun.intensity,
       hemi: hemi.intensity,
       sky: sky.visible,
-      clouds: clouds.visible,
     }
     hideDiningPeople(true)
     for (const n of npcs) scene.remove(n.p)
@@ -235,7 +233,7 @@ export function nightGame({
     scene.add(beam, beam.target, signal)
     scene.fog = new T.FogExp2(0x101627, 0.058)
     scene.background = new T.Color(0x101627)
-    sky.visible = clouds.visible = false
+    sky.visible = false
     sun.intensity = 0.09
     hemi.intensity = 0.24
     stairs.begin()
@@ -338,7 +336,6 @@ export function nightGame({
     scene.fog = saved.fog
     scene.background = saved.bg
     sky.visible = saved.sky
-    clouds.visible = saved.clouds
     sun.intensity = saved.sun
     hemi.intensity = saved.hemi
     for (const [panel, mat] of signPanels) panel.material = mat

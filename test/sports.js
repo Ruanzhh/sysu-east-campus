@@ -1,7 +1,7 @@
 // Two ordinary clients, public controls and authoritative match replies only.
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
-import { chromium } from 'playwright-core'
+import { launchGameBrowser } from './browser.js'
 import { preview } from '../online/preview.js'
 import { withFriends } from './friends.js'
 import { waitPacket } from './roomTraffic.js'
@@ -11,7 +11,7 @@ const shots = process.env.GAME_SHOTS
 async function solo() {
   const server = process.env.CAMPUS_URL ? null : await preview()
   const base = server?.origin ?? new URL(process.env.CAMPUS_URL).origin
-  const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
+  const browser = await launchGameBrowser()
   const errors = []
   const p = await browser.newPage({ viewport: { width: 1280, height: 760 }, locale: 'zh-CN' })
   p.setDefaultTimeout(35000)

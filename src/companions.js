@@ -178,6 +178,8 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
       // Use the exact same interpolated transform as the passenger camera.
       if (p.carryingMe && car?.driver) [p.x, p.z, p.yaw] = me
       const d = hypot(me[0] - p.x, me[1] - p.z)
+      p.walkRig.setDistance(d)
+      p.rideRig.setDistance(d)
       const upper = ride === 2 ? !!p.user.pose[10] : undefined
       p.flight = p.carryingMe && car?.flight ? car.flight : readFlight(p.flight, p.user.pose, dt)
       const floor = ride ? 0.06 + roadHeight(p.x, p.z, upper) : floorAt(p.x, p.z, level)

@@ -1,3 +1,4 @@
+import { outdoorGround } from './outdoorMaterials.js'
 import { academic } from './academic.js'
 import { collegeSites, collegeProfile } from './campusSites.js'
 import { collegeRooms } from './collegeRooms.js'
@@ -208,9 +209,10 @@ function gym() {
   edge.lineTo(gymEnd - 146.6, 0)
   edge.closePath()
   const turf = new T.ExtrudeGeometry(edge, { depth: 17, bevelEnabled: false })
+  const grassBank = outdoorGround({ color: 0x90b855 })
   for (let j of [-1, 1]) {
     const x = gx + j * (gymHalf + 8.5)
-    mesh(turf, 0x90b855, x - 8.5, 0, gymEnd, 1, 1, 1, pi / 2)
+    mesh(turf, grassBank, x - 8.5, 0, gymEnd, 1, 1, 1, pi / 2)
     block(x, (gymEnd + 146.6) / 2, 17, gymEnd - 146.6, h)
     const side = gx + j * gymHalf
     rod(cream, [side, 0.17, gymFoot], [side, h + 0.1, top], 0.16)

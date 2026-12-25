@@ -1,3 +1,4 @@
+import { outdoorGround } from './outdoorMaterials.js'
 import {
   T,
   S,
@@ -99,7 +100,7 @@ export function westMesh(map, width, height) {
     uv.setXY(i, u / width, 1 - w / height)
   }
   geo.computeVertexNormals()
-  mesh(geo, new T.MeshLambertMaterial({ map, alphaTest: 0.45 }), U(252), 0, W(958), 1, 1, 1, 0, -pi / 2)
+  mesh(geo, outdoorGround({ map, alphaTest: 0.45 }), U(252), 0, W(958), 1, 1, 1, 0, -pi / 2)
 }
 
 // Draw the woodland before water and paths, on the map as well as the ground.

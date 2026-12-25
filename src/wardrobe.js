@@ -55,7 +55,9 @@ export function wardrobe(walker, rider) {
   camera.position.set(0, 1.445, 2)
   const light = new T.DirectionalLight(0xfff1db, 1.95)
   light.position.set(-2, 3, 4)
-  studio.add(light, new T.HemisphereLight(0xffffff, 0xc0d6ee, 1.95))
+  const rim = new T.DirectionalLight(0xc8ddfa, 1.85)
+  rim.position.set(1, 2, -2)
+  studio.add(rim, light, new T.HemisphereLight(0xf2f8ff, 0xe6d2bd, 1.61))
   const render = () => renderer.render(studio, camera)
   const code = () => outfitCode(draft.pet, draft.hat, draft.color, draft.shirt, draft.dye)
   for (const [attr, list, cls] of [
@@ -110,13 +112,13 @@ export function wardrobe(walker, rider) {
       studio.add(petView)
     }
     model.p.position.x = draft.pet ? -0.075 : 0
-    camera.position.y = draft.hat ? 1.37 : 1.33
-    camera.zoom = draft.hat ? 0.67 : 0.72
+    camera.position.y = draft.hat === 1 ? 1.558 : 1.505
+    camera.zoom = draft.hat === 1 ? 0.97 : draft.pet ? 1.02 : 1.14
     camera.updateProjectionMatrix()
     const same = item === chosen && current === worn
     selected = item
     model.setStyle(item.style, current)
-    model.p.rotation.y = 0.08
+    model.p.rotation.y = 0.21
     render()
     for (const b of find('.looks').children)
       b.setAttribute('aria-pressed', String(b.dataset.key === (fixed ? item.key : defaults[0].key)))

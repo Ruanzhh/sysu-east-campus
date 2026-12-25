@@ -233,7 +233,7 @@ export function locateSchool(x, z, hint = 0, margin = 0) {
     }
     // A101 is a single tall hall. Only its side foyer has an upper room.
     if (!inside && q >= annex.lobby)
-      return { w, y: w.base + auditoriumHeight(q, d), floor: 0, lecture: true }
+      return { w, y: w.base + auditoriumHeight(q, d), floor: 0, lecture: true, doubleHeight: true }
     const floor = levelOf(w.base, hint, inside ? storeys + 1 : 2)
     return { w, y: w.base + floor * pitchY, floor, lecture: !inside }
   }

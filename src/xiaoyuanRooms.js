@@ -3,11 +3,11 @@
 import {
   pi,
   sin,
-  cos,
   block,
   placement,
   box,
-  oval,
+  mesh,
+  panelLight,
   cyl,
   sign,
   rod,
@@ -16,13 +16,15 @@ import {
   stone,
   steel,
 } from './engine.js'
+import { chair as roomChair, indoorPlant, softPanel, tumbler } from './furnishings.js'
+import { bookRun, slabBox, glassPane } from './roomLight.js'
 import { roomBlock } from './diningPlan.js'
 import { storeys, pitchY, hall, depth, annex, roomNumber, riser } from './xiaoyuanPlan.js'
 
 export const palette = {
-  C: { sign: '#125449', color: 0x286b5b, chair: 0x4d9586 },
-  B: { sign: '#204b64', color: 0x265975, chair: 0x488299 },
-  A: { sign: '#712f2c', color: 0x89483d, chair: 0x9e5742 },
+  C: { sign: '#125449', color: 0x286b5b, chair: 0x52766c },
+  B: { sign: '#204b64', color: 0x265975, chair: 0x516f7f },
+  A: { sign: '#712f2c', color: 0x89483d, chair: 0x925d4d },
 }
 const ash = 0xb98a5e,
   oak = 0x905e40,
@@ -31,23 +33,11 @@ const ash = 0xb98a5e,
   dark = 0x243739
 
 export function planter(x, z) {
-  cyl(0xdbc8aa, x, 0.34, z, 0.336, 0.68)
-  cyl(0x754831, x, 0.68, z, 0.286, 0.037)
-  for (let i = 0; i < 7; i++) {
-    const a = i * 2.4,
-      h = 0.96 + 0.14 * (i % 3),
-      dx = 0.27 * cos(a),
-      dz = 0.27 * sin(a)
-    rod(0x658146, [x, 0.68, z], [x + dx, h + 0.19, z + dz], 0.018)
-    oval(i % 2 ? 0x226446 : 0x428459, x + dx, h + 0.18, z + dz, 0.185, 0.37, 0.14)
-  }
+  indoorPlant(x, z, 1.07)
   roomBlock(x, z, 0.62, 0.62, 1.26)
 }
 function seat(x, z, color, side = 1) {
-  box(color, x, 0.49, z, 0.56, 0.12, 0.54)
-  box(color, x, 0.78, z + 0.23 * side, 0.56, 0.57, 0.074)
-  box(0x374a49, x, 0.231, z, 0.086, 0.43, 0.086)
-  box(steel, x, 0.048, z, 0.51, 0.075, 0.38)
+  roomChair(x, 0, z, side > 0 ? 0 : pi, color, steel, true, 1.08, 1.1)
 }
 function desk(x, z, width, d = 0.75) {
   box(ash, x, 0.775, z, width, 0.088, d)
@@ -59,7 +49,7 @@ function shelves(x, z) {
   for (let i = 0; i < 4; i++) {
     for (let j = 0; j < 8; j++) {
       const c = [0xc09664, 0x415e65, 0xe8dbc2, 0x81403d, 0x62795a][(j + 2 * i) % 5]
-      box(c, x - 1 + j * 0.286, 0.29 + i * 0.47, z + 0.15, 0.255, j % 2 ? 0.34 : 0.4, 0.25)
+      mesh(bookRun, c, x - 1 + j * 0.286, 0.29 + i * 0.47, z + 0.15, 0.255, j % 2 ? 0.34 : 0.4, 0.25)
     }
     box(ash, x, 0.076 + i * 0.47, z + 0.1, 2.43, 0.055, 0.45)
   }
@@ -242,9 +232,7 @@ function seminar(a, b, id, i, kind, label) {
       box(color, x + 0.25, 0.45, -2, 0.08, 0.58, 4.14)
       for (const d of [-3.86, -0.14]) box(steel, x, 0.38, d, 0.46, 0.76, 0.082)
       for (const d of [-3.44, -2, -0.56]) {
-        box(chair, x - 0.66, 0.48, d, 0.52, 0.1, 0.64)
-        box(chair, x - 0.91, 0.765, d, 0.075, 0.57, 0.64)
-        box(steel, x - 0.66, 0.235, d, 0.094, 0.45, 0.38)
+        roomChair(x - 0.66, 0, d, -pi / 2, chair, steel, false, 1.18, 1.08)
       }
       roomBlock(x - 0.32, -2, 1.39, 4.29)
     }
@@ -254,7 +242,7 @@ function seminar(a, b, id, i, kind, label) {
   }
   for (let j = -1; j <= 1; j++) {
     box(0xbab8ae, center + j * width * 0.29, 3.49, -2, 0.38, 0.095, 3.01)
-    box(0xffffe3, center + j * width * 0.29, 3.43, -2, 0.31, 0.049, 2.87)
+    mesh(panelLight, 0xffffef, center + j * width * 0.29, 3.43, -2, 0.31, 0.049, 2.87)
   }
 }
 
@@ -390,9 +378,9 @@ function auditoriumSeats(w) {
       box(0x374a50, q - 0.29, y + 0.28, c, 0.124, 0.52, width)
       for (let seat = 0; seat < count; seat++) {
         const d = c + (seat - (count - 1) / 2) * 0.55
-        box(0x255891, q - 0.31, y + 0.816, d, 0.16, 0.826, 0.492)
-        box(0x3672ad, q - 0.23, y + 0.946, d, 0.125, 0.52, 0.472)
-        box(0x3474ad, q, y + 0.51, d, 0.57, 0.154, 0.493)
+        softPanel(0x24445d, q - 0.31, y + 0.816, d, 0.16, 0.826, 0.492)
+        softPanel(0x365c7c, q - 0.23, y + 0.946, d, 0.125, 0.52, 0.472)
+        softPanel(0x305572, q, y + 0.51, d, 0.57, 0.154, 0.493)
         box(0x5a4136, q - 0.04, y + 0.69, d + 0.253, 0.57, 0.086, 0.071)
       }
     }
@@ -425,16 +413,15 @@ function projection(w) {
   roomBlock(x + 0.35, z - 1.04, 2.02, 7.76)
   for (let k = -2; k <= 2; k++) {
     const d = z - 1.04 + k * 1.45
-    box(0x5a3231, x + 0.97, 0.73, d, 0.15, 0.98, 0.61)
-    box(0x9f5839, x + 0.76, 0.48, d, 0.53, 0.145, 0.61)
+    roomChair(x + 0.8, 0, d, pi / 2, 0x713c32, 0x533931, true, 1.29, 1.1)
     box(0xffb7a4, x - 0.24, 1.03, d, 0.067, 0.19, 0.43)
-    cyl(0x61907c, x + 0.08, 1.06, d + 0.48, 0.068, 0.275)
+    tumbler(x + 0.08, 0.93, d + 0.48)
   }
   for (let i = 0; i < 9; i++) {
     const q = first - 2 + i * 3.98
     box(0x938e81, q, high - 0.412, z, 0.04, 0.05, 18.74)
     for (let j = -3; j <= 3; j++) {
-      box(0xfdfce8, q + 1.24, high - 0.46, z + j * 2.49, 1.85, 0.061, 1.06)
+      mesh(panelLight, 0xfffcee, q + 1.24, high - 0.46, z + j * 2.49, 1.85, 0.061, 1.06)
     }
   }
   box(steel, first + 6.8, high - 1, z, 0.08, 1.54, 0.08)
@@ -466,7 +453,7 @@ export function auditorium(w) {
   placement.tr = w.t
   placement.level = w.base
   const l = b - a
-  box(0xc9ab94, (a + b) / 2, -w.base / 2, mid, l, w.base, d - back)
+  mesh(slabBox, 0xc9ab94, (a + b) / 2, -w.base / 2, mid, l, w.base, d - back)
   for (const q of [a, b]) {
     box(brick, q, high / 2, mid, 0.34, high, d - back)
     block(q, mid, 0.36, d - back, high + w.base)
@@ -478,6 +465,9 @@ export function auditorium(w) {
     const q = (start + end) / 2
     block(q, back, end - start, 0.3, high + w.base)
     box(0x426373, q, high / 2, back, end - start, high - 0.54, 0.23)
+    placement.interior = true
+    mesh(glassPane, 0xf9f9f5, q, high / 2, back + 0.14, end - start, high - 1.8, 0.016)
+    placement.interior = false
     for (let j = 0; j < 2; j++)
       box(j ? cream : brick, q, 0.45 + j * (high - 0.9), back, end - start, 0.9, 0.36)
     for (let x = start + 0.22; x < end; x += 3.19) box(brick, x, high / 2, back, 0.39, high, 0.51)
@@ -487,8 +477,8 @@ export function auditorium(w) {
   box(0x3e6674, entry, pitchY * 1.5, back, 6.5, pitchY, 0.31)
   block((w.length + b) / 2, d, b - w.length, 0.3, high + w.base)
   box(brick, (w.length + b) / 2, high / 2, d, b - w.length, high, 0.3)
-  box(stone, (a + b) / 2, high - 0.17, mid, l + 0.56, 0.34, d - back + 0.43)
-  box(stone, (a + lobby) / 2, pitchY - 0.14, mid, lobby - a, 0.28, d - back)
+  mesh(slabBox, stone, (a + b) / 2, high - 0.17, mid, l + 0.56, 0.34, d - back + 0.43)
+  mesh(slabBox, stone, (a + lobby) / 2, pitchY - 0.14, mid, lobby - a, 0.28, d - back)
   box(0xf2e6cf, lobby, (pitchY + high) / 2, mid, 0.18, pitchY, d - back)
   block(lobby, mid, 0.19, d - back, pitchY, '', w.base + pitchY)
   auditoriumSeats(w)
@@ -506,10 +496,9 @@ export function auditorium(w) {
   roomBlock(51.95, mid, 4.7, 7.83)
   for (const j of [-1, 1])
     for (let k = -2; k <= 2; k++) {
-      box(0xa35c41, 51.95 + 2.01 * j, 0.77, mid + 1.45 * k, 0.13, 0.94, 0.76)
-      box(0x96543a, 51.95 + 1.79 * j, 0.48, mid + 1.45 * k, 0.59, 0.13, 0.77)
+      roomChair(51.95 + 1.94 * j, 0, mid + 1.45 * k, (pi / 2) * j, 0x96543a, steel, true, 1.34, 1.15)
     }
-  for (const q of [47.6, 51.1, 54.35]) box(white, q, 3.41, mid, 0.62, 0.091, 12.36)
+  for (const q of [47.6, 51.1, 54.35]) mesh(panelLight, 0xfffdf2, q, 3.41, mid, 0.62, 0.091, 12.36)
   sign('案例研讨   /   事实与证据', lobby - 0.11, 1.86, mid, 6.15, 1.74, -pi / 2, '#244d45')
   placement.interior = false
 }

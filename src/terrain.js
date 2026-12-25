@@ -1,3 +1,4 @@
+import { outdoorGround } from './outdoorMaterials.js'
 import { T, pi, tau, rnd, pick, lay, mesh, box, S, U, W, mu, mw, canvas, gl, terrace } from './engine.js'
 import {
   roads,
@@ -37,6 +38,47 @@ function line(c, p, width, color) {
   c.lineJoin = c.lineCap = 'round'
   c.stroke()
 }
+// Work from the outside in across all connected roads. The gutter and the
+// darker asphalt at the shoulder stop at junctions instead of crossing them.
+// Only the two visible ground atlases call this, never the navigation bitmap.
+function roadFinish(c, roads) {
+  const asphalt = roads.filter(({ width }) => width >= 7)
+  for (const [extra, color] of [
+    [0.62, '#9e9b90'],
+    [0.51, '#ccc9bf'],
+    [0.12, '#737574'],
+    [0.02, '#42494c'],
+  ])
+    for (const { p, width } of asphalt) line(c, p, width + extra, color)
+  for (const { p, width } of roads) if (width < 7) line(c, p, width, '#ccc2ad')
+  // Faint, broad changes in aggregate and wear. The bands fade into one
+  // another at normal riding distance, including on bends and slopes.
+  for (const [ratio, color] of [
+    [0.96, '#5f686e'],
+    [0.91, '#6b747a'],
+    [0.83, '#717a80'],
+    [0.74, '#747d83'],
+    [0.65, '#717a80'],
+    [0.48, '#6e777d'],
+    [0.37, '#717a80'],
+    [0.29, '#747d83'],
+    [0.21, '#717a80'],
+    [0.14, '#6c757b'],
+  ])
+    for (const { p, width } of asphalt) line(c, p, width * ratio, color)
+  c.save()
+  for (const { p, width } of asphalt)
+    if (width >= 8) {
+      c.setLineDash([2.6, 3.7])
+      trace(c, p)
+      c.strokeStyle = '#e4e1ce'
+      c.lineCap = 'butt'
+      c.lineWidth = 0.135
+      c.stroke()
+    }
+  c.restore()
+}
+
 function crossings(c, u, w, acrossX, size) {
   c.fillStyle = '#fff6dc'
   for (let j = -3; j <= 3; j++) {
@@ -234,8 +276,7 @@ function land(c, mask = false, mini = false) {
     if (!mask) line(c, p, 2.5, '#93b96f')
   }
   for (let p of paths) fill(c, p, mask ? '#ddd' : '#e1c5a0')
-  for (const l of links)
-    if (l.paving) fill(c, l.paving, mask ? '#ddd' : mini ? '#ffebcd' : '#dec9ab')
+  for (const l of links) if (l.paving) fill(c, l.paving, mask ? '#ddd' : mini ? '#ffebcd' : '#dec9ab')
   for (const w of wings)
     for (const { path, halfWidth } of w.doors) {
       const width = (2 * halfWidth) / S
@@ -255,15 +296,9 @@ function land(c, mask = false, mini = false) {
   const visibleRoads = mask || mini ? roads : roads.filter(({ name }) => name !== '跨路天桥')
   for (let { p, width } of visibleRoads)
     line(c, p, width + 1.6, mask ? '#ccc' : mini ? '#eef2d7' : '#dfd1b5')
-  for (let { p, width } of visibleRoads)
-    line(c, p, width, mask ? '#fff' : mini ? '#fff8de' : width >= 7 ? '#707b82' : '#d2c4a9')
+  if (mask || mini) for (let { p, width } of visibleRoads) line(c, p, width, mask ? '#fff' : '#fff8de')
   if (!mask && !mini) {
-    for (let { p, width } of roads)
-      if (width >= 8) {
-        c.setLineDash([2.6, 3.7])
-        line(c, p, 0.15, '#fff5cd')
-        c.setLineDash([])
-      }
+    roadFinish(c, visibleRoads)
     for (let [u, w] of [
       [717, 541],
       [389, 632],
@@ -402,7 +437,7 @@ for (let i = 0; i < ground.attributes.position.count; i++) {
 }
 mesh(
   lay(ground, W(mhei / 2), U(mwid / 2)),
-  new T.MeshLambertMaterial({ map: groundTex, alphaTest: 0.45 }),
+  outdoorGround({ map: groundTex, alphaTest: 0.45 }),
   U(mwid / 2),
   0,
   W(mhei / 2),
@@ -424,7 +459,7 @@ const flatPatch = new T.PlaneGeometry(160 * S, 160 * S, 1, 160)
 const ridgePatch = new T.PlaneGeometry(160 * S, 160 * S, 160, 160)
 const streetPatch = mesh(
   flatPatch,
-  new T.MeshLambertMaterial({
+  outdoorGround({
     map: nearTex,
     alphaTest: 0.45,
     polygonOffset: true,

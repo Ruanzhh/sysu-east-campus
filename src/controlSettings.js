@@ -4,6 +4,8 @@ export function setupControls(release) {
   const panel = document.getElementById('controlPanel')
   const ranges = panel.querySelectorAll('input[type=range]')
   const invert = panel.querySelector('#invertLook')
+  const daylight = panel.querySelector('#daylightShading')
+  daylight.defaultChecked = matchMedia('(pointer: fine)').matches
   const status = panel.querySelector('[role=status]')
   const settings = {}
 
@@ -16,13 +18,17 @@ export function setupControls(release) {
       input.setAttribute('aria-valuetext', text)
     }
     settings.vertical = invert.checked ? -1 : 1
+    settings.daylight = daylight.checked
   }
 
   function save() {
     refresh()
     try {
       const values = Object.fromEntries(Array.from(ranges, (input) => [input.name, input.valueAsNumber]))
-      localStorage.setItem(storageKey, JSON.stringify({ ...values, invert: invert.checked }))
+      localStorage.setItem(
+        storageKey,
+        JSON.stringify({ ...values, invert: invert.checked, daylight: daylight.checked }),
+      )
       status.textContent = '已保存到此浏览器'
     } catch {
       status.textContent = '当前浏览器无法保存，仅本次生效'
@@ -36,6 +42,7 @@ export function setupControls(release) {
       if (Number.isFinite(value) && value >= +input.min && value <= +input.max) input.value = value
     }
     invert.checked = saved?.invert === true
+    if (typeof saved?.daylight === 'boolean') daylight.checked = saved.daylight
   } catch {
     status.textContent = '无法读取偏好，已使用默认设置'
   }
@@ -45,6 +52,7 @@ export function setupControls(release) {
   panel.querySelector('#resetControls').onclick = () => {
     for (const input of ranges) input.value = input.defaultValue
     invert.checked = false
+    daylight.checked = daylight.defaultChecked
     save()
   }
   panel.querySelector('header button').onclick = () => panel.close()

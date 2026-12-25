@@ -1,3 +1,4 @@
+import { frond } from './canopy.js'
 import { libraryRoof } from './libraryRoof.js'
 import { buildSouthEntrance, inSouthEntry, southHeight, southRear } from './southEntrance.js'
 import {
@@ -11,7 +12,6 @@ import {
   hypot,
   lerp,
   cube,
-  ball,
   rise,
   placement,
   grade,
@@ -138,21 +138,18 @@ export function buildLibrary() {
     box(steel, 0, top - 0.035, 4.6 + i, length, 0.09, 0.073)
   }
   mesh(new T.TorusGeometry(10, 0.18, 8, 64), alloy, 0, top - 0.12, 4.6, 1, 1, 1, 0, pi / 2)
-  // Curtain wall with recessed floor bands and mullions
-  box(0x224754, 0, 18.93, 3.88, 22.4, 22.04, 0.52)
-  for (let k = 1; k < 5; k++) {
-    let y = 5.5 + k * 4.23
-    box(0x20404e, 0, y + 1.3, 3.39, 22, 2.96, 0.17)
-    box(0x487c82, 0, y + 3.15, 3.33, 22, 1.06, 0.24)
-    box(0x9db9b4, 0, y + 2.62, 3.15, 22, 0.12, 0.33)
-    for (let i = -5; i <= 5; i++) {
-      box((i * 3 + k) % 4 === 0 ? 0x426573 : 0x335763, 1.92 * i, y + 1.85, 3.284, 1.86, 1.14, 0.09)
-      box(0x91a7a6, 1.92 * i, y + 1.26, 3.19, 1.91, 0.039, 0.1)
-    }
+  // The north room partitions start at z=3. Keep the curtain wall on the plaza side.
+  box(0x224754, 0, 17.67, 2.94, 22.4, 18.06, 0.09)
+  for (let k = 0; k < 4; k++) {
+    const y = 8.82 + k * 4.45
+    box(0x20404e, 0, y + 1.66, 2.83, 22, 3.32, 0.1)
+    box(0x486566, 0, y + 3.89, 2.81, 22, 1.13, 0.14)
+    box(0x92aba8, 0, y + 3.32, 2.69, 22, 0.095, 0.17)
+    box(0x658284, 0, y + 1.84, 2.7, 22, 0.045, 0.1)
   }
-  for (let i = -11; i <= 11; i++) box(0x629090, i * 0.96, 18.92, 3.16, 0.041, 21.81, 0.13)
-  for (let j of [-1, 1]) box(0x86a7a6, j * 6.6, 18.92, 3.08, 0.41, 21.81, 0.23)
-  box(0x366e76, 0, 28.3, 3.03, 22.1, 3.35, 0.31)
+  for (let i = -11; i <= 11; i++) box(0x629090, i * 0.96, 17.7, 2.61, 0.052, 17.8, 0.13)
+  for (let j of [-1, 1]) box(0x739291, j * 6.6, 17.7, 2.52, 0.32, 17.8, 0.28)
+  box(0x29555d, 0, 28.3, 2.61, 22.1, 3.35, 0.21)
   box(pearl, 0, 8.27, 2.84, 22.5, 1.1, 0.46)
   for (let i = -5; i <= 5; i++) {
     if (i === 0 || abs(i) === 4) continue
@@ -198,7 +195,7 @@ export function buildLibrary() {
   const emblem = new T.CanvasTexture(seal)
   emblem.colorSpace = T.SRGBColorSpace
   const sealMaterial = new T.MeshBasicMaterial({ map: emblem, transparent: true, alphaTest: 0.3 })
-  mesh(new T.PlaneGeometry(3.08, 3.08), sealMaterial, 0, 28, 2.78, 1, 1, 1, pi)
+  mesh(new T.PlaneGeometry(3.08, 3.08), sealMaterial, 0, 28, 2.39, 1, 1, 1, pi)
   // Real openings: horizontal stone spandrels and rows of piers stand in front of recessed glazing.
   for (let j of [-1, 1]) {
     const cx = j * 11.05
@@ -290,26 +287,22 @@ export function buildLibrary() {
       let Z = -14.6 + k * 3,
         H = 0.6 + k * 0.56
       cyl(0x735033, j * 1.44, H / 2, Z, 0.25, H)
-      for (let n = 0; n < 13; n++) {
-        let a = (tau * n) / 13,
-          px = j * 1.44,
-          pz = Z
-        for (let l = 0; l < 5; l++) {
-          const r = 0.22 + l * 0.36,
-            h = H + 0.84 + sin(l * 0.76) * 0.55
-          mesh(
-            ball,
-            [0x31633b, 0x54843d, 0x457235][n % 3],
-            px + r * sin(a),
-            h,
-            pz + r * cos(a),
-            0.165,
-            0.082,
-            0.55,
-            a,
-            -cos(l * 0.76) * 0.85,
-          )
-        }
+      for (let n = 0; n < 17; n++) {
+        const a = 2.4 * n + Z * j
+        const length = 1.76 + 0.21 * sin(a * 3)
+        mesh(
+          frond,
+          [0x5c7b43, 0x76944d, 0x628148][n % 3],
+          j * 1.44,
+          H,
+          Z,
+          0.68,
+          length,
+          length,
+          a,
+          0.18 - n * 0.08,
+          0.18 * sin(a),
+        )
       }
     }
     box(sandstone, j * 11.5, 2.47, top - 2.88, 0.4, 4.95, 5.9)

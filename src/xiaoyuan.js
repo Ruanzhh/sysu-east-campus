@@ -9,6 +9,7 @@ import {
   grade,
   placement,
   cube,
+  panelLight,
   box,
   mesh,
   block,
@@ -20,6 +21,7 @@ import {
   stone,
   oval,
 } from './engine.js'
+import { glassPane } from './roomLight.js'
 import { frame, planShape } from './diningPlan.js'
 import {
   wings,
@@ -133,6 +135,7 @@ function shell(w) {
     depth: w.base + 0.1,
     bevelEnabled: false,
   })
+  floor.name = cap.name = plinth.name = 'slab'
   mesh(plinth, 0xb7aa99, 0, -w.base - 0.1, 0, 1, 1, 1, 0, -pi / 2)
   for (let i = 1; i < storeys; i++) mesh(floor, tile, 0, i * pitchY - 0.25, 0, 1, 1, 1, 0, -pi / 2)
   mesh(cap, stone, 0, top - 0.38, 0, 1, 1, 1, 0, -pi / 2)
@@ -143,7 +146,7 @@ function shell(w) {
     for (let q = 1; q < w.length; q += 1.6) box(0xb4a18a, q, 0.019, 4, 0.018, 0.008, 3.4)
     for (let q = 3.8; q < w.length; q += 6.35) {
       box(0x827f72, q, pitchY - 0.32, 3.84, 1.78, 0.12, 0.34)
-      box(0xfffee3, q, pitchY - 0.402, 3.84, 1.62, 0.05, 0.26)
+      mesh(panelLight, 0xfffdec, q, pitchY - 0.402, 3.84, 1.62, 0.05, 0.26)
     }
     if (i === 0) {
       planter(hall - 3.63, 3.06)
@@ -172,6 +175,15 @@ function windowRun(a, b, z, i) {
   box(color, center, 3.21, z, b - a, 0.95, 0.28)
   box(0x2b4550, center, 1.83, z, b - a, 1.84, 0.13)
   box(0x80a3ac, center, 2.5, z, b - a, 0.42, 0.17)
+  // The fixed panes on the north wall have a separate room-facing surface.
+  // The outer reflective glass and the gaps in open galleries stay as built.
+  if (z === -5.91) {
+    placement.interior = true
+    for (let j = 0; j < n; j++) {
+      mesh(glassPane, 0xfffefa, a + (j + 0.5) * span + 0.18, 1.85, z + 0.095, span - 0.39, 1.78, 0.014)
+    }
+    placement.interior = false
+  }
   box(0xb3bcb5, center, 2.26, z, b - a, 0.064, 0.22)
   box(stone, center, 0.96, z, b - a, 0.107, 0.48)
   for (let j = 0; j < n; j++) {

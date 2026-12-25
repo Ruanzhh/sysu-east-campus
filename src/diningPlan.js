@@ -70,6 +70,7 @@ export function planShape(points, holes) {
 }
 export function slab(points, top, depth, color, holes = []) {
   const slab = new T.ExtrudeGeometry(planShape(points, holes), { depth, bevelEnabled: false })
+  slab.name = 'slab'
   mesh(slab, color, 0, top - depth, 0, 1, 1, 1, 0, -pi / 2)
 }
 export const levelHeight = 4.5,

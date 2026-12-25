@@ -52,7 +52,6 @@ export function createSkyRace({
   allowed,
   release,
   restore,
-  clouds,
   npcs,
   unlock,
   audio,
@@ -61,7 +60,7 @@ export function createSkyRace({
   toast,
 }) {
   const hud = skyHud()
-  const view = skyView(clouds, npcs, $('skyTags'), $('skyMenu'), $('skyAtlas'), $('skyResults'))
+  const view = skyView(npcs, $('skyTags'), $('skyMenu'), $('skyAtlas'), $('skyResults'))
   const preview = { id: 'preview', seat: 0, name: '', car: gridCar(0), egret: false }
   let preferred = 'campus'
   let itemMode = false

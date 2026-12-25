@@ -1,5 +1,6 @@
-import { loft } from './loft.js'
-import { T, abs, box, pi, placement, sign, steel, mesh, rod, cube } from './engine.js'
+import { slabBox } from './roomLight.js'
+import { chair, softPanel, notebook, tumbler } from './furnishings.js'
+import { T, cyl, abs, box, pi, placement, sign, steel, mesh, rod, cube } from './engine.js'
 import { buildingPlan, buildFloors, partition, barrier, lintel, zone, viewpoint } from './indoorPlan.js'
 import {
   stair,
@@ -7,6 +8,7 @@ import {
   floorPlate,
   desk,
   lamp,
+  windowLight,
   wallWithDoors,
   shelf,
   iron,
@@ -27,6 +29,42 @@ const blankets = [0x859fba, 0x6fa69b, 0x976b6d, 0xd59c6b, 0x6889a6]
 
 // Four beds in two facing rows. Keep the walkable strip aligned with the
 // sliding balcony door in the Mingde tour, BV1cv411N7WT 00:07–00:28.
+function loft(X, z, j, cloth) {
+  box(birch, X, 1.72, z, 0.97, 0.17, 2.1)
+  softPanel(0xe5ddd1, X, 1.865, z, 0.942, 0.137, 2.016)
+  softPanel(cloth, X, 1.962, z - 0.291, 0.951, 0.108, 1.374)
+  softPanel(0xf1eee3, X, 1.992, z + 0.699, 0.686, 0.159, 0.416, 0.024 * j, true)
+  softPanel(cloth, X, 2.074, z - 0.59, 0.923, 0.128, 0.643, 0.019 * j)
+  softPanel(0xcac8b7, X, 2.107, z - 0.351, 0.923, 0.054, 0.147)
+  box(birch, X, 0.74, z, 0.86, 0.087, 1.79)
+  box(0xb08c62, X + j * 0.31, 1.13, z, 0.18, 0.68, 1.79)
+  box(oak, X, 0.43, z + 0.67, 0.84, 0.65, 0.44)
+  chair(X - j * 0.323, 0, z, (-j * pi) / 2, 0x986e50, steel, false, 0.89, 0.82)
+  box(0x76533a, X + j * 0.203, 1.096, z, 0.386, 0.028, 1.743)
+  for (let i = 0; i < 4; i++) {
+    box(
+      [0x385c5d, 0xc69761, 0x6d4f3d, 0x708694][i],
+      X + j * 0.141,
+      1.231,
+      z - 0.58 + i * 0.065,
+      0.184,
+      0.24 + (i % 2) * 0.037,
+      0.055,
+    )
+  }
+  notebook(X - j * 0.089, 0.787, z - 0.292, j * 0.47, cloth)
+  if (j > 0) tumbler(X - j * 0.031, 0.789, z + 0.193)
+  else {
+    box(0x454849, X + j * 0.148, 0.817, z + 0.156, 0.318, 0.02, 0.45)
+    mesh(cube, 0x33383c, X + j * 0.24, 0.951, z + 0.156, 0.026, 0.273, 0.422, 0, 0, -j * 0.14)
+    mesh(cube, 0x829aa2, X + j * 0.223, 0.952, z + 0.156, 0.009, 0.243, 0.392, 0, 0, -j * 0.14)
+  }
+  for (const s of [-1, 1]) box(steel, X - j * 0.45, 0.99, z + s * 1.02, 0.059, 1.96, 0.064)
+  box(steel, X - j * 0.46, 2.06, z, 0.048, 0.066, 1.98)
+  for (let k = 0; k < 5; k++) box(steel, X - j * 0.48, 0.26 + k * 0.327, z - 0.79, 0.061, 0.052, 0.42)
+  box(steel, X - j * 0.47, 0.88, z - 0.58, 0.069, 1.74, 0.067)
+}
+
 function bedroom(f, x, w, j, index, single) {
   zone(f, x, j * 8.13, w, 6.62, '四人间')
   zone(f, x, j * 12.46, w, 2.28, '阳台')
@@ -38,8 +76,8 @@ function bedroom(f, x, w, j, index, single) {
     box(oak, X - side * 0.49, 1.1, j * 5.59, 0.054, 2.05, 0.024)
     box(iron, X - side * 0.51, 1.05, j * 5.49, 0.021, 0.21, 0.045)
     for (const k of [0, 1]) {
-      placement.chapter=single&&(side>0||k===1)?1:0
-      loft(box, {birch, ivory, oak, steel}, X, j * (7.28 + k * 2.18), side, blankets[(index + side + 1 + k) % blankets.length])
+      placement.chapter = single && (side > 0 || k === 1) ? 1 : 0
+      loft(X, j * (7.28 + k * 2.18), side, blankets[(index + side + 1 + k) % blankets.length])
     }
     placement.chapter=0
     const pier = w / 2 - 0.95
@@ -47,7 +85,7 @@ function bedroom(f, x, w, j, index, single) {
     for (const z of [corridor, balcony]) {
       const rear = z === balcony
       partition(f, rear ? paint : ivory, cx, j * z, pier, 0.12)
-      if (rear) box(0x9dcbcc, cx, 1.49, j * z, pier - 0.12, 1.86, 0.18)
+      if (rear) windowLight(0x9dcbcc, cx, 1.49, j * z, pier - 0.12, 1.86, 0.18)
       box(rear ? paint : 0x714f3e, x + side * 0.96, 1.194, j * z, 0.106, 2.39, 0.2)
     }
   }
@@ -64,7 +102,7 @@ function bedroom(f, x, w, j, index, single) {
   }
   // Ceiling fan and wall-mounted unit above the balcony window.
   box(steel, x, 2.6, j * 9.4, 0.068, 0.46, 0.068)
-  box(iron, x, 2.39, j * 9.4, 0.2, 0.11, 0.2)
+  cyl(iron, x, 2.399, j * 9.4, 0.133, 0.138)
   for (let t = 0; t < 3; t++) {
     const a = (t * 2 * pi) / 3 + 0.23
     box(0xe2ddca, x + Math.sin(a) * 0.37, 2.4, j * 9.4 + Math.cos(a) * 0.37, 0.121, 0.041, 0.6, a)
@@ -161,7 +199,7 @@ function housingSlab(p, f) {
   const cut = s.z - s.depth
   const a = s.x - s.half,
     b = s.x + s.half
-  const slab = (l, r, n, z) => box(tile, (l + r) / 2, -0.106, (n + z) / 2, r - l, 0.212, z - n)
+  const slab = (l, r, n, z) => mesh(slabBox, tile, (l + r) / 2, -0.106, (n + z) / 2, r - l, 0.212, z - n)
   slab(-w, w, s.z, p.d)
   slab(-w, w, -p.d, cut)
   slab(-w, a, cut, -rail)

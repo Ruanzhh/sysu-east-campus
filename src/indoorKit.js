@@ -1,5 +1,11 @@
-import { abs, min, max, clamp, pi, mesh, placement,furnitureBlock, box, cube, rod, sign, panelLight } from './engine.js'
+import { abs, min, max, clamp, pi, mesh, placement, furnitureBlock, box, cube, rod, sign, panelLight } from './engine.js'
+import { bookRun, slabBox, glassPane } from './roomLight.js'
+import { chair, indoorPlant } from './furnishings.js'
 import { barrier, lintel, partition, zone } from './indoorPlan.js'
+
+export function windowLight(...args) {
+  mesh(glassPane, ...args)
+}
 
 export const jade = 0x245854,
   ivory = 0xf6efda,
@@ -61,7 +67,7 @@ export function floorPlate(p, f, color = 0xe3d5bd, top = 0xf8f1de, customSlab) {
     }
     let left = -p.w
     const slab = (l, r, n, s) => {
-      if (r > l && s > n) box(color, (l + r) / 2, -0.105, (n + s) / 2, r - l, 0.21, s - n)
+      if (r > l && s > n) mesh(slabBox, color, (l + r) / 2, -0.105, (n + s) / 2, r - l, 0.21, s - n)
     }
     for (const g of gaps) {
       const l = g.x - g.half,
@@ -79,7 +85,7 @@ export function floorPlate(p, f, color = 0xe3d5bd, top = 0xf8f1de, customSlab) {
     const cuts = [...(p.stairs || [])].sort((a, b) => a.x - b.x)
     let left = -p.w
     const plate = (a, b, c, d) => {
-      if (b > a && d > c) box(top, (a + b) / 2, -0.11, (c + d) / 2, b - a, 0.22, d - c)
+      if (b > a && d > c) mesh(slabBox, top, (a + b) / 2, -0.11, (c + d) / 2, b - a, 0.22, d - c)
     }
     for (const s of cuts) {
       const l = s.x - s.half,
@@ -185,24 +191,7 @@ export function lamp(f, x, z, w = 2.3, d = 0.58) {
 }
 export function planter(f, x, z, w = 1) {
   barrier(f, x, z, w, 0.68, 1)
-  box(0x9d5139, x, 0.33, z, w, 0.64, 0.64)
-  box(0xdfb879, x, 0.6, z, w + 0.074, 0.12, 0.72)
-  for (let i = 0; i < 3; i++) {
-    const t = i - 1
-    mesh(
-      cube,
-      [0x40723f, 0x679b4d, 0x729542][i],
-      x + t * w * 0.28,
-      0.95 - 0.08 * abs(t),
-      z,
-      w * 0.38,
-      0.72,
-      0.49,
-      0,
-      0.2 * t,
-      -t * 0.52,
-    )
-  }
+  indoorPlant(x, z, w)
 }
 export function desk(f, x, z, w = 2.6, pc = false, two = false, chapter = placement.chapter) {
   const prev = placement.chapter
@@ -212,15 +201,18 @@ export function desk(f, x, z, w = 2.6, pc = false, two = false, chapter = placem
   const d = two ? 1.32 : 0.73
   barrier(f, x, z + (two ? 0 : 0.24), w, two ? 2.2 : 1.24, 1.08)
   furnitureBlock(f.walls.at(-1))
-  box(0xcc996b, x, 0.755, z, w, 0.083, d)
+  box(0xc19369, x, 0.769, z, w, 0.047, d)
+  box(0x896042, x, 0.741, z, w - 0.037, 0.014, d - 0.019)
+  box(iron, x, 0.692, z, w - 0.18, 0.071, 0.067)
   for (const j of [-1, 1]) {
-    box(iron, x + j * (w / 2 - 0.13), 0.37, z, 0.096, 0.74, d - 0.09)
+    const end = x + j * (w / 2 - 0.167)
+    box(iron, end, 0.052, z, 0.069, 0.057, d - 0.085)
+    for (const s of [-1, 1]) box(iron, end, 0.386, z + s * d * 0.32, 0.062, 0.687, 0.061)
+    box(iron, end, 0.7, z, 0.062, 0.062, d - 0.047)
     if (j === -1 && !two) continue
     for (const k of w >= 2 ? [-1, 1] : [0]) {
       const X = x + k * w * 0.26
-      box(iron, X, 0.266, z + j * (d / 2 + 0.21), 0.39, 0.48, 0.24)
-      box(oak, X, 0.476, z + j * (d / 2 + 0.21), 0.54, 0.074, 0.47)
-      box(oak, X, 0.713, z + j * (d / 2 + 0.44), 0.54, 0.45, 0.08)
+      chair(X, 0, z + j * (d / 2 + 0.235), j > 0 ? 0 : pi, oak, iron)
       if (pc) {
         box(iron, X, 0.99, z + j * (d / 2 - 0.52), 0.095, 0.39, 0.078)
         box(iron, X, 1.21, z + j * (d / 2 - 0.52), 0.78, 0.51, 0.081)
@@ -242,7 +234,8 @@ export function shelf(f, x, z, w, rows = 4, seed = 0) {
     for (let j = 0; j < 6; j++) {
       const index = (j * 5 + k * 7 + seed) % 6
       const height = 0.35 - index * 0.014
-      box(
+      mesh(
+        bookRun,
         spines[index],
         x + ((j - 2.5) * (w - 0.21)) / 6,
         0.166 + height / 2 + k * 0.408,

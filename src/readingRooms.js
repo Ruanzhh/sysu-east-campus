@@ -1,3 +1,5 @@
+import { chair } from './furnishings.js'
+import { skylight } from './roomLight.js'
 import { libraryRoof } from './libraryRoof.js'
 import {
   T,
@@ -28,6 +30,7 @@ import {
   desk,
   shelf,
   lamp,
+  windowLight,
   liftDoors,
   wallWithDoors,
   planter,
@@ -121,6 +124,7 @@ function perforatedFloor(p, f) {
   well.closePath()
   slab.holes.push(well)
   const geo = new T.ExtrudeGeometry(slab, { depth: 0.23, bevelEnabled: false, curveSegments: 50 })
+  geo.name = 'slab'
   mesh(geo, ivory, 0, -0.23, 0, 1, 1, 1, 0, -pi / 2)
 }
 function wedge(r, R, angle) {
@@ -252,7 +256,7 @@ function rotunda(f) {
       barrier(f, x, z, 0.98, 0.98)
     }
   }
-  cyl(0xb9dce1, 0, lid - 0.075, centre, 13.3, 0.1)
+  mesh(skylight, 0xb9dce1, 0, lid - 0.075, centre, 13.3, 0.1, 13.3)
   for (let r = 0; r < 5; r++)
     for (let i = 0; i < 24; i++) {
       const a = ((i + r * 0.5) * tau) / 24
@@ -279,7 +283,7 @@ function studyHall(f, j) {
     box(iron, 31 * j, 0.009, z - 3.39, 22, 0.018, 0.116)
     for (const s of [22, 29.3, 35.16, 41.6]) box(0x584e47, s * j, 0.011, z, 0.095, 0.021, 8.4)
     for (const k of [24, 32, 39]) lamp(f, k * j, z, 2.65, 1.29)
-    box(0x9cb6b1, 42.44 * j, 2.22, z, 0.19, 2.7, 7.43)
+    windowLight(0x9cb6b1, 42.44 * j, 2.22, z, 0.19, 2.7, 7.43)
     for (const dz of [-2.64, 0, 2.64]) box(ivory, 42.28 * j, 2.22, z + dz, 0.2, 2.7, 0.11)
     cyl(ivory, 21.4 * j, (f.height - 0.23) / 2, z, 0.47, f.height - 0.23)
     barrier(f, 21.4 * j, z, 0.93, 0.93)
@@ -301,9 +305,7 @@ function studyHall(f, j) {
       cyl(oak, X, 0.794, z, 1.04, 0.081)
       cyl(iron, X, 0.38, z, 0.134, 0.78)
       for (const k of [-1, 1]) {
-        box(oak, X + k * 1.22, 0.442, z, 0.53, 0.092, 0.57)
-        box(iron, X + k * 1.22, 0.22, z, 0.39, 0.44, 0.25)
-        box(oak, X + k * 1.48, 0.734, z, 0.08, 0.62, 0.6)
+        chair(X + k * 1.22, 0, z, (k * pi) / 2, oak, iron)
       }
       placement.chapter=0
       shelf(f, X, z + 3, 4.01, 2)

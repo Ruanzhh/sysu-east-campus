@@ -1,3 +1,5 @@
+import { slabBox } from './roomLight.js'
+import { chair } from './furnishings.js'
 import {
   S,
   U,
@@ -24,6 +26,7 @@ import {
   desk,
   planter,
   lamp,
+  windowLight,
   ivory,
   iron,
 } from './indoorKit.js'
@@ -84,7 +87,7 @@ function aClassroom(f, left, right, north, south, label) {
     for (let i = 0; i < 4; i++) {
       const X = left + 1.16 + 2.43 * i
       const Z = side - j * 0.16
-      box(0xd2dfdd, X, 1.96, Z, 2.32, 2.06, 0.04)
+      windowLight(0xd2dfdd, X, 1.96, Z, 2.32, 2.06, 0.04)
       box(0x275455, X, 2.47, Z - j * 0.04, 2.31, 0.06, 0.06)
       box(0x275455, X, 1.96, Z - j * 0.04, 0.052, 2.06, 0.06)
       box(0x715444, X - 1.04, 1.98, Z - j * 0.12, 0.36, 2.79, 0.13)
@@ -104,13 +107,15 @@ function aClassroom(f, left, right, north, south, label) {
       const X = right - 3.37 - i * 1.44,
         Z = z + 2.22 * j
       barrier(f, X - 0.22, Z, 1.23, 2.62, 1)
-      box(0xd9d8ca, X, 0.755, Z, 0.64, 0.074, 2.62)
-      for (const side of [-1, 1]) box(0x565959, X, 0.37, Z + 1.18 * side, 0.54, 0.74, 0.068)
+      box(0xcac9bb, X, 0.766, Z, 0.64, 0.049, 2.62)
+      box(0x555b5a, X, 0.717, Z, 0.429, 0.041, 2.513)
+      for (const side of [-1, 1]) {
+        box(0x565959, X, 0.37, Z + 1.18 * side, 0.073, 0.74, 0.061)
+        box(0x41494a, X, 0.038, Z + 1.18 * side, 0.551, 0.051, 0.063)
+      }
       for (const seat of [-1, 0, 1]) {
         const s = Z + seat * 0.858
-        box(iron, X - 0.51, 0.225, s, 0.21, 0.45, 0.34)
-        box(0x748c78, X - 0.51, 0.454, s, 0.44, 0.076, 0.56)
-        box(0x819781, X - 0.73, 0.685, s, 0.066, 0.45, 0.57)
+        chair(X - 0.523, 0, s, -pi / 2, 0x718577, iron, false, 1.095, 0.97)
       }
       if ((i + j * 2) % 3 === 0) box(0x526f75, X, 0.812, Z + 0.57, 0.29, 0.034, 0.37, 0.19)
     }
@@ -166,7 +171,7 @@ function front(p, f, side, doors) {
     const w = X - half - from,
       x = from + w / 2
     if (w > 1.3) {
-      box(0xc1d5d2, x, 1.96, z - side * 0.134, w - 0.41, 1.82, 0.061)
+      windowLight(0xc1d5d2, x, 1.96, z - side * 0.134, w - 0.41, 1.82, 0.061)
       box(0x778985, x, 1.02, z - side * 0.21, w - 0.34, 0.097, 0.28)
       for (let i = from + 1; i < X - half - 0.3; i += 2.02)
         box(white, i, 1.96, z - side * 0.18, 0.086, 1.84, 0.14)
@@ -301,7 +306,7 @@ function westClass(index, edge, center) {
     f.name = westRooms[index][f.i - 1] + ' 教室'
     f.sideEntry = [1, 0]
     placement.interior = false
-    box(cream, 0, -0.15, 0, p.w * 2, 0.3, p.d * 2)
+    mesh(slabBox, cream, 0, -0.15, 0, p.w * 2, 0.3, p.d * 2)
     if (f.i === 2) box(cream, 0, f.height - 0.15, 0, p.w * 2 + 0.38, 0.3, p.d * 2 + 0.4)
     for (const j of [-1, 1]) {
       partition(f, 0xb75c40, 0, j * (p.d - 0.14), 2 * p.w, 0.28)
@@ -362,7 +367,7 @@ export function galleryPlan(u, n, s, pass, west) {
     buildFloors(lower, (f) => {
       if (f.i > 0) return
       placement.interior = false
-      box(tile, 0, -0.1, 0, lower.w * 2, 0.2, lower.d * 2)
+      mesh(slabBox, tile, 0, -0.1, 0, lower.w * 2, 0.2, lower.d * 2)
       liftDoors(lower, f, 0, -1.59)
     })
   }
@@ -389,7 +394,7 @@ export function annexPlan(index) {
     const label = letters[index + 1] + (f.i + 1) + '01'
     f.name = label + ' 教室'
     placement.interior = false
-    box(cream, 0, -0.14, 0, p.w * 2, 0.28, p.d * 2)
+    mesh(slabBox, cream, 0, -0.14, 0, p.w * 2, 0.28, p.d * 2)
     if (f.i === 4) box(cream, 0, f.height - 0.16, 0, p.w * 2 + 0.89, 0.43, p.d * 2 + 0.91)
     for (const j of [-1, 1]) {
       partition(f, 0xb96145, 0, j * (p.d - 0.15), 2 * p.w, 0.3)
@@ -398,6 +403,14 @@ export function annexPlan(index) {
       for (let k = -p.w + 0.63; k < p.w; k += 3.98) box(cream, k, 1.8, j * p.d, 0.35, 3.8, 0.47)
     }
     partition(f, 0xbd6245, p.w - 0.15, 0, 0.3, 2 * p.d)
+    // Carry the main wing's paired vertical reveals onto the east road.
+    // The closed end wall and its classroom boundary stay intact.
+    for (const side of [-1, 1]) {
+      const offset = side * p.d * 0.54
+      box(ivory, p.w + 0.09, 1.76, offset, 0.22, 3.88, 2.09)
+      box(glass, p.w + 0.21, 1.78, offset, 0.11, 3.23, 1.36)
+    }
+    box(ivory, p.w + 0.06, -0.14, 0, 0.16, 0.28, 2 * p.d)
     const open = (index === 0 && f.i <= 1) || (index === 1 && !f.i) || (index === 3 && f.i <= 1)
     if (open) f.sideEntry = [-1, door]
     if (!open) return partition(f, 0xb75a40, -p.w + 0.16, 0, 0.32, 2 * p.d)
@@ -407,6 +420,11 @@ export function annexPlan(index) {
     }
     box(ivory, -p.w + 0.14, 3.02, door, 0.28, 1.51, 2.54)
     placement.interior = true
+    for (let z = -p.d + 2; z < p.d - 1.4; z += 3.25) {
+      windowLight(0xb3cbc6, p.w - 0.331, 1.972, z, 0.072, 2.048, 2.74)
+      box(0x65706a, p.w - 0.41, 0.918, z, 0.243, 0.069, 2.86)
+      box(ivory, p.w - 0.393, 1.967, z - 1.449, 0.151, 2.331, 0.141)
+    }
     classroom(f, -p.w + 3.02, p.w - 0.28, -p.d + 0.23, p.d - 0.31, label, true)
     if (!index && !f.i) viewpoint(p, '公教楼 B101', 0, p.d - 1.42, 180)
   })

@@ -17,7 +17,7 @@
     "test:rtc": "node --test test/socket.test.js && node test/rtcPlay.js",
     "test:battle": "node --test test/battle.test.js && node test/armory.js && node test/airPlay.js",
     "test:equipment": "node --test test/ordnance.test.js && node test/equipment.js && node test/shotPlay.js",
-    "test": "node --test test/shift.test.js test/seventh.test.js test/yellow.test.js test/gtDrive.test.js test/flight.test.js test/skyDrive.test.js test/skyItems.test.js test/duel.test.js test/ballGame.test.js test/pool.test.js && node test/run.js",
+    "test": "node --test test/roomLight.test.js test/shift.test.js test/seventh.test.js test/yellow.test.js test/gtDrive.test.js test/flight.test.js test/skyDrive.test.js test/skyItems.test.js test/duel.test.js test/ballGame.test.js test/pool.test.js && node test/run.js",
     "test:sports": "node test/sports.js",
     "test:estate": "npm --prefix games/east-tour test && node --test --test-name-pattern='东校环游|新桌游' test/room.test.js && npm run build && node test/estatePlay.js",
     "test:pool": "node --test test/pool.test.js && node test/pool.js",

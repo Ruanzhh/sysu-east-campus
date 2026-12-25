@@ -2,6 +2,8 @@ import { walkSlide, clearReach } from './walkClearance.js'
 import { visitSearch } from './visitSearch.js'
 import { buildingLabels } from './buildingLabels.js'
 import { setupIntro } from './intro/index.js'
+import { illuminate, lightFloor } from './roomLight.js'
+import { daylightPass } from './daylight.js'
 import { setupControls } from './controlSettings.js'
 import { shiftGame } from './shift/index.js'
 import { rooftop } from './rooftops.js'
@@ -46,14 +48,13 @@ import {
   clamp,
   lerp,
   V,
-  rnd,
+  random,
   updateTiles,
   scene,
   cam,
   gl,
-  sun,
+  placeSun,
   sky,
-  orb,
   group,
   rise,
   placement,
@@ -70,7 +71,6 @@ import {
   blocks,
   headroom,
   roofs,
-  combine,
 } from './engine.js'
 import { roads } from './roads.js'
 import { terrain, miniCan, sharpen, mwid, mhei } from './terrain.js'
@@ -128,6 +128,7 @@ import {
   diningMap,
   fromEast,
   storey,
+  levelHeight,
   doorCoords,
 } from './diningPlan.js'
 import { plantCampus, streetLamps } from './landscape.js'
@@ -163,38 +164,33 @@ const nearbyBlocks = spatialIndex(blocks),
   nearbyRoofs = spatialIndex(roofs),
   nearbyTrees = spatialIndex(trees)
 const roomLight = new T.PointLight(0xfff6e6, 0, 17, 1.7)
+// Keep the light field on the building's level when climbing auditorium
+// seating, jumping, or transitioning between the floor and a lift landing.
+function occupiedFloor(inside, x, level, z) {
+  if (inside) return inside.outside ? null : inside.f
+  if (!level) return null
+  if (nearXiaoyuan(x, z)) {
+    const school = locateSchool(x, z, level)
+    if (!school || school.door || school.link || school.floor >= liftFloors) return null
+    return {
+      y: school.w.base + school.floor * pitchY,
+      height: (school.doubleHeight ? 2 : 1) * pitchY,
+    }
+  }
+  if (z <= W(840) || !inDiningRoom(x, z)) return null
+  const floor = Math.round((level - storey(0)) / levelHeight)
+  return { y: storey(floor), height: levelHeight }
+}
 scene.add(roomLight)
 placement.onGround = false
-const clouds = group()
-for (let i = 0; i < 25; i++) {
-  let a = rnd(0, tau),
-    x = sin(a) * 250,
-    z = cos(a) * 250,
-    y = rnd(31, 83)
-  for (let k = 0; k < 7; k++) {
-    let m = mesh(
-      orb,
-      new T.MeshBasicMaterial({ color: k % 2 ? 0xfff8df : 0xfffdf4, fog: false }),
-      x + rnd(-22, 22),
-      y + rnd(-4, 4),
-      z + rnd(-18, 18),
-      rnd(13, 25),
-      rnd(4, 13),
-      20,
-      0,
-      0,
-      0,
-      clouds,
-    )
-    m.castShadow = false
-  }
-}
-combine(clouds, new T.MeshBasicMaterial({ vertexColors: true, fog: false }))
 bake()
 // Everything built before the actors belongs to the shared campus. The
 // night shift brings its own crew, sky and lamps, never another campus.
-const shiftScenery = new Set(scene.children.filter((o) => o !== sky && o !== clouds && !o.isLight))
+const shiftScenery = new Set(scene.children.filter((o) => o !== sky && !o.isLight))
 
+// Preserve the original walkers' starting phases and speeds independently of
+// scenery generation (the old cloud builder consumed part of the same stream).
+random.seed = 205036305
 const { bike, brake, rider, walker, npcs } = createActors()
 const closet = wardrobe(walker, rider)
 const petFollower = follower(scene)
@@ -1166,7 +1162,8 @@ function drive(dt) {
 }
 function followHeading(heading, dt) {
   const base = view - lookOffset
-  lookOffset = !riding && gun(team?.match.loot.gear) ? 0 : sideView(keys, lookOffset, dt * controls.glance)
+  lookOffset =
+    !riding && gun(team?.match.loot.gear) ? 0 : sideView(keys, lookOffset, dt * controls.glance)
   const target = heading + (lookOffset ? 0 : orbit)
   view = base + wrap(target - base) * (1 - Math.exp(-9 * dt)) + lookOffset
 }
@@ -1338,6 +1335,7 @@ let jumpView = 0
 // Don't fill the WebGL queue with stale camera frames on a slow GPU.
 // A blocked renderer can otherwise starve the driver's room heartbeats.
 // Keep simulation, input and the HUD running while the last frame finishes.
+const renderDaylight = daylightPass(gl)
 let rideFrame
 gl.domElement.addEventListener('webglcontextlost', () => {
   rideFrame = null
@@ -1349,7 +1347,8 @@ function drawCampus(ride) {
     ctx.deleteSync(rideFrame)
     rideFrame = null
   }
-  gl.render(scene, cam)
+  if (controls.daylight && sky.visible && !team?.match.active) renderDaylight(scene, cam)
+  else gl.render(scene, cam)
   team?.match.roomRendered()
   if (ride) rideFrame = ctx.fenceSync(ctx.SYNC_GPU_COMMANDS_COMPLETE, 0)
 }
@@ -1622,17 +1621,8 @@ function draw(now = performance.now(), dt = 1 / 60) {
   const heat = weapon ? team.match.loot.heat : 0
   $('reticle').style.scale = heat > 0.04 ? String(1 + heat * 0.19) : ''
   sky.position.copy(cam.position)
-  clouds.position.copy(cam.position)
-  let X = Math.round(x / 5) * 5,
-    Z = Math.round(z / 5) * 5
-  sun.position.set(X - 46, 65, Z - 34)
-  sun.target.position.set(X, 0, Z)
-  roomLight.intensity = inside && !team?.match.night ? min(9, inside.f.height * 1.35) : 0
-  roomLight.position.set(
-    x + dx * 1.35,
-    groundY + min(2.65, inside ? inside.f.height - 1.48 : 2.65),
-    z + dz * 1.35,
-  )
+  placeSun(x, z)
+  illuminate(roomLight, occupiedFloor(inside, x, indoorY, z), x, groundY, z, team?.match.night)
   jewel.position.y = 2.48 + 0.25 * sin(t * 3)
   jewel.rotation.y = t * 1.9
   cam.updateMatrixWorld()
@@ -1666,7 +1656,6 @@ function draw(now = performance.now(), dt = 1 / 60) {
     if (model?.form === HELI)
       inHelicopter(model, !!gt.flight, lookOffset ? lookOffset * 0.55 : orbit, tilt, flight, v)
     sky.position.copy(cam.position)
-    clouds.position.copy(cam.position)
   } else if (team?.car.inside && team.car.driver?.pose[11] && team.car.cabin?.form) {
     const body = team.car.cabin.body
     body.updateWorldMatrix(true, false)
@@ -1701,7 +1690,6 @@ function draw(now = performance.now(), dt = 1 / 60) {
   if (airborne) {
     marker.visible = bike.visible = false
     sky.position.copy(cam.position)
-    clouds.position.copy(cam.position)
     updateTiles(cam.position.x, cam.position.z, true, 340)
     if (density) scene.fog.density = 0.0029
   }
@@ -2176,6 +2164,8 @@ const southClose = ['南门近景', 0, 106, pi, 0.18, false]
 const surroundings = [
   ['公教楼西入口', 780, 422, 90, 0.3],
   ['公教楼内院', 814, 420, 90, 0.24],
+  ['公教楼林荫道', 779, 490, 171, 0.116],
+  ['公教楼东侧', 911, 455, -30, 0.13],
   ['行政会议中心', 706, 422, -90, 0.25],
   ['湖畔餐厅', 632, 538, 158, 0.19],
   ['谷河桥头', 616, 546, -52, 0.16],
@@ -2187,6 +2177,7 @@ const surroundings = [
   ['真草体育场', 880, 739, -109, 0.224],
   ['看台前排', 845, 708, 65, -0.038],
   ['逸仙道', 710, 289, 180, 0.116],
+  ['湖边弯道', 771, 299, 72, 0.095],
   ['北门牌坊', 730, 214, 180, 0.244],
   ['校外看牌坊', 730, 177, 0, 0.235],
   ['教学区隧道口', ...tunnelPoint(-50, -3.05), 26.5, 0.17],
@@ -2586,7 +2577,6 @@ flight = createSkyRace({
     !team?.match.active &&
     !team?.match.signed &&
     race < 0,
-  clouds,
   style: () => closet.id,
   unlock: sound,
   audio: () => (state.sound && document.hasFocus() ? ac : null),
@@ -2604,6 +2594,7 @@ flight = createSkyRace({
     rider.p.visible = walker.p.visible = bike.visible = marker.visible = false
     if (gt.model) gt.model.root.visible = false
     roomLight.intensity = 0
+    lightFloor(0, 0, 0, 0)
     arena.gate(false)
   },
   restore() {
@@ -3505,7 +3496,6 @@ if (__ROOMS__) {
         v = 0
         drag = mouseTap = null
       },
-      clouds,
       npcs,
       blocks,
       playing: () => !map && !document.hidden && !team.showing,

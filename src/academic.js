@@ -1,3 +1,4 @@
+import { crown } from './canopy.js'
 import {
   S,
   U,
@@ -180,7 +181,7 @@ function gallery(u, north, south, pass, west) {
     block(mid - 5.4, Z, 0.7, 0.7, 3.62)
     box(0xffdf99, mid - 1.6, 3.25, gate + j * 2.1, 4.4, 0.15, 0.21)
   }
-  if (pass === 422) sign('公 共 教 学 楼', mid - 6.42, 3.84, gate, 8.96, 1.22, -pi / 2)
+  if (pass === 422) sign('公 共 教 学 楼', mid - 9.16, 3.89, gate, 8.16, 0.8, -pi / 2)
 }
 
 // Short entrance aprons on the north and south sides of each inner court.
@@ -238,12 +239,12 @@ function courtGarden(index) {
       z = W(v)
     for (let x = x1 + 4; x < x2 - 2; x += 12) {
       box(0xbfb299, x, 0.24, z, 6.75, 0.48, 2.4)
-      box(0x578142, x, 0.6, z, 6.34, 0.49, 1.92)
+      box(0x476039, x, 0.57, z, 6.05, 0.3, 1.65)
       for (const j of [-1, 1])
         box(0x966040, x + j * 1.7, 0.52, z + (v < pass ? 1.36 : -1.36), 2.92, 0.2, 0.56)
       block(x, z, 6.75, 2.4, 0.7)
       for (let i = -3; i <= 3; i++)
-        box(i % 2 ? 0x77a754 : 0x658e40, x + i * 0.86, 0.85, z, 0.79, 0.21, 1.61)
+        mesh(crown, i % 2 ? 0x8ea958 : 0x72934e, x + i * 0.86, 0.85, z, 0.93, 0.45, 1.09, i * 1.4)
     }
   }
 }

@@ -10,10 +10,16 @@ export function launchGameBrowser() {
     else if (existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'))
       channel = 'chrome'
   }
+  if (process.platform === 'win32' && !existsSync(chromium.executablePath())) {
+    if (existsSync(process.env.ProgramFiles + '/Google/Chrome/Application/chrome.exe'))
+      channel = 'chrome'
+    else if (existsSync(process.env['ProgramFiles(x86)'] + '/Microsoft/Edge/Application/msedge.exe'))
+      channel = 'msedge'
+  }
   return chromium.launch({
     channel,
     args: [
-      ...(channel ? ['--enable-gpu', '--use-angle=metal'] : []),
+      ...(channel && process.platform === 'darwin' ? ['--enable-gpu', '--use-angle=metal'] : []),
       '--enable-unsafe-swiftshader',
       '--disable-background-timer-throttling',
       '--disable-renderer-backgrounding',

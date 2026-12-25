@@ -1,3 +1,4 @@
+import { crown, frond, trunk, palmStem } from './canopy.js'
 import { schoolHeight } from './xiaoyuanPlan.js'
 import { diningPoint, thirdPoint, treeBays, frame, northSide } from './diningPlan.js'
 import {
@@ -14,7 +15,6 @@ import {
   pick,
   cube,
   ball,
-  orb,
   cone,
   grade,
   mesh,
@@ -24,7 +24,6 @@ import {
   rod,
   cream,
   steel,
-  grass,
   green,
   U,
   W,
@@ -46,33 +45,36 @@ function tree(x, z, size = 1, bloom = false) {
   if (x < U(353) && z > W(875)) placement.level = westHeight(x, z)
   else if (z > W(995)) placement.level = hillHeight(x, z)
   placement.prop = { x, z }
-  let h = rnd(3.7, 5.1) * size
-  mesh(cone, 0x775640, x, h / 2, z, 0.28 * size, h, 0.28 * size)
-  cyl(0xffedcc, x, 0.57, z, 0.294 * size, 1.12)
+  const angle = x * 1.23 + z * 0.67
+  const h = rnd(4.15, 5.75) * size
+  const radius = (0.21 + 0.042 * cos(angle)) * size
+  mesh(trunk, 0x726453, x, h / 2, z, radius, h, radius, angle)
   const hue = bloom
-    ? [0xea746f, 0xff967d, 0xf36e60, 0xffb488]
+    ? [0x928450, 0xd49b81, 0x9f895d, 0xe9ad86]
     : pick([
-        [0x43854b, 0x589c49, 0x81b743, 0x9aca4f],
-        [0x23785b, 0x358955, 0x509c56, 0x75b958],
-        [0x38865c, 0x5ba353, 0x79b248, 0x8aca51],
+        [0x659050, 0x729952, 0x8eae5c, 0xadc671],
+        [0x4b7953, 0x60905a, 0x789f58, 0x9ab869],
+        [0x56855b, 0x679657, 0x86a863, 0xa1bc62],
       ])
   for (let j = 0; j < 6; j++) {
-    const a = (tau * j) / 5,
-      r = j === 5 ? 0 : rnd(1.2, 2) * size,
+    const a = (tau * j) / 5 + angle,
+      r = j === 5 ? 0 : rnd(1.25, 2.5) * size,
       X = x + sin(a) * r,
       Z = z + cos(a) * r,
-      H = h + size * (j === 5 ? 2.3 : rnd(0, 1.4))
-    if (j < 5) rod(0x74533c, [x, h * 0.57, z], [X, H, Z], 0.13 * size, null, cone)
+      H = h + size * (j === 5 ? 2.32 + sin(angle) * 0.61 : rnd(-0.38, 1.71))
+    if (j < 5) rod(0x685845, [x, h * (0.56 + 0.12 * sin(a)), z], [X, H, Z], 0.105 * size, null, cone)
     mesh(
-      orb,
+      crown,
       hue[j === 5 ? 3 : j % 3],
       X,
       H,
       Z,
-      rnd(1.6, 2.4) * size,
-      rnd(1.25, 1.85) * size,
-      2 * size,
+      rnd(1.85, 2.65) * size,
+      rnd(1.52, 2.2) * size,
+      (2.3 + 0.31 * cos(a * 3)) * size,
       a,
+      0.26 * sin(angle + a),
+      0.25 * cos(angle - a),
     )
   }
   trees.push(placement.prop)
@@ -88,22 +90,22 @@ function groveTree(u, w, h) {
   const originalLevel = placement.level
   if (w > 875) placement.level = westHeight(x, z) || hillHeight(x, z)
   placement.prop = { x, z }
-  mesh(cone, 0x71503b, x, h * 0.31, z, 0.29, h * 0.62, 0.29)
+  mesh(trunk, 0x766452, x, h * 0.31, z, 0.205, h * 0.62, 0.205, u)
   if (u < 354 && w > 855 && w < 1041) {
     // In the flyover the trunks disappear into undergrowth at the
     // water's edge. Leave the rockier high ground open around the path.
     const t = sin(u * 3.71 + w * 0.92)
     if (placement.level < 7.8 && t < 0.64) {
       const size = 1.46 + 0.56 * t
-      mesh(ball, t < 0 ? 0x32734d : 0x4f853c, x, 0.65, z, size, 1.21, size + 0.12, w)
-      mesh(ball, 0x749e49, x + 0.29, 0.81, z + 0.47, size * 0.71, 0.84, size * 0.8, u)
+      mesh(crown, t < 0 ? 0x32734d : 0x4f853c, x, 0.65, z, size, 1.21, size + 0.12, w)
+      mesh(crown, 0x749e49, x + 0.29, 0.81, z + 0.47, size * 0.71, 0.84, size * 0.8, u)
     }
-  } else cyl(cream, x, 0.46, z, 0.297, 0.92)
+  }
   for (let j = -1; j <= 1; j++) {
     const a = u * 0.13 + w * 0.21
     mesh(
-      ball,
-      j === 0 ? 0x699f47 : j === 1 ? 0x367c50 : 0x478443,
+      crown,
+      j === 0 ? 0x9cb367 : j === 1 ? 0x6a925a : 0x84a25d,
       x + j * h * 0.2 * sin(a),
       h * (j === 0 ? 0.83 : 0.64),
       z + j * h * 0.2 * cos(a),
@@ -121,7 +123,7 @@ function bush(x, z, len, flowers = false) {
   box(0x41864e, x, 0.42, z, 0.96, 0.78, len)
   for (let k = 0; k < len; k += 0.62) {
     const Z = z - len / 2 + k
-    mesh(ball, pick([0x7ab840, 0x6dad40, 0x9aca46]), x, 0.77, Z, 0.67, 0.33, 0.55, k)
+    mesh(crown, pick([0x85ad51, 0x749a48, 0x91aa56]), x, 0.77, Z, 0.67, 0.33, 0.55, k)
     if (flowers)
       for (let i = 0; i < 3; i++)
         mesh(
@@ -190,7 +192,7 @@ function middleRing() {
       if (terrain(a, b) !== 0 || busy(a, b, 6.3)) continue
       const x = U(a),
         z = W(b)
-      mesh(ball, 0x568748, x, 0.61, z, 1.23, 0.82, 3.51, Math.atan2(dx, dz))
+      mesh(crown, 0x568748, x, 0.61, z, 1.23, 0.82, 3.51, Math.atan2(dx, dz))
       if (h % 32 !== 4) continue
       const color = 0x677d80
       cyl(color, x, 4.54, z, 0.107, 9.08)
@@ -443,8 +445,8 @@ export function plantCampus() {
   for (let i = 0; i < 12; i++) {
     const a = (i * tau) / 12
     mesh(
-      ball,
-      i % 2 ? 0x689643 : 0x427e4b,
+      crown,
+      i % 2 ? 0x789850 : 0x427e4b,
       isletX + sin(a) * 7.6,
       0.6,
       isletZ + cos(a) * 7.6,
@@ -550,7 +552,7 @@ export function plantCampus() {
         )
       }
       for (let i of [-1, 1])
-        mesh(orb, k % 3 ? 0x43824a : 0x58924e, j * (54 + i), 0.58, z, 1.41, 0.85, 2.61, 0.18)
+        mesh(crown, k % 3 ? 0x628649 : 0x799552, j * (54 + i), 0.58, z, 1.41, 0.85, 2.61, 0.18)
       if (k % 4 === 0) {
         const X = j * 70.26
         cyl(0x444d51, X, 0.012, z, 0.42, 0.045)
@@ -578,7 +580,7 @@ export function plantCampus() {
     for (let k = 0; k < 9; k++) {
       const X = j * (21.26 + 3.24 * k)
       palm(X, -13.76, 11.76 + 0.86 * sin(3.27 * k + j))
-      mesh(ball, 0x4b803b, X, 0.57, -15.92, 0.97, 0.49, 0.83, k)
+      mesh(crown, 0x688452, X, 0.57, -15.92, 0.97, 0.49, 0.83, k)
     }
     for (let i = 0; i < 3; i++) {
       let X = j * [14.3, 22, 48][i]
@@ -631,8 +633,8 @@ export function plantCampus() {
     let u = rnd(-21.85, 22.92),
       w = rnd(-161, -45),
       a = rnd(-0.06, 0.06),
-      h = rnd(0.035, 0.125)
-    const color = new T.Color(pick([0xb7d762, 0x5f9534, 0x7da443, 0xe7e999, 0x83b948]))
+      h = rnd(0.024, 0.095)
+    const color = new T.Color(pick([0x828e53, 0x64763e, 0x738440, 0x899959, 0x75894e]))
     for (let j = 0; j < 2; j++) {
       blades.push(u - 0.028, 0, w, u + 0.029, 0, w, u + a, h, w - 0.05)
       bladeColors.push(...color.toArray(), ...color.toArray(), ...color.toArray())
@@ -665,7 +667,7 @@ export function plantCampus() {
     block(15.5 * j, 95.63, 11.7, 4.65, 0.48)
     for (let i = 0; i < 11; i++)
       mesh(
-        orb,
+        crown,
         i % 2 ? 0x477e4a : 0x779e45,
         (10.5 + i) * j,
         0.87,
@@ -723,7 +725,7 @@ export function plantCampus() {
   for (const z of [113, 125.9]) {
     box(0x477044, U(726.5), 0.49, z, 59.3, 0.98, 1)
     for (let i = 0; i < 40; i++)
-      mesh(ball, i % 2 ? 0x6d9c43 : 0x709c49, U(726.5) - 29.3 + 1.5 * i, 0.93, z, 1.02, 0.34, 0.7, i)
+      mesh(crown, i % 2 ? 0x769455 : 0x82a159, U(726.5) - 29.3 + 1.5 * i, 0.93, z, 1.02, 0.34, 0.7, i)
   }
   for (let j of [-1, 1]) {
     const edge = U(726.5) + j * 30.5
@@ -736,22 +738,24 @@ export function plantCampus() {
 
 function palm(x, z, h) {
   placement.prop = { x, z }
-  cyl(0x987457, x, h / 2, z, 0.19, h)
-  if (h > 2) cyl(0xe2d6c0, x, 0.58, z, 0.21, 1.16)
-  for (let i = 0; i < 9; i++) {
-    const a = (i * tau) / 9 + z,
-      scale = h < 2 ? 0.58 : 1
+  mesh(palmStem, 0x8e7e69, x, h / 2, z, 0.21, h, 0.21, z * 1.19 + x)
+  const size = h < 2 ? 0.45 : 1
+  for (let i = 0; i < 22; i++) {
+    const a = i * 2.4 + z * 1.8,
+      t = i / 21
+    const radius = size * (3.64 + 0.57 * sin(a * 7) - 1.2 * t * t)
     mesh(
-      ball,
-      [0x3d7947, 0x679840, 0x56843f][i % 3],
-      x + sin(a) * 1.31 * scale,
-      h + 0.23 * sin(i * 4),
-      z + cos(a) * 1.31 * scale,
-      0.49 * scale,
-      0.28 * scale,
-      1.92 * scale,
+      frond,
+      [0x5e854e, 0x87a451, 0x74934d, 0x628044][i % 4],
+      x,
+      h - 0.16 * size,
+      z,
+      1.19 * size,
+      radius,
+      radius,
       a,
-      0.25 + 0.24 * sin(i * 4),
+      0.32 - 1.27 * t + 0.1 * sin(3 * a),
+      0.18 * sin(a * 6),
     )
   }
   trees.push(placement.prop)

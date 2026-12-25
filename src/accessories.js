@@ -96,8 +96,8 @@ function model(pet, hat = 0, tint = 0) {
       part(tint, 0.4, 2.33, 0, 0.52, 0.2, 0.25, 0.44)
       part(tint, -0.31, 2.29, 0, 0.39, 0.17, 0.23, -0.45)
     }
-    root.scale.setScalar(0.106)
-    root.position.y = 0.132
+    root.scale.setScalar(0.082)
+    root.position.y = 0.178
   } else if (pet === 3) {
     const coal = 0x17171e,
       biscuit = 0xc5a181,

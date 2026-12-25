@@ -2,37 +2,34 @@
 // per person keeps a group of pedestrians from costing a draw per limb.
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { poseStreet } from './duelPose.js'
+import { T, group, combine, mesh, box, clamp, sin, cos, pi, abs, lerp, cream } from './engine.js'
 import {
-  T,
-  group,
-  combine,
-  mesh,
-  box,
-  cyl,
-  rod,
-  white,
-  dark,
-  cream,
-  clamp,
-  sin,
-  cos,
-  pi,
-  abs,
-  lerp,
-} from './engine.js'
-
+  loft,
+  jacket,
+  sleeve,
+  hand,
+  jeans,
+  shoe as trainer,
+  headgear,
+  crowdHead,
+  crowdBody,
+  crowdHand,
+  crowdLimb,
+  crowdShoe,
+} from './tailoring.js'
+import { studentMaterial } from './interiorMaterials.js'
 import { dyes, outfitParts, validOutfit } from './looks.js'
 import { portrait } from './portraits.js'
 import { campusLook, campusHead, campusClothes, flattenDetails, forgotten, xDetails } from './campusCast.js'
 const kit = [
   // jacket, trim, trousers, hair, skin, bag
-  [0xffb128, 0xf37a29, 0x243b54, 0x29303d, 0xffb780, 0x117b76],
-  [0xd95540, 0xf39c68, 0x314863, 0x493232, 0xeaa272, 0x34414d],
-  [0x398b80, 0x8bc5b1, 0x313d56, 0x242c38, 0xf4ad78, 0xbd683e],
-  [0xe3b454, 0xffe4a1, 0x465472, 0x352c2c, 0xffc99e, 0x4c6b93],
-  [0x5069ae, 0x90bad7, 0x233448, 0x43302b, 0xe09c69, 0x7b4536],
-  [0xd7e5e4, 0x55917a, 0x374a4d, 0x293040, 0xf3b882, 0xc08246],
-  [0x9a79b7, 0xd6b9c8, 0x313951, 0x532f29, 0xf8b98d, 0x304861],
+  [0xcf9233, 0x9e6326, 0x344255, 0x252229, 0xe3ab86, 0x275456],
+  [0xac5342, 0xc68b67, 0x394959, 0x392521, 0xe5ae8a, 0x373c45],
+  [0x40766f, 0x93a699, 0x343f51, 0x212127, 0xd99e78, 0x955c39],
+  [0xc0954d, 0xd3c7a7, 0x4c586a, 0x282326, 0xe8b392, 0x485c7c],
+  [0x405280, 0x8096a8, 0x273b4b, 0x292327, 0xd09a76, 0x663c31],
+  [0xcccfc9, 0x547775, 0x364a46, 0x262327, 0xe2ad8b, 0x9d6c42],
+  [0x8b7098, 0xb59898, 0x353952, 0x3d2928, 0xe3ad87, 0x334357],
   [0x12858a, 0x16424b, 0x263245, 0x15161d, 0xe5ac8b, 0x182334],
   [0x19243b, 0x101929, 0x344059, 0x191820, 0xd99a72, 0xebe7da],
   [0x1e1e25, 0x121217, 0x2c3441, 0x15161d, 0xe1a37e, 0x383842],
@@ -40,34 +37,9 @@ const kit = [
   [0xbab9b7, 0x969798, 0x38393f, 0x151518, 0xe7ad8b, 0x32343b],
   [0x78bcae, 0xffe4bb, 0x33435f, 0x432c32, 0xffc298, 0x98543e],
 ]
-const mat = new T.MeshLambertMaterial({ vertexColors: true })
-const bead = new T.SphereGeometry(1, 10, 7)
-// A tapered two-tone surface follows the cheeks. Bake it into the same
-// skinned mesh as the face so NPCs and close-up shots use the same lips.
-const face = new T.SphereGeometry(1, 28, 20)
-function lips(p, girl) {
-  for (const side of sides) {
-    const patch = new T.PlaneGeometry(1, 1, 18, 3)
-    const { position, uv } = patch.attributes
-    for (let i = 0; i < position.count; i++) {
-      const t = 2 * uv.getX(i) - 1
-      const x = t * (girl ? 0.026 : 0.028)
-      const v = uv.getY(i) - (side < 0 ? 1 : 0)
-      const bow = 0.004 + 0.0025 * Math.exp(-(((abs(t) - 0.32) / 0.22) ** 2))
-      const y = 0.057 + 0.005 * t * t + v * (side > 0 ? bow : 0.006) * (1 - t * t)
-      const z =
-        0.02 + 0.13 * Math.sqrt(1 - (x / (girl ? 0.125 : 0.133)) ** 2 - ((y - 0.13) / 0.159) ** 2)
-      position.setXYZ(i, x, y, z + 0.0008 + 0.001 * (1 - t * t) * (1 - abs(v)))
-    }
-    patch.computeVertexNormals()
-    const color = side > 0 ? (girl ? 0x98434a : 0x89483b) : girl ? 0xdb7774 : 0xc6755e
-    mesh(patch, color, 0, 0, 0, 1, 1, 1, 0, 0, 0, p)
-  }
-}
-const helmet = new T.SphereGeometry(1, 16, 8, 0, 2 * pi, 0, pi / 2 + 0.079)
+const mat = studentMaterial()
 const taper = new T.CylinderGeometry(1, 0.85, 1, 10)
 const tube = (p, c, x, y, z, w, h, d) => mesh(taper, c, x, y, z, w, h, d, 0, 0, 0, p)
-const soft = (p, c, x, y, z, w, h, d) => mesh(bead, c, x, y, z, w, h, d, 0, 0, 0, p)
 const cache = new Map()
 const waist = 0.9,
   neck = 0.532,
@@ -119,285 +91,140 @@ const fieldKits = [
   [0xffbf25, 0x203942, 0x224b57, 0x127b70],
   [0x845bcc, 0xf8c7ff, 0x412c5c, 0xf48058],
 ]
-function outfit(index, ride, rig, corner, sport, shirtStyle = 0, dye = 0, campus) {
+function outfit(index, ride, rig, corner, sport, far = false, shirtStyle = 0, dye = 0, campus) {
   const fighter = corner !== undefined && !sport
   const keeper = sport === 'keeper'
-  const look=campus===undefined?null:campusLook(campus)
-  const [shirt, trim, trousers, hair, skin, pack] = look ? [look.shirt,look.trim,look.pants,null,look.skin,look.bag] : kit[index]
+  const styling = campus === undefined ? null : campusLook(campus)
+  const modelIndex = index === 12 ? 1 : index
+  const [shirt, trim, trousers, hair, skin, pack] = styling
+    ? [styling.shirt, styling.trim, styling.pants, null, styling.skin, styling.bag]
+    : kit[index]
   const [cloth, edge, pants, bag] = sport
     ? fieldKits[corner + (keeper ? 2 : 0)]
     : fighter
       ? ringKits[corner]
-      : [dyes[dye][1] ?? shirt, dye ? (dye === 1 ? 0x33435f : cream) : trim, trousers, pack]
-  const girl = index === 12
-  const custom = index >= 7 && !girl
+      : [
+          dye ? (dyes[dye][1] ?? shirt) : shirt,
+          dye ? (dye === 1 ? 0x33435f : cream) : trim,
+          trousers,
+          pack,
+        ]
+  const look = {
+    index: modelIndex,
+    ride,
+    fighter,
+    sport,
+    keeper,
+    cloth,
+    edge,
+    pants,
+    bag,
+    hair,
+    skin,
+    shirtStyle: styling ? styling.cut : shirtStyle,
+    dye,
+  }
   const parts = []
-  function part(bone, paint) {
+  let eyeLine
+  // Keep indexed geometry and baked vertex occlusion. One skin and one draw
+  // per outfit, including accessories sewn into it. Bend only across a seam.
+  function part(bone, paint, child, span) {
     const shape = new T.Group()
     paint(shape)
-    combine(shape, mat)
-    const geo = shape.children[0].geometry.applyMatrix4(bone.matrixWorld)
-    const count = geo.attributes.position.count
-    const joints = new Uint16Array(count * 4),
-      weights = new Float32Array(count * 4)
-    const joint = rig.bones.indexOf(bone)
-    for (let i = 0; i < count; i++) {
-      joints[i * 4] = joint
-      weights[i * 4] = 1
+    const joint = rig.bones.indexOf(bone),
+      next = child ? rig.bones.indexOf(child) : 0
+    for (const m of shape.children) {
+      m.updateMatrix()
+      const geo = m.geometry.clone().applyMatrix4(m.matrix)
+      const { position, color } = geo.attributes,
+        count = position.count
+      const joints = new Uint16Array(count * 4),
+        weights = new Float32Array(count * 4)
+      const rgb = new Float32Array(count * 3)
+      const { r, g, b } = m.material.color
+      const bind = m.userData.eye == null ? joint : rig.bones.indexOf(rig.lids[m.userData.eye])
+      for (let i = 0; i < count; i++) {
+        const bend = child ? smooth((child.position.y - position.getY(i)) / span + 0.5) : 0
+        joints[i * 4] = bind
+        joints[i * 4 + 1] = next
+        weights[i * 4] = 1 - bend
+        weights[i * 4 + 1] = bend
+        // A loose hem follows the advancing thigh. Keep the fabric attached
+        // below the zipper even on long strides.
+        if (bone === rig.body && !ride && position.getY(i) < 0.076) {
+          const x = position.getX(i),
+            y = position.getY(i)
+          const mix = 0.84 * smooth((0.076 - y) / 0.127)
+          const right = smooth((x + 0.065) / 0.13)
+          joints[i * 4 + 1] = rig.bones.indexOf(rig.sides[0].leg)
+          joints[i * 4 + 2] = rig.bones.indexOf(rig.sides[1].leg)
+          weights[i * 4] = 1 - mix
+          weights[i * 4 + 1] = mix * (1 - right)
+          weights[i * 4 + 2] = mix * right
+        }
+        rgb[i * 3] = r * (color ? color.getX(i) : 1)
+        rgb[i * 3 + 1] = g * (color ? color.getY(i) : 1)
+        rgb[i * 3 + 2] = b * (color ? color.getZ(i) : 1)
+      }
+      // A single byte selects skin, brows or the density of a hair lock.
+      const fibre = m.userData.fibre ?? (m.material.color.getHex() === skin ? 1 : 0)
+      geo.setAttribute('fibre', new T.BufferAttribute(new Uint8Array(count).fill(fibre), 1))
+      geo.setAttribute('color', new T.BufferAttribute(rgb, 3))
+      geo.setAttribute('skinIndex', new T.BufferAttribute(joints, 4))
+      geo.setAttribute('skinWeight', new T.BufferAttribute(weights, 4))
+      parts.push(geo.applyMatrix4(bone.matrixWorld))
     }
-    geo.setAttribute('skinIndex', new T.BufferAttribute(joints, 4))
-    geo.setAttribute('skinWeight', new T.BufferAttribute(weights, 4))
-    parts.push(geo)
   }
-  const hoodie = shirtStyle === 1 || (!shirtStyle && [0, 2, 4].includes(index))
-  const short = shirtStyle === 3
-  const pony = girl || index === 1 || index === 6 || (fighter && corner === 1)
-  const glasses = index === 2 || index === 5
-  part(rig.hips, (p) => {
-    soft(p, pants, 0, 0.005, 0, 0.199, 0.119, 0.131)
-  })
+  part(rig.hips, (p) =>
+    loft(
+      p,
+      pants,
+      [
+        [-0.088, 0.128, 0.071, -0.004, 0, 0.6],
+        [-0.056, 0.181, 0.105, -0.007],
+        [-0.01, 0.19, 0.115, -0.007],
+        [0.042, 0.166, 0.105, 0, 0, 0.55],
+      ],
+      18,
+      0.85,
+    ),
+  )
+  if (far) {
+    part(rig.body, (p) => crowdBody(p, look))
+    part(rig.head, (p) => crowdHead(p, look))
+    for (const { arm, fore, leg, knee, shoe } of rig.sides) {
+      part(arm, (p) => crowdLimb(p, cloth), fore, 0.15)
+      part(fore, (p) => crowdHand(p, skin))
+      part(leg, (p) => crowdLimb(p, pants, true), knee, 0.17)
+      part(shoe, (p) => crowdShoe(p))
+    }
+    return mergeGeometries(parts)
+  }
   part(rig.body, (p) => {
-    tube(p, cloth, 0, 0.243, 0, 0.218, 0.428, 0.137)
-    soft(p, cloth, 0, 0.409, 0, 0.225, 0.085, 0.14)
-    tube(p, edge, 0, 0.045, 0, 0.211, 0.07, 0.149)
-    cyl(skin, 0, 0.517, 0, 0.067, 0.124, p)
-    if (sport) {
-      cyl(edge, 0, 0.477, 0, 0.094, 0.024, p)
-      box(white, -0.106, 0.38, 0.119, 0.055, 0.046, 0.018, 0, p)
-      for (const s of sides) {
-        rod(edge, [s * 0.15, 0.46, 0.065], [s * 0.193, 0.41, 0.04], 0.019, p)
-        rod(bag, [s * 0.17, 0.078, 0], [s * 0.208, 0.419, 0], 0.02, p)
-      }
-      return
+    jacket(p, look)
+    // Fit the collar to the head joint without stretching the arms or
+    // changing hip, foot or scooter contacts. Pattern length is 519 mm.
+    for (const piece of p.children) {
+      piece.position.y *= neck / 0.519
+      piece.scale.y *= neck / 0.519
     }
-    if (fighter) {
-      // Competition jackets, no backpack. The diagonal lapels and tied
-      // belt stay on the rig rather than sliding across the shirt.
-      for (const s of sides) {
-        rod(edge, [s * 0.13, 0.47, 0.094], [-s * 0.06, 0.22, 0.136], 0.022, p)
-        rod(white, [s * 0.2, 0.44, 0], [s * 0.08, 0.47, 0.075], 0.018, p)
-      }
-      box(dark, 0, 0.063, 0.016, 0.4, 0.07, 0.272, 0, p)
-      box(edge, 0, 0.062, 0.157, 0.095, 0.077, 0.046, 0, p)
-      rod(edge, [0.013, 0.06, 0.17], [0.105, -0.105, 0.178], 0.024, p)
-      rod(dark, [-0.013, 0.06, 0.172], [-0.048, -0.129, 0.174], 0.022, p)
-      return
-    }
-    if (look) campusClothes(p,campus)
-    if (shirtStyle === 2) {
-      soft(p, edge, 0, 0.478, 0.014, 0.115, 0.028, 0.113)
-      box(edge, 0, 0.239, 0.137, 0.018, 0.408, 0.012, 0, p)
-      for (let i = 0; i < 5; i++) soft(p, dark, 0, 0.1 + 0.073 * i, 0.145, 0.009, 0.009, 0.005)
-      for (const y of [0.04, 0.062]) tube(p, cloth, 0, y, 0, 0.216, 0.011, 0.152)
-      box(cream, -0.104, 0.34, 0.123, 0.078, 0.084, 0.019, 0, p)
-      box(cloth, -0.104, 0.34, 0.135, 0.052, 0.054, 0.009, 0, p)
-      return
-    }
-    if (short) {
-      soft(p, edge, 0, 0.473, 0.025, 0.113, 0.022, 0.112)
-      for (let j = 0; j < 3; j++)
-        box(edge, 0, 0.301 - 0.05 * j, 0.133, 0.23 - 0.042 * j, 0.023, 0.014, 0, p)
-      return
-    }
-    if (custom && !shirtStyle) {
-      soft(p, cloth, 0, 0.423, -0.099, 0.212, 0.099, 0.161)
-      soft(p, edge, 0, 0.431, 0.094, 0.101, 0.054, 0.073)
-      for (const s of sides) {
-        const collar = soft(p, cloth, s * 0.085, 0.381, 0.11, 0.051, 0.135, 0.049)
-        collar.rotation.z = -s * 0.51
-        if (index === 7) {
-          rod(bag, [s * 0.16, 0.465, 0.079], [s * 0.167, 0.123, 0.083], 0.027, p)
-          rod(bag, [s * 0.16, 0.465, 0.079], [s * 0.141, 0.439, -0.162], 0.026, p)
-        } else rod(edge, [s * 0.078, 0.403, 0.159], [s * 0.052, 0.215, 0.149], 0.007, p)
-      }
-      if (index === 7) box(bag, 0, 0.26, -0.162, 0.332, 0.341, 0.153, 0, p)
-      return
-    }
-    if (hoodie) {
-      soft(p, edge, 0, 0.456, -0.081, 0.21, 0.086, 0.142)
-      soft(p, cloth, 0, 0.49, -0.091, 0.191, 0.068, 0.122)
-      box(cream, 0, 0.243, 0.131, 0.014, 0.406, 0.017, 0, p)
-      for (const s of sides) {
-        rod(cream, [s * 0.079, 0.461, 0.093], [s * 0.055, 0.346, 0.152], 0.008, p)
-        box(dark, s * 0.055, 0.336, 0.153, 0.014, 0.026, 0.01, 0, p)
-      }
-    } else {
-      soft(p, edge, 0, 0.475, 0.026, 0.108, 0.024, 0.102)
-      box(white, 0, 0.283, 0.128, 0.385, 0.075, 0.024, 0, p)
-    }
-    // Small enamel school badge, piping, padded straps and a zipped pocket.
-    box(cream, -0.118, 0.371, 0.125, 0.063, 0.058, 0.019, 0, p)
-    box(bag, -0.118, 0.374, 0.136, 0.043, 0.026, 0.009, 0, p)
-    if (girl || index === 4 || index === 6) {
-      rod(bag, [-0.151, 0.478, 0.084], [0.181, 0.126, 0.11], 0.028, p)
-      box(bag, 0.145, 0.114, 0.112, 0.168, 0.157, 0.078, -0.31, p)
-    } else if (index !== 3) {
-      for (const s of sides) {
-        rod(bag, [s * 0.141, 0.465, -0.174], [s * 0.149, 0.477, 0.112], 0.031, p)
-        rod(bag, [s * 0.149, 0.477, 0.112], [s * 0.17, 0.144, 0.077], 0.026, p)
-        box(0x2b4146, s * 0.144, 0.151, -0.169, 0.036, 0.157, 0.077, 0, p)
-        box(cream, s * 0.162, 0.255, 0.109, 0.031, 0.033, 0.021, 0, p)
-      }
-      soft(p, bag, 0, 0.357, -0.17, 0.177, 0.119, 0.085)
-      box(bag, 0, 0.239, -0.173, 0.34, 0.298, 0.169, 0, p)
-      soft(p, bag, 0, 0.101, -0.169, 0.17, 0.053, 0.084)
-      box(0x123f48, 0, 0.179, -0.265, 0.31, 0.149, 0.051, 0, p)
-      box(0x255758, 0, 0.183, -0.292, 0.281, 0.101, 0.012, 0, p)
-      box(cream, 0, 0.187, -0.301, 0.088, 0.039, 0.012, 0, p)
-      box(0x183944, 0, 0.312, -0.265, 0.3, 0.017, 0.014, 0, p)
-      box(0xf9c669, 0.091, 0.291, -0.28, 0.021, 0.056, 0.019, 0, p)
-      if (!index) box(0xf9c669, 0, 0.377, -0.258, 0.047, 0.047, 0.014, 0, p)
-    }
+    if (styling) campusClothes(p, campus)
   })
   part(rig.head, (p) => {
-    if(look) return flattenDetails(p,h=>campusHead(h,campus))
-    if (custom) portrait(p, index, skin, ride)
-    else {
-      mesh(face, skin, 0, 0.13, 0.02, girl ? 0.125 : 0.133, 0.159, 0.13, 0, 0, 0, p)
-      soft(p, skin, 0, 0.103, 0.144, 0.021, 0.019, 0.021)
-      lips(p, girl)
-      for (const s of sides) {
-        soft(p, skin, s * 0.127, 0.115, 0.003, 0.031, 0.043, 0.034)
-        soft(p, dark, s * 0.054, 0.133, 0.14, girl ? 0.014 : 0.012, 0.018, 0.012)
-        if (girl) {
-          soft(p, white, s * 0.054 - 0.004, 0.139, 0.151, 0.0035, 0.0035, 0.002)
-          soft(p, hair, s * 0.119, 0.111, 0.064, 0.02, 0.095, 0.027).rotation.z = s * 0.06
-        }
-        box(hair, s * 0.055, 0.166, 0.13, 0.039, 0.009, 0.016, 0, p)
-        if (glasses) {
-          box(0x233440, s * 0.061, 0.136, 0.148, 0.102, 0.064, 0.019, 0, p)
-          box(0x8bb5bc, s * 0.061, 0.14, 0.159, 0.078, 0.041, 0.006, 0, p)
-          box(dark, s * 0.11, 0.135, 0.091, 0.012, 0.012, 0.11, 0, p)
-        }
-      }
-      if (glasses) box(dark, 0, 0.139, 0.153, 0.05, 0.016, 0.01, 0, p)
-    }
-    if (ride) {
-      soft(p, hair, 0, 0.124, -0.077, 0.137, 0.099, 0.073)
-      mesh(helmet, cream, 0, 0.187, -0.011, 0.176, 0.199, 0.182, 0, 0, 0, p)
-      mesh(helmet, edge, 0, 0.19, -0.011, 0.041, 0.203, 0.185, 0, 0, 0, p)
-      soft(p, dark, 0, 0.181, 0.086, 0.178, 0.032, 0.163)
-      soft(p, cream, 0, 0.2, 0.137, 0.173, 0.033, 0.145)
-      for (const s of sides) {
-        soft(p, cream, s * 0.133, 0.095, -0.034, 0.042, 0.078, 0.061)
-        rod(dark, [s * 0.127, 0.105, 0.016], [s * 0.055, 0.007, 0.081], 0.012, p)
-      }
-    } else if (!custom) {
-      soft(p, hair, 0, 0.191, -0.029, 0.151, 0.127, 0.138)
-      soft(p, hair, 0, 0.119, -0.084, 0.131, 0.1, 0.079)
-      for (const s of sides) soft(p, hair, 0.12 * s, 0.166, -0.015, 0.033, 0.074, 0.08)
-      soft(p, hair, -0.045, 0.237, 0.087, 0.101, 0.056, 0.066)
-      soft(p, hair, 0.063, 0.224, 0.098, 0.078, 0.054, 0.051)
-      if (pony) {
-        soft(p, hair, 0, 0.146, -0.182, 0.074, 0.083, 0.079)
-        soft(p, edge, 0, 0.114, -0.199, 0.067, 0.041, 0.062)
-        soft(p, hair, 0, 0.029, -0.201, 0.074, 0.114, 0.071)
-        if (girl) {
-          soft(p, hair, 0, -0.049, -0.215, 0.056, 0.095, 0.052)
-          for (const s of sides)
-            soft(p, edge, s * 0.054, 0.128, -0.215, 0.05, 0.035, 0.032).rotation.z = s * 0.42
-        }
-      } else if (index === 3 || index === 4) {
-        soft(p, edge, 0, 0.258, -0.017, 0.163, 0.085, 0.153)
-        soft(p, edge, 0, 0.225, 0.105, 0.15, 0.018, 0.141)
-        box(white, 0, 0.281, 0.127, 0.056, 0.04, 0.011, 0, p)
-      } else {
-        for (let i = -1; i <= 1; i++) soft(p, hair, i * 0.076, 0.237, -0.066, 0.07, 0.066, 0.082)
-      }
-    }
-    if (fighter && !custom) {
-      tube(p, bag, 0, 0.201, 0, 0.156, 0.046, 0.156)
-      soft(p, edge, 0.09, 0.197, -0.137, 0.042, 0.045, 0.04)
-      for (const s of sides)
-        rod(bag, [0.09, 0.197, -0.147], [0.125, 0.145 + 0.05 * s, -0.283 + s * 0.036], 0.018, p)
-    }
+    if (styling) return flattenDetails(p, (h) => campusHead(h, campus))
+    eyeLine = portrait(p, look.index, skin, ride, look)
+    headgear(p, look)
   })
   for (const [i, s] of sides.entries()) {
     const { arm, fore, leg, knee, shoe } = rig.sides[i]
-    part(arm, (p) => {
-      if (sport || short) {
-        const sleeve = sport === 'basketball' ? 0 : keeper ? upper : 0.165
-        soft(p, sleeve ? cloth : skin, 0, 0, 0, 0.089, 0.086, 0.086)
-        tube(p, skin, 0, -upper / 2, 0, 0.081, upper, 0.079)
-        soft(p, keeper ? cloth : skin, 0, -upper, 0, 0.074, 0.074, 0.074)
-        if (sleeve) {
-          tube(p, cloth, 0, -sleeve / 2, 0, 0.097, sleeve, 0.094)
-          tube(p, edge, 0, -sleeve, 0, 0.094, 0.027, 0.093)
-        }
-        return
-      }
-      const sleeveColor =
-        shirtStyle === 2 ? edge : !fighter && index === 7 && !shirtStyle && !dye ? 0x283552 : cloth
-      soft(p, sleeveColor, 0, 0, 0, 0.091, 0.088, 0.088)
-      tube(p, sleeveColor, 0, -upper / 2, 0, 0.089, upper, 0.086)
-      tube(p, edge, 0, -0.178, 0, 0.09, 0.06, 0.09)
-      soft(p, sleeveColor, 0, -upper, 0, 0.076, 0.077, 0.075)
-    })
-    part(fore, (p) => {
-      if (fighter) {
-        tube(p, skin, 0, -0.091, 0, 0.076, 0.173, 0.071)
-        tube(p, white, 0, -0.172, 0, 0.074, 0.082, 0.08)
-        tube(p, dark, 0, -0.217, 0, 0.084, 0.061, 0.084)
-        soft(p, bag, 0, -0.306, 0.006, 0.11, 0.13, 0.115)
-        soft(p, cloth, -s * 0.08, -0.292, 0.073, 0.05, 0.07, 0.058)
-        tube(p, edge, 0, -0.265, 0, 0.111, 0.026, 0.11)
-        return
-      }
-      tube(
-        p,
-        short || (sport && !keeper) ? skin : shirtStyle === 2 ? edge : cloth,
-        0,
-        -0.119,
-        0,
-        0.075,
-        0.24,
-        0.076,
-      )
-      tube(p, short ? skin : shirtStyle === 2 ? cloth : edge, 0, -0.238, 0, 0.066, 0.058, 0.071)
-      if (keeper) {
-        soft(p, white, 0, -0.312, 0.012, 0.093, 0.118, 0.08)
-        soft(p, edge, -s * 0.061, -0.291, 0.041, 0.046, 0.057, 0.045)
-        return
-      }
-      soft(p, skin, 0, -lower, 0, 0.065, 0.079, 0.067)
-      soft(p, skin, -s * 0.045, -0.284, 0.047, 0.032, 0.047, 0.039)
-    })
-    part(leg, (p) => {
-      if (sport) {
-        tube(p, skin, 0, -thigh / 2, 0, 0.098, thigh, 0.099)
-        soft(p, skin, 0, -thigh, 0, 0.087, 0.086, 0.096)
-        tube(p, pants, 0, -0.143, 0, 0.11, 0.285, 0.118)
-        tube(p, bag, 0, -0.273, 0, 0.106, 0.034, 0.112)
-        box(bag, s * 0.101, -0.141, 0, 0.022, 0.26, 0.047, 0, p)
-        return
-      }
-      tube(p, pants, 0, -thigh / 2, 0, 0.105, thigh, 0.114)
-      soft(p, pants, 0, -thigh, 0, 0.091, 0.085, 0.099)
-      if (fighter) box(bag, s * 0.094, -0.204, 0, 0.022, 0.32, 0.047, 0, p)
-      else box(pants, s * 0.082, -0.18, 0, 0.037, 0.133, 0.127, 0, p)
-    })
-    part(knee, (p) => {
-      if (sport) {
-        const sock = sport === 'basketball' ? 0.13 : 0.267
-        tube(p, skin, 0, -0.176, 0, 0.085, 0.355, 0.093)
-        tube(p, white, 0, -0.37 + sock / 2, 0, 0.084, sock, 0.092)
-        tube(p, cloth, 0, -0.38 + sock, 0, 0.088, 0.026, 0.095)
-        return
-      }
-      tube(p, pants, 0, -0.177, 0, 0.09, 0.357, 0.094)
-      if (fighter) box(bag, s * 0.08, -0.136, 0, 0.028, 0.23, 0.047, 0, p)
-      tube(p, 0x192f43, 0, -0.331, 0, 0.079, 0.053, 0.085)
-      cyl(white, 0, -0.369, 0, 0.065, 0.061, p)
-    })
-    part(shoe, (p) => {
-      soft(p, white, 0, -0.014, 0.038, 0.091, 0.066, 0.143)
-      tube(p, 0xdce2d9, 0, -0.061, 0.04, 0.093, 0.049, 0.147)
-      soft(p, edge, 0, -0.023, -0.079, 0.063, 0.035, 0.029)
-      for (const dz of [-0.015, 0.015])
-        box(edge, s * 0.084, -0.016, 0.034 + dz, 0.011, 0.029, 0.016, 0, p)
-    })
+    part(arm, (p) => sleeve(p, look, s), fore, 0.15)
+    part(fore, (p) => hand(p, look, s))
+    part(leg, (p) => jeans(p, look, s), knee, 0.17)
+    part(shoe, (p) => trainer(p, look, s))
   }
-  return mergeGeometries(parts)
+  const geo = mergeGeometries(parts)
+  geo.userData.eyeLine = eyeLine
+  return geo
 }
 
 export function makePerson(index = 0, ride = false, corner, sport, garment) {
@@ -414,60 +241,113 @@ export function makePerson(index = 0, ride = false, corner, sport, garment) {
   const body = joint(hips, 0, 0, 0)
   const head = joint(body, 0, neck, 0)
   const limbs = sides.map((s) => {
-    const arm = joint(body, s * 0.215, 0.423, 0)
+    const arm = joint(body, s * (ride ? 0.215 : 0.197), 0.427, 0)
     const fore = joint(arm, 0, -upper, 0)
-    const leg = joint(hips, s * (ride ? 0.181 : 0.108), 0, 0)
+    const leg = joint(hips, s * (ride ? 0.181 : 0.099), 0, 0)
     const knee = joint(leg, 0, -thigh, 0)
     const shoe = joint(knee, 0, -shin, 0)
     return { arm, fore, leg, knee, shoe }
   })
-  const rig = { p, body, head, hips, sides: limbs, bones }
+  const lids = sides.map(() => joint(head, 0, 0, 0))
+  const rig = { p, body, head, hips, sides: limbs, bones, lids }
   hips.updateMatrixWorld(true)
   const variant = (style) =>
     corner !== undefined ? (sport || 'ring') + corner + ':' + style : ride ? 'rider' + style : style
-  // Only cache the original outfits globally. A custom cut belongs to its
-  // wearer, so browsing all colours never retains dozens of detailed heads.
-  const campus = garment?.campus
+  let campus = garment?.campus
+  const campusStyle = campus === undefined ? null : campusLook(campus)
   const key = campus === undefined ? variant(index) : 'campus' + campus
-  let geometry
   if (campus !== undefined) {
-    const look = campusLook(campus)
     rig.campus = campus
-    p.scale.x = look.width
-    if (!cache.has(key)) cache.set(key, outfit(index, false, rig, undefined, undefined, look.cut, 0, campus))
+    p.scale.x = campusStyle.width
+  }
+  let geometry,
+    far = false,
+    ownsGeometry = false
+  if (campus !== undefined) {
+    if (!cache.has(key))
+      cache.set(key, {
+        close: outfit(index, false, rig, undefined, undefined, false, campusStyle.cut, 0, campus),
+        distant: null,
+      })
     geometry = cache.get(key)
   } else if (garment) {
-    geometry = outfit(index, ride, rig, corner, sport, garment.shirt, garment.dye)
+    geometry = {
+      close: outfit(index, ride, rig, corner, sport, false, garment.shirt ?? 0, garment.dye ?? 0),
+      distant: null,
+    }
+    ownsGeometry = true
   } else {
-    if (!cache.has(key)) cache.set(key, outfit(index, ride, rig, corner, sport))
+    if (!cache.has(key))
+      cache.set(key, {
+        close: outfit(index, ride, rig, corner, sport),
+        distant: corner === undefined ? outfit(index, ride, rig, corner, sport, true) : null,
+      })
     geometry = cache.get(key)
   }
-  const model = new T.SkinnedMesh(geometry, mat)
-  let wearing = campus===undefined?index:-1,
-    cut = 0,
-    tint = 0
+  let wearing = campus === undefined ? index : -1,
+    cut = campus === undefined && garment ? (garment.shirt ?? 0) : 0,
+    tint = campus === undefined && garment ? (garment.dye ?? 0) : 0
+  const model = new T.SkinnedMesh(geometry.close, mat)
+  // Animate only the eye surfaces. A tiny non-zero scale keeps normals
+  // finite. The bridge, rims and brows stay on the original head joint.
+  const cycle = 3.73 + ((index * 0.719) % 1.9)
+  rig.blink = (time) => {
+    if (far) return
+    if (!geometry.close.userData.eyeLine) return
+    const t = (time + 0.45 + ((index * 0.637) % 2)) % cycle
+    const shut = t < 0.22 ? 0.961 * smooth(t / 0.075) * smooth((0.22 - t) / 0.117) : 0
+    if (!shut && lids[0].scale.y === 1) return
+    const pivots = geometry.close.userData.eyeLine
+    for (let i = 0; i < 2; i++) {
+      lids[i].scale.y = 1 - shut
+      lids[i].position.y = shut * pivots[i]
+    }
+  }
+  rig.setDistance = (metres) => {
+    if (!geometry.distant) return
+    const coarse = metres > (far ? 13 : 16)
+    if (coarse === far) return
+    far = coarse
+    model.geometry = far ? geometry.distant : geometry.close
+  }
   rig.setStyle = (style, code = 0) => {
     const { shirt, dye } = outfitParts(corner === undefined && validOutfit(code) ? code : 0)
-    if (wearing === style && cut === shirt && tint === dye) return
+    if (campus === undefined && wearing === style && cut === shirt && tint === dye) return
     const id = variant(style)
-    let next = cache.get(id)
-    if (shirt || dye || !next) {
-      const neutral = makePerson(style, ride, corner, sport, shirt || dye ? { shirt, dye } : null)
-      next = neutral.p.children.find((o) => o.isSkinnedMesh).geometry
+    let next
+    if (shirt || dye) {
+      // Bake custom outfits only in the neutral bind pose, never mid-stride.
+      const neutral = makePerson(style, ride, corner, sport, { shirt, dye })
+      next = { close: neutral.p.children.find((o) => o.isSkinnedMesh).geometry, distant: null }
       neutral.p.removeFromParent()
       neutral.skeleton.dispose()
+    } else {
+      if (!cache.has(id)) {
+        const neutral = makePerson(style, ride, corner, sport)
+        neutral.p.removeFromParent()
+        neutral.skeleton.dispose()
+      }
+      next = cache.get(id)
     }
-    if(wearing===-1){p.scale.x=1;rig.campus=undefined}
-    if (cut || tint) model.geometry.dispose()
-    model.geometry = next
+    if (campus !== undefined) {
+      p.scale.x = 1
+      rig.campus = undefined
+      campus = undefined
+    }
+    if (ownsGeometry) geometry.close.dispose()
+    if (far && !next.distant) far = false
+    geometry = next
+    ownsGeometry = !!(shirt || dye)
     wearing = style
     cut = shirt
     tint = dye
+    model.geometry = far ? geometry.distant : geometry.close
   }
   model.add(hips)
   model.bind(new T.Skeleton(bones))
   rig.skeleton = model.skeleton
   model.castShadow = true
+  model.receiveShadow = true
   // Visibility is distance-limited in the street simulation. A static
   // bounding sphere is not reliable when the character falls or lunges.
   model.frustumCulled = false
@@ -486,11 +366,11 @@ export function makePerson(index = 0, ride = false, corner, sport, garment) {
   return rig
 }
 export function makeNPC(campus) {
-  return makePerson(9,false,undefined,undefined,{campus})
+  return makePerson(9, false, undefined, undefined, { campus })
 }
-export function makeX(mode='shadow'){
-  const rig=makeNPC(forgotten)
-  xDetails(rig,mode)
+export function makeX(mode = 'shadow') {
+  const rig = makeNPC(forgotten)
+  xDetails(rig, mode)
   return rig
 }
 const smooth = (t) => {
@@ -513,6 +393,7 @@ export function animatePerson(
   lateralSpeed = 0,
 ) {
   const { hips, body, head } = rig
+  rig.blink(time)
   if (action?.move || action?.kind === 'block') return poseStreet(rig, action, time, contactTime)
   // A roll or spin rotates the pelvis. Reset it and the rotation orders
   // before returning to the regular walking animation.
@@ -552,10 +433,16 @@ export function animatePerson(
     side * (-strike * 0.89 + 0.34 * load + 0.54 * warn) -
     0.12 * guard * (1 - strike) +
     toss * (0.52 - release)
-  hips.position.set(-side * (dodge * 0.117 + kick * 0.08), 0, strike * 0.097)
+  const idle = action || air ? 0 : (1 - move) * (1 - guard)
+  const settle = idle * (0.67 + 0.3 * sin(time * 0.84))
+  hips.position.set(
+    0.026 * settle - side * (dodge * 0.117 + kick * 0.08) - 0.017 * cos(phase) * stride,
+    0,
+    strike * 0.097,
+  )
   let support = 0
   body.rotation.set(
-    0.152 * move +
+    0.095 * move +
       0.2 * tuck +
       0.34 * brace +
       0.129 * run +
@@ -565,8 +452,9 @@ export function animatePerson(
       1.376 * down +
       0.211 * dodge +
       0.057 * guard,
-    -0.113 * roll + bodyTurn,
-    -0.075 * sidestep +
+    -0.113 * roll + bodyTurn + 0.059 * settle,
+    -0.034 * settle -
+      0.075 * sidestep +
       0.043 * roll +
       0.051 * wave +
       side * (0.287 * dodge + 0.103 * hurt) +
@@ -575,24 +463,29 @@ export function animatePerson(
   )
   body.position.y = 0.004 * sin(time * 2.7) * (1 - move)
   head.rotation.set(
-    -0.114 * move - 0.123 * run + 0.197 * down - 0.15 * hurt + 0.082 * wave * sin(t * pi * 4),
-    -0.63 * bodyTurn + 0.061 * roll,
+    -0.072 * move - 0.123 * run + 0.197 * down - 0.15 * hurt + 0.082 * wave * sin(t * pi * 4),
+    -0.63 * bodyTurn + 0.075 * roll + 0.054 * sin(time * 1.05) * idle - 0.051 * settle,
     side * 0.13 * hurt - 0.064 * wave,
   )
   for (const [i, { arm, fore, leg, knee, shoe }] of rig.sides.entries()) {
     const s = sides[i]
     const swingLeg = roll * s
     const kneeLift = stride * Math.max(0, -s * cos(phase)) ** 2
+    const behind = Math.max(0, swingLeg),
+      forward = Math.max(0, -swingLeg)
+    const strideBend =
+      (1 - abs(sidestep)) * (0.16 * behind ** 2 + run * (0.64 * behind ** 2 + 0.31 * forward ** 2))
     const bend =
-      0.09 * stride +
+      strideBend +
+      0.096 * stride +
       kneeLift * (0.74 + 0.59 * run) +
       guard * (0.42 - 0.12 * s) +
       0.54 * warn +
       1.19 * dodge +
       0.77 * hurt
-    let hip = lerp(step * swingLeg * (1 - abs(sidestep)) - 0.5 * bend + 0.234 * guard * s, -1.49, down)
+    let hip = lerp(step * swingLeg * (1 - abs(sidestep)) - 0.49 * bend + 0.234 * guard * s, -1.49, down)
     const spread =
-      s * (0.033 + 0.126 * guard + 0.147 * down + 0.141 * dodge + 0.16 * abs(sidestep)) +
+      s * (0.011 + 0.126 * guard + 0.147 * down + 0.141 * dodge + 0.16 * abs(sidestep)) +
       0.26 * sidestep * swingLeg
     let kneeAngle = lerp(bend, 0.255, down)
     if (air) {
@@ -608,18 +501,32 @@ export function animatePerson(
       hip = lerp(hip, -1.62 - 0.54 * strike, kick)
       kneeAngle = lerp(kneeAngle, 1.98 - 1.83 * strike, kick)
     }
-    leg.rotation.set(hip, 0, spread, 'XYZ')
+    hip += s * 0.091 * settle
+    leg.rotation.set(hip, 0, spread - 0.031 * settle, 'XYZ')
     knee.rotation.x = kneeAngle
     // Cancel hip and knee rotation on a planted sole. Use the lower ankle
     // as the support point, even during crouches and the recovery motion.
     shoe.quaternion.copy(leg.quaternion).multiply(knee.quaternion).invert()
-    shoe.rotateX(0.29 * kneeLift - 1.49 * down - (s === side ? 0.88 * kick : 0))
+    shoe.rotateY(s * 0.084 * (1 - run))
+    const rollFoot =
+      (1 - abs(sidestep)) *
+      ((0.17 + 0.34 * run) * behind ** 2 -
+        (0.089 + 0.03 * run) * forward ** 3 +
+        (0.24 + 0.32 * run) * kneeLift)
+    shoe.rotateX(rollFoot - 1.49 * down - (s === side ? 0.88 * kick : 0))
     const reach =
       cos(hip) * cos(spread) * (thigh + shin * cos(kneeAngle)) - shin * sin(hip) * sin(kneeAngle)
-    support = Math.max(support, reach)
-    let x = -swingLeg * (0.45 + 0.39 * run) + 0.075 * move + 0.042 * s * sin(time * 2.35) * (1 - move),
-      z = s * 0.13,
-      elbow = -0.173 - move * (0.358 + 0.524 * run)
+    // During toe-off the forward edge of the rubber sole is the lowest point.
+    const toe = rollFoot > 0 ? 0.19 : -0.077
+    const lift = toe * sin(rollFoot) + 0.086 * (cos(rollFoot) - 1)
+    support = Math.max(support, reach + lift)
+    let x =
+        -swingLeg * (0.45 + 0.39 * run) +
+        0.075 * move +
+        (0.117 + 0.026 * s * sin(time * 1.92)) * (1 - move) +
+        0.037 * s * settle,
+      z = s * (0.087 + 0.016 * move),
+      elbow = -0.155 - 0.07 * settle - move * (0.249 + 0.731 * run)
     if (air) {
       x = s * (0.67 + 0.36 * tuck) - 0.21
       z = s * (0.4 + 0.63 * smooth(-vy / 9))
@@ -663,7 +570,7 @@ export function animatePerson(
   hips.position.y =
     support +
     (waist - thigh - shin) +
-    0.066 * run * abs(roll) ** 3 +
+    0.052 * run * abs(roll) ** 3 +
     0.018 * down +
     0.032 * sin(pi * down)
 }
