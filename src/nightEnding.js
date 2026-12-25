@@ -2,6 +2,17 @@ import { departure } from './shift/departure.js'
 import { ending } from './shift/operations.js'
 import css from './nightScenes.css' with { type: 'text' }
 
+const endings = [
+  null,
+  ['全员逃离', '末班车'],
+  ['部分逃离', '被遗忘的人'],
+  ['全员失败', '凌晨两点'],
+  ['隐藏结局', '这次，谁也没落下'],
+]
+export function storyEndingId(night) {
+  return night.hidden ? 4 : !night.escaped ? 3 : night.escaped === night.cast.length ? 1 : 2
+}
+
 // View through the rain-streaked rear window of the last campus shuttle.
 export function endingScene(choose) {
   const style = document.createElement('style')
@@ -107,12 +118,20 @@ export function endingScene(choose) {
         dialog.querySelector('small').textContent =
           '东校异闻录　/　' +
           (night?.shift ? (route === 4 ? '谷河' : route === 8 ? '北站' : '错层') : '末班车')
+        dialog.querySelector('canvas').style.display=night?.story?'none':'block'
+        dialog.querySelector('section').style.paddingTop=night?.story?'30px':''
         dialog.showModal()
         start = performance.now()
-        paint(start + (matchMedia('(prefers-reduced-motion: reduce)').matches ? 4900 : 0))
+        if(!night?.story)paint(start + (matchMedia('(prefers-reduced-motion: reduce)').matches ? 4900 : 0))
       }
       let title = escaped ? '你上了末班车' : count ? '有人走出了校园' : '麻将桌又坐满了'
       let note = active ? '仍有人留在校内' : '本局结束'
+      if (night?.story && !active) {
+        const id = storyEndingId(night)
+        const [name, caption] = endings[id]
+        dialog.querySelector('small').textContent = '结局 ' + id + '　/　' + name
+        title = caption
+      }
       if (night?.shift) {
         const end = ending(night)
         title = escaped ? end.title : '还在下一层'

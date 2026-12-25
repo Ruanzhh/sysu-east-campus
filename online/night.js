@@ -1,3 +1,4 @@
+import { outageMs, relayLine } from '../src/nightPower.js'
 import { puzzleFor, replay } from '../src/nightPuzzles.js'
 import { deadline, routeFor, inReach } from '../src/nightRules.js'
 
@@ -6,7 +7,7 @@ import { deadline, routeFor, inReach } from '../src/nightRules.js'
 export function nightMove(batch, sql, id, match, pose, now, fresh, binding, wounds, unrestricted) {
   const live = fresh + ' AND entered=? AND eliminated=0 AND health>0'
   const clock =
-    "started=? AND finished=0 AND paused_at=0 AND json_extract(loot,'$.night')=1 AND json_extract(loot,'$.shift') IS NULL AND ?-started-paused_ms<?"
+    "started=? AND finished=0 AND paused_at=0 AND json_extract(loot,'$.night')=1 AND json_extract(loot,'$.shift') IS NULL AND (json_extract(loot,'$.story')=1 OR ?-started-paused_ms<?)"
   const args = [match.round, now, deadline]
   const immune = "nickname='administer' AND ?=1"
   batch.push(
@@ -25,6 +26,50 @@ export function nightMove(batch, sql, id, match, pose, now, fresh, binding, woun
       ...args,
     ),
   )
+  const legacy=clock+" AND json_extract(loot,'$.story') IS NULL"
+  // Save the transition once, in the same transaction as the second clue.
+  function tripBreaker() {
+    batch.push(
+      sql(
+        `UPDATE matches SET loot=json_set(loot,'$.powerAt',?-started-paused_ms)
+      WHERE room=? AND mode=2 AND ${legacy} AND changes()=1
+      AND json_extract(loot,'$.done') IN (7,11,13) AND json_extract(loot,'$.powerAt') IS NULL`,
+        now,
+        id,
+        ...args,
+      ),
+    )
+  }
+  if (
+    !match.out &&
+    Number.isInteger(match.relay) &&
+    (match.relay === -1 || match.relay === relayLine(match.round))
+  ) {
+    const first = match.relay === -1
+    // An acknowledgement must come from a different, live seat in this very round.
+    batch.push(
+      sql(
+        `UPDATE matches SET loot=json_set(loot,
+      ${first ? "'$.caller',(SELECT seat FROM players WHERE room=matches.room AND member=?)" : "'$.powerBack',1"})
+      WHERE room=? AND mode=2 AND ${legacy}
+      AND json_extract(loot,'$.done') IN (7,11,13)
+      AND ?-started-paused_ms < json_extract(loot,'$.powerAt')+?
+      AND json_extract(loot,'$.powerBack') IS NULL
+      AND json_extract(loot,'$.caller') IS ${first ? '' : 'NOT '}NULL
+      AND (SELECT count(*) FROM players WHERE room=matches.room AND entered=matches.started
+        AND updated>? AND eliminated=0 AND health>0)>=2
+      AND EXISTS(SELECT 1 FROM players WHERE ${live}
+        ${first ? '' : "AND seat<>json_extract(matches.loot,'$.caller')"})`,
+        ...(first ? [binding[1]] : []),
+        id,
+        ...args,
+        now,
+        outageMs,
+        binding[3],
+        ...binding,
+      ),
+    )
+  }
   const exit = match.skipToExit === true
   if ((exit || match.skipFirst === true) && !match.out) {
     // Keep an already solved third clue and leave exactly one investigation open.
@@ -32,7 +77,7 @@ export function nightMove(batch, sql, id, match, pose, now, fresh, binding, woun
       sql(
         `UPDATE matches SET loot=json_set(loot,'$.done',
       CASE WHEN ?=1 THEN 15 WHEN json_extract(loot,'$.done')=9 THEN 11 ELSE 7 END)
-      WHERE room=? AND mode=2 AND ${clock} AND json_extract(loot,'$.done')<15
+      WHERE room=? AND mode=2 AND ${legacy} AND json_extract(loot,'$.done')<15
       AND (?=1 OR json_extract(loot,'$.done') IN (0,1,3,5,9))
       AND EXISTS(SELECT 1 FROM players WHERE ${live} AND nickname='administer')`,
         Number(exit),
@@ -42,6 +87,7 @@ export function nightMove(batch, sql, id, match, pose, now, fresh, binding, woun
         ...binding,
       ),
     )
+    if (!exit) tripBreaker()
     return
   }
   if (Number.isInteger(match.rescue) && !pose[4]) {
@@ -79,7 +125,7 @@ export function nightMove(batch, sql, id, match, pose, now, fresh, binding, woun
     batch.push(
       sql(
         `UPDATE players SET eliminated=2 WHERE ${live} AND EXISTS
-   (SELECT 1 FROM matches WHERE room=? AND mode=2 AND ${clock} AND json_extract(loot,'$.done')=15)`,
+   (SELECT 1 FROM matches WHERE room=? AND mode=2 AND ${legacy} AND json_extract(loot,'$.done')=15)`,
         ...binding,
         id,
         ...args,
@@ -95,7 +141,7 @@ export function nightMove(batch, sql, id, match, pose, now, fresh, binding, woun
     batch.push(
       sql(
         `UPDATE matches SET loot=json_set(loot,'$.done',json_extract(loot,'$.done') | ?)
-   WHERE room=? AND mode=2 AND ${clock} AND (?=0 OR json_extract(loot,'$.done')>0)
+   WHERE room=? AND mode=2 AND ${legacy} AND (?=0 OR json_extract(loot,'$.done')>0)
    AND EXISTS(SELECT 1 FROM players WHERE ${live})`,
         1 << point.i,
         id,
@@ -104,5 +150,6 @@ export function nightMove(batch, sql, id, match, pose, now, fresh, binding, woun
         ...binding,
       ),
     )
+    if (point.game) tripBreaker()
   }
 }

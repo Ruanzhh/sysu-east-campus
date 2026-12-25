@@ -1,11 +1,12 @@
 import { build } from 'esbuild'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { createHash } from 'node:crypto'
 const read = (file) => readFile(file, 'utf8')
 export const options = {
   bundle: true,
   target: 'es2022',
-  loader: { '.webp': 'dataurl', '.jpg': 'dataurl' },
+  loader: { '.mp3': 'dataurl', '.webp': 'dataurl', '.jpg': 'dataurl' },
   define: { __SIMULATION_TEST__: 'false', __ROOMS__: 'false' },
 }
 
@@ -19,7 +20,7 @@ export async function offlineHtml({ test = false, online = false, tourAssets } =
   const source = test ? entry + '\n' + (await read('test/scenarios.js')) : entry
   const result = await build({
     ...options,
-    // The public Worker serves these five illustrations as lazy static assets.
+    // Serve music and illustrations separately from the public Worker.
     // Offline exports and in-memory previews stay entirely self-contained.
     ...(tourAssets && {
       outdir: tourAssets,
@@ -27,8 +28,31 @@ export async function offlineHtml({ test = false, online = false, tourAssets } =
       assetNames: 'east-tour/[name]-[hash]',
       plugins: [
         {
-          name: 'tour-images',
+          name: 'campus-assets',
           setup(ctx) {
+            ctx.onLoad({ filter: /\.mp3$/ }, async ({ path }) => {
+              const data = await readFile(path)
+              const key = createHash('sha256').update(data).digest('hex').slice(0, 16)
+              await mkdir(tourAssets + '/night-music', { recursive: true })
+              await writeFile(tourAssets + '/night-music/' + key + '.mp3', data)
+              return { contents: '/night-music/' + key + '.mp3', loader: 'text' }
+            })
+            ctx.onLoad({ filter: /结局预览\.html$/ }, async ({ path }) => {
+              const folder = tourAssets + '/night-music'
+              await mkdir(folder, { recursive: true })
+              const writes = []
+              const contents = (await read(path)).replace(
+                /(<script type="audio\/mpeg" id="score-\d+")>([A-Za-z0-9+/=]+)<\/script>/g,
+                (_, tag, encoded) => {
+                  const data = Buffer.from(encoded, 'base64')
+                  const file = createHash('sha256').update(data).digest('hex').slice(0, 16) + '.mp3'
+                  writes.push(writeFile(folder + '/' + file, data))
+                  return tag + ' data-src="/night-music/' + file + '"></script>'
+                },
+              )
+              await Promise.all(writes)
+              return { contents, loader: 'text' }
+            })
             ctx.onLoad(
               { filter: /games[\\/]east-tour[\\/]assets[\\/][^\\/]+\.webp$/ },
               async ({ path }) => ({ contents: await readFile(path), loader: 'file' }),

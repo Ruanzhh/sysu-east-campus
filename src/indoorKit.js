@@ -1,4 +1,4 @@
-import { abs, min, max, clamp, pi, mesh, placement, box, cube, rod, sign, panelLight } from './engine.js'
+import { abs, min, max, clamp, pi, mesh, placement,furnitureBlock, box, cube, rod, sign, panelLight } from './engine.js'
 import { barrier, lintel, partition, zone } from './indoorPlan.js'
 
 export const jade = 0x245854,
@@ -204,9 +204,14 @@ export function planter(f, x, z, w = 1) {
     )
   }
 }
-export function desk(f, x, z, w = 2.6, pc = false, two = false) {
+export function desk(f, x, z, w = 2.6, pc = false, two = false, chapter = placement.chapter) {
+  const prev = placement.chapter
+  placement.chapter = chapter
+  if (f.i === 2 && placement.tr.x === 0 && placement.tr.z > 30 && placement.tr.z < 45)
+    placement.chapter = 2
   const d = two ? 1.32 : 0.73
   barrier(f, x, z + (two ? 0 : 0.24), w, two ? 2.2 : 1.24, 1.08)
+  furnitureBlock(f.walls.at(-1))
   box(0xcc996b, x, 0.755, z, w, 0.083, d)
   for (const j of [-1, 1]) {
     box(iron, x + j * (w / 2 - 0.13), 0.37, z, 0.096, 0.74, d - 0.09)
@@ -224,11 +229,13 @@ export function desk(f, x, z, w = 2.6, pc = false, two = false) {
       } else if (k === -1) box(ivory, X, 0.812, z + j * (d / 2 - 0.21), 0.38, 0.023, 0.29, j * 0.17)
     }
   }
+  placement.chapter = prev
 }
 const spines = [0x95483b, 0x476574, 0x578973, 0xd1ac70, 0x836248, 0xddddbb]
 export function shelf(f, x, z, w, rows = 4, seed = 0) {
   const h = 0.15 + 0.408 * rows
   barrier(f, x, z, w, 0.74, h)
+  furnitureBlock(f.walls.at(-1))
   box(0x764d35, x, h / 2, z, w, h, 0.57)
   for (let k = 0; k < rows; k++) {
     box(oak, x, k * 0.408 + 0.14, z, w, 0.054, 0.77)

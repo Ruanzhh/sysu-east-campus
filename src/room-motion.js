@@ -84,7 +84,7 @@ export function validPose(p) {
   const jumping = (p.length === 10 && vehicle === 0 && validJump(p)) || (isDrop(p) && validDrop(p))
   return (
     ((p.length === 6 && vehicle === 0) ||
-      ((p.length === 7 || (vehicle === 0 && (p.length === 8 || jumping) && validOutfit(p[7]))) &&
+      ((p.length === 7 || ((p.length === 8 || jumping) && validOutfit(p[7]))) &&
         validLook &&
         (vehicle === 0 || level === 0))) &&
     level >= 0 &&

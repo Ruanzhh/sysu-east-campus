@@ -1,3 +1,4 @@
+import { outageLeft, relayLine } from '../src/nightPower.js'
 import { shortRoute, fullRoute, tour, orderedClocks } from './shiftRoute.js'
 import {
   hub,
@@ -1301,7 +1302,8 @@ test('校园异闻录 · 同局同路线，室内外混合，起点、三条线�
 
 test('校园异闻录 · 室内小空间向内寻找空位，无有效落点就延后', () => {
   const sites = encounterSites(0, 0, 0, 1, 3, true, (x, z) => Math.hypot(x, z) > 8)
-  assert.equal(sites.length, 3)
+  assert.equal(sites.length, 1)
+  assert.equal(encounterSites(0, 0, 0, 1, 3, false, () => false).length, 3)
   assert.ok(sites.every(p => Math.hypot(p.x, p.z) >= 5 && Math.hypot(p.x, p.z) <= 8))
   assert.deepEqual(encounterSites(0, 0, 0, 3, 1, false, () => true), [])
 })
@@ -1338,8 +1340,20 @@ test('逃亡需队长启动，进度共享，禁止远程调查或提前逃离�
   assert.equal((await sync(b, { round, clue: 1 }, r[1])).match.night.done, 1)
   await sync(a, { round, pause: false })
   assert.equal((await sync(a, { round, clue: 1 }, r[1])).match.night.done, 1)
-  for (let i = 1; i < 4; i++)
+  for (let i = 1; i < 3; i++)
     await sync(i === 2 ? b : a, { round, clue: i, inputs: solve(puzzleFor(round, r[i])) }, r[i])
+  const outage = (await sync(a, { round, relay: -1 })).match
+  assert.equal(outageLeft(outage.night, outage.elapsed), 30)
+  assert.equal(outageLeft(outage.night, outage.elapsed + 30000), 0)
+  const line = relayLine(round)
+  assert.equal(outage.night.caller, duringNight.players.find((p) => p.id === duringNight.self).seat)
+  assert.ok(!(await sync(a, { round, relay: line })).match.night.powerBack)
+  assert.ok(!(await sync(b, { round, relay: (line + 1) % 3 })).match.night.powerBack)
+  await sync(a, { round, pause: true })
+  assert.ok(!(await sync(b, { round, relay: line })).match.night.powerBack)
+  await sync(a, { round, pause: false })
+  assert.equal((await sync(b, { round, relay: line })).match.night.powerBack, 1)
+  await sync(a, { round, clue: 3, inputs: solve(puzzleFor(round, r[3])) }, r[3])
   const escaped = await sync(b, { round, clue: 4 }, r[4])
   assert.equal(escaped.match.night.escaped, 1)
   assert.ok(escaped.players.find((p) => p.id === escaped.self).ghost)
@@ -1931,6 +1945,21 @@ test('步行形象同步宠物和头饰，拒绝非法组合并兼容旧版姿�
 import { outfitParts, outfitCode, validOutfit } from '../src/looks.js'
 import { petModel, follower } from '../src/accessories.js'
 import { Scene } from 'three'
+test('形象库 · 新旧衣服、颜色、头饰和宠物组合可无损还原', () => {
+  const codes = new Set()
+  for (let pet = 0; pet < 4; pet++)
+    for (let hat = 0; hat < 8; hat++)
+      for (let color = 0; color < (hat ? 6 : 1); color++)
+        for (let shirt = 0; shirt < 4; shirt++)
+          for (let dye = 0; dye < 8; dye++) {
+            const id = outfitCode(pet, hat, color, shirt, dye)
+            assert.ok(validOutfit(id) && !codes.has(id))
+            assert.deepEqual(outfitParts(id), { pet, hat, color, shirt, dye })
+            codes.add(id)
+          }
+  for (let id = 0; id <= 17000; id++) assert.equal(validOutfit(id), codes.has(id))
+})
+
 test('三种宠物可切换、落地跟随和收起，头饰搭配可还原', () => {
   for (let id = 0; id <= 75; id++) {
     const { pet, hat, color } = outfitParts(id)
@@ -2451,8 +2480,24 @@ test('中途入房可见房主 superfish 及异闻录追逐者', async (t) => {
     [1, 450, 0, 320, 10],
     [2, 510, 0, 640, -40],
   ]
+  await sync([...ghosts, [5, 1, 310002]], { night: true, round })
+  const equipped = (await send(b)).players[0]
+  assert.deepEqual(equipped.nightGear, [1, 310002])
+  assert.deepEqual(equipped.entities, ghosts)
   await sync(ghosts, { night: true, round })
+  assert.equal((await send(b)).players[0].nightGear, undefined)
   assert.deepEqual((await send(participant(room))).players[0].entities, ghosts)
+  const animated = [
+    [0, 100, 200, 300, 12, -1, 0, 0, 100, 0, 0],
+    [1, 450, 0, 320, 10, -1, 2, 35, 100, 0, 0],
+    [2, 510, 0, 640, -40, -1, 1, 90, 100, 0, 0],
+    [3, 200, 0, 500, 20, 0, 1, 0, 48, 3, 7],
+    [3, 220, 0, 520, 20, -1, 2, 100, 100, 3, 7],
+  ]
+  await sync(animated, { night: true, round })
+  assert.deepEqual((await send(b)).players[0].entities, animated)
+  await sync([[3, 200, 0, 500, 20, 0, 1, 0, 101, 3, 7]], { night: true, round })
+  assert.equal((await send(b)).players[0].entities, undefined)
 })
 
 test('飞车道具战 · 同模式首位锁定赛道，三路乱序、重包、碰撞、挡弹、观战、掉线和再开竞速', async (t) => {
@@ -3051,4 +3096,100 @@ test('错层 · 双端积攒三枚线路章，跨区换乘、双台断电与重�
   }
   assert.equal(state.escaped, 2)
   assert.equal(reply.match.round, 0)
+})
+
+test('凌晨两点 · 开局快照、确认阅读、管理员回程与隐藏结局', async (t) => {
+  const { sync } = await partyFixture(t, [[0, -90, 0, 0, 0]])
+  const cmd = { night: true, story: true, ready: true }
+  const play = async (time, match, pose) =>
+    (await sync(0, { nickname: 'administer', match, ...(pose ? { pose } : {}) }, time)).match
+  await play(2000, cmd)
+  const { round, night } = await play(2300, { ...cmd, start: true })
+  assert.ok(round)
+  assert.equal(night.cast.length, 1)
+  assert.equal(night.mode, 'intro')
+  const tick = { round, night: true, storyTick: true }
+  for (let i = 1; i <= 5; i++) await play(round + 4000 * i, tick)
+  const act = (seq, stage, op, value) => ({ ...tick, storyAction: { seq, stage, op, value } })
+  const r = await play(round + 22500, act(1, 0, 'take'), [-85.3, 891, 0, 0, 0, 9.45])
+  assert.deepEqual(r.night.queue, ['rumor1'])
+  const read = act(2, 0, 'read', r.night.readAt)
+  read.storyAction.item = 'rumor1'
+  await play(round + 26500, read)
+  assert.equal((await play(round + 27499, tick)).night.stage, 0)
+  assert.equal((await play(round + 27500, tick)).night.stage, 1)
+  assert.equal((await play(round + 30000, act(3, 1, 'jump', 11))).night.mode, 'vote')
+  assert.equal((await play(round + 34000, act(4, 4, 'vote', 1))).night.back, true)
+  await play(round + 39000, tick)
+  const end = await play(round + 44000, act(5, 4, 'exit'), [-83.2, 892.55, 0, 0, 0, 9.45])
+  assert.equal(end.round, 0)
+  assert.equal(end.night.hidden, 1)
+  await play(round + 45000, cmd)
+  const again = await play(round + 45500, { ...cmd, start: true })
+  assert.equal(again.night.cleared, 1)
+  assert.equal(again.night.until, 26000)
+  const retry = { night: true, round: again.round, storyTick:true }
+  for (let i = 1; i <= 6; i++) assert.equal((await play(again.round + i * 4000, retry)).night.mode, 'intro')
+  assert.equal((await play(again.round + 26000, retry)).night.mode,'task')
+})
+
+test('凌晨两点 · 同游玩家先上车后观战，分开结算并保留装扮', async (t) => {
+  const { sync } = await partyFixture(t, [
+    [0, -90, 0, 0, 0, 0, 2, 0],
+    [1, -90, 0, 0, 0, 0, 7, 1],
+  ])
+  const ready = { night: true, story: true, ready: true }
+  const play = async (i, time, match, pose) =>
+    (await sync(i, { nickname: i ? '乘客' : 'administer', match, ...(pose ? { pose } : {}) }, time))
+      .match
+  await play(0, 2000, ready)
+  await play(1, 2050, ready)
+  const { round, night } = await play(0, 2200, { ...ready, start: true })
+  assert.deepEqual(
+    night.cast.map((p) => p.look),
+    [2, 7],
+  )
+  const tick = { night: true, round }
+  const skip = { ...tick, storyAction: { op: 'jump', seq: 1, value: 4 } }
+  assert.equal((await play(1, 2250, skip)).night.stage, 0)
+  const result = await play(0, 2300, skip)
+  assert.equal(result.night.stage, 4)
+  const { storyRoute } = await import('../src/absence/story.js')
+  const p = storyRoute(round)[4]
+  await play(0, 7400, tick)
+  await play(1, 7500, tick)
+  const ride = await play(0, 12400, { ...tick, storyAction: { op: 'exit', seq: 2, stage: 4 } }, [
+    p.x,
+    p.z,
+    0,
+    0,
+    0,
+    p.level,
+  ])
+  assert.equal(ride.round, round)
+  assert.deepEqual(ride.night.boarded, [0])
+  const end = await play(1, 12500, { ...tick, wounds: 100 })
+  assert.equal(end.round, 0)
+  assert.equal(end.night.escaped, 1)
+  assert.deepEqual(end.night.boarded, [0])
+  assert.equal(end.night.cast[1].outfit, 1)
+  const retry = await play(1, 13100, { ...ready, start: true })
+  assert.equal(retry.night.until, 26000)
+  const lost = await play(1, 13900, { night: true, round: retry.round, wounds: 100 })
+  assert.equal(lost.round, 0)
+  const next = await play(1, 15000, { ...ready, start: true })
+  assert.equal(next.night.cleared, 1)
+  assert.equal(next.night.until, 26000)
+})
+
+test('凌晨两点 · 首局全员失败不解锁花盆镜头', async (t) => {
+  const { play } = await partyFixture(t, [[0, -90, 0, 0, 0]])
+  const start = { night: true, story: true, ready: true, start: true }
+  const { round, night } = (await play(0, start, 2000)).match
+  assert.equal(night.until, 22000)
+  const end = await play(0, { night: true, round, wounds: 100 }, 2900)
+  assert.equal(end.match.round, 0)
+  const retry = (await play(0, start, 3900)).match
+  assert.equal(retry.night.cleared, undefined)
+  assert.equal(retry.night.until, 22000)
 })

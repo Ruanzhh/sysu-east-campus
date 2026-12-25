@@ -1,3 +1,4 @@
+import { holdGear } from './nightGear.js'
 import { decorate, follower } from './accessories.js'
 import { snapshotLag } from './roomTiming.js'
 import { motionTrack } from './motionTrack.js'
@@ -95,6 +96,15 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
         p = avatar(models, u)
         peers.set(u.id, p)
       }
+      if (p.user?.round !== u.round) p.shot = p.shutterAt = undefined
+      const shot = u.nightGear?.[1]
+      if (shot && p.shot !== shot) {
+        p.shot = shot
+        p.shutterAt = now
+      }
+      if (!shot) p.shot = undefined
+      p.lampOn = !!u.nightGear?.[0]
+      if (!u.playing || u.down) p.shutterAt = undefined
       const guest = u.passenger && roster.find((g) => g.id === u.passenger)
       // Boarding and leaving may arrive between two driver heartbeats.
       if (
@@ -115,11 +125,10 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
         equipArmor(p.walkRig, u.fight?.armored && !u.pose[4])
         equipArmor(p.rideRig, u.fight?.armored && u.pose[4] === 1)
         equipRifle(p.walkRig, u.fight?.gear)
-        if (p.user?.pose[6] !== u.pose[6]) {
-          const { style } = lookFor(u.pose[6])
-          p.walkRig.setStyle(style)
-          p.rideRig.setStyle(style)
-        }
+        const style = lookFor(u.pose[6]).style
+        const clothing = u.pose[4] <= 1 ? u.pose[7] : 0
+        p.walkRig.setStyle(style, clothing)
+        p.rideRig.setStyle(style, clothing)
         decorate(p.walkRig, u.pose[4] ? 0 : (u.pose[7] ?? 0))
         p.user = u
         p.tick = u.tick
@@ -268,6 +277,7 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
           (now - (p.landedAt ?? -1000)) / 1000,
           p.side,
         )
+        holdGear(p.walkRig, p.lampOn, (now - (p.shutterAt ?? -Infinity)) / 1000)
       }
       const labelY = heli ? 3.4 : p.user.fight?.action === 'down' ? 0.98 : 1.98
       projected

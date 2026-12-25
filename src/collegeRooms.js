@@ -158,7 +158,7 @@ function archive(f, x, z, w, d) {
     box(oak, x, f.height - 0.35, Z + 1.55, w - 0.15, 0.126, 0.135)
   }
 }
-function furnish(f, x, z, w, d, room, seed) {
+function furnish(f, x, z, w, d, room, seed, chapter) {
   const count = max(1, Math.floor(d / 5.3)),
     span = d / count
   for (let n = 0; n < count; n++) {
@@ -176,7 +176,7 @@ function furnish(f, x, z, w, d, room, seed) {
           W = min(4, w * 0.5 - 2.48)
         if (room === '资料室') shelf(f, X, Z, W, 5, seed)
         else if (room === '实验教学室') lab(f, X, Z, W)
-        else desk(f, X, Z, W, room === '计算机室' || room === '设计工作室', true)
+        else desk(f, X, Z, W, room === '计算机室' || room === '设计工作室', true, chapter)
       }
     }
   }
@@ -470,7 +470,11 @@ function sideRooms(p, f, j, side, accent) {
     else if (name === 'B101 信管文库') {
       archive(f, x, z, w, depth)
       viewpoint(p, '信管文库', x - 3.39, -4.51, 154, 1, 0.094)
-    } else furnish(f, x, z, w, depth, name, number)
+    } else {
+      // The notebook is in the first east room on the positive-Z side of the corridor.
+      const storyLab = p.name === '超算中心' && f.i === 2 && number === 0
+      furnish(f, x, z, w, depth, name, number, storyLab ? 3 : undefined)
+    }
     lamp(f, x, side * 0.91, 2.96, 0.26)
   }
   wallWithDoors(
@@ -551,7 +555,10 @@ export function collegeRooms(width, depth, storeys, name, pitch) {
     }
   })
   if (name === businessSchool) viewpoint(p, '管理学院现址', 0, -p.d + 4.12, 12)
-  if (name === '超算中心') viewpoint(p, '超算中心二楼', 12.32, 8, 67, 2)
+  if (name === '超算中心') {
+    viewpoint(p, '超算中心二楼', 12.32, 8, 67, 2)
+    viewpoint(p, '计算机学院 · 超算中心三楼', 12.32, 8, 27, 3)
+  }
   if (name === '传播与设计学院') viewpoint(p, '传设作品展厅', 12.41, 4.22, 16)
   if (name === '信息管理学院') viewpoint(p, '信管学院大厅', 0, -p.d + 3.62, -12)
   if (name === '政治与公共事务管理学院') viewpoint(p, '政务学院走廊', 1, -0.35, -90, 3)

@@ -1,6 +1,16 @@
 import { decorate, petModel } from './accessories.js'
 import { T, $ } from './engine.js'
-import { looks, companionsList, hats, tints, outfitParts, outfitCode, validOutfit } from './looks.js'
+import {
+  looks,
+  shirts,
+  dyes,
+  companionsList,
+  hats,
+  tints,
+  outfitParts,
+  outfitCode,
+  validOutfit,
+} from './looks.js'
 import { makePerson } from './people.js'
 
 export function wardrobe(walker, rider) {
@@ -20,18 +30,26 @@ export function wardrobe(walker, rider) {
   function apply(item) {
     decorate(walker, worn)
     chosen = item
-    walker.setStyle(item.style)
-    rider.setStyle(item.style)
+    walker.setStyle(item.style, worn)
+    rider.setStyle(item.style, worn)
   }
   apply(chosen)
   const panel = document.createElement('dialog')
   panel.id = 'wardrobe'
   panel.setAttribute('aria-label', '形象库')
   panel.innerHTML = `<div class="row"><strong>形象库</strong><button aria-label="关闭形象库">×</button></div>
- <div class="portrait"></div><small>左右拖动查看侧面</small><div class="looks"></div><small>头饰</small><div class="hats"></div><div class="tints"></div><small>步行跟随</small><div class="pets"></div><button class="wear"></button>`
+ <div class="fitting">
+ <section class="mirror"><div class="portrait"></div><small>左右拖动旋转</small><button class="wear"></button></section>
+ <section class="choices">
+ <small>角色</small><div class="looks"></div>
+ <small>性别 <span class="locked">· 角色固定</span></small><div class="gender"><button>男</button><button>女</button></div>
+ <small>上衣</small><div class="shirts"></div><div class="dyes" aria-label="上衣颜色"></div>
+ <small>头饰</small><div class="hats"></div><div class="tints" aria-label="头饰颜色"></div>
+ <small>步行跟随</small><div class="pets"></div></section></div>`
   document.body.append(panel)
   const find = (s) => panel.querySelector(s)
-  let renderer, model, selected
+  const defaults = looks.filter((item) => item.female !== undefined)
+  let renderer, model, selected, preferred
   const studio = new T.Scene()
   const camera = new T.OrthographicCamera(-0.34, 0.34, 0.34, -0.34, 0.01, 6)
   camera.position.set(0, 1.445, 2)
@@ -39,15 +57,22 @@ export function wardrobe(walker, rider) {
   light.position.set(-2, 3, 4)
   studio.add(light, new T.HemisphereLight(0xffffff, 0xc0d6ee, 1.95))
   const render = () => renderer.render(studio, camera)
-  const code = () => outfitCode(draft.pet, draft.hat, draft.color)
+  const code = () => outfitCode(draft.pet, draft.hat, draft.color, draft.shirt, draft.dye)
   for (const [attr, list, cls] of [
+    ['shirt', shirts, '.shirts'],
+    ['dye', dyes, '.dyes'],
     ['hat', hats, '.hats'],
     ['color', tints, '.tints'],
     ['pet', companionsList, '.pets'],
   ]) {
     list.forEach((label, i) => {
       const b = document.createElement('button')
-      if (attr === 'color') {
+      if (attr === 'dye') {
+        b.title = label[0]
+        b.setAttribute('aria-label', '上衣' + label[0])
+        if (i) b.style.background = '#' + label[1].toString(16).padStart(6, '0')
+        else b.textContent = label[0]
+      } else if (attr === 'color') {
         b.style.background = label
         b.setAttribute('aria-label', ['粉色', '紫色', '蓝色', '绿色', '金色', '黑色'][i])
       } else b.textContent = label
@@ -62,11 +87,19 @@ export function wardrobe(walker, rider) {
     const current = code()
     decorate(model, current)
     for (const [cls, idx] of [
+      ['.shirts', draft.shirt],
+      ['.dyes', draft.dye],
       ['.pets', draft.pet],
       ['.tints', draft.color],
       ['.hats', draft.hat],
     ])
       Array.from(find(cls).children).forEach((b, i) => b.setAttribute('aria-pressed', String(i === idx)))
+    const fixed = !defaults.includes(item)
+    find('.locked').hidden = !fixed
+    Array.from(find('.gender').children).forEach((b, i) => {
+      b.disabled = fixed
+      b.setAttribute('aria-pressed', String(i === Number(!!item.female)))
+    })
     find('.tints').hidden = !draft.hat
     petView?.removeFromParent()
     if (draft.pet) {
@@ -77,24 +110,31 @@ export function wardrobe(walker, rider) {
       studio.add(petView)
     }
     model.p.position.x = draft.pet ? -0.075 : 0
-    camera.position.y = draft.hat === 1 ? 1.54 : 1.465
-    camera.zoom = draft.hat === 1 ? 0.83 : 0.96
+    camera.position.y = draft.hat ? 1.37 : 1.33
+    camera.zoom = draft.hat ? 0.67 : 0.72
     camera.updateProjectionMatrix()
     const same = item === chosen && current === worn
     selected = item
-    model.setStyle(item.style)
+    model.setStyle(item.style, current)
     model.p.rotation.y = 0.08
     render()
     for (const b of find('.looks').children)
-      b.setAttribute('aria-pressed', String(b.dataset.key === item.key))
+      b.setAttribute('aria-pressed', String(b.dataset.key === (fixed ? item.key : defaults[0].key)))
     find('.wear').textContent = same ? '正在使用 · ' + item.name : '使用 ' + item.name
     find('.wear').disabled = same
   }
+  Array.from(find('.gender').children).forEach((b, i) => {
+    b.onclick = () => {
+      preferred = defaults[i]
+      select(preferred)
+    }
+  })
   for (const item of looks) {
+    if (item.female) continue
     const b = document.createElement('button')
     b.dataset.key = item.key
     b.textContent = item.name
-    b.onclick = () => select(item)
+    b.onclick = () => select(item === defaults[0] ? preferred : item)
     find('.looks').append(b)
   }
   find('button').onclick = () => panel.close()
@@ -130,6 +170,7 @@ export function wardrobe(walker, rider) {
     }
     panel.showModal()
     draft = outfitParts(worn)
+    preferred = defaults.includes(chosen) ? chosen : defaults[0]
     select(chosen)
   }
   return {

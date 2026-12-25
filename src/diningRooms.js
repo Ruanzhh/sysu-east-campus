@@ -14,6 +14,7 @@ import {
   steel,
   orb,
   placement,
+  combine,
   scene,
 } from './engine.js'
 import { west, east, frame, storey, roomBlock, cx, cz, bend, slab, outline } from './diningPlan.js'
@@ -23,22 +24,35 @@ const wood = 0xb67546,
 const glow = new T.Color(2.5, 2.93, 3.14),
   warm = new T.Color(2.79, 1.75, 0.64)
 const seats = [0x6e7485, 0x74a03f, 0x248374]
+import { campusHead, campusLook, flattenDetails } from './campusCast.js'
+// Static diners share batched portraits, so they still disappear with the dining room.
+const portraits = new Map()
+let diner = 0
+function diningHead(n,x,y,z,yaw){
+  if(!portraits.has(n)){
+    const p=new T.Group()
+    flattenDetails(p,h=>campusHead(h,n))
+    combine(p)
+    portraits.set(n,p.children[0].geometry)
+  }
+  mesh(portraits.get(n),0xffffff,x,y,z,campusLook(n).width,1,1,yaw)
+}
 const tones = [0x82b699, 0xe49063, 0x739db7, 0xe8c96f, 0xcb807b]
-export function seated(x, z, j, shirt, hair) {
-  const skin = 0xf8b47e
+export function seated(x, z, j, shirt) {
+  placement.diningPerson = true
+  const n=diner++ % 8
+  const {skin}=campusLook(n)
   oval(shirt, x, 0.732, z, 0.236, 0.301, 0.163)
   cyl(skin, x, 1.008, z, 0.08, 0.156)
-  oval(skin, x, 1.154, z - j * 0.038, 0.142, 0.166, 0.141)
-  oval(hair, x, 1.221, z + j * 0.014, 0.154, 0.162, 0.146)
-  if (j > 0) oval(hair, x, 1.115, z + j * 0.14, 0.079, 0.173, 0.077)
+  diningHead(n,x,1.022,z-j*.038,j>0?pi:0)
   for (const d of [-1, 1]) {
-    oval(hair, x + d * 0.061, 1.154, z - j * 0.164, 0.014, 0.02, 0.012)
     rod(shirt, [x + d * 0.178, 0.906, z], [x + d * 0.328, 0.78, z - j * 0.17], 0.085)
     rod(skin, [x + d * 0.328, 0.78, z - j * 0.17], [x + d * 0.21, 0.91, z - j * 0.46], 0.065)
     rod(0x334755, [x + d * 0.115, 0.568, z], [x + d * 0.116, 0.512, z - j * 0.37], 0.098)
     cyl(0x334755, x + d * 0.116, 0.306, z - j * 0.37, 0.092, 0.427)
     oval(white, x + d * 0.116, 0.093, z - j * 0.425, 0.11, 0.082, 0.171)
   }
+  placement.diningPerson = false
 }
 
 // Soft contact shadows are shared by all the chairs at one table. Indoor
@@ -101,7 +115,7 @@ export function table(x, z, level, order, layout) {
   if (order % 8 === 1) {
     for (const side of [-1, 1]) {
       const q = x - 0.49 * side
-      seated(q, z + side * 0.87, side, tones[(order + side + level * 2) % tones.length], 0x342933)
+      seated(q, z + side * 0.87, side, tones[(order + side + level * 2) % tones.length])
       box(0x8b948b, q, 0.854, z + 0.21 * side, 0.67, 0.032, 0.46)
       cyl(white, q, 0.91, z + 0.21 * side, 0.148, 0.103)
       cyl(side > 0 ? 0xd99b45 : 0x78a151, q, 0.964, z + 0.21 * side, 0.121, 0.023)
@@ -154,14 +168,15 @@ export function counters(tr, count, level, start = 0, stalls = null) {
     placement.interior = true
     // The food warmers leave a narrow serving opening under the sign.
     if (j % 2 === 0) {
+      placement.diningPerson = true
       const q = x - 0.47
       oval(white, q, 1.37, 0.56, 0.324, 0.364, 0.175)
-      oval(0xe8ab77, q, 1.742, 0.583, 0.178, 0.206, 0.171)
+      diningHead(10,q,1.594,.583,0)
       cyl(white, q, 1.913, 0.583, 0.214, 0.177)
       for (const s of [-1, 1]) {
-        oval(ink, q + s * 0.078, 1.767, 0.733, 0.021, 0.018, 0.018)
         rod(white, [q + s * 0.21, 1.46, 0.59], [q + s * 0.35, 1.314, 0.88], 0.082)
       }
+      placement.diningPerson = false
     }
     for (let k = 0; k < 6; k++) cyl(white, x + 1.51, 1.217 + k * 0.057, 1.434, 0.207, 0.045)
     placement.interior = !!stalls

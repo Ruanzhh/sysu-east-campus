@@ -53,10 +53,13 @@ const bamboo = [
 const colors = { r: '#ba2721', g: '#006943', b: '#173f86' }
 const dotColors = ['r', 'gb', 'gbr', 'gbbg', 'bbbbr', 'ggrrrr', 'rrrgggg', 'bbbbbbbb', 'gggrrrbbb']
 const bambooColors = ['', 'gg', 'ggg', 'gggg', 'ggggr', 'gggggg', 'rgggggg', 'gggggggg', 'grggrggrg']
-const bird = `<path fill="#006943" d="M9 74 21 45Q9 18 34 23C31 1 57 5 50 22L43 29Q47 55 28 57L20 76 21 60Z"/>
-<path fill="#173f86" d="M10 29Q34 24 34 42L10 57 18 42Z"/>
-<path fill="#ba2721" d="M49 14 60 20 48 21ZM27 60H43V64H27Z"/>
-<circle cx="43" cy="15" r="3" fill="white"/>`
+export const birdPaths = [
+  ['#006943', 'M9 74 21 45Q9 18 34 23C31 1 57 5 50 22L43 29Q47 55 28 57L20 76 21 60Z'],
+  ['#173f86', 'M10 29Q34 24 34 42L10 57 18 42Z'],
+  ['#ba2721', 'M49 14 60 20 48 21ZM27 60H43V64H27Z'],
+]
+const bird = birdPaths.map(([fill, d]) => `<path fill="${fill}" d="${d}"/>`).join('') +
+  '<circle cx="43" cy="15" r="3" fill="white"/>'
 export function face(t) {
   const n = t % 9
   const isDot = t < 18

@@ -22,7 +22,8 @@ import {
 
 import { bridgePoint } from './bridge.js'
 import { thirdPoint, third, storey } from './diningPlan.js'
-import { makePerson } from './people.js'
+import { cast } from './campusCast.js'
+import { makeNPC, makePerson } from './people.js'
 
 const [canteenU, canteenW] = thirdPoint(56, -6.2)
 export const meetups = [
@@ -101,12 +102,12 @@ export function createActors() {
               : i < 31
                 ? [U(517), W(779), 174 * S, 0]
                 : south[i - 31]
-    npcs.push({ ...makePerson(style), style, a, t: rnd(0, 400), v: rnd(0.85, 1.64) })
+    npcs.push({ ...makeNPC(i % 10), name: cast[i % 10][0], style, a, t: rnd(0, 400), v: rnd(0.85, 1.64) })
   }
   // A few stationary classmates make interactions easy to find. They use the
   // same movement and reactions as people on the long walking routes.
   function waiting(style, name, x, z, yaw) {
-    npcs.push({ ...makePerson(style), style, name, a: [x, z, 0, 0], yaw, t: 0, v: 0 })
+    npcs.push({ ...makeNPC(npcs.length % 8), style, name, a: [x, z, 0, 0], yaw, t: 0, v: 0 })
   }
   waiting(2, '阿林', -0.66, -88.92, pi - 0.54)
   for (const [label, x, z, h] of meetups) {
@@ -118,7 +119,8 @@ export function createActors() {
   for (const level of [0, 1]) {
     const style = level ? 6 : 3
     npcs.push({
-      ...makePerson(style),
+      ...makeNPC(10 + level),
+      name: cast[10 + level][0],
       style,
       a: promenade(thirdPoint(22, 20.74), thirdPoint(49, 20.74)),
       level: storey(level),

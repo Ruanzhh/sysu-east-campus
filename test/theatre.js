@@ -1,17 +1,10 @@
 // Two independent browsers, a fresh invitation and the real SQLite adapter.
 // No scenario globals, player pose injection, or access to a hosted room.
-import { chromium } from 'playwright-core'
+import { launchGameBrowser } from './browser.js'
 import assert from 'node:assert/strict'
 import { preview } from '../online/preview.js'
 const server = await preview()
-const browser = await chromium.launch({
-  args: [
-    '--enable-unsafe-swiftshader',
-    '--disable-background-timer-throttling',
-    '--disable-renderer-backgrounding',
-    '--disable-backgrounding-occluded-windows',
-  ],
-})
+const browser = await launchGameBrowser()
 const errors = []
 async function visit(url, mobile) {
   const p = await browser.newPage({
@@ -45,6 +38,18 @@ const ready = (p, label) => p.locator('.act-bottom').filter({ hasText: label }).
 const begin = async (p) => {
   await p.bringToFront()
   if (await p.locator('#unpause').isVisible()) await p.click('#unpause')
+  if (p === b) {
+    assert.equal(await p.isVisible('#gameIntro'), false)
+    assert.equal(await p.isVisible('#nightTicket'), false)
+    await p.keyboard.press('h')
+    assert.equal(await p.isVisible('.act-ticket'), false)
+    await p.click('#introBtn')
+    await p.click('[data-group="解谜"]')
+    await p.click('[data-go="seventh"]')
+  } else {
+    await p.click('#mapBtn')
+    await p.click('[data-venue="三楼礼堂"]')
+  }
   await p.click('#nightTicket')
   const back = await p.locator('.act-ticket.reverse').count()
   await press(p, (back ? '' : 'flip ') + 'enter')
@@ -57,10 +62,13 @@ try {
   // Give the host an actual solo run first. A fresh room must still start
   // from an unmarked ticket, and leaving must recover the existing run.
   a = await visit(server.origin + '/#view=第七排', false)
+  await a.waitForSelector('#nightTicket')
+  await a.keyboard.press('r')
   await a.locator('.act-ticket').waitFor()
   await press(a, 'flip enter ' + verifyTicket + ' menu leave')
   assert.equal((await readSave(a)).done, 1)
   await a.reload()
+  await a.click('#nightTicket')
   await a.locator('.act-ticket.reverse').waitFor()
   await press(a, 'leave')
   await a.click('#onlineBtn')

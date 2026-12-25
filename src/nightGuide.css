@@ -1,4 +1,4 @@
-#fieldOpen,
+#fieldTools,
 #caseNote,
 #exitNotice,
 #fieldBook {
@@ -7,13 +7,13 @@
   text-align: left;
   letter-spacing: 0.04em;
 }
-#fieldOpen,
+#fieldTools,
 #caseNote,
 #exitNotice {
   position: fixed;
   z-index: 1;
 }
-#fieldOpen {
+#fieldTools {
   top: calc(var(--pad) + 182px);
   left: var(--pad);
   border-radius: 10px;
@@ -22,7 +22,7 @@
   padding: 9px 14px;
   font-size: 13px;
 }
-#fieldOpen b {
+#fieldTools b {
   color: #ffcf83;
 }
 #caseList,
@@ -71,6 +71,34 @@
   text-align: center;
   top: 50%;
   animation: nightArrival 0.45s ease-out;
+}
+#exitNotice.evacuation {
+  top: 34%;
+  padding: 10px 14px;
+  width: min(540px, 94vw);
+  background: linear-gradient(90deg, #26071088, #260710f5 18% 82%, #26071088);
+  color: #ffe2c1;
+  border: none;
+  box-shadow: none;
+  text-shadow: 0 2px 4px #14020b;
+  line-height: 1.45;
+}
+#exitNotice.evacuation::first-line {
+  color: #ff987a;
+  font-size: clamp(16px, 3vh, 25px);
+  letter-spacing: 0.08em;
+}
+@media (max-height: 510px) {
+  #exitNotice.evacuation {
+    font-size: 12px;
+    line-height: 1.25;
+    padding: 5px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #exitNotice {
+    animation: none;
+  }
 }
 #exitNotice::first-line {
   font: bold 23px serif;
@@ -125,7 +153,7 @@
   #caseList {
     display: none;
   }
-  #fieldOpen {
+  #fieldTools {
     font-size: 12px;
     top: 135px;
     padding: 6px 10px;
@@ -157,12 +185,12 @@
   color: #f8d799;
 }
 @media (max-width: 850px) and (min-width: 681px) {
-  #fieldOpen {
+  #fieldTools {
     top: 180px;
   }
 }
 @media (max-height: 450px) {
-  #fieldOpen {
+  #fieldTools {
     top: auto;
     bottom: 37%;
   }
@@ -194,3 +222,420 @@
   color: #322212;
   border-radius: 9px;
 }
+#nightRelay {
+  position: fixed;
+  bottom: 24vh;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  padding: 8px 12px;
+  background: #0a1519ed;
+  color: #ffe2a3;
+  border: 1px solid #ba9659;
+  border-radius: 8px;
+  font: 14px/1.6 system-ui;
+  width: max-content;
+  max-width: 90vw;
+  text-align: center;
+}
+#nightRelay button {
+  margin-left: 6px;
+  padding: 6px 10px;
+}
+body:has(#shade:not([hidden]), #roomPause:not([hidden])) #nightRelay {
+  display: none;
+}
+
+#nightBag button {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 4px;
+  padding: 8px;
+  font-size: 13px;
+}
+#nightBag canvas {
+  width: 112px;
+  height: 82px;
+  object-fit: contain;
+}
+#nightReader {
+  background: none;
+  border: 0;
+  width: min(94vw, 780px);
+  padding: 0;
+  text-align: center;
+}
+#nightReader::backdrop {
+  background: #070911c9;
+  backdrop-filter: blur(2px);
+}
+#nightPage.paperView button,
+#nightReader button {
+  font: 600 17px/1.4 system-ui;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+  background: #172225;
+  border: 1px solid #ad946c;
+  border-radius: 8px;
+  padding: 10px 20px;
+  color: #fff1d6;
+  margin-top: 14px;
+}
+#nightPage.paperView {
+  position: fixed;
+  z-index: 9999;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(94vw, 780px);
+  text-align: center;
+  pointer-events: none;
+  backdrop-filter: blur(2px);
+}
+#nightReader canvas,
+#nightPage canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 68dvh;
+  object-fit: contain;
+  filter: drop-shadow(0 9px 18px #000a);
+}
+
+#fieldTools > button {
+  background: transparent;
+  border: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  padding: 0;
+}
+#fieldTools #bagOpen:not([hidden]) {
+  display: block;
+  color: #ffcf83;
+  width: 100%;
+  border-top: 1px solid #dfba8240;
+  margin-top: 5px;
+  padding-top: 5px;
+}
+#nightBag {
+  width: min(640px, 90vw);
+  max-height: 80dvh;
+  padding: 0 18px 22px;
+  border: 1px solid #927e60;
+  border-radius: 14px;
+  background: #152022;
+  color: #faedcc;
+  overscroll-behavior: contain;
+}
+#nightBag,
+#nightBag * {
+  touch-action: pan-y;
+}
+#nightBag::backdrop {
+  background: #05091bb0;
+}
+#nightBag header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  background: #152022;
+  padding: 13px 0;
+  z-index: 1;
+}
+#nightBag header button {
+  color: #f9dfb1;
+  background: #293538;
+  border: 1px solid #937a57;
+  border-radius: 7px;
+}
+#nightBag section {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr));
+}
+#nightBag section button {
+  border-radius: 8px;
+  border: 1px solid #63563e;
+  color: #f3e7ce;
+  background: #202c2d;
+  min-width: 0;
+}
+#nightBag section button:hover {
+  background: #354445;
+  border-color: #ffda8f;
+}
+#nightBag section h3 {
+  grid-column: 1/-1;
+  font-size: 14px;
+  font-weight: 400;
+  color: #c3cec6;
+}
+#nightBag canvas {
+  max-width: 100%;
+}
+
+#nightCooperation {
+  box-sizing: border-box;
+  width: min(92vw, 540px);
+  max-height: 88dvh;
+  padding: clamp(20px, 4vw, 36px);
+  color: #ede5d5;
+  background: radial-gradient(ellipse at 0 0, #254142, transparent 72%), #0c151c;
+  border: 1px solid #a8916577;
+  border-radius: 17px;
+  box-shadow: inset 0 0 0 5px #0a111533, 0 18px 80px #000a;
+  text-align: left;
+  font: 16px/1.65 system-ui, sans-serif;
+}
+#nightCooperation::backdrop {
+  background: #03070b9e;
+  backdrop-filter: blur(5px);
+}
+#nightCooperation header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: #debf88;
+  font: 14px/1.6 system-ui, sans-serif;
+  letter-spacing: .12em;
+}
+#nightCooperation header::after {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(90deg, #d8ba7c88, transparent);
+}
+#nightCooperation h2 {
+  margin: 18px 0 10px;
+  font: 600 clamp(19px, 3.6vw, 24px)/1.65 'Songti SC', serif;
+  text-wrap: balance;
+}
+#nightCooperation.departureChoice h2 { color: #c2efd8 }
+#nightCooperation p {
+  margin: 0;
+  color: #b5c8c9;
+  white-space: pre-line;
+}
+#nightCooperation section {
+  margin-top: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+#nightCooperation button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 0 auto;
+  gap: 12px;
+  padding: 12px 16px;
+  color: #faf1db;
+  background: #e9dcc30b;
+  border: 1px solid #ecdbb645;
+  border-radius: 9px;
+  font: inherit;
+  white-space: normal;
+  max-width: 100%;
+  cursor: pointer;
+}
+#nightCooperation button[data-op='leave'] { flex-basis:100%; border-color:transparent; background:none; color:#b0bcba }
+#nightCooperation button[data-op='vote'] { flex-basis:100%; text-align:left }
+#nightCooperation button[data-op='vote']::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border: 1px solid #acbeae;
+  border-radius: 50%;
+}
+#nightCooperation small { margin-left:auto; color:#b6c8c6; white-space:nowrap }
+#nightCooperation button:hover, #nightCooperation button:focus-visible {
+  border-color: #ebd3a0;
+  background: #e5c18d18;
+}
+#nightCooperation button[aria-pressed='true'] {
+  background: #7bceb728;
+  border-color: #98d2bb;
+}
+#nightCooperation button[aria-pressed='true']::before { background:#afe6ca; box-shadow:0 0 10px #84dcbc }
+
+#game.nightScene > canvas {
+  filter: brightness(var(--night-brightness, 92%));
+}
+body:has(#nightPage:not([hidden])) #game.nightScene > canvas {
+  filter: brightness(var(--night-brightness, 92%)) blur(2px);
+}
+#nightWhisper {
+  position: fixed;
+  pointer-events: none;
+  inset: 0;
+  z-index: 10000;
+  text-align: center;
+  white-space: pre-line;
+  font: 600 clamp(24px, 2.8vw, 42px)/1.45 'Kaiti SC', STKaiti, KaiTi, serif;
+  letter-spacing: .06em;
+  color: #ed6460;
+  text-shadow: 0 2px 4px #080000, 0 0 14px #180000, 0 0 28px #5b0a0b;
+}
+#nightWhisper > div {
+  position: absolute;
+  top: 28%;
+  width: min(90%, 1190px);
+  left: 50%;
+  transform: translate(-50%, -50%);
+  animation: nightInk .38s ease-out;
+}
+#nightWhisper b, #nightWhisper span { color: #ffedca; }
+#nightWhisper span { opacity: .76; font-size: .85em; }
+#nightWhisper[data-cue=awake] { background: radial-gradient(transparent 30%, #07030891); }
+#nightWhisper[data-cue=awake] > div { top: 50%; animation: nightQuestion 2s both; }
+#nightWhisper[data-cue=second] > div { animation: nightEcho .6s; }
+#nightWhisper[data-cue=doubt] { backdrop-filter: blur(2px); color: #d34444; font-size: clamp(28px,3.5vw,51px); }
+#nightWhisper[data-cue=black] { background: black; }
+#nightWhisper[data-cue=run] > div { font-size: 1.5em; animation: none; }
+#swarmCountdown { display: block; font-size: .58em; color: #ffeccc; }
+#nightWhisper.abovePaper > div {
+  top: 1%;
+  transform: translateX(-50%);
+  font-size: clamp(18px, 3.7vh, 28px);
+  line-height: 1.15;
+  background: #100609da;
+  width: fit-content;
+  max-width: 96%;
+}
+#nightWhisper[data-cue=third] > div {
+  line-height: 1.32;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+@media (max-height: 540px), (max-width: 480px) {
+  #nightWhisper[data-cue=third]:not(.abovePaper) > div {
+    top: 38%;
+    font-size: clamp(18px, 5.2dvh, 24px);
+  }
+}
+@keyframes nightInk { from { opacity: 0; filter: blur(3px); } }
+@keyframes nightQuestion { 0%,100% { opacity: 0; } 15%,85% { opacity: 1; } }
+@keyframes nightEcho { from { text-shadow: 8px -2px 2px #de4848; filter: blur(1px); } }
+.radioMonitor {position:fixed;top:14%;left:50%;transform:translateX(-50%);z-index:55;width:min(420px,85vw);padding:15px;background:#081819ed;color:#efe2bd;pointer-events:none;text-align:center;border-radius:12px}
+.radioMonitor h2,.radioMonitor p {margin:4px}
+.taskConsole {margin:16px 0;padding:14px;background:#071416;border:1px solid #93775566;border-radius:9px;text-align:center}
+.taskConsole strong,.taskConsole input {display:block;font:28px monospace;letter-spacing:.16em;text-align:center;color:#f3d898;background:none;width:100%;box-sizing:border-box}
+.taskConsole input,.countFields select {border:1px solid #baac83;border-radius:6px;padding:8px}
+.countFields,.relayBoard,.radioGroups,.taskConsole section {display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
+.countFields label {flex:1}
+.countFields select {display:block;width:100%;background:#132828;color:white;font-size:17px}
+#nightCooperation .taskConsole>button {margin-top:14px;width:100%}
+#nightCooperation .taskConsole section {gap:4px;flex-wrap:nowrap}
+#nightCooperation .taskConsole section button,.radioMonitor button {flex:1;min-width:0;padding:10px 0;font:22px monospace;background:#213337;color:#e5dfcd;border:1px solid #576970;border-radius:6px}
+#nightCooperation .taskConsole button.lit,.radioMonitor button.lit {background:#ce4839;box-shadow:0 0 14px #e3514c88;color:white}
+.radioGroups {gap:10px 18px;margin:10px auto}
+.radioGroups span {display:flex;gap:3px;position:relative}
+.radioGroups span+span:before {content:'';position:absolute;left:-15px;top:50%;width:12px;height:1px;background:#ac9875}
+.radioGroups i,.relayBoard span:after {display:block;width:9px;height:9px;border:1px solid #ab9e85;border-radius:50%}
+.radioGroups i.filled {background:#ef4436;border-color:#ff7966;box-shadow:0 0 6px #ed3929}
+.relayBoard {background:linear-gradient(transparent 74%,#976b40 74% 77%,transparent 77%);font:15px monospace}
+.relayBoard span:after {content:'';margin:8px auto 3px;background:#162524}
+.relayBoard .lit:after {background:#ffcd65;box-shadow:0 0 12px #ffbb54}
+
+/* Peripheral warnings sit above the world but below the HUD and menus. */
+.nightDanger { position:absolute; inset:0; pointer-events:none; overflow:hidden }
+.nightDanger i { position:absolute; inset:0; opacity:0 }
+.nightDanger .left { --edge: 29% 80% at -4% 50% }
+.nightDanger .right { --edge: 29% 80% at 104% 50% }
+.nightDanger .top { --edge: 66% 26% at 50% -5% }
+.nightDanger .bottom { --edge: 66% 26% at 50% 105% }
+.nightDanger :is(.left,.right,.top,.bottom) {
+  background:radial-gradient(ellipse var(--edge),#100003 12%,var(--blood,#471020d9) 38%,#65081b59 64%,transparent);
+}
+.nightDanger.urgent { --blood:#9d101dd9 }
+.nightDanger .all { background:radial-gradient(ellipse 75% 77%,transparent 50%,#57040fa8 82%,#930719) }
+.nightDanger .lamp { background:radial-gradient(ellipse 75% 77%,transparent 45%,#f1933277 76%,#ffbd62) }
+
+/* The equipment shares the dialog with the ending vote. Scope the chassis to tasks. */
+#nightCooperation:has(.taskConsole) {
+  --metal:#465356;
+  width:min(94vw,490px);padding:clamp(15px,4vw,26px);
+  background:radial-gradient(ellipse at 25% -15%,#ffffff19,transparent 64%),
+    repeating-linear-gradient(175deg,#fff1 0,transparent .5px,transparent 4px),
+    linear-gradient(125deg,var(--metal),#222a2c 76%);
+  border:1px solid #909088;border-radius:12px;
+  box-shadow:inset 0 2px #d4cdb650,inset 0 -5px #11191a,0 14px 60px #000c;
+  text-align:center;overflow:auto;
+}
+#nightCooperation:has(.taskConsole) header {padding-right:78px;letter-spacing:.06em;color:#f1dfb9}
+#nightCooperation:has(.taskConsole) button[data-op=leave] {
+  position:absolute;right:8px;top:6px;color:#eee7d8;font-size:14px;padding:10px;
+}
+#nightCooperation:has(.taskConsole) h2 {
+  margin:17px 0 5px;font:bold 23px/1.5 monospace;color:#fff0cd;
+}
+#nightCooperation:has(.taskConsole) p {color:#e2e7dd;font-size:15px}
+#nightCooperation .taskConsole {
+  margin:15px 0 3px;padding:clamp(10px,3vw,18px);background:#141c1e;
+  border:1px solid #111;border-bottom-color:#90928488;box-shadow:inset 0 3px 8px #0009;
+}
+#nightCooperation .taskConsole button, .radioMonitor .taskConsole button {
+  background:linear-gradient(#505b5d,#313b3f);border:1px solid #727b77;
+  border-radius:6px;box-shadow:inset 0 1px #fff2,0 3px #090e10;
+  color:#fff4dc;font:bold 18px/1.35 system-ui;padding:10px 3px;
+}
+#nightCooperation .taskConsole button:enabled:hover {filter:brightness(1.22)}
+#nightCooperation .taskConsole button:focus-visible {outline:2px solid #ffcd80}
+#nightCooperation .taskConsole button:enabled:active {transform:translateY(2px);box-shadow:inset 0 2px 6px #0009}
+#nightCooperation .taskConsole>button {background:linear-gradient(#ead09d,#b89b6d);border-color:#edd8af;color:#201b14}
+#nightCooperation .taskConsole button.lit,.radioMonitor .taskConsole button.lit {
+  background:#b53723;color:white;box-shadow:inset 0 0 12px #ff9853,0 0 14px #fd604977
+}
+#nightCooperation:has([data-device=radio]) h2,.radioMonitor h2 {
+  background:#190e0c;color:#ff997c;box-shadow:inset 0 2px 9px black;
+  font:600 27px/1.9 monospace;text-shadow:0 0 10px #ed594480;letter-spacing:.08em;
+}
+#nightCooperation .taskConsole section {margin:16px 0 3px;gap:7px}
+#nightCooperation .taskConsole section button,.radioMonitor .taskConsole section button {flex:1;min-width:0;font:600 23px monospace}
+.radioMonitor section {flex-wrap:nowrap}
+.radioMonitor .taskConsole {margin:8px 0;padding:8px}
+.radioGroups i {background:#0c1111;box-shadow:inset 0 1px 3px black}
+#nightCooperation:has([data-device=count]) {--metal:#3b564c}
+#nightCooperation [data-device=count] {
+  background:repeating-linear-gradient(transparent 0 3px,#0002 3px 4px),#0e241e;color:#b6f2c5;
+}
+.countFields>div {flex:1;min-width:0}
+.countFields label {font-size:15px}
+.countFields svg {display:block;margin:0 auto 6px;width:36px;height:36px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linejoin:round}
+.countFields select {cursor:pointer;margin:7px auto;background:linear-gradient(#12251d,#223d33,#0d1916);border-color:#658678;font:bold 22px monospace;text-align:center;color:#c2ffce;padding:7px 0}
+.countFields option {background:#10241c}
+.stepper {display:flex;gap:4px}
+#nightCooperation .stepper button {flex:1;padding:7px 0}
+.keyPad {display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:14px}
+#nightCooperation .keyPad button {padding:7px 0}
+.taskConsole strong,.taskConsole input {
+  background:#170e0b;color:#ff8569;border:1px solid #50403a;box-shadow:inset 0 2px 6px #000;
+  text-shadow:0 0 8px #ff532988;border-radius:4px;font:bold clamp(22px,6vw,32px)/1.4 monospace;padding:8px;
+}
+.taskConsole strong {margin-bottom:12px}
+.keyLife {margin:9px auto 0;height:7px;background:repeating-linear-gradient(to right,transparent 0 calc(100% / 30 - 2px),#141c1e calc(100% / 30 - 2px) calc(100% / 30)),linear-gradient(to right,#ff9c6a var(--remaining),#423936 var(--remaining))}
+#nightCooperation:has([data-device=circuit]) {--metal:#664d38}
+.relayBoard {display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:8px;background:none}
+.relayBoard span {
+  position:relative;padding:7px 0 24px;color:#d6d4c9;border:1px solid #64635d;border-radius:4px;
+  font:bold 16px monospace;background:linear-gradient(#515557 0 32px,transparent 32px),
+    linear-gradient(to right,transparent calc(50% - 2px),#985539 calc(50% - 2px) calc(50% + 2px),transparent calc(50% + 2px));
+  border-bottom:4px solid #91543a
+}
+.relayBoard .here {outline:2px solid #f3ce89;color:#ffdfa2}
+.relayBoard span:after {width:14px;height:14px;margin:17px auto 0;box-shadow:0 0 0 4px #090e0e}
+.relayBoard .lit {border-bottom-color:#ffb953}
+.relayBoard .lit:after {opacity:var(--lamp);background:#ffdc77;box-shadow:0 0 15px #ffb54b}
+#nightCooperation [data-device=circuit]>button:before {content:'';width:28px;height:16px;background:#5c311f;border-radius:3px;box-shadow:0 4px #2f2018;transform:translateY(-4px)}
+#nightCooperation [data-device=circuit]>button[aria-pressed=true]:before {transform:translateY(4px);box-shadow:0 -4px #291811}
+#nightCooperation:has(.taskConsole) .deviceError {color:#ffb59a}
+@media(prefers-reduced-motion:no-preference){
+  #nightCooperation:has(.deviceError) .taskConsole {animation:signalError .24s ease-out}
+}
+@keyframes signalError {25%,75%{transform:translateX(-3px)}50%{transform:translateX(3px)}}

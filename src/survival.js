@@ -1,8 +1,10 @@
+import { currentMemory, taskOptions, sites } from './absence/story.js'
+import {cinema} from './absence/cinema.js'
 import { battlefield } from './battlefield.js'
 import { challenge } from './shift/rules.js'
 import { pursuit } from './nightRules.js'
 import { celebrate } from './victory.js'
-import { endingScene } from './nightEnding.js'
+import { endingScene, storyEndingId } from './nightEnding.js'
 import { nightGame } from './night.js'
 import { drops } from './drops.js'
 import { equipment } from './equipment.js'
@@ -29,6 +31,7 @@ export function survival({
 }) {
   const horror = nightGame({
     ...nightScene,
+    screening: () => films.open || ending.open,
     ground,
     sample,
     hero,
@@ -52,7 +55,47 @@ export function survival({
     launch = $('startNight')
   const admin = $('adminPanel')
   const free = $('adminFree')
+  const task = $('adminTask'), applyTask = $('changeTask')
+  let taskKey = ''
+  function updateTaskMenu(state, seed) {
+    const key = state ? [seed, state.stage, state.mode, state.team?.kind, state.taskVersion,
+      state.spots?.[0]?.name, !!state.queue?.length, !!state.film].join(':') : ''
+    if (key === taskKey) return
+    taskKey = key
+    const options = taskOptions(state)
+    task.disabled = applyTask.disabled = !options.length
+    if (!options.length) {
+      task.replaceChildren(new Option('调查阶段可用'))
+      return
+    }
+    const here = sites(state, seed)[0].name
+    task.replaceChildren(...options.map(([id, label]) => {
+      const current = state.team ? state.team.kind === id : label === here
+      return new Option((current ? '当前 · ' : '') + label, id, false, current)
+    }))
+  }
+  applyTask.onclick = () => {
+    if (applyTask.disabled) return
+    horror.story.changeTask(task.value)
+    admin.close()
+  }
+  const exposure = [$('outdoorBrightness'), $('indoorBrightness')]
+  function updateExposure() {
+    for (const slider of exposure)
+      $('nightExposure').querySelector('output[for="' + slider.id + '"]').value = slider.value + '%'
+    horror.setExposure(exposure[0].valueAsNumber, exposure[1].valueAsNumber)
+  }
+  function resetExposure() {
+    for (const slider of exposure) slider.value = slider.defaultValue
+    updateExposure()
+  }
+  for (const slider of exposure) slider.oninput = updateExposure
+  $('resetExposure').onclick = resetExposure
+  updateExposure()
+  const films=cinema(admin,()=>roster.filter(p=>!round||p.playing&&p.round===round),v=>horror.story.jump(v),()=>{horror.stopMusic();nightScene.release()},nightScene.audio,nightScene.capture)
+  let playingScene = null
   let unrestricted = false
+  let restrictedRound = null
   function setFree(on) {
     if (on === unrestricted) return
     unrestricted = on
@@ -63,6 +106,7 @@ export function survival({
   }
   free.onclick = () => {
     if (free.disabled) return
+    restrictedRound = unrestricted ? round : null
     setFree(!unrestricted)
     wake()
   }
@@ -253,9 +297,12 @@ export function survival({
     if (ghost) watch++
   }
   function reset() {
+    restrictedRound = null
     setFree(false)
     admin.close()
     ending.close()
+    films.close()
+    playingScene = null
     watchingExit = false
     observing = false
     spectate.hidden = true
@@ -283,8 +330,9 @@ export function survival({
     field,
     throws,
     horror,
+    roomRendered: films.roomRendered,
     get ending() {
-      return ending.open
+      return ending.open||films.open
     },
     get unrestricted() {
       return unrestricted
@@ -323,6 +371,7 @@ export function survival({
         view: !round && !signed ? picker.value : undefined,
         night,
         shift: shifted || undefined,
+ story:night&&!shifted||undefined,
         difficulty: shifted && !round ? Number(difficulty.value) : undefined,
         unrestricted: unrestricted || undefined,
         pause,
@@ -355,6 +404,8 @@ export function survival({
         if (!players.some((p) => p.playing && p.game === variant())) reset()
         else return
       }
+      if (me.name !== 'administer' && exposure.some((slider) => slider.value !== slider.defaultValue))
+        resetExposure()
       const eligible =
         me.name === 'administer' &&
         m.night &&
@@ -364,7 +415,9 @@ export function survival({
         !me.down &&
         !me.ghost &&
         !observing
-      if (!eligible) setFree(false)
+      setFree(!!eligible && restrictedRound !== m.round)
+      films.enable(eligible&&m.night.story&&!m.night.boarded.length&&!m.paused)
+      updateTaskMenu(eligible && !m.paused && !currentMemory(m.night, me.seat, m.elapsed) ? m.night : null, m.round)
       free.disabled = !eligible || m.paused
       const reason =
         !m.night || !m.round
@@ -401,8 +454,9 @@ export function survival({
         !declined &&
         !out &&
         m.night &&
-        (round !== m.round || (me.escaped && !watchingExit))
+        (round !== m.round || (me.escaped && !watchingExit&&!m.night.story))
       ) {
+        if(m.night.story&&(films.open||ending.open))return
         if (!ending.open) {
           nightScene.release()
           nightScene.closeOverlays()
@@ -410,6 +464,14 @@ export function survival({
           if (horror.guide.open) horror.guide.toggle()
           panel.hidden = true
         }
+        if(m.night.story){
+ const s=m.night
+ horror.story.reset()
+ if(s.hidden){ghost=false;spectral(false);hero.hp=100;nightScene.reunion(me.seat)}
+ const id = storyEndingId(s)
+ films.play(id,s.cast.slice().sort((a,b)=>Number(b.seat===me.seat)-Number(a.seat===me.seat)),s.boarded,0,()=>ending.show(me.escaped,s.escaped,false,s))
+ return
+ }
         if (shift.online) shift.finish(me.escaped, m.night)
         ending.show(me.escaped, m.night.escaped, round === m.round, m.night)
         return
@@ -426,12 +488,34 @@ export function survival({
         if (!out) {
           enter(m.spawn ?? 0, night, me.seat, !!m.tactical)
           if (shifted) shift.begin(m, me, wake)
-          else if (night) horror.begin(round, me)
+          else if (night) horror.begin(round, me,m.night?.story)
         } else {
           wake()
           return
         }
         wake()
+      }
+      if (round && !observing && !out && m.night?.story) {
+        const clip = m.night.film || currentMemory(m.night, me.seat, m.elapsed)
+        if (clip) {
+          const time = Math.max(0, (m.elapsed - clip.start) / 1000)
+          if (playingScene !== clip.id) {
+            playingScene = clip.id
+            const cast = m.night.cast.slice().sort((a, b) => Number(b.seat === me.seat) - Number(a.seat === me.seat))
+            films.play(clip.id, cast, [], time, () => {}, false, () => horror.story.skip(clip.start), m.round)
+          }
+          films.sync(time, m.paused)
+        } else if (m.night.mode === 'intro') {
+          if (playingScene === null) {
+            playingScene = 0
+            const cast = m.night.cast.slice().sort((a, b) => Number(b.seat === me.seat) - Number(a.seat === me.seat))
+            films.play(0, cast, [], m.elapsed / 1000, () => {}, false, () => horror.story.skip(), m.round, !!m.night.cleared)
+          }
+          films.sync(m.elapsed / 1000, m.paused)
+        } else if (playingScene !== null && m.night.mode !== 'intro') {
+          films.resumeRoom()
+          playingScene = null
+        }
       }
       if (round || signed) picker.value = variant()
       else if (!picked) {
@@ -459,7 +543,7 @@ export function survival({
               ' 人。Tab 查看笔记，队长按 P 暂停。'
             : '已逃出 ' +
               m.night.escaped +
-              ' 人 · R 调查或救援，F 手电，C 拍照，Shift 奔跑，M 看地图。护符可挡一次袭击。'
+              ' 人 · R 调查或救援，F 手电，C 拍照，Shift 奔跑，M 看地图。'
       } else if (winnerName && picker.value === 'battle' && !m.round)
         info.textContent = '上局胜者 · ' + winnerName + '　' + info.textContent
       if (wasPlaying && round && !captain && me.captain && !me.ghost && !declined && !observing)

@@ -525,7 +525,7 @@ export function multiplayer({
             if (available.length && !theatre?.active && !me.playing)
               arrive(available.find((p) => p.host) || available[0], roster)
             if (dialog.open) dialog.close()
-            toast(reply.theatre ? '已加入房间 · 点旧戏票加入调查' : '已加入房间 · 你是 ' + me.name)
+            toast(reply.theatre ? '已加入房间 · 地图 → 旧戏票 → 到场按 R 报名' : '已加入房间 · 你是 ' + me.name)
           } else open()
         } else if (changed && !dialog.open) {
           toast('房间内有 ' + roster.length + ' 人 · 按 J 查看')

@@ -12,6 +12,7 @@ import {
   mesh,
   pi,
   placement,
+  furnitureBlock,
   rod,
   sign,
   sin,
@@ -55,6 +56,9 @@ function arcHeight(x, z, rise) {
   return (rise * stepAt(i)) / 36
 }
 function roundHall(p) {
+  const mid = (inner + outer) / 2
+  p.extraLandings = [start, end].flatMap(t =>
+    [-1, 1].map(side => [side * mid * Math.sin(t), centre + mid * Math.cos(t)]))
   const [base, upper] = p.levels,
     rise = upper - base
   p.entryHeight = (x, z) => (z < -12 ? upper : base)
@@ -279,6 +283,7 @@ function studyHall(f, j) {
     for (const dz of [-2.64, 0, 2.64]) box(ivory, 42.28 * j, 2.22, z + dz, 0.2, 2.7, 0.11)
     cyl(ivory, 21.4 * j, (f.height - 0.23) / 2, z, 0.47, f.height - 0.23)
     barrier(f, 21.4 * j, z, 0.93, 0.93)
+    if (f.i===3) placement.chapter='overflow'
     for (const dz of [-1.6, 1.65]) {
       if (f.i === 1 || (f.i === 0 && j === 1) || (f.i === 2 && z < 0)) {
         desk(f, 26.5 * j, z + dz, 4, false, true)
@@ -291,6 +296,7 @@ function studyHall(f, j) {
     if (f.i === 1) planter(f, 29.28 * j, z, 1.05)
     const X = j * 38.36
     if (f.i === 2 || f.i === 4) {
+      if(f.i===2)placement.chapter=2
       barrier(f, X, z, 2.82, 2.08, 1.05)
       cyl(oak, X, 0.794, z, 1.04, 0.081)
       cyl(iron, X, 0.38, z, 0.134, 0.78)
@@ -299,8 +305,10 @@ function studyHall(f, j) {
         box(iron, X + k * 1.22, 0.22, z, 0.39, 0.44, 0.25)
         box(oak, X + k * 1.48, 0.734, z, 0.08, 0.62, 0.6)
       }
+      placement.chapter=0
       shelf(f, X, z + 3, 4.01, 2)
     } else desk(f, X, z, 3.66, false, true)
+    if (f.i===3) placement.chapter=0
   }
 }
 function service(f) {
@@ -415,12 +423,25 @@ export function readingRooms(north) {
     }
     if (f.i === 1) service(f)
     if (f.i > 1) {
+      let ordinal=0
       for (let z = -26; z < 32; z += 8.9) {
         for (const j of [-1, 1]) {
           const x = j * 8.5
           lamp(f, x, z, 5.2, 1.2)
+          // Interleave the two aisles and spread the ten possible rows across the hall.
+          const rank = (ordinal++ * 5) % 14 + 1
+          if (f.i===3) placement.chapter='1:'+rank
           desk(f, x, z - 2, 5.4, f.i === 2, true)
+          if (f.i===3) placement.chapter='0:'+rank
           shelf(f, x, z + 2, 5.4, 3, f.i)
+          if (f.i===3) {
+            if(rank<=10){
+              placement.chapter='plant:'+rank
+              planter(f, j*13, z, 1.1)
+              furnitureBlock(f.walls.at(-1))
+            }
+            placement.chapter=0
+          }
         }
       }
       sign(f.i + 1 + 'F   ' + f.name, 0, 2.22, p.d - 0.32, 6, 0.81, pi)

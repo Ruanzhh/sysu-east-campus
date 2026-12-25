@@ -1,3 +1,4 @@
+import { loft } from './loft.js'
 import { T, abs, box, pi, placement, sign, steel, mesh, rod, cube } from './engine.js'
 import { buildingPlan, buildFloors, partition, barrier, lintel, zone, viewpoint } from './indoorPlan.js'
 import {
@@ -26,24 +27,7 @@ const blankets = [0x859fba, 0x6fa69b, 0x976b6d, 0xd59c6b, 0x6889a6]
 
 // Four beds in two facing rows. Keep the walkable strip aligned with the
 // sliding balcony door in the Mingde tour, BV1cv411N7WT 00:07–00:28.
-function loft(X, z, j, cloth) {
-  box(birch, X, 1.72, z, 0.97, 0.17, 2.1)
-  box(cloth, X, 1.86, z, 0.94, 0.14, 2.02)
-  box(ivory, X, 1.99, z + 0.71, 0.69, 0.137, 0.41)
-  box(cloth, X, 2.04, z - 0.65, 0.91, 0.21, 0.57)
-  box(birch, X, 0.74, z, 0.86, 0.087, 1.79)
-  box(0xb08c62, X + j * 0.31, 1.13, z, 0.18, 0.68, 1.79)
-  box(oak, X, 0.43, z + 0.67, 0.84, 0.65, 0.44)
-  box(0x62534b, X - j * 0.31, 0.22, z, 0.33, 0.42, 0.29)
-  box(birch, X - j * 0.31, 0.454, z, 0.44, 0.064, 0.47)
-  box(birch, X - j * 0.51, 0.63, z, 0.079, 0.4, 0.45)
-  for (const s of [-1, 1]) box(steel, X - j * 0.45, 0.99, z + s * 1.02, 0.059, 1.96, 0.064)
-  box(steel, X - j * 0.46, 2.06, z, 0.048, 0.066, 1.98)
-  for (let k = 0; k < 5; k++) box(steel, X - j * 0.48, 0.26 + k * 0.327, z - 0.79, 0.061, 0.052, 0.42)
-  box(steel, X - j * 0.47, 0.88, z - 0.58, 0.069, 1.74, 0.067)
-}
-
-function bedroom(f, x, w, j, index) {
+function bedroom(f, x, w, j, index, single) {
   zone(f, x, j * 8.13, w, 6.62, '四人间')
   zone(f, x, j * 12.46, w, 2.28, '阳台')
   lamp(f, x, j * 7.81, 0.33, 2.28)
@@ -54,8 +38,10 @@ function bedroom(f, x, w, j, index) {
     box(oak, X - side * 0.49, 1.1, j * 5.59, 0.054, 2.05, 0.024)
     box(iron, X - side * 0.51, 1.05, j * 5.49, 0.021, 0.21, 0.045)
     for (const k of [0, 1]) {
-      loft(X, j * (7.28 + k * 2.18), side, blankets[(index + side + 1 + k) % blankets.length])
+      placement.chapter=single&&(side>0||k===1)?1:0
+      loft(box, {birch, ivory, oak, steel}, X, j * (7.28 + k * 2.18), side, blankets[(index + side + 1 + k) % blankets.length])
     }
+    placement.chapter=0
     const pier = w / 2 - 0.95
     const cx = x + side * (w / 2 - pier / 2)
     for (const z of [corridor, balcony]) {
@@ -218,7 +204,7 @@ function dormDetails(p, f, count, spacing, n) {
     for (let i = 0; i <= count; i++) {
       const X = -p.w + 2 + i * spacing
       partition(f, ivory, X, 9.08 * j, 0.145, 8.84)
-      if (i < count) bedroom(f, X + spacing / 2, spacing, j, n + i)
+      if (i < count) bedroom(f, X + spacing / 2, spacing, j, n + i,p.name==="至善园 4 号"&&i===0&&j===1)
     }
     for (const k of [-1, 1]) partition(f, ivory, k * (p.w - 1), j * 9.05, 1.97, 8.75)
   }
@@ -252,6 +238,15 @@ export function dormRooms(id, width, side, count, spacing, n, shop) {
       f.walls.push(...common.walls)
       f.zones.push(...common.zones)
       for (const j of [-1, 1]) {
+        if (id.startsWith('至善园')) {
+          // The shared room meshes repeat vertically, but plates are floor-specific.
+          for (let i = 0; i < count; i++) {
+            const number = (f.i + 1) * 100 + (j === 1 ? 18 : 1) + i
+            const x = -p.w + 2 + (i + 0.5) * spacing
+            const plate = sign(String(number), x + 1.4, 1.75, j * 4.56, 0.64, 0.31, j === 1 ? pi : 0)
+            plate.userData.doorNumber = number
+          }
+        }
         lintel(f, 0, j * corridor, p.w * 2, 2.3)
         lintel(f, 0, j * balcony, p.w * 2, 2.35)
       }

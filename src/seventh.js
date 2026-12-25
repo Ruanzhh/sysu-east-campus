@@ -65,9 +65,10 @@ function init() {
   document.head.append(style)
   const entry = document.createElement('button')
   entry.id = 'nightTicket'
-  entry.innerHTML = icon('ticket') + '旧戏票 <kbd>H</kbd>'
-  entry.title = '不存在的第七排 · 剧场密室 (H)'
-  $('onlineBtn').after(entry)
+  entry.innerHTML = icon('ticket') + 'R · 旧戏票报名'
+  entry.title = '不存在的第七排 · 剧场密室 (R)'
+  entry.hidden = true
+  $('mjDoor').after(entry)
   const layer = document.createElement('section')
   layer.id = 'seventh'
   layer.hidden = true
@@ -151,7 +152,7 @@ export function createTheatre(host) {
     if (!layer.hidden) leave()
     Object.assign(state, solo)
     solo = null
-    entry.innerHTML = icon('ticket') + '旧戏票 <kbd>H</kbd>'
+    entry.innerHTML = icon('ticket') + 'R · 旧戏票报名'
     save()
   }
   function sync(value, initial) {
@@ -164,7 +165,7 @@ export function createTheatre(host) {
         muted: solo.muted,
         unlocked: solo.unlocked,
       })
-      entry.innerHTML = icon('ticket') + '组队密室 <kbd>H</kbd>'
+      entry.innerHTML = icon('ticket') + 'R · 组队密室报名'
     }
     if (!solo) return
     const active = baseSave || state
@@ -209,7 +210,7 @@ export function createTheatre(host) {
       }, duration)
   }
   function open() {
-    if (yellow.active || !layer.hidden || !host.canStart()) return
+    if (!host.atTicket() || yellow.active || !layer.hidden || !host.canStart()) return
     host.release()
     sfx.configure(state, false)
     flipped = !!state.done

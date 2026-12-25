@@ -1,18 +1,18 @@
+import { nightMusic } from './nightMusic.js'
+
 // One bus per game. Disconnecting also silences notes already scheduled for a bell.
 export function nightAudio(audio) {
   let bus,
     foot = -Infinity,
-    cry = -Infinity,
-    stage = -1,
-    next = 0,
-    index = 0
+    cry = -Infinity
+  const music = nightMusic(audio)
   function stop() {
+    music.stop()
     bus?.disconnect()
     foot = cry = -Infinity
     bus = null
-    next = index = 0
   }
-  function note(hz, end, duration, volume, delay = 0, type = 'sine') {
+  function context() {
     const ac = audio()
     if (!ac) return stop()
     if (bus?.context !== ac) {
@@ -20,6 +20,11 @@ export function nightAudio(audio) {
       bus = ac.createGain()
       bus.connect(ac.destination)
     }
+    return ac
+  }
+  function note(hz, end, duration, volume, delay = 0, type = 'sine', pan = 0) {
+    const ac = context()
+    if (!ac) return
     const t = ac.currentTime + delay,
       o = ac.createOscillator(),
       g = ac.createGain()
@@ -29,28 +34,83 @@ export function nightAudio(audio) {
     g.gain.setValueAtTime(0.0001, t)
     g.gain.exponentialRampToValueAtTime(volume, t + 0.018)
     g.gain.exponentialRampToValueAtTime(0.0001, t + duration)
-    o.connect(g).connect(bus)
+    o.connect(g)
+    if (pan && ac.createStereoPanner) {
+      const stereo = ac.createStereoPanner()
+      stereo.pan.value = pan * .65
+      g.connect(stereo).connect(bus)
+    } else g.connect(bus)
     o.start(t)
     o.stop(t + duration)
   }
   return {
     stop,
     tone: (hz, len = 0.6, gain = 0.06) => note(hz, hz * 0.53, len, gain),
-    music(time, phase) {
-      if (!audio()) return stop()
-      if (stage !== phase) {
-        stage = phase
-        index = next = 0
-      }
-      const second = phase > 0
-      if (time < next) return
-      const root = [55, 55, 58.27, 55, 41.2, 41.2, 38.89, 51.91][index++ % 8]
-      next = time + [2.3, 0.46, 0.31][phase]
-      note(root, root * 0.98, second ? 0.62 : 4, 0.052, 0, 'triangle')
-      if (phase === 2) note(root * 8, root * 6, 0.28, 0.023, 0.135, 'triangle')
-      if (second) note(92, 34, 0.24, 0.072, 0.18)
-      else note(root * 4.04, root * 4, 3.8, 0.016, 0.31)
+    hush(mute) {
+      const ac = context()
+      if (!ac) return
+      const t = ac.currentTime
+      bus.gain.cancelScheduledValues(t)
+      bus.gain.setTargetAtTime(mute ? 0 : .3, t, .025)
+      bus.gain.setTargetAtTime(1, t + (mute ? .5 : 2), .12)
     },
+    heartbeat(level = 1) {
+      note(98, 40, .24, .13 * level)
+      note(80, 38, .19, .08 * level, .21)
+    },
+    shutter() {
+      note(1180, 260, .065, .065, 0, 'triangle')
+      note(740, 135, .088, .06, .075, 'triangle')
+    },
+    tile() {
+      note(1600, 930, .075, .068, 0, 'triangle')
+      note(510, 210, .13, .08, .018)
+    },
+    paper() {
+      const ac = context()
+      if (!ac) return
+      const buffer = ac.createBuffer(1, Math.floor(ac.sampleRate * .35), ac.sampleRate)
+      const data = buffer.getChannelData(0)
+      for (let i = 0; i < data.length; i++) {
+        const t = i / data.length
+        data[i] = (Math.random() - .5) * .14 * Math.sin(t * Math.PI) * (1 + .6 * Math.sin(17 * t))
+      }
+      const filter = ac.createBiquadFilter()
+      filter.type = 'bandpass'
+      filter.frequency.setValueAtTime(3200, ac.currentTime)
+      filter.frequency.exponentialRampToValueAtTime(880, ac.currentTime + .35)
+      const source = ac.createBufferSource()
+      source.buffer = buffer
+      source.connect(filter).connect(bus)
+      source.start()
+    },
+    incident(kind) {
+      const hz = { echo: 740, radio: 340, card: 980, panel: 94, key: 135 }[kind]
+      for (const delay of [0, 0.27, 0.61])
+        note(
+          hz,
+          hz * (kind === 'echo' ? 0.96 : 0.38),
+          kind === 'echo' ? 0.65 : 0.19,
+          0.036,
+          delay,
+          'triangle',
+        )
+    },
+    siren() {
+      for (const delay of [0, 1.8, 3.6]) {
+        note(310, 710, 1.25, 0.034, delay, 'triangle')
+        note(318, 718, 1.25, 0.018, delay, 'triangle')
+        note(710, 310, 0.7, 0.024, delay + 1.1)
+      }
+    },
+    horn() {
+      for (const hz of [196, 247, 294]) {
+        note(hz, hz * 0.98, 0.48, 0.032, 0, 'triangle')
+        note(hz, hz * 0.96, 1.5, 0.041, 0.52, 'triangle')
+      }
+    },
+    music: music.update,
+    stopMusic: music.stop,
     bell() {
       for (const [i, hz] of [659, 523, 494].entries()) {
         note(hz, hz * 0.995, 2, 0.055, i * 0.46)
@@ -62,16 +122,16 @@ export function nightAudio(audio) {
       cry = time
       if (kind !== 3) this.voice(kind, 0.38)
     },
-    approach(time, distance, kind, walking, disguised) {
+    approach(time, distance, kind, walking, disguised, pan = 0) {
       if (distance > 32 || !audio()) return
       const pressure = Math.max(0, Math.min(1, (24 - distance) / 21))
       const interval = disguised ? 0.44 : 0.68 - 0.46 * pressure
       if (walking && time - foot >= interval) {
         foot = time
         const weight = disguised ? 0.023 : 0.015 + 0.091 * pressure ** 2
-        note(174 - 66 * pressure, disguised ? 79 : 38, 0.18, weight, 0, 'triangle')
-        note(320, 103, 0.054, weight * 0.38, 0.016)
-        if (!disguised) note(91, 31, 0.27, weight * 0.68, 0.045)
+        note(174 - 66 * pressure, disguised ? 79 : 38, 0.18, weight, 0, 'triangle', pan)
+        note(320, 103, 0.054, weight * 0.38, 0.016, 'sine', pan)
+        if (!disguised) note(91, 31, 0.27, weight * 0.68, 0.045, 'sine', pan)
       }
       if (!disguised && time - cry >= 5.4 - 3.65 * pressure) {
         cry = time

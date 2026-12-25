@@ -21,28 +21,33 @@ const signs = [],
   scene = new T.Scene(),
   cam = new T.PerspectiveCamera(65, 1, 0.08, 490)
 // Resolve thin facade trim at campus distances without clipping the close-up camera.
-const gl = new T.WebGLRenderer({
+// Film frames import the figure builders but own a separate renderer.
+const gl = $('game').hasAttribute('data-film') ? null : new T.WebGLRenderer({
   logarithmicDepthBuffer: true,
   antialias: true,
   alpha: false,
   powerPreference: 'high-performance',
 })
-$('game').append(gl.domElement)
+if (gl) $('game').append(gl.domElement)
 function resize() {
   gl.setPixelRatio(min(devicePixelRatio, 1.65, Math.sqrt(3000000 / (innerWidth * innerHeight))))
   gl.setSize(innerWidth, innerHeight)
   cam.aspect = innerWidth / innerHeight
   cam.updateProjectionMatrix()
 }
-resize()
-addEventListener('resize', resize)
+if (gl) {
+  resize()
+  addEventListener('resize', resize)
+}
 scene.background = new T.Color(0xffefc9)
 scene.fog = new T.FogExp2(0xfff2d9, 0.0057)
 scene.add(new T.HemisphereLight(0xfff9ff, 0xffdfc0, 1.64))
 const sun = new T.DirectionalLight(0xffebc6, 2.08)
 scene.add(sun, sun.target)
-gl.shadowMap.enabled = true
-gl.shadowMap.type = T.PCFSoftShadowMap
+if (gl) {
+  gl.shadowMap.enabled = true
+  gl.shadowMap.type = T.PCFSoftShadowMap
+}
 sun.castShadow = true
 sun.shadow.mapSize.set(2048, 2048)
 Object.assign(sun.shadow.camera, { left: -44, right: 44, bottom: -44, top: 44, near: 1, far: 185 })
@@ -83,6 +88,7 @@ const cube = new T.BoxGeometry(),
 const batch = new Map(),
   dummy = new T.Object3D(),
   materials = new Map(),
+  painted = new T.MeshLambertMaterial({ vertexColors: true }),
   base = new T.MeshLambertMaterial()
 function material(c) {
   if (c.isMaterial) return c
@@ -94,6 +100,38 @@ function group(parent = scene, x = 0, y = 0, z = 0) {
   parent.add(o)
   o.position.set(x, y, z)
   return o
+}
+// Isolate story furniture in its own batches, including the repeating dorm floors.
+const movable=[]
+let absent=0
+let hideDiners = false
+export function hideDiningPeople(hidden) {
+  hideDiners = hidden
+}
+// Story chapters use numeric tags. Library stock has a category and ordinal
+// so the mesh and its collision rectangle always change together.
+let stock
+function hiddenFurniture(tag) {
+ if(typeof tag === 'number') return tag<=absent
+ if(!stock) return tag.startsWith('plant:')
+ if(tag==='overflow')return true
+ const [category, ordinal]=tag.split(':')
+ return Number(ordinal)>stock[category==='plant'?2:Number(category)]
+}
+export function emptyRoom(index=0, counts){
+ if(index===absent && String(stock)===String(counts))return
+ stock=counts
+ absent=index
+ for(const {item,stage,w,d} of movable){
+ item.w=hiddenFurniture(stage) ? -10 : w
+ item.d=hiddenFurniture(stage) ? -10 : d
+ }
+}
+export function furnitureBlock(item){
+ const stage=placement.chapter
+ if(!stage)return
+ movable.push({item,stage,w:item.w,d:item.d})
+ if(hiddenFurniture(stage))item.w=item.d=-10
 }
 const placement = { level: null, onGround: false, tr: null, interior: false }
 function lay(g, z, x = 0) {
@@ -141,7 +179,7 @@ function mesh(geo, c, x, y, z, w, h, d, ry = 0, rx = 0, rz = 0, p = null) {
         detail,
         room,
         placement.interior === 'flight',
-        placement.prop,
+        placement.prop,placement.chapter,placement.diningPerson,
       ])
     return
   }
@@ -171,10 +209,10 @@ function updateTiles(x, z, aerial = false, range = 190, race = false, viewY = ca
       (!aerial ||
         (race && y === undefined && m.geometry.parameters.width >= 2.1 && !m.userData.closed)) &&
       (y === undefined || (viewY > y - 0.5 && viewY < y + 4.95)) &&
-      (m.position.x - x) ** 2 + (m.position.z - z) ** 2 < 170 ** 2
+      (m.position.x - x) ** 2 + (m.position.z - z) ** 2 < (m.userData.doorNumber ? 26 : 170) ** 2
   }
-  for (const { mesh, near, far, full, coarse, room, flight } of tiles3d) {
-    if (aerial && room !== null) {
+  for (const { mesh, near, far, full, coarse, room, flight,chapter,diningPerson } of tiles3d) {
+    if ((hideDiners && diningPerson) || (aerial && room !== null)) {
       mesh.visible = false
       continue
     }
@@ -195,6 +233,7 @@ function updateTiles(x, z, aerial = false, range = 190, race = false, viewY = ca
       // Keep a complete flight in view from both adjacent landings.
       mesh.visible = d < 34 && viewY >= room - 0.4 && viewY <= room + 8.8
     } else mesh.visible = room === null ? d < range : d < 47 && viewY > room - 0.5 && viewY < room + 4.95
+    if(chapter&&hiddenFurniture(chapter)&&(chapter!==1||mesh.position.y>14))mesh.visible=false
     if (!mesh.visible) continue
     // Looking down from the race deck, tiny hardware is subpixel even in the nearest tile.
     if ((aerial && !race) || d > (race ? 46 : 69)) {
@@ -218,7 +257,7 @@ function bake() {
           Math.floor(a[14] / size + 0.5) +
           ',' +
           v[4] +
-          (v[5] ? ':stairs' : '')
+          (v[5] ? ':stairs' : '')+(v[7]?':story'+v[7]:'')+(v[8]?':diners':'')
       if (!tiles.has(k)) tiles.set(k, [])
       tiles.get(k).push(v)
     }
@@ -226,7 +265,7 @@ function bake() {
       for (const shadow of [true, false]) {
         const list = items.filter((i) => i[2] === shadow).sort((a, b) => a[3] - b[3])
         if (!list.length) continue
-        const m = new T.InstancedMesh(geo, geo === panelLight ? luminous : base, list.length)
+        const m = new T.InstancedMesh(geo, geo === panelLight ? luminous : geo.attributes.color ? painted : base, list.length)
         list.forEach(([a, b], i) => {
           m.setMatrixAt(i, a)
           m.setColorAt(i, b)
@@ -237,7 +276,7 @@ function bake() {
         m.computeBoundingSphere()
         const cut = list.findIndex((entry) => entry[3])
         tiles3d.push({
-          mesh: m,
+          mesh: m,chapter:list[0][7], diningPerson: list[0][8],
           room: list[0][4],
           flight: list[0][5],
           anchors: list.some((entry) => entry[6]) ? list.map((entry) => entry[6]) : null,
@@ -317,6 +356,7 @@ function sign(
       ctx.fillText(s, px / 2, height * 0.53)
     })
     mat = new T.MeshBasicMaterial({ map: tex })
+    mat.userData.campusSign = true
     if (key) signMaterials.set(key, mat)
   }
   const panel = mesh(new T.PlaneGeometry(w, h), mat, x, y, z, 1, 1, 1, rot, 0, 0, p)
@@ -374,6 +414,7 @@ function block(x, z, w, d, h = 0, name = '', base = 0) {
     h *= tr.y
   }
   const barrier = { x, z, w: w / 2, d: d / 2, base, h: h + base, name, a, c: cos(a), s: sin(a) }
+  furnitureBlock(barrier)
   blocks.push(barrier)
   return barrier
 }

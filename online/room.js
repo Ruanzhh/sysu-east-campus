@@ -11,6 +11,7 @@ import { places as yellowPlaces } from '../src/yellow/dossier.js'
 import { duelRequest, duelList } from './duel.js'
 import { tableRequest, tableOps } from './mahjong.js'
 import { handover, partyView } from './teams.js'
+import {storyMove} from './absence.js'
 import { survival, zoneAt, weaponSQL } from './survival.js'
 import { guns, roundHealth } from '../src/arsenal.js'
 import { stationStatus } from './stations.js'
@@ -311,6 +312,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
     )
   } else {
     await shiftMove(batch, sql, id, member, msg, now, now - silence)
+    await storyMove(batch,sql,id,member,msg,now,now-silence)
     survival(batch, sql, id, member, msg, now, now - silence)
     // Advance the sequence without changing frozen positions or retaining attacks.
     batch.push(
@@ -488,7 +490,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
         ? [p.spawn, p.drop_at]
         : undefined,
     id: p.uid,
-    entities: sharedEntities(p, now, round, loot.night),
+    ...sharedEntities(p, now, round, loot.night),
     ready: p.ready === 1,
     nightReady: p.ready >= 2 && p.ready <= 5,
     shiftReady: (p.ready >= 3 && p.ready <= 5) || undefined,

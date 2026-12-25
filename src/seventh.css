@@ -1,57 +1,10 @@
-/* A second, quieter HUD only while handling the playhouse objects. */
-#nightTicket {
-  position: absolute;
-  right: var(--pad);
-  top: calc(var(--pad) + 56px);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 9px 16px;
-  border-radius: 24px;
-  background: #4a2028f5;
-  border: 1px solid #eed29f99;
-  color: #ffe5b7;
-  font-size: 14px;
-  box-shadow: 0 4px 16px #17131138;
-}
-#onlineBtn:not([hidden]) ~ #nightTicket {
-  top: calc(var(--pad) + 111px);
-}
-#nightTicket kbd {
-  padding: 1px 4px;
-  border: 1px solid #f5d09877;
-  border-radius: 4px;
-  font-size: 12px;
-}
+#nightTicket .act-icon {margin-right:8px}
 .act-icon {
   flex: none;
   width: 21px;
   height: 21px;
   display: inline-block;
   vertical-align: middle;
-}
-@media (pointer: coarse), (max-width: 680px) {
-  #nightTicket {
-    top: calc(var(--pad) + 42px);
-    padding: 7px 12px;
-    gap: 5px;
-    font-size: 13px;
-  }
-  #onlineBtn:not([hidden]) ~ #nightTicket {
-    top: calc(var(--pad) + 91px);
-  }
-  #nightTicket kbd {
-    display: none;
-  }
-}
-@media (max-height: 500px) and (max-width: 960px) {
-  #nightTicket,
-  #onlineBtn:not([hidden]) ~ #nightTicket {
-    top: var(--pad);
-    right: calc(var(--pad) + 137px);
-    padding: 5px 11px;
-  }
 }
 .in-theatre main > :not(#names) {
   display: none !important;

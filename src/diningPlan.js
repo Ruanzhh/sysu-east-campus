@@ -136,10 +136,12 @@ export function diningHeight(X, Z, margin = 0, near = 0) {
   }
   return inside(x, z) ? storey(floorNumber(near)) : 0
 }
-export function inDiningRoom(X, Z) {
-  if (Z > W(1243)) return thirdInterior(X, Z)
+export function inDiningRoom(X, Z, shadeStairs = false) {
+  if (Z > W(1243)) return thirdInterior(X, Z, shadeStairs)
   const [x, z] = doorCoords(X, Z)
-  return x > stair.right && z > 0.85 && (x > 0 || z < cz)
+  if (shadeStairs && x >= stair.left && x <= stair.right && z >= 0 && z <= cz) return true
+  // Lighting also queries this from the road, without a prior floor hit.
+  return x > stair.right && z > 0.85 && (x > 0 || z < cz) && inside(x, z)
 }
 export function diningRegion(X, Z, y) {
   if (Z > W(1243)) return thirdRegion(X, Z, y)
@@ -244,9 +246,10 @@ function thirdHeight(X, Z, margin, near) {
   const n = clamp(Math.ceil(q / tread), 0, stair.steps)
   return base + (up ? n : 2 * stair.steps - n) * riser
 }
-function thirdInterior(X, Z) {
+function thirdInterior(X, Z, shadeStairs = false) {
   const [x, z] = relative(third, X, Z)
-  if (onStair(x, z)) return false
+  if (!inside(x, z, thirdOutline)) return false
+  if (onStair(x, z)) return shadeStairs
   return !porches.some(({ side, start, end, setback }) => {
     const [q, d] = relative(side, x, z)
     return q >= start && q <= end && d < setback

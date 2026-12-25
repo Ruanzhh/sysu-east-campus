@@ -1,5 +1,38 @@
 import { U, W, T, scene } from './engine.js'
-import { diningHeight, thirdPoint, storey, frame, stairs3 } from './diningPlan.js'
+import { diningHeight, thirdPoint, storey, frame, stairs3, thirdFrame, porches, well, west, stair, cz } from './diningPlan.js'
+
+import { interiorAt } from './indoorPlan.js'
+import { wings, stair as schoolStair } from './xiaoyuanPlan.js'
+
+// World-space thresholds for buildings that don't use the standard floor plans.
+const passages = [
+  ...stairs3.map(s => [thirdFrame(s), well.width]),
+  ...porches.flatMap(p => p.doors.map(x => [thirdFrame(frame(p.side, x, p.setback)), 0])),
+  [frame(west, stair.right, 0, -Math.PI / 2), stair.right - stair.left],
+  [frame(west, stair.right, cz, -Math.PI / 2), stair.right - stair.left],
+  [frame(west, 0, 0), 0],
+  ...wings.flatMap(w => [
+    ...w.doors.map(d => [d.t, 0]),
+    ...[w.east, w.west].map(t => [frame(t, 0, -schoolStair.half), schoolStair.half * 2]),
+  ]),
+].map(([p, width]) => [p, frame(p, 0, width)])
+
+function nearOpening(x, z, a, b) {
+  const dx = b.x - a.x, dz = b.z - a.z
+  const t = Math.max(0, Math.min(1, ((x-a.x)*dx + (z-a.z)*dz) / (dx*dx + dz*dz || 1)))
+  return (x-a.x-t*dx)**2 + (z-a.z-t*dz)**2 <= 64
+}
+
+export function protectedPassage(x, z, h) {
+  const hit = interiorAt(x, z, h)
+  if (!hit) return passages.some(([a,b]) => nearOpening(x,z,a,b))
+  const {p, x: u, z: v, f} = hit
+  if (p.stairs?.some(s => f.i >= s.first && Math.hypot(Math.max(0, Math.abs(u-s.x)-s.half), v-s.z) <= 8))
+    return true
+  if (p.portals?.some(([a,b]) => Math.hypot(u-a,v-b) <= 8)) return true
+  if (p.entries.some(e => Math.hypot(Math.max(0, Math.abs(u-e.x)-e.half),v-e.side*p.d) <= 8)) return true
+  return p.extraLandings?.some(([a,b]) => f.i < 2 && Math.hypot(u-a,v-b) <= 8) ?? false
+}
 
 // Follow the return lane first, cross the landing, then descend the opposite lane.
 export function escapePath() {

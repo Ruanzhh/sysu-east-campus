@@ -1,3 +1,7 @@
+import { walkSlide, clearReach } from './walkClearance.js'
+import { visitSearch } from './visitSearch.js'
+import { buildingLabels } from './buildingLabels.js'
+import { setupIntro } from './intro/index.js'
 import { setupControls } from './controlSettings.js'
 import { shiftGame } from './shift/index.js'
 import { rooftop } from './rooftops.js'
@@ -221,12 +225,13 @@ function indoorHeight(x, z, near, margin = 0) {
   if (inside) return inside.y
   return z > W(840) ? diningHeight(x, z, margin, near) : schoolHeight(x, z, near, margin)
 }
-function inRoom(x, z, hint) {
+// Stair voids are open for movement and spawning but shaded like the adjacent floor.
+function inRoom(x, z, hint, shadeStairs = false) {
   const inside = interiorAt(x, z, hint)
-  if (inside) return !inside.outside && !inside.stairs
-  if (z > W(840)) return inDiningRoom(x, z)
+  if (inside) return !inside.outside && (shadeStairs || !inside.stairs)
+  if (z > W(840)) return inDiningRoom(x, z, shadeStairs)
   const place = locateSchool(x, z, hint)
-  return !!place && !place.door && !place.well
+  return !!place && !place.door && (shadeStairs || !place.well)
 }
 function isEntry(x, z, margin = 0) {
   return (
@@ -387,6 +392,8 @@ const wrap = (a) => atan2(sin(a), cos(a)),
 function sound() {
   if (state.sound) return openAudio()
 }
+// Unlock the audio context inside a user gesture, before the server starts the film.
+for (const id of ['joinNight', 'startNight']) $(id)?.addEventListener('click', sound)
 function openAudio() {
   if (!window.AudioContext) return
   ac ??= new AudioContext()
@@ -1270,6 +1277,8 @@ function simulate(dt) {
     ))
   } else if (jump) {
     moveJump(dt, dx, dz, me)
+  } else if (!riding && (dx || dz)) {
+    ;[x, z] = walkSlide(x, z, dx, dz, pass, nearbyBlocks)
   } else {
     if (pass(x + dx, z)) x += dx
     if (pass(x, z + dz)) z += dz
@@ -1341,6 +1350,7 @@ function drawCampus(ride) {
     rideFrame = null
   }
   gl.render(scene, cam)
+  team?.match.roomRendered()
   if (ride) rideFrame = ctx.fenceSync(ctx.SYNC_GPU_COMMANDS_COMPLETE, 0)
 }
 function draw(now = performance.now(), dt = 1 / 60) {
@@ -1431,13 +1441,18 @@ function draw(now = performance.now(), dt = 1 / 60) {
   const eyeX = dx - dz * offset,
     eyeZ = dz + dx * offset
   let r = follow
-  for (let i = 0.5; !flight && i <= follow; i += 0.25) {
-    const height = max(0.54, 1.48 + eyeBase + i * min(0.36, lift))
+  const walking = !riding && !flight && !inCar
+  // A lens needs near-plane clearance, not the half-metre radius of a rider.
+  const lensPad = clamp(cam.near * Math.hypot(1, cam.aspect) + 0.035, 0.14, 0.26) - 0.53
+  for (let i = walking ? 0.18 : 0.5; !flight && i <= follow; i += walking ? 0.18 : 0.25) {
+    const height = walking
+      ? max(0.54, lensY + i * min(0.36, lift))
+      : max(0.54, 1.48 + eyeBase + i * min(0.36, lift))
     const bx = x - eyeX * i,
       bz = z - eyeZ * i
     const floor = indoorHeight(bx, bz, indoorY)
     if (
-      collision(bx, bz, height) ||
+      collision(bx, bz, height, walking ? lensPad : 0) ||
       (floor &&
         (height < floor + 0.29 ||
           (inside
@@ -1446,19 +1461,19 @@ function draw(now = performance.now(), dt = 1 / 60) {
               ? height > floor + pitchY - 0.44
               : height > floor + 3.94 && (inDiningRoom(bx, bz) || abs(floor - indoorY) < 2))))
     ) {
-      r = i - 0.35
+      r = walking ? max(0, i - 0.19) : i - 0.35
       break
     }
   }
   // Retract immediately at walls but ease back out when a railing clears.
   if (stairCamera) r = stairCamera.r = min(r, lerp(stairCamera.r, r, 1 - Math.exp(-5 * dt)))
-  if (shouldered) {
+  if (shouldered || walking) {
     // Obstruction retracts immediately, but clearing a corner should not
     // pop the camera back out in one frame.
     if (cameraReach != null) r = min(r, lerp(cameraReach, r, 1 - Math.exp(-13 * dt)))
     cameraReach = r
   } else cameraReach = undefined
-  const bx = x - eyeX * r,
+  let bx = x - eyeX * r,
     bz = z - eyeZ * r
   const behindY = lensY + r * lift
   // A sloping bridge can bring the trailing camera into a hanging sign.
@@ -1484,16 +1499,28 @@ function draw(now = performance.now(), dt = 1 / 60) {
       )
   const floorEye = floorAt(bx, bz) + 0.66
   const desired = max(behindY, floorEye)
-  const eyeY = min(
+  let eyeY = min(
     ceiling,
     stairCamera
       ? max(floorEye, lerp(stairCamera.eye ?? desired, desired, 1 - Math.exp(-15 * dt)))
       : desired,
   )
   if (stairCamera) stairCamera.eye = eyeY
-  // In narrow corners ease into the view through the doorway rather
-  // than filling the frame with the back of the avatar's head.
-  walker.p.visible = !riding && r > 2.08
+  if (walking) {
+    // Follow the actual view segment. In a tight landing, look down over
+    // the shoulders instead of switching the avatar off.
+    const pivot = min(ceiling, lensY)
+    if (!shouldered) eyeY = min(ceiling, max(eyeY, pivot + 0.61 * clamp((2.2 - r) / 1.65, 0, 1)))
+    const safe = clearReach(r, pivot, eyeY, (d, y) => collision(x - eyeX * d, z - eyeZ * d, y, lensPad))
+    if (safe < r) {
+      eyeY = lerp(pivot, eyeY, safe / r)
+      r = cameraReach = safe
+      bx = x - eyeX * r
+      bz = z - eyeZ * r
+    }
+  }
+  const tight = walking && !shouldered ? clamp((2.45 - r) / 1.55, 0, 1) : 0
+  walker.p.visible = !riding && (r > 0.38 || eyeY > groundY + 1.98)
   rider.p.visible = riding && !inCar && r > 2.45
   bike.visible = !gt.parked && (riding ? rider.p.visible : leaveBike)
   if (gt.parked) gt.model.root.visible = true
@@ -1510,7 +1537,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
   )
   cam.position.set(bx, eyeY, bz)
   const nearTarget = 0.59 * close
-  const ahead = 4 * (1 - close)
+  const ahead = 4 * (1 - close) * (1 - tight * 0.91)
   // Leave room for the rear bumper and both exhausts above the touch controls.
   const battle = team?.match.active && !team.match.night && !team.match.ghost
   const chaseDrop = inCar
@@ -1520,7 +1547,11 @@ function draw(now = performance.now(), dt = 1 / 60) {
       : 0
   cam.lookAt(
     x + sin(shoulder + 0.36 * throwView) * ahead + sin(yaw) * nearTarget,
-    lerp(lensY + 0.14 * r - 4 * Math.tan(angle), groundY + 1.06, close) - chaseDrop,
+    lerp(
+      lerp(lensY + 0.14 * r - 4 * Math.tan(angle), groundY + 1.06, close) - chaseDrop,
+      groundY + 1.19,
+      tight,
+    ),
     z + cos(shoulder + 0.36 * throwView) * ahead + cos(yaw) * nearTarget,
   )
   if (shouldered) cam.lookAt(x + dx * 16, groundY + 1.5 + 16 * Math.tan(tilt - 0.115), z + dz * 16)
@@ -1725,10 +1756,12 @@ function draw(now = performance.now(), dt = 1 / 60) {
   $('speed').textContent = pad(Math.round(abs(v) * 3.6))
   $('fuel').style.width = 100 * fuel + '%'
   const table = nearTiles()
+  const ticket = atTicket() && !team?.match.active && !team?.match.signed && race < 0
+  $('nightTicket').hidden = !ticket || map || pause || theatre.active
   const liftHere = nearLift()
   $('liftCall').hidden = !liftHere || liftPanel.open
   if (!team?.match.active) {
-    const action = table === 'pool' ? '桌球' : table === 'estate' ? '大富翁' : liftHere ? '乘梯' : '招呼'
+    const action = ticket ? '报名' : table === 'pool' ? '桌球' : table === 'estate' ? '大富翁' : liftHere ? '乘梯' : '招呼'
     if ($('eLabel').textContent !== action) {
       $('eLabel').textContent = document.querySelector('[data-key="KeyR"]').textContent = action
     }
@@ -1788,6 +1821,7 @@ function campusChart(c, full, x, z, schoolDetail, detail) {
 }
 // Store the exact displayed transform so a tap also works while the zone moves.
 let chartFrame
+const labelBuildings=buildingLabels($('chart'),blocks)
 function renderChart(full, x, z, view, yaw, airborne) {
   const el = full ? $('chart') : $('mini')
   const detail = !full && indoorY > 0 && interiorAt(x, z, indoorY)
@@ -1862,6 +1896,7 @@ function renderChart(full, x, z, view, yaw, airborne) {
     c.lineWidth = 5 / s
     c.stroke()
   }
+  const reserved=[]
   if (full) {
     c.font = 'bold ' + 20 / s + 'px sans-serif'
     for (let [name, u, v, a] of [
@@ -1877,6 +1912,7 @@ function renderChart(full, x, z, view, yaw, airborne) {
       ['施工绕行', 533, 1311, -0.608],
     ]) {
       c.save()
+      reserved.push({x:U(u)*s,z:W(v)*s,w:name.length*11,h:14+Math.abs(Math.sin(a))*name.length*10})
       c.translate(U(u), W(v))
       c.rotate(a)
       c.fillStyle = '#fff8da'
@@ -1899,6 +1935,7 @@ function renderChart(full, x, z, view, yaw, airborne) {
         let dx = [0, 65, -60, 0, -53, 0, 69, 66, -65, -56, 18, -25][p.id],
           dy = [30, -8, 29, -28, 28, 30, 33, 0, 10, 24, 30, -24][p.id]
         c.save()
+        reserved.push({x:p.x*s+dx,z:p.z*s+dy,w:p.name.length*13,h:18},{x:p.x*s,z:p.z*s,w:12,h:12})
         c.translate(p.x + dx / s, p.z + dy / s)
         c.font = 'bold ' + min(43, 25 / s) + 'px sans-serif'
         c.strokeStyle = '#fff5df'
@@ -1910,16 +1947,7 @@ function renderChart(full, x, z, view, yaw, airborne) {
         c.restore()
       }
     }
-  if (!detail && !schoolDetail) {
-    c.save()
-    c.translate(U(poolSpot.u), W(poolSpot.w))
-    if (!full) c.rotate(-view - pi)
-    dot(0, 0, full ? 14 : 11, '#ffdb89')
-    c.fillStyle = '#142132'
-    c.font = 'bold ' + (full ? 24 : 19) / s + 'px Arial'
-    c.fillText('8', 0, 1 / s)
-    c.restore()
-  }
+  if (full) labelBuildings(c, chartFrame, s, reserved)
   if (aim && !team?.match.active && !schoolDetail && !detail) {
     let k = full ? 1 : min(1, 124 / max(0.01, dist(aim)))
     dot(x + (aim.x - x) * k, z + (aim.z - z) * k, 12, '#ffc529')
@@ -1986,6 +2014,7 @@ function renderChart(full, x, z, view, yaw, airborne) {
 }
 
 function showMap(on) {
+  $('buildingHint').hidden=true
   if (on) {
     unlockAim()
     footwork.reset()
@@ -2014,7 +2043,7 @@ function showMap(on) {
         button.textContent = '直达 · ' + point.name
         button.onclick = () => {
           if (!team?.match.unrestricted || team.match.paused || !map) return
-          nightTeleport(point.x, point.z, point.level, yaw, 0.115)
+          nightDestination(point)
         }
         links.append(button)
       }
@@ -2025,6 +2054,7 @@ function showMap(on) {
       (!!team?.match.active && !(admin && id === 'scenery')) ||
       !!team?.car.busy ||
       (!!gt.flight?.air && (id !== 'reset' || !!team?.car.guest))
+  resetVisitSearch()
   if (gt.flight || jump) $('race').disabled = true
   const helicopter = flightHere()
   $('flightOpen').disabled = $('dojoOpen').disabled = !!helicopter?.air
@@ -2086,7 +2116,7 @@ $('chart').onclick = (e) => {
     return team.match.field.pin(a, b, s)
   if (team?.match.unrestricted && !team.match.paused && map) {
     const target = team.match.horror.destinations.find((p) => hypot(p.x - a, p.z - b) * s < 12)
-    if (target) return nightTeleport(target.x, target.z, target.level, yaw, 0.115)
+    if (target) return nightDestination(target)
     for (let r = 0; r <= 24; r += 2) {
       for (let i = 0; i < (r ? 16 : 1); i++) {
         const tx = a + r * cos((i * pi) / 8),
@@ -2098,7 +2128,6 @@ $('chart').onclick = (e) => {
     }
     return toast('附近没有可落脚的空地，请选择道路或取景点')
   }
-  if (hypot(a - U(poolSpot.u), b - W(poolSpot.w)) * s < 10) return goVenue('筱园桌球')
   const d = (o) => hypot(a - o.x, b - o.z)
   let p = [...poi].sort((u, v) => d(u) - d(v))[0]
   if (d(p) * s < 33) select(p.id)
@@ -2219,6 +2248,7 @@ const surroundings = [
   ['德州扑克室', ...thirdPoint(75.5, 19.55), -85.35, 0.1, 3],
   ['校园大富翁', ...thirdPoint(63.39, 9), 94.65, 0.14, 3],
   ['星湖议会', ...thirdPoint(74.21, 9), 94.65, 0.14, 3],
+  ['三楼礼堂', ...thirdPoint(29.25, 24.14), -85.35, 0.1, 3],
   ['麻将房', ...thirdPoint(67.5, 19.96), -85.35, -0.055, 3],
   ['三楼活动中心', ...thirdPoint(42, 17.6), -85.35, 0.19, 3],
   ['三饭弧形厅', ...thirdPoint(93.6, 7.81), 4.65, 0.183],
@@ -2262,6 +2292,25 @@ const visits = [
   ...interiorViews,
   ...meetups,
 ]
+function nightLanding(point) {
+  const { x, z, level, approach } = point
+  if (!approach) return { x, z, heading: yaw }
+  const { dx, dz } = approach
+  for (const distance of [1.25, 1.1, 1.4, 1.55]) {
+    for (const offset of [0, 0.25, -0.25, 0.5, -0.5]) {
+      if (hypot(distance, offset) >= (approach.radius ?? Infinity)) continue
+      const a = x + dx * distance - dz * offset
+      const b = z + dz * distance + dx * offset
+      if (abs(floorAt(a, b, level) - level) > 0.1 || collision(a, b, 0, 0.05, level, undefined, false)) continue
+      return { x: a, z: b, heading: atan2(x - a, z - b) }
+    }
+  }
+}
+function nightDestination(point) {
+  const landing = nightLanding(point)
+  if (!landing) return toast('线索旁没有安全落脚点')
+  nightTeleport(landing.x, landing.z, point.level, landing.heading, 0.115)
+}
 function nightTeleport(a, b, level, h, angle) {
   mount(false, true, null, false)
   x = a
@@ -2385,6 +2434,7 @@ const exhibits = document.createElement('optgroup')
 exhibits.label = '推理夜展'
 exhibits.append(new Option('黄屋奇案 · 第二声', 'yellow'))
 scenery.append(exhibits)
+const resetVisitSearch = visitSearch(scenery)
 scenery.onchange = () => {
   if (scenery.value === 'yellow') {
     scenery.value = ''
@@ -2398,7 +2448,11 @@ scenery.onchange = () => {
 }
 // The play runs on the same floor and shares its colliders and network poses.
 // Park the ordinary ride in place so closing the ticket restores the trip.
+function atTicket() {
+  return !riding && !jump && theatre.atPanel(x, z, indoorY)
+}
 const theatre = createTheatre({
+  atTicket,
   inRoom: () => !!team?.connected,
   wakeRoom: () => team?.syncPosition(),
   invite: __ROOMS__ ? () => team?.open() : null,
@@ -2744,7 +2798,7 @@ function press(k) {
   if (k === 'KeyR' && nearLift()) return openLift()
   if (k === 'KeyR' && nearTiles()) return playTiles()
   if (k === 'KeyY') return theatre.yellow.open()
-  if (k === 'KeyH' || (k === 'KeyR' && !riding && theatre.atPanel(x, z, indoorY))) return theatre.open()
+  if (k === 'KeyR' && atTicket()) return theatre.open()
   if (k === 'KeyF' || k === 'KeyC' || k === 'KeyR' || (k === 'KeyK' && !team?.match.active)) {
     if (riding) {
       toast(k === 'KeyR' ? '按 V 下车后可以和路人互动' : '按 V 下车后攻击')
@@ -2771,7 +2825,7 @@ function press(k) {
   keys[k] = true
 }
 addEventListener('keydown', (e) => {
-  if (bench.showing) return
+  if (bench.showing || $('gameIntro')?.open) return
   if (map && e.target.closest?.('#battleView') && (e.code.startsWith('Arrow') || e.code === 'Space'))
     return
   if (shift.active) return
@@ -2798,8 +2852,13 @@ addEventListener('keydown', (e) => {
   )
     return
   if (team?.match.night) {
-    if (team.match.ending || team.match.horror.desk.active) return
+    if (team.match.ending || team.match.horror.desk.active || team.match.horror.story.busy) return
     const guide = team.match.horror.guide
+    if (e.code === 'KeyB' && !$('bagOpen').hidden && !map && !guide.open && !team.match.paused) {
+      e.preventDefault()
+      if (!e.repeat) team.match.horror.story.toggleBag()
+      return
+    }
     if (e.code === 'Tab' && !map && !team.match.paused) {
       e.preventDefault()
       if (!e.repeat) guide.toggle()
@@ -3117,7 +3176,7 @@ function linkedView() {
   if (label === '擂台') return arena.home()
   if (label === '桌球' || label === '筱园桌球') return goVenue('筱园桌球')
   if (label === '篮球' || label === '足球') return goVenue(label === '篮球' ? '篮球场' : '真草体育场')
-  if (label === '第七排') return theatre.open()
+  if (label === '第七排') return goVenue('三楼礼堂')
   if (label === '黄屋' || label === '黄屋奇案') return theatre.yellow.open()
   if (tableGame?.active || theatre.active) return
   const i = visits.findIndex(([name]) => name === label)
@@ -3389,6 +3448,43 @@ if (__ROOMS__) {
       !theatre.active &&
       race < 0,
     nightScene: {
+      walker,
+      // Render just the scenery once. Never move the player or reuse the gameplay camera.
+      capture(stop) {
+        const eye = new T.PerspectiveCamera(51, 2.1, .08, 210)
+        const a = stop?.x ?? x, b = stop?.z ?? z
+        const level = stop ? floorAt(a, b, 0) : walker.p.position.y
+        const angle = stop ? (b < 0 ? 0 : Math.PI) : yaw
+        eye.position.set(a, level + 1.55, b)
+        eye.lookAt(a - Math.sin(angle) * 8, level + 1.22, b - Math.cos(angle) * 8)
+        const hidden = scene.children.filter(o => o.visible && !o.isLight && !shiftScenery.has(o))
+        const out = document.createElement('canvas')
+        out.width = 1260
+        out.height = 600
+        const g = out.getContext('2d')
+        const image = gl.domElement
+        try {
+          for (const o of hidden) o.visible = false
+          gl.render(scene, eye)
+          const w = Math.min(image.width, image.height * 2.1)
+          g.filter = team?.match.night ? 'brightness(1.65) saturate(.62)' : 'brightness(.36) saturate(.38)'
+          g.drawImage(image, (image.width-w)/2, (image.height-w/2.1)/2, w, w/2.1, 0, 0, 1260, 600)
+        } finally {
+          for (const o of hidden) o.visible = true
+        }
+        return out
+      },
+      reunion(seat) {
+        if(riding)mount(false,true,null,false)
+        const offset=seat%2?-(seat+1)/2:seat/2
+        const [u,w]=thirdPoint(67.5+offset*.86,19.96)
+        x=U(u)
+        z=W(w)
+        indoorY=storey(2)
+        onDeck=false
+        yaw=view=(-85.35*pi)/180
+        tilt=-.055
+      },
       inRoom,
       shift,
       carefulWalking,
@@ -3507,7 +3603,7 @@ if (__ROOMS__) {
     sample: () => {
       const pose = samplePlayer()
       if (jump) return pose
-      if (!pose[4] && closet.outfit) return [...pose.slice(0, 5), pose[5] ?? 0, closet.id, closet.outfit]
+      if (pose[4] <= 1 && closet.outfit) return [...pose.slice(0, 5), pose[5] ?? 0, closet.id, closet.outfit]
       return closet.id && pose[4] !== 2 ? [...pose.slice(0, 5), pose[5] ?? 0, closet.id] : pose
     },
     hero: street.hero,
@@ -3542,6 +3638,36 @@ if (__ROOMS__) {
   })
 }
 simulate(0)
+
+function launchGame(id) {
+  switch (id) {
+    case 'night':
+    case 'battle':
+      team.open()
+      $('roomMode').value = id
+      return $('roomMode').onchange()
+    case 'shift': return openShift()
+    case 'race': return flight.open(false, 'river', false)
+    case 'items': return flight.open(false, undefined, true)
+    case 'ring': return arena.home()
+    case 'car': return hangar.show()
+    case 'heli': return hangar.show(HELI)
+    case 'practice': return bench.open(true)
+    case 'seventh': return goVenue('三楼礼堂')
+    case 'yellow': return theatre.yellow.open()
+    case 'library': return goVenue('图书馆北门正面')
+    default: return goVenue(id)
+  }
+}
+const showIntro = setupIntro(launchGame)
+$('introBtn').onclick = () => {
+  if (team?.match.active || team?.match.signed || team?.car.busy || race >= 0 || gt.active ||
+      gt.flight?.air || jump || arena.active || flight.active || theatre.active || shift.active || tableGame?.active)
+    return toast('请先结束活动或离开载具')
+  v = 0
+  releaseForDialog()
+  showIntro()
+}
 
 if (__SIMULATION_TEST__) {
   runScenarios()

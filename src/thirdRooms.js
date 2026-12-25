@@ -72,7 +72,7 @@ function banquette(x, z, i) {
     for (const h of [0.713, 1.009]) box(tan, x, h, d + j * 0.185, 2.095, 0.281, 0.156)
     if ((i + j) % 4 === 0) {
       const q = x - j * 0.42
-      seated(q, d - j * 0.174, j, [0x8cb097, 0xc0896b, 0x6692b3, 0xc9a764][(i >> 1) % 4], 0x352a29)
+      seated(q, d - j * 0.174, j, [0x8cb097, 0xc0896b, 0x6692b3, 0xc9a764][(i >> 1) % 4])
       box(0x648784, q, 0.842, z + j * 0.235, 0.692, 0.034, 0.437)
       cyl(white, q, 0.898, z + j * 0.235, 0.18, 0.081)
       cyl(i % 3 ? 0xad743f : 0x70a847, q, 0.946, z + j * 0.235, 0.145, 0.028)
@@ -170,6 +170,7 @@ function diningFloor(f) {
     box(steel, x, 3.18, 8.21, 4.78, 0.615, 0.11)
     sign(label, x, 3.18, 8.14, 4.68, 0.568)
   }
+  if(f)placement.chapter=4
   let i = 0
   for (const z of [17.73, 23.56])
     for (const x of [
@@ -182,6 +183,7 @@ function diningFloor(f) {
   if (f) for (const x of [20.46, 24.6, 29.4, 33.6, 38.4]) table(x, 11.32, f, i++, 'long')
   for (const x of [4.41, 9.28, 15.46, 20.46, 24.59, 29.34]) table(x, 4.85, f, i++)
   for (const x of [5.76, 9.37, 12.62]) table(x, 20.65, f, i++)
+  placement.chapter=0
   sign(f ? '第四食堂' : '第三食堂', 9.42, 2.655, 17.78, 0.73, 1.59, pi / 2, '#334e45')
 }
 // The 2016 production and the room behind this panel are fictional.

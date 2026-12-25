@@ -21,7 +21,9 @@ import {
   lerp,
 } from './engine.js'
 
+import { dyes, outfitParts, validOutfit } from './looks.js'
 import { portrait } from './portraits.js'
+import { campusLook, campusHead, campusClothes, flattenDetails, forgotten, xDetails } from './campusCast.js'
 const kit = [
   // jacket, trim, trousers, hair, skin, bag
   [0xffb128, 0xf37a29, 0x243b54, 0x29303d, 0xffb780, 0x117b76],
@@ -36,9 +38,32 @@ const kit = [
   [0x1e1e25, 0x121217, 0x2c3441, 0x15161d, 0xe1a37e, 0x383842],
   [0x191a20, 0x33343a, 0x998775, 0x191920, 0xe0a17b, 0x17171a],
   [0xbab9b7, 0x969798, 0x38393f, 0x151518, 0xe7ad8b, 0x32343b],
+  [0x78bcae, 0xffe4bb, 0x33435f, 0x432c32, 0xffc298, 0x98543e],
 ]
 const mat = new T.MeshLambertMaterial({ vertexColors: true })
 const bead = new T.SphereGeometry(1, 10, 7)
+// A tapered two-tone surface follows the cheeks. Bake it into the same
+// skinned mesh as the face so NPCs and close-up shots use the same lips.
+const face = new T.SphereGeometry(1, 28, 20)
+function lips(p, girl) {
+  for (const side of sides) {
+    const patch = new T.PlaneGeometry(1, 1, 18, 3)
+    const { position, uv } = patch.attributes
+    for (let i = 0; i < position.count; i++) {
+      const t = 2 * uv.getX(i) - 1
+      const x = t * (girl ? 0.026 : 0.028)
+      const v = uv.getY(i) - (side < 0 ? 1 : 0)
+      const bow = 0.004 + 0.0025 * Math.exp(-(((abs(t) - 0.32) / 0.22) ** 2))
+      const y = 0.057 + 0.005 * t * t + v * (side > 0 ? bow : 0.006) * (1 - t * t)
+      const z =
+        0.02 + 0.13 * Math.sqrt(1 - (x / (girl ? 0.125 : 0.133)) ** 2 - ((y - 0.13) / 0.159) ** 2)
+      position.setXYZ(i, x, y, z + 0.0008 + 0.001 * (1 - t * t) * (1 - abs(v)))
+    }
+    patch.computeVertexNormals()
+    const color = side > 0 ? (girl ? 0x98434a : 0x89483b) : girl ? 0xdb7774 : 0xc6755e
+    mesh(patch, color, 0, 0, 0, 1, 1, 1, 0, 0, 0, p)
+  }
+}
 const helmet = new T.SphereGeometry(1, 16, 8, 0, 2 * pi, 0, pi / 2 + 0.079)
 const taper = new T.CylinderGeometry(1, 0.85, 1, 10)
 const tube = (p, c, x, y, z, w, h, d) => mesh(taper, c, x, y, z, w, h, d, 0, 0, 0, p)
@@ -94,16 +119,18 @@ const fieldKits = [
   [0xffbf25, 0x203942, 0x224b57, 0x127b70],
   [0x845bcc, 0xf8c7ff, 0x412c5c, 0xf48058],
 ]
-function outfit(index, ride, rig, corner, sport) {
+function outfit(index, ride, rig, corner, sport, shirtStyle = 0, dye = 0, campus) {
   const fighter = corner !== undefined && !sport
   const keeper = sport === 'keeper'
-  const [shirt, trim, trousers, hair, skin, pack] = kit[index]
+  const look=campus===undefined?null:campusLook(campus)
+  const [shirt, trim, trousers, hair, skin, pack] = look ? [look.shirt,look.trim,look.pants,null,look.skin,look.bag] : kit[index]
   const [cloth, edge, pants, bag] = sport
     ? fieldKits[corner + (keeper ? 2 : 0)]
     : fighter
       ? ringKits[corner]
-      : [shirt, trim, trousers, pack]
-  const custom = index >= 7
+      : [dyes[dye][1] ?? shirt, dye ? (dye === 1 ? 0x33435f : cream) : trim, trousers, pack]
+  const girl = index === 12
+  const custom = index >= 7 && !girl
   const parts = []
   function part(bone, paint) {
     const shape = new T.Group()
@@ -122,8 +149,9 @@ function outfit(index, ride, rig, corner, sport) {
     geo.setAttribute('skinWeight', new T.BufferAttribute(weights, 4))
     parts.push(geo)
   }
-  const hoodie = index === 0 || index === 2 || index === 4
-  const pony = index === 1 || index === 6 || (fighter && corner === 1)
+  const hoodie = shirtStyle === 1 || (!shirtStyle && [0, 2, 4].includes(index))
+  const short = shirtStyle === 3
+  const pony = girl || index === 1 || index === 6 || (fighter && corner === 1)
   const glasses = index === 2 || index === 5
   part(rig.hips, (p) => {
     soft(p, pants, 0, 0.005, 0, 0.199, 0.119, 0.131)
@@ -131,7 +159,7 @@ function outfit(index, ride, rig, corner, sport) {
   part(rig.body, (p) => {
     tube(p, cloth, 0, 0.243, 0, 0.218, 0.428, 0.137)
     soft(p, cloth, 0, 0.409, 0, 0.225, 0.085, 0.14)
-    tube(p, edge, 0, 0.045, 0, 0.192, 0.07, 0.131)
+    tube(p, edge, 0, 0.045, 0, 0.211, 0.07, 0.149)
     cyl(skin, 0, 0.517, 0, 0.067, 0.124, p)
     if (sport) {
       cyl(edge, 0, 0.477, 0, 0.094, 0.024, p)
@@ -155,7 +183,23 @@ function outfit(index, ride, rig, corner, sport) {
       rod(dark, [-0.013, 0.06, 0.172], [-0.048, -0.129, 0.174], 0.022, p)
       return
     }
-    if (custom) {
+    if (look) campusClothes(p,campus)
+    if (shirtStyle === 2) {
+      soft(p, edge, 0, 0.478, 0.014, 0.115, 0.028, 0.113)
+      box(edge, 0, 0.239, 0.137, 0.018, 0.408, 0.012, 0, p)
+      for (let i = 0; i < 5; i++) soft(p, dark, 0, 0.1 + 0.073 * i, 0.145, 0.009, 0.009, 0.005)
+      for (const y of [0.04, 0.062]) tube(p, cloth, 0, y, 0, 0.216, 0.011, 0.152)
+      box(cream, -0.104, 0.34, 0.123, 0.078, 0.084, 0.019, 0, p)
+      box(cloth, -0.104, 0.34, 0.135, 0.052, 0.054, 0.009, 0, p)
+      return
+    }
+    if (short) {
+      soft(p, edge, 0, 0.473, 0.025, 0.113, 0.022, 0.112)
+      for (let j = 0; j < 3; j++)
+        box(edge, 0, 0.301 - 0.05 * j, 0.133, 0.23 - 0.042 * j, 0.023, 0.014, 0, p)
+      return
+    }
+    if (custom && !shirtStyle) {
       soft(p, cloth, 0, 0.423, -0.099, 0.212, 0.099, 0.161)
       soft(p, edge, 0, 0.431, 0.094, 0.101, 0.054, 0.073)
       for (const s of sides) {
@@ -184,7 +228,7 @@ function outfit(index, ride, rig, corner, sport) {
     // Small enamel school badge, piping, padded straps and a zipped pocket.
     box(cream, -0.118, 0.371, 0.125, 0.063, 0.058, 0.019, 0, p)
     box(bag, -0.118, 0.374, 0.136, 0.043, 0.026, 0.009, 0, p)
-    if (index === 4 || index === 6) {
+    if (girl || index === 4 || index === 6) {
       rod(bag, [-0.151, 0.478, 0.084], [0.181, 0.126, 0.11], 0.028, p)
       box(bag, 0.145, 0.114, 0.112, 0.168, 0.157, 0.078, -0.31, p)
     } else if (index !== 3) {
@@ -206,14 +250,19 @@ function outfit(index, ride, rig, corner, sport) {
     }
   })
   part(rig.head, (p) => {
+    if(look) return flattenDetails(p,h=>campusHead(h,campus))
     if (custom) portrait(p, index, skin, ride)
     else {
-      soft(p, skin, 0, 0.13, 0.02, 0.133, 0.159, 0.13)
+      mesh(face, skin, 0, 0.13, 0.02, girl ? 0.125 : 0.133, 0.159, 0.13, 0, 0, 0, p)
       soft(p, skin, 0, 0.103, 0.144, 0.021, 0.019, 0.021)
-      box(0x8a503c, 0, 0.057, 0.139, 0.054, 0.008, 0.012, 0, p)
+      lips(p, girl)
       for (const s of sides) {
         soft(p, skin, s * 0.127, 0.115, 0.003, 0.031, 0.043, 0.034)
-        soft(p, dark, s * 0.054, 0.133, 0.14, 0.012, 0.018, 0.012)
+        soft(p, dark, s * 0.054, 0.133, 0.14, girl ? 0.014 : 0.012, 0.018, 0.012)
+        if (girl) {
+          soft(p, white, s * 0.054 - 0.004, 0.139, 0.151, 0.0035, 0.0035, 0.002)
+          soft(p, hair, s * 0.119, 0.111, 0.064, 0.02, 0.095, 0.027).rotation.z = s * 0.06
+        }
         box(hair, s * 0.055, 0.166, 0.13, 0.039, 0.009, 0.016, 0, p)
         if (glasses) {
           box(0x233440, s * 0.061, 0.136, 0.148, 0.102, 0.064, 0.019, 0, p)
@@ -243,6 +292,11 @@ function outfit(index, ride, rig, corner, sport) {
         soft(p, hair, 0, 0.146, -0.182, 0.074, 0.083, 0.079)
         soft(p, edge, 0, 0.114, -0.199, 0.067, 0.041, 0.062)
         soft(p, hair, 0, 0.029, -0.201, 0.074, 0.114, 0.071)
+        if (girl) {
+          soft(p, hair, 0, -0.049, -0.215, 0.056, 0.095, 0.052)
+          for (const s of sides)
+            soft(p, edge, s * 0.054, 0.128, -0.215, 0.05, 0.035, 0.032).rotation.z = s * 0.42
+        }
       } else if (index === 3 || index === 4) {
         soft(p, edge, 0, 0.258, -0.017, 0.163, 0.085, 0.153)
         soft(p, edge, 0, 0.225, 0.105, 0.15, 0.018, 0.141)
@@ -261,7 +315,7 @@ function outfit(index, ride, rig, corner, sport) {
   for (const [i, s] of sides.entries()) {
     const { arm, fore, leg, knee, shoe } = rig.sides[i]
     part(arm, (p) => {
-      if (sport) {
+      if (sport || short) {
         const sleeve = sport === 'basketball' ? 0 : keeper ? upper : 0.165
         soft(p, sleeve ? cloth : skin, 0, 0, 0, 0.089, 0.086, 0.086)
         tube(p, skin, 0, -upper / 2, 0, 0.081, upper, 0.079)
@@ -272,10 +326,12 @@ function outfit(index, ride, rig, corner, sport) {
         }
         return
       }
-      soft(p, !fighter && index === 7 ? 0x283552 : cloth, 0, 0, 0, 0.091, 0.088, 0.088)
-      tube(p, !fighter && index === 7 ? 0x283552 : cloth, 0, -upper / 2, 0, 0.089, upper, 0.086)
+      const sleeveColor =
+        shirtStyle === 2 ? edge : !fighter && index === 7 && !shirtStyle && !dye ? 0x283552 : cloth
+      soft(p, sleeveColor, 0, 0, 0, 0.091, 0.088, 0.088)
+      tube(p, sleeveColor, 0, -upper / 2, 0, 0.089, upper, 0.086)
       tube(p, edge, 0, -0.178, 0, 0.09, 0.06, 0.09)
-      soft(p, cloth, 0, -upper, 0, 0.076, 0.077, 0.075)
+      soft(p, sleeveColor, 0, -upper, 0, 0.076, 0.077, 0.075)
     })
     part(fore, (p) => {
       if (fighter) {
@@ -287,8 +343,17 @@ function outfit(index, ride, rig, corner, sport) {
         tube(p, edge, 0, -0.265, 0, 0.111, 0.026, 0.11)
         return
       }
-      tube(p, sport && !keeper ? skin : cloth, 0, -0.119, 0, 0.075, 0.24, 0.076)
-      tube(p, edge, 0, -0.238, 0, 0.066, 0.058, 0.071)
+      tube(
+        p,
+        short || (sport && !keeper) ? skin : shirtStyle === 2 ? edge : cloth,
+        0,
+        -0.119,
+        0,
+        0.075,
+        0.24,
+        0.076,
+      )
+      tube(p, short ? skin : shirtStyle === 2 ? cloth : edge, 0, -0.238, 0, 0.066, 0.058, 0.071)
       if (keeper) {
         soft(p, white, 0, -0.312, 0.012, 0.093, 0.118, 0.08)
         soft(p, edge, -s * 0.061, -0.291, 0.041, 0.046, 0.057, 0.045)
@@ -335,7 +400,7 @@ function outfit(index, ride, rig, corner, sport) {
   return mergeGeometries(parts)
 }
 
-export function makePerson(index = 0, ride = false, corner, sport) {
+export function makePerson(index = 0, ride = false, corner, sport, garment) {
   const p = group(),
     bones = []
   function joint(parent, x, y, z) {
@@ -360,18 +425,44 @@ export function makePerson(index = 0, ride = false, corner, sport) {
   hips.updateMatrixWorld(true)
   const variant = (style) =>
     corner !== undefined ? (sport || 'ring') + corner + ':' + style : ride ? 'rider' + style : style
-  const key = variant(index)
-  if (!cache.has(key)) cache.set(key, outfit(index, ride, rig, corner, sport))
-  const model = new T.SkinnedMesh(cache.get(key), mat)
-  rig.setStyle = (style) => {
+  // Only cache the original outfits globally. A custom cut belongs to its
+  // wearer, so browsing all colours never retains dozens of detailed heads.
+  const campus = garment?.campus
+  const key = campus === undefined ? variant(index) : 'campus' + campus
+  let geometry
+  if (campus !== undefined) {
+    const look = campusLook(campus)
+    rig.campus = campus
+    p.scale.x = look.width
+    if (!cache.has(key)) cache.set(key, outfit(index, false, rig, undefined, undefined, look.cut, 0, campus))
+    geometry = cache.get(key)
+  } else if (garment) {
+    geometry = outfit(index, ride, rig, corner, sport, garment.shirt, garment.dye)
+  } else {
+    if (!cache.has(key)) cache.set(key, outfit(index, ride, rig, corner, sport))
+    geometry = cache.get(key)
+  }
+  const model = new T.SkinnedMesh(geometry, mat)
+  let wearing = campus===undefined?index:-1,
+    cut = 0,
+    tint = 0
+  rig.setStyle = (style, code = 0) => {
+    const { shirt, dye } = outfitParts(corner === undefined && validOutfit(code) ? code : 0)
+    if (wearing === style && cut === shirt && tint === dye) return
     const id = variant(style)
-    // Bake new outfits only in the neutral bind pose, never mid-stride.
-    if (!cache.has(id)) {
-      const neutral = makePerson(style, ride, corner, sport)
+    let next = cache.get(id)
+    if (shirt || dye || !next) {
+      const neutral = makePerson(style, ride, corner, sport, shirt || dye ? { shirt, dye } : null)
+      next = neutral.p.children.find((o) => o.isSkinnedMesh).geometry
       neutral.p.removeFromParent()
       neutral.skeleton.dispose()
     }
-    model.geometry = cache.get(id)
+    if(wearing===-1){p.scale.x=1;rig.campus=undefined}
+    if (cut || tint) model.geometry.dispose()
+    model.geometry = next
+    wearing = style
+    cut = shirt
+    tint = dye
   }
   model.add(hips)
   model.bind(new T.Skeleton(bones))
@@ -392,6 +483,14 @@ export function makePerson(index = 0, ride = false, corner, sport) {
       shoe.rotation.x = -0.68
     }
   }
+  return rig
+}
+export function makeNPC(campus) {
+  return makePerson(9,false,undefined,undefined,{campus})
+}
+export function makeX(mode='shadow'){
+  const rig=makeNPC(forgotten)
+  xDetails(rig,mode)
   return rig
 }
 const smooth = (t) => {

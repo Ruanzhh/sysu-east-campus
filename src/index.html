@@ -307,7 +307,7 @@
       background: #104e44;
     }
     #estate, #estate > div { touch-action: auto }
-    #mjDoor {
+    #nightTicket, #mjDoor {
       position: fixed;
       bottom: 29%;
       left: 50%;
@@ -403,6 +403,18 @@
       font-size: 14px;
       min-height: 37px;
     }
+    #visitQuery {width:100%;box-sizing:border-box;background:#0c302e;color:#fff6db;border:1px solid #69988b;border-radius:9px;padding:10px 12px;font-size:15px}
+    #visitPicker {box-sizing:border-box;width:min(92vw,510px);height:min(82dvh,660px);padding:18px;border:1px solid #69988b;border-radius:16px;background:#092e2c;color:#fff6db}
+    #visitPicker[open] {display:flex;flex-direction:column;gap:12px}
+    #visitPicker::backdrop {background:#041112aa}
+    #visitPicker header {display:flex;align-items:center;justify-content:space-between;font-weight:bold}
+    #visitPicker #visitResults {overflow:auto;overscroll-behavior:contain;align-content:start}
+    #visitPicker strong {padding:10px 0 3px}
+    #visitPicker #visitQuery {font-size:16px;flex:none}
+    #visitQuery::placeholder {color:#bed4cc}
+    #visitResults:not(:empty) {display:grid;gap:5px;color:#ffe18b;font-size:13px}
+    #visitResults button {font-size:14px;text-align:left;padding:8px}
+    .nightMap:not(.nightAdmin) #visitQuery,.nightMap:not(.nightAdmin) #visitResults {display:none}
     #scenery {
       width: 100%;
       min-width: 0;
@@ -618,6 +630,17 @@
     #nightCard strong {font:700 16px serif;letter-spacing:1px}
     #party #nightCard button {background:#efd6bd;color:#381621}
     #nightHint {white-space:pre-line;position:fixed;pointer-events:none;inset:0;box-shadow:inset 0 0 15vw #030311cc;display:flex;justify-content:center;align-items:flex-start;padding:18vh 12px 0;color:#ffe2ce;text-shadow:0 2px 5px black;font:bold clamp(14px,2vw,21px) serif;letter-spacing:2px;text-align:center}
+    #nightHint .pickupLabel {
+      position:absolute;top:7%;max-width:92vw;box-sizing:border-box;
+      display:flex;align-items:center;gap:.55em;padding:.4em .75em;
+      background:#0c1219f5;border:2px solid #ffd36c;border-radius:12px;
+      box-shadow:0 4px 18px #0009;color:#fff9e7;letter-spacing:.03em;
+      font:700 clamp(20px,2.4vw,32px)/1.35 system-ui,sans-serif
+    }
+    #nightHint .pickupLabel kbd {
+      background:#ffda80;color:#17130e;text-shadow:none;font:inherit;
+      border-radius:.25em;padding:.04em .4em;box-shadow:0 3px #b18136
+    }
     #nightHint.danger {box-shadow:inset 0 0 16vw #ae0717ce;color:#fff0d7;text-shadow:0 2px 6px #600}
     body:has(#shade:not([hidden]),#roomPause:not([hidden]),#party[open]) :is(#weapons,#reticle,#scope){display:none}
     #reticle {position:fixed;width:17px;height:17px;pointer-events:none;z-index:3;transform:translate(-50%,-50%);border:1px solid white;border-radius:50%;box-shadow:0 0 2px black,inset 0 0 2px black}
@@ -674,7 +697,13 @@
     #adminPanel #adminFree[aria-pressed="true"] {background:#90eac2;color:#103523}
     #adminPanel #skipToExit {background:#f6cc80;color:#282119}
     #adminPanel button:disabled {opacity:.42;cursor:default}
+    #nightExposure {display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;margin:15px 0}
+    #nightExposure output {color:#90eac2;font-variant-numeric:tabular-nums}
+    #nightExposure input {grid-column:1/-1;accent-color:#90eac2;width:100%;touch-action:pan-y}
+    #nightExposure small {align-self:center;color:#bad2d1}
+    #adminPanel #resetExposure {width:auto;margin:0;padding:6px 10px;font-size:13px}
     #adminPanel #adminClose {background:transparent}
+    #adminTask {width:100%;padding:8px;margin-top:6px;border:1px solid #688986;border-radius:8px;background:#10202b;color:white}
     #partyHeader {position:sticky;top:0;z-index:3;background:#113d39;box-shadow:0 -24px #113d39}
     #party #adminOpen {margin-left:auto;padding:0 10px;min-height:36px;font-weight:700}
     #party #adminHint {color:var(--gold);margin:8px 0}
@@ -851,19 +880,29 @@
     @media (pointer:fine) and (min-width:681px) and (max-height:500px) {
       .walking #response {bottom:96px}
     }
-  #wardrobe{color:#fff5df;background:#103e3c;border:1px solid #e0c082;border-radius:22px;padding:16px;width:min(376px,94vw);max-height:94dvh;touch-action:pan-y;text-align:center}
+#wardrobe{color:#fff5df;background:#103e3c;border:1px solid #e0c082;border-radius:22px;padding:18px;width:min(740px,94vw);max-height:94dvh;touch-action:pan-y;box-sizing:border-box;overflow:auto}
 #wardrobe::backdrop{background:#051a22b8}
-#wardrobe canvas{display:block;width:min(100%,38dvh);margin:auto;cursor:grab;touch-action:none}
-#wardrobe .portrait{margin:10px 0;border-radius:14px;background:radial-gradient(ellipse at 44% 35%,#f8ebcb,#82bfb1)}
-#wardrobe .tints button{width:26px;height:26px;padding:0;margin:4px;border:2px solid #fff8}
-#wardrobe :is(.hats,.pets) button{margin:3px;padding:7px 12px}
-#wardrobe .pets{margin-bottom:10px}
-#wardrobe .looks{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:12px 0}
-#wardrobe button,#looksBtn{background:#235955;color:white;padding:9px 14px;border-radius:14px}
-#wardrobe [aria-pressed=true]{outline:2px solid #ffcf77}
-#wardrobe .wear{background:#ffd380;color:#163535;width:100%}
+#wardrobe .fitting{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:20px;margin-top:12px}
+#wardrobe .mirror{text-align:center;position:sticky;top:0;align-self:start}
+#wardrobe canvas{display:block;width:100%;cursor:grab;touch-action:none}
+#wardrobe .portrait{border-radius:16px;background:radial-gradient(ellipse at 44% 35%,#f8ebcb,#82bfb1)}
+#wardrobe .choices>div:not([hidden]){display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px}
+#wardrobe button,#looksBtn{background:#235955;color:white;padding:8px 12px;border-radius:12px}
+#wardrobe .tints button,#wardrobe .dyes button:not(:first-child){width:28px;height:28px;padding:0;border-radius:50%;border:2px solid #fff8}
+#wardrobe .dyes button:first-child{padding:3px 9px}
+#wardrobe [aria-pressed=true]{outline:2px solid #ffcf77;outline-offset:1px}
+#wardrobe .gender button:disabled{opacity:.52;cursor:default}
+#wardrobe .wear{background:#ffd380;color:#163535;width:100%;margin-top:14px;font-weight:bold}
 #wardrobe .wear:disabled{opacity:.65}
 #wardrobe small{color:#c2d9cf}
+#wardrobe .locked{color:#ffda9e}
+@media(max-width:640px){
+ #wardrobe .fitting{display:block}
+ #wardrobe .mirror{background:#103e3c;display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center;z-index:1;padding-bottom:8px}
+ #wardrobe .mirror small{display:none}
+ #wardrobe canvas{max-width:32dvh;margin:auto}
+ #wardrobe .wear{margin:0}
+}
     #liftCall, #liftPanel { background:#103938; color:#fff4dc; border:1px solid #dfc28e; border-radius:16px; padding:14px 20px }
     #liftCall { position:fixed; left:50%; bottom:30%; transform:translateX(-50%); white-space:nowrap }
     #liftPanel::backdrop { background:#061b2088 }
@@ -872,9 +911,10 @@
     #liftFloors button { height:50px; border-radius:10px; background:#275655 }
     #liftFloors button:disabled { background:#dfc28e; color:#103938 }
     #campusNotices {
-      position:absolute;right:var(--pad);top:calc(var(--pad) + 166px);
+      position:absolute;right:var(--pad);top:calc(var(--pad) + 111px);
       display:grid;gap:7px
     }
+    main:has(#onlineBtn[hidden]) #campusNotices {top:calc(var(--pad) + 56px)}
     #campusNotices button {
       display:flex;align-items:center;gap:7px;background:#123d39f5;color:#fff5d9;
       border:1px solid #e1cc8b99;border-radius:24px;padding:11px 16px;font-size:14px;font-weight:700;
@@ -884,7 +924,7 @@
     #campusNotices button:hover {background:#21655b}
     .inBattle #campusNotices {display:none}
     @media(pointer:coarse),(max-width:680px){
-      #campusNotices {top:calc(var(--pad) + 142px)}
+      #campusNotices {top:calc(var(--pad) + 91px)}
       #campusNotices button {padding:9px 11px;font-size:13px}
     }
     @media(max-height:500px) and (max-width:960px){
@@ -927,7 +967,8 @@
     @media(max-height:500px) {
       #controlPanel[open] header,#controlPanel footer {padding:6px 16px}
       #controlPanel small {display:none}
-      #campusNotices #controlsBtn {position:absolute;right:calc(100% + 6px);top:0;white-space:nowrap}
+      main:has(#onlineBtn[hidden]) #campusNotices #controlsBtn {top:-56px}
+      #campusNotices #controlsBtn {position:absolute;right:137px;top:-111px;white-space:nowrap}
     }
     #bulletin section,#bulletin section * {touch-action:pan-y}
     #bulletin section {max-height:min(60dvh,510px);overflow:auto;overscroll-behavior:contain;padding:0 22px 12px}
@@ -967,6 +1008,7 @@
         <path stroke="#123831" stroke-width="2" d="M29 12v10" />
       </svg>
       <div>东校漫游<small>EAST CAMPUS</small></div>
+      <button id="introBtn" aria-haspopup="dialog" aria-controls="gameIntro">玩法介绍</button>
     </div>
     <button id="mission" title="查看地图和路线" hidden>
       <small id="chapter"></small><b id="target"></b><span id="detail"></span>
@@ -1013,14 +1055,14 @@
     <div id="blastWarning" hidden></div>
     <button id="matchHud" hidden></button>
     <div id="campusNotices">
+      <button id="controlsBtn" aria-haspopup="dialog" aria-controls="controlPanel">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m5 0h9M3 17h10m5 0h3"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>操作设置
+      </button>
       <button id="bulletinBtn" aria-haspopup="dialog" aria-controls="bulletin">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h5l12-5v16L8 15H3zM8 9v6l2 6H6l-2-6"/></svg>公示栏
       </button>
       <button id="feedbackBtn" hidden aria-haspopup="dialog" aria-controls="feedbackPanel">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H9l-6 4zM7 9h10M7 13h6"/></svg>反馈栏
-      </button>
-      <button id="controlsBtn" aria-haspopup="dialog" aria-controls="controlPanel">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m5 0h9M3 17h10m5 0h3"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>操作设置
       </button>
     </div>
     <a id="onlineBtn" hidden href="#play" title="和朋友跨网同游">
@@ -1035,7 +1077,7 @@
       <kbd>W A S D</kbd>移动<span class="vehicleSwitch"><kbd>V</kbd><span id="switch">下车</span></span><span class="pace"><kbd>Shift</kbd> 加速</span>
       <span class="on-bike extra"><kbd>空格</kbd> 刹车</span>
       <span class="on-foot"><span class="jumpKey"><kbd>空格</kbd> 跳跃 </span><kbd>R</kbd> <span id="eLabel">招呼</span> <kbd>F</kbd> <span id="attackLabel">出拳</span> <span class="roamMove"><kbd>K</kbd> 踢腿 <kbd>X</kbd> 格挡</span> <kbd>C</kbd> <span id="dodgeLabel">闪避</span></span>
-      <span class="extra"><span class="lookHint">按住 Q / E 看正脸　</span><kbd>B</kbd> 擂台 <kbd>T</kbd> 球赛</span><kbd>M</kbd>地图与取景
+      <span class="extra"><span class="lookHint">按住 Q / E 看正脸　</span></span><span id="bagHint" hidden><kbd>B</kbd> 物品　</span><kbd>M</kbd>地图
     </div>
     <button id="courtGate" hidden><span></span><kbd>T</kbd></button>
     <button id="boardCar" hidden>
@@ -1119,14 +1161,18 @@
           <button data-venue="筱园桌球">⑧　筱园桌球</button>
           <button data-venue="麻将房">三楼麻将房</button>
           <button data-venue="德州扑克室">德州扑克室</button>
+          <button data-venue="三楼礼堂">旧戏票 · 第七排</button>
           <button data-venue="校园大富翁">校园大富翁</button>
           <button data-venue="星湖议会">阿瓦隆 · 星湖议会</button>
         </div>
         <button id="shiftOpen"><span>东校异闻录　错层</span><small>单人 / 组队　N</small></button>
         <button id="flightOpen"><span>东校飞车　3 条赛道</span><small>竞速 · O</small></button>
         <button id="dojoOpen"><span>东校擂台　1V1</span><small>练习 · 本地双人　B</small></button>
+        <dialog id="visitPicker" aria-label="选择取景点"><header>选择取景点<button type="button">关闭</button></header></dialog>
+        <input id="visitQuery" type="search" placeholder="搜索地点 · 如计算机学院" aria-label="搜索转移地点" autocomplete="off">
+        <div id="visitResults" aria-live="polite"></div>
         <select id="scenery" aria-label="选择校园取景点">
-          <option value="" selected disabled>选择取景点 · 楼内漫游与校园</option>
+          <option value="" selected disabled>选择取景点 · 点击搜索</option>
         </select>
         <div id="list"></div>
         <p id="progress"></p>
@@ -1206,6 +1252,20 @@
     <p id="adminReason" role="status"></p>
     <button id="adminFree" aria-pressed="false" disabled>解除限制</button>
     <small>仅本人本局有效 · 无敌 · M 地图转移 · V 载具</small>
+    <div id="nightExposure">
+      <label for="outdoorBrightness">室外亮度</label>
+      <output for="outdoorBrightness">50%</output>
+      <input type="range" id="outdoorBrightness" min="10" max="250" step="1" value="50">
+      <label for="indoorBrightness">室内亮度</label>
+      <output for="indoorBrightness">92%</output>
+      <input type="range" id="indoorBrightness" min="10" max="250" step="1" value="92">
+      <small>10% – 250% · 仅本人画面</small>
+      <button id="resetExposure">恢复默认</button>
+    </div>
+    <label for="adminTask">修改当前任务</label>
+    <select id="adminTask" disabled><option>调查阶段可用</option></select>
+    <small>全队同步 · 重置本次解谜进度，保留线索</small>
+    <button id="changeTask" disabled>应用任务</button>
     <button id="skipFirst" disabled>进入第二阶段</button>
     <button id="skipToExit" disabled>直接进入撤离阶段</button>
     <button id="adminClose">关闭</button>

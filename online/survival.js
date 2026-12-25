@@ -13,6 +13,8 @@ import {
 import { newShift, difficultyIndex } from '../src/shift/rules.js'
 import { occupied } from './teams.js'
 import { enterStation, claimStation } from './stations.js'
+import { replaySeconds } from '../src/absence/chapters.js'
+import {introState} from '../src/absence/story.js'
 import { nightMove } from './night.js'
 import { combatTick, launch } from './equipment.js'
 import { deadline } from '../src/nightRules.js'
@@ -89,7 +91,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
       shift
         ? JSON.stringify(newShift(seed, 0, 0, null, difficulty))
         : night
-          ? '{"night":1,"done":0,"escaped":0}'
+          ? match.story?JSON.stringify(introState()):'{"night":1,"done":0,"escaped":0}'
           : tactical
             ? '{"air":1}'
             : '{}',
@@ -107,7 +109,13 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
           AND (SELECT count(*) FROM players WHERE room=? AND ready BETWEEN ? AND ? AND updated>?)>=?
         ORDER BY seed LIMIT 1
         ON CONFLICT(room,mode) DO UPDATE SET started=excluded.started,captain=excluded.captain,
-          loot=excluded.loot,paused_at=0,paused_ms=0,finished=0,winner=NULL WHERE matches.finished>0`,
+          loot=CASE WHEN matches.mode=2 AND (json_extract(matches.loot,'$.cleared')=1 OR
+            (json_extract(matches.loot,'$.story')=1 AND json_extract(matches.loot,'$.escaped')>0))
+            THEN json_patch(excluded.loot,CASE WHEN json_extract(excluded.loot,'$.story')=1
+              THEN json_object('cleared',1,'until',${replaySeconds * 1000})
+              ELSE json_object('cleared',1) END)
+            ELSE excluded.loot END,
+          paused_at=0,paused_ms=0,finished=0,winner=NULL WHERE matches.finished>0`,
         ...candidates,
         id,
         mode,
@@ -155,6 +163,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
         expiry,
       ),
     )
+    if(night&&!shift&&match.story)batch.push(sql(`UPDATE matches SET loot=json_set(loot,'$.cast',json((SELECT json_group_array(json_object('seat',seat,'name',nickname,'look',coalesce(json_extract(pose,'$[6]'),0),'outfit',coalesce(json_extract(pose,'$[7]'),0))) FROM (SELECT seat,nickname,pose FROM players WHERE room=matches.room AND entered=matches.started ORDER BY seat)))) WHERE room=? AND mode=2 AND started BETWEEN ? AND ? AND json_extract(loot,'$.cast') IS NULL AND changes()>0`,id,now,now+3))
   }
   if (Number.isSafeInteger(match?.round) && match.round > 0) {
     // Only the current captain with a fresh command can stop the round clock.
@@ -433,7 +442,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
       `UPDATE players SET eliminated=1 WHERE room=? AND entered>0 AND eliminated=0
    AND (updated<=? OR (health<=0 AND NOT EXISTS(
      SELECT 1 FROM matches r WHERE r.room=players.room AND r.started=players.entered AND json_extract(r.loot,'$.night')
-     AND (CASE WHEN r.paused_at>0 THEN r.paused_at ELSE ? END)-r.paused_ms-players.exposure<20000
+     AND (json_extract(r.loot,'$.film.id') IS NOT NULL OR (CASE WHEN r.paused_at>0 THEN r.paused_at ELSE ? END)-r.paused_ms-players.exposure<20000)
      AND EXISTS(SELECT 1 FROM players helper WHERE helper.room=r.room AND helper.entered=r.started
      AND helper.health>0 AND helper.eliminated=0 AND helper.kits>0 AND helper.updated>?)
    )))`,
@@ -449,7 +458,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
    WHERE room=matches.room AND entered=matches.started AND eliminated=0 LIMIT 1) END
    WHERE room=? AND finished=0 AND (
    (SELECT count(*) FROM players WHERE room=matches.room AND entered=matches.started AND eliminated=0)<= CASE WHEN json_extract(loot,'$.night') THEN 0 ELSE 1 END
-   OR (json_extract(loot,'$.night') AND (CASE WHEN paused_at>0 THEN paused_at ELSE ? END)-paused_ms-started>=${deadline}))`,
+   OR (json_extract(loot,'$.night') AND json_extract(loot,'$.story') IS NULL AND (CASE WHEN paused_at>0 THEN paused_at ELSE ? END)-paused_ms-started>=${deadline}))`,
       now,
       id,
       now,
