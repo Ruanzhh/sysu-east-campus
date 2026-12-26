@@ -33,6 +33,8 @@ import {
 } from './engine.js'
 import { westHeight } from './westBank.js'
 import { hillHeight, livingDetails } from './living.js'
+import { dormWalks, medians, plantStreets } from './livingStreets.js'
+import { nearStation } from './battleRules.js'
 import { bridgePoint } from './bridge.js'
 import { tunnelPoint } from './tunnel.js'
 import { roads, courts, ring } from './roads.js'
@@ -170,6 +172,146 @@ function plant(u, w, size, bloom = false) {
   if (terrain(u, w) !== 85 || busy(u, w, 2)) return
   if ((u > 685 && u < 693 && w > 697 && w < 775) || (u > 818 && u < 859 && w > 668 && w < 785)) return
   tree(U(u), W(w), size, bloom)
+}
+
+function streetTree(u, w, size, a, well) {
+  const x = U(u),
+    z = W(w)
+  // Leave space for the approaches to the dorms and dining hall. The open
+  // pads around these junctions are also used for landings in survival mode.
+  if (
+    terrain(u, w) < 46 ||
+    busy(u, w, 2.1) ||
+    nearStation(x, z, 1.2) ||
+    trees.some((t) => abs(t.x - x) < 4 && abs(t.z - z) < 4)
+  )
+    return false
+  tree(x, z, size)
+  if (well) {
+    box(0x786a53, x, 0.037, z, 1.46, 0.051, 1.46, a)
+    for (const side of [-0.765, 0.765]) {
+      box(0xc6bfab, x + side * sin(a), 0.073, z + side * cos(a), 1.64, 0.11, 0.112, a)
+      box(0xc6bfab, x + side * cos(a), 0.073, z - side * sin(a), 0.112, 0.11, 1.43, a)
+    }
+  }
+  return true
+}
+
+function streetLight(u, w, a, side) {
+  const x = U(u),
+    z = W(w)
+  if (terrain(u, w) < 46 || busy(u, w, 1.15) || nearStation(x, z, 0.9)) return
+  placement.prop = { x, z }
+  if (side) {
+    // The tall white cantilevers along 三饭 face the carriageway.
+    const dx = -side * sin(a),
+      dz = -side * cos(a)
+    const metal = 0xd5d6cc
+    cyl(metal, x, 3.65, z, 0.076, 7.3)
+    cyl(0x939891, x, 0.48, z, 0.149, 0.96)
+    let prev = [x, 7.3, z]
+    for (let i = 1; i <= 5; i++) {
+      const t = i * 0.314,
+        d = 1.73 * (1 - cos(t))
+      const next = [x + dx * d, 7.3 + 1.05 * sin(t), z + dz * d]
+      rod(metal, prev, next, 0.061)
+      prev = next
+    }
+    const X = x + dx * 1.94,
+      Z = z + dz * 1.94
+    box(0xaaaead, X, 8.35, Z, 0.31, 0.139, 0.82, a)
+    box(0xfff8dd, X, 8.26, Z, 0.27, 0.065, 0.71, a)
+    streetLamps.push({ x, z, y: 0, bulbs: [[X, 8.26, Z]] })
+    placement.prop = null
+    return
+  }
+  // Three lanterns on a dark fluted post between the hill and 一饭.
+  const bulbs = []
+  const bronze = 0x433d37
+  cyl(bronze, x, 2.06, z, 0.066, 4.12)
+  mesh(cone, bronze, x, 0.42, z, 0.179, 0.84, 0.179)
+  for (const h of [0.11, 0.84, 3.5]) cyl(0x857258, x, h, z, h === 0.11 ? 0.21 : 0.115, 0.072)
+  for (const j of [-1, 0, 1]) {
+    const X = x + j * 0.41 * cos(a),
+      Z = z - j * 0.41 * sin(a),
+      y = j === 0 ? 4.47 : 4.07
+    bulbs.push([X, y, Z])
+    if (j) rod(bronze, [x, 3.55, z], [X, y - 0.16, Z], 0.039)
+    mesh(cone, 0xfff5d9, X, y, Z, 0.199, 0.43, 0.199, 0, tau / 2)
+    mesh(cone, bronze, X, y + 0.25, Z, 0.233, 0.125, 0.233)
+    cyl(bronze, X, y + 0.36, Z, 0.046, 0.12)
+  }
+  streetLamps.push({ x, z, y: 0, bulbs })
+  placement.prop = null
+}
+
+function palmWalk() {
+  for (const [u, w, v, b] of medians) {
+    const count = Math.round((v - u) / 6)
+    const len = S * hypot(v - u, b - w)
+    for (let i = 0; i <= count; i++) {
+      const x = u + ((v - u) * i) / count,
+        z = w + ((b - w) * i) / count
+      palm(U(x), W(z), 8.15 + sin(i * 3.9))
+    }
+    placement.tr = { x: U((u + v) / 2), z: W((w + b) / 2), a: Math.atan2(v - u, b - w), k: 1, y: 0.72 }
+    for (const side of [-1, 1]) {
+      const offset = side * 2.97
+      bush(offset, 0, len)
+      block(offset, 0, 0.95, len, 0.93)
+      box(0xccc7b3, side * 4.79, 0.085, 0, 0.19, 0.17, len)
+      for (let i = 0; i <= 10; i++) {
+        const t = (i * tau) / 20
+        mesh(crown, 0x86a84d, 2.97 * cos(t), 0.65, side * (len / 2 + 2.97 * sin(t)), 0.75, 0.52, 0.72, t)
+      }
+    }
+    placement.tr = null
+  }
+}
+
+function gardenShade() {
+  // The map shows small groups of trees between the dorms. Keep clear of
+  // the openings below each pair of wings and the two approaches to a bay.
+  for (const {
+    p: [u, w, X, Z],
+  } of dormWalks) {
+    const d = hypot(X - u, Z - w)
+    if (d < 8) continue
+    const dx = (X - u) / d,
+      dz = (Z - w) / d
+    for (const k of [-15, -8, 8, 15]) {
+      const h = sin(k + u + w)
+      if (h < -0.52) continue
+      const t = 4.7 + 1.15 * cos(k * w)
+      const a = u + dx * t + dz * k,
+        b = w + dz * t - dx * k
+      if (!nearStation(U(a), W(b), 1.2)) groveTree(a, b, 7.6 + 2.24 * h)
+    }
+  }
+  // Short stretches of understorey backing the bicycle row below the hill.
+  for (const [u, w] of [
+    [547, 1195],
+    [552, 1192],
+    [555, 1186],
+    [553, 1178],
+    [563, 1176],
+    [573, 1163],
+    [581, 1156],
+    [588, 1152],
+  ]) {
+    groveTree(u, w, 9.77 + 1.67 * sin(w))
+  }
+  for (const [u, w, a, len] of [
+    [552, 1196, 0.69, 10],
+    [575.7, 1171.6, 0.74, 12.4],
+    [587.1, 1161.2, 0.74, 10.6],
+    [615.4, 1152.7, 0.056, 14.2],
+    [646.3, 1151.5, 0.08, 6.8],
+  ]) {
+    placement.tr = { x: U(u), z: W(w), a: a + tau / 4, k: 1, y: 0.68 }
+    bush(0, 0, len)
+    placement.tr = null
+  }
 }
 // Middle Ring Road runs beneath the footbridge and above the tunnel. Keep
 // median planting away from their openings and the entrances to campus.
@@ -350,8 +492,9 @@ export function plantCampus() {
     lamp(U(799), W(west - 7.25), 1)
     for (const u of [822, east - 7]) lamp(U(u), W(inner - 3.5), 0)
   }
-  for (let { p, width, name } of roads) {
+  for (let { p, width, name, walk } of roads) {
     if (
+      walk ||
       name.startsWith('西岸') ||
       [
         '中央草坪',
@@ -387,7 +530,9 @@ export function plantCampus() {
       }
     }
   }
-  // Approaches to the underpass and the palm-lined walk at 至善园.
+  // Resume the original planting sequences at the two district boundaries.
+  // Changing a row of street trees must not reshape the bridge or north campus.
+  random.seed = 2060759748
   livingDetails()
   for (const [q, d] of [
     [5.64, -7.22],
@@ -421,22 +566,46 @@ export function plantCampus() {
       const [u, w] = tunnelPoint(s, j * (13.46 + 1.2 * sin(s)))
       if (terrain(u, w) < 105 && !busy(u, w, 2.6)) tree(U(u), W(w), 1.17 + 0.19 * sin(s * 5))
     }
-    for (let i = 0; i < 12; i++) {
-      const w = 1223.5 + i * 19.8,
-        u = 757 + (w - 1217) * 0.104 + j * 5.39
-      if (terrain(u, w) === 85 && !busy(u, w, 1.24)) palm(U(u), W(w), 10.7 + sin(w))
-    }
   }
-  for (let i = 0; i < 9; i++) {
-    const a = (i * tau) / 9
-    tree(U(690 + 9.06 * cos(a)), W(1371 + 9.06 * sin(a)), 1.3 + 0.26 * sin(i * 5), i === 3)
+  // Overhead views show an open centre and trees outside the circular path.
+  for (let i = 0; i < 16; i++) {
+    const a = (i * tau) / 16 + 0.12
+    const r = 14.25 + 0.74 * cos(i * 5)
+    tree(U(690 + r * cos(a)), W(1371 + r * sin(a)), 1.32 + 0.17 * sin(i * 5))
   }
   for (let i = 0; i < 90; i++) {
     const a = 2.4 * i,
       r = Math.sqrt((i + 10) / 100)
     plant(533 + 45 * cos(a) * r, 1115 + 60 * sin(a) * r, 1.03 + 0.37 * sin(i), i % 17 === 0)
   }
+  plantStreets(streetTree, streetLight)
+  palmWalk()
+  gardenShade()
+  // Shade in the interstices of the ring, outside the shop and the side lanes.
+  for (const [u, w] of [
+    [702, 1325],
+    [709, 1322],
+    [703, 1334],
+    [711, 1333],
+    [709, 1341],
+    [715, 1339],
+    [721, 1351],
+    [717, 1394],
+    [718, 1401],
+    [716, 1409],
+    [668, 1398],
+    [675, 1402],
+    [683, 1406],
+    [652, 1372],
+    [655, 1363],
+    [658, 1359],
+    [712, 1279],
+    [723, 1277],
+  ]) {
+    groveTree(u, w, 9.8 + 1.9 * cos(u + w))
+  }
   // Avenues from the north gate, the wooded banks and two sides of the library.
+  random.seed = 1997261794
   // Small planted island west of the conference building (university map).
   const isletX = U(620),
     isletZ = W(486.5)

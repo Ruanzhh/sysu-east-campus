@@ -22,6 +22,36 @@
 
 外观参考[骑行实拍第 14 至 27 秒](https://www.bilibili.com/video/BV1xa4y1u7Ad/?t=14)和[校方转载的隧道内历史照片](https://www.sysu.edu.cn/news/info/2171/640991.htm)。模型的路面下沉约 4.9 米，顶板长约 62 米。两端侧梯各分两跑，教学区共 24 级，生活区共 22 级。级数、坡度、开口数和人行道高差仍待实测。
 
+## 从一饭到三饭和宿舍
+
+按 **M** 搜「谷风路看一饭」。从一饭外梯前的路口进浅色后巷，沿山脚骑到明德园。沿谷风路继续向南则接中二横路，过街后可以沿三饭两侧前往生活区环岛。
+
+![一饭外梯、斑马线和通往明德园的后巷，游戏地面机位](living/gufeng.jpg)
+
+| 取景点 | 在游戏里看哪里 | 对照画面 |
+|---|---|---|
+| 谷风路看一饭、一饭后巷 | 找门前短桩、蓝色禁停牌、三头路灯和浅色后巷。绕过山脚，后巷尽头是明德园 9 号旁的停车院。 | [一饭路口 02:57–03:17](https://www.bilibili.com/video/BV134411G71H/?t=177)、[谷风路路牌 14:59](https://www.bilibili.com/video/BV1At4y167cb/?t=899) |
+| 三饭北门路口、三饭西侧绕行 | 沿双黄线看中二横路的弯道。三饭西侧有白色弯臂灯，靠围挡一侧留出连续的红砖步道。 | [食堂上空 01:49](https://www.bilibili.com/video/BV1Ju4y1X7sK/?t=109)、[路口至三饭西侧 03:25–04:00](https://www.bilibili.com/video/BV134411G71H/?t=205) |
+| 三饭东门、环岛内步道 | 沿宿舍侧林荫路走到玻璃楼头，从环岛外圈走进树圈。内侧有石铺小径，中央保留高灯杆。 | [三饭朝向 00:31](https://www.bilibili.com/video/BV1DQ4y1Z762/?t=31)、[环岛俯视 03:03](https://www.bilibili.com/video/BV15oCXYoEnz/?t=183) |
+| 至善园棕榈道、至善园 6 号楼下 | 环岛东面有两条并行车道，中央棕榈绿带在宿舍十字路口断开。沿步道从架空层走出，留意路缘、树池、停车带和排水篦。 | [生活区航拍 03:01](https://www.bilibili.com/video/BV15oCXYoEnz/?t=181)、[明德园路口 09:18](https://www.bilibili.com/video/BV1At4y167cb/?t=558)、[步道排水 11:22](https://www.bilibili.com/video/BV1At4y167cb/?t=682) |
+
+![从生活区环岛看至善园的分隔车道、棕榈绿带与自行车，游戏地面机位](living/zhishan.jpg)
+
+路网和楼间距以[学校 2024 年平面图](https://www.sysu.edu.cn/images/map-east-2024.jpg)为基准。三饭西侧按[研究生公寓施工公告](https://zwc.sysu.edu.cn/article/943)所示范围估算围挡位置，[至善园 10 号](https://zwc.sysu.edu.cn/article/960)仍围蔽。旧视频用于核对门口、路口和铺装。路宽、标线、绿篱高度、树距及 24 栋开放宿舍的 47 段接路步道均按比例估算。[停车场施工公告](https://zwc.sysu.edu.cn/node/899)没有给出每排车位的精确坐标，游戏里的停车排只表现沿街停放方式。
+
+### 复查道路改动
+
+在仓库根目录运行以下命令。基准版只解包到本地构建目录，工作区保留当前版本。打开生成的 `dist/生活区道路对比.html` 可以切换 17 个相同机位，拖动分界线比较，或进入旁边的离线游戏实走。实拍素材留在本地，页面只包含游戏渲染。
+
+```sh
+mkdir -p dist/views/source-9564708
+git archive 9564708 src games previews | tar -xf - -C dist/views/source-9564708
+VIEW_ROOT=dist/views/source-9564708 node test/streetscape.js --living living-9564708
+node test/streetscape.js --living living-current
+node test/compareViews.js --living living-9564708 living-current
+npm run build
+```
+
 ## 明德园 11 号的三层食堂
 
 从「一饭路口」面向食堂，左边是两组玻璃门，右边是外梯。按 **V** 下车，从台阶或左侧坡道上平台。正门通向第一食堂，外梯两端分别朝向宿舍支路和中二横路。两侧共用二楼平台，可以从一端上楼，到另一端下楼。

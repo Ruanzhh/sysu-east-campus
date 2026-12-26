@@ -2,16 +2,22 @@
 // Bundle the selected matched camera pairs. Works from disk, with no service or CDN.
 import assert from 'node:assert/strict'
 import { rooms } from './roomViews.js'
+import { livingViews } from './livingViews.js'
 import { readFile, writeFile } from 'node:fs/promises'
 
 const inside = process.argv.includes('--inside')
-const [before = 'before', after = 'after'] = process.argv.slice(2).filter((a) => a !== '--inside')
+const living = process.argv.includes('--living')
+assert.ok(!(inside && living), '室内和生活区需要分组比较')
+const [before = 'before', after = 'after'] = process.argv
+  .slice(2)
+  .filter((a) => !['--inside', '--living'].includes(a))
 for (const label of [before, after]) assert.match(label, /^[a-z0-9_-]+$/i)
 const folder = (label) => 'dist/views/' + label + '/'
 const stats = await Promise.all(
   [before, after].map(async (label) => JSON.parse(await readFile(folder(label) + 'stats.json', 'utf8'))),
 )
 assert.equal(stats[0].width, stats[1].width, '两组画面需要使用相同的渲染宽度')
+if (living) assert.equal(stats[0].enhanced, stats[1].enhanced, '生活区对比需使用相同的光影设置')
 if (inside) {
   for (const [i, label] of [before, after].entries()) {
     const people = JSON.parse(await readFile(folder(label) + 'people.json', 'utf8'))
@@ -54,7 +60,7 @@ const scenes = inside
       ['south', '图书馆南门', '南门全景'],
     ]
 const pairs = []
-for (const [key, name, link] of scenes) {
+for (const [key, name, link] of living ? livingViews : scenes) {
   if (!stats.every((s) => s[key])) continue
   const images = await Promise.all(
     [before, after].map(
@@ -70,7 +76,7 @@ for (const [key, name, link] of scenes) {
   pairs.push({ name, link: link ?? rooms[key], images, caption })
 }
 assert.ok(pairs.length, '没有相同机位')
-const title = inside ? '室内与人物对比' : '校园日景对比'
+const title = living ? '生活区道路对比' : inside ? '室内与人物对比' : '校园日景对比'
 const html = (await readFile('test/compareViews.html', 'utf8')).replaceAll('校园日景对比', title)
 const output = 'dist/' + title + '.html'
 await writeFile(

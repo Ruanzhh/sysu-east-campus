@@ -3,6 +3,7 @@
 // No HUD, passers-by or follow-camera lag between versions. No hooks in the shipping game.
 import { launchGameBrowser } from './browser.js'
 import { rooms } from './roomViews.js'
+import { livingViews } from './livingViews.js'
 import { build } from 'esbuild'
 import { options } from '../scripts/bundle.js'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -10,7 +11,9 @@ import assert from 'node:assert/strict'
 
 // Map coordinates, height above grade (m), yaw from south, upward pitch and vertical FOV (deg).
 const indoors = process.argv.includes('--inside')
-const views = indoors
+const living = process.argv.includes('--living')
+assert.ok(!(indoors && living), '室内和生活区需要分组取景')
+const standard = indoors
   ? rooms
   : {
       library: [730, 496, 3.1, 0, 6.1, 44],
@@ -31,7 +34,12 @@ const views = indoors
       plaza: [745, 538, 1.8, -22, 6, 52],
       libraryAir: [668, 462, 68, 27, -23, 52],
     }
-const [label = 'latest', ...requested] = process.argv.slice(2).filter((a) => a !== '--inside')
+const views = living
+  ? Object.fromEntries(livingViews.map(([key, , , camera]) => [key, camera]))
+  : standard
+const [label = 'latest', ...requested] = process.argv
+  .slice(2)
+  .filter((a) => !['--inside', '--living'].includes(a))
 assert.match(label, /^[a-z0-9_-]+$/i)
 const dir = 'dist/views/' + label
 await mkdir(dir, { recursive: true })

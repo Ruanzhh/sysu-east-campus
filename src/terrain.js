@@ -293,7 +293,8 @@ function land(c, mask = false, mini = false) {
       c.lineCap = 'round'
     }
   // Leave the two lanes of the ring road intact underneath the elevated footbridge.
-  const visibleRoads = mask || mini ? roads : roads.filter(({ name }) => name !== '跨路天桥')
+  // Residential streets have their own continuous pavement and junctions.
+  const visibleRoads = roads.filter(({ name, walk }) => !walk && (mask || mini || name !== '跨路天桥'))
   for (let { p, width } of visibleRoads)
     line(c, p, width + 1.6, mask ? '#ccc' : mini ? '#eef2d7' : '#dfd1b5')
   if (mask || mini) for (let { p, width } of visibleRoads) line(c, p, width, mask ? '#fff' : '#fff8de')
@@ -399,15 +400,10 @@ function land(c, mask = false, mini = false) {
   paintTunnel(c, mask, mini)
   if (mini) paintGates(c, mask, mini)
   paintConstruction(c, mask, mini)
-  for (let [u, w, r] of [
-    [234, 850, 8],
-    [690, 1371, 17.9],
-  ]) {
-    c.beginPath()
-    c.arc(u, w, r, 0, tau)
-    c.fillStyle = mask ? '#000' : '#478259'
-    c.fill()
-  }
+  c.beginPath()
+  c.arc(234, 850, 8, 0, tau)
+  c.fillStyle = mask ? '#000' : '#478259'
+  c.fill()
 }
 const mwid = 1220,
   mhei = 1550,

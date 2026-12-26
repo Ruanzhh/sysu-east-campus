@@ -10,6 +10,7 @@ import { validPose } from './room-motion.js'
 import { shotHistory, rewindDelay } from './shotHistory.js'
 import { tunnelLocal } from './tunnel.js'
 import { bridgePath, streetPath } from './bridge.js'
+import { dormWalks } from './livingStreets.js'
 import { frame as localFrame, stairs3, porches } from './diningPlan.js'
 import {
   wings,
@@ -2167,7 +2168,88 @@ function runScenarios() {
       if (!outside) throw Error('导航未绕到工地东侧 ' + [from, to])
       ride(points, '施工绕行')
     }
+    // Follow the streets, not a direct chord across the island or the construction zone.
+    home()
+    const island = roads.filter((r) => r.name === '生活区环岛')
+    if (island.length !== 3) throw Error('缺少环岛或至善园分隔车道')
+    for (const { p } of island) {
+      const points = []
+      for (let i = 0; i < p.length; i += 2) points.push(point(p.slice(i, i + 2)))
+      ride(points, '环岛与至善园车道')
+    }
+    for (const [u, w] of [
+      [741, 1369.6],
+      [804, 1365.5],
+    ]) {
+      if (terrain(u, w) >= 152 || terrain(u, w + 7.5) < 248 || terrain(u, w - 7.5) < 248)
+        throw Error('棕榈绿带与两侧车道的地表错位 ' + u)
+    }
+    if (terrain(773, 1369) < 248 || terrain(698, 1371) < 152 || !collision(...point([690, 1371])))
+      throw Error('宿舍十字口、环岛步道或中心灯柱异常')
+    for (const route of [
+      [
+        [632, 1115],
+        [635, 1159],
+        [600, 1161],
+        [559, 1198],
+        [544, 1208],
+        [562, 1229],
+        [581, 1255],
+      ],
+      [
+        [581, 1255],
+        [639, 1232],
+        [679, 1217.2],
+        [682, 1268],
+        [690, 1348],
+      ],
+      [
+        [690, 1348],
+        [677, 1352],
+        [665, 1337],
+        [638.5, 1309.8],
+        [607, 1277.8],
+        [581, 1255],
+      ],
+    ])
+      ride(route.map(point), '明德园、一饭与三饭绕行')
+    mount(false)
+    if (riding) throw Error('无法下车进入环岛步道')
+    ride(
+      [
+        [707, 1371],
+        [697.4, 1371],
+      ].map(point),
+      '环岛步道',
+    )
+    ride(
+      [
+        [588, 1264.5],
+        [604, 1280.7],
+        [635.5, 1312.7],
+        [653, 1330.4],
+      ].map(point),
+      '三饭西侧围挡旁的红砖步道',
+    )
+    const halls = new Set()
+    for (const {
+      hall,
+      p: [u, w, X, Z],
+    } of dormWalks) {
+      halls.add(hall.join(','))
+      const route = [point(hall), point([u, w]), point([X, Z])]
+      ride(route, '架空层至宿舍支路')
+      ride(route.reverse(), '宿舍支路至架空层')
+      const n = Math.ceil(hypot(X - u, Z - w))
+      for (let i = 0; i <= n; i++) {
+        if (terrain(lerp(u, X, i / n), lerp(w, Z, i / n)) < 152)
+          throw Error('宿舍路面中断 ' + [u, w, X, Z])
+      }
+    }
+    if (halls.size !== 24 || dormWalks.length !== 47) throw Error('开放宿舍步行路网不完整')
+    home()
     return {
+      dormWalks: dormWalks.length,
       detours: detours.length,
       tunnelLow: lowest,
       tunnelMaxError: Number(deviation.toFixed(3)),

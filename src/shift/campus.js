@@ -13,9 +13,13 @@ function nightLights(world, map, campus, y, ground) {
     const q = localPoint(map.site, p.x, p.z)
     if (map.level !== hub && Math.hypot(q.x - map.w * 0.5, q.z - map.h * 0.5) > 150) continue
     const base = p.y - y
-    for (const side of [-0.58, 0.58]) {
-      const { x, z } = localPoint(map.site, p.x + side, p.z)
-      halos.push([x, base + 5.27, z, 3.8, 0.78])
+    const bulbs = p.bulbs ?? [
+      [p.x - 0.58, 5.27, p.z],
+      [p.x + 0.58, 5.27, p.z],
+    ]
+    for (const [X, height, Z] of bulbs) {
+      const { x, z } = localPoint(map.site, X, Z)
+      halos.push([x, base + height, z, 3.8, 0.78])
     }
     pools.push([q.x, base + 0.038, q.z, 10.4, 0.37])
   }

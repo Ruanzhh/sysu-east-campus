@@ -1,5 +1,7 @@
 import {
   T,
+  U,
+  W,
   pi,
   abs,
   sin,
@@ -42,6 +44,7 @@ import {
 } from './diningPlan.js'
 import { diningRooms } from './diningRooms.js'
 import { thirdHall } from './thirdHall.js'
+import { cycleBays } from './livingStreets.js'
 
 const windowBlue = 0x335e68,
   aluminium = 0xc2ced0
@@ -575,6 +578,35 @@ function parkedCycles(t, count) {
 }
 function forecourt() {
   placement.tr = west
+  // Blue no-stopping board on the grass beside the exterior staircase.
+  cyl(aluminium, -20.2, 1.32, 4.18, 0.055, 2.64)
+  box(aluminium, -20.2, 2.36, 4.18, 0.96, 1.1, 0.078)
+  sign(
+    (ctx) => {
+      const r = ctx.canvas.width / 2
+      ctx.translate(r, r)
+      ctx.lineWidth = 23
+      ctx.strokeStyle = '#de443a'
+      ctx.beginPath()
+      ctx.arc(0, 0, r * 0.78, 0, 2 * pi)
+      for (const j of [-1, 1]) {
+        ctx.moveTo(-r * 0.54, j * r * 0.54)
+        ctx.lineTo(r * 0.54, -j * r * 0.54)
+      }
+      ctx.stroke()
+      ctx.fillStyle = '#fff'
+      ctx.font = '30px sans-serif'
+      ctx.fillText('禁止停车', 0, r * 1.02)
+    },
+    -20.2,
+    2.36,
+    4.135,
+    0.93,
+    1.07,
+    pi,
+    '#215699',
+  )
+  block(-20.2, 4.18, 0.16, 0.16, 2.85)
   // The free-standing menu board is tucked against the inner stringer.
   box(steel, -14.1, 0.517, 0.78, 0.82, 0.12, 0.55)
   box(0x85412c, -14.1, 1.37, 0.78, 0.84, 1.68, 0.141)
@@ -670,6 +702,8 @@ export function dining() {
   const update = firstHall()
   const { pane, finish } = glazing()
   thirdHall(pane, rail, parkedCycles)
+  for (const [u, w, a, count] of cycleBays)
+    parkedCycles({ x: U(u), z: W(w), a: a + pi / 2, k: 1, y: 1 }, count)
   finish()
   return update
 }

@@ -3,13 +3,10 @@ import {
   T,
   pi,
   tau,
-  abs,
   sin,
   cos,
   hypot,
   min,
-  max,
-  clamp,
   S,
   U,
   W,
@@ -21,11 +18,11 @@ import {
   sign,
   cream,
   steel,
-  stone,
   ball,
   placement,
 } from './engine.js'
 import { roads } from './roads.js'
+import { paintStreets, streetEdges } from './livingStreets.js'
 import {
   angle as hallAngle,
   diningPoint,
@@ -67,13 +64,16 @@ export function livingPlace(u, w) {
   if (u > 526 && u < 582 && w > 1006 && w < 1047) return '明德园 · 门诊部'
   if (u > 446 && u < 526 && u + w > 1523 && u + w < 1574) return '明德园 6 号'
   if (u > 480 && u < 535 && w > 1200 && w < 1240) return '格致园南侧 · 施工绕行'
+  if (u >= 715 && u < 838 && Math.abs(w - 1368 + (u - 773) * 0.06) < 12.3) return '至善园 · 棕榈道'
+  if (u > 536 && u < 579 && Math.abs(w - 1208 - (u - 544) * 1.24) < 7.6) return '谷风路'
   if (u > 475 && u < 549 && w > 1154 && w < 1208) return '生活区入口'
-  if (u > 553 && u < 683 && w > 1159 && w < 1225) return '第一食堂'
+  if (u > 553 && u < 683 && w > 1159 && w < min(1225, 1223.6 - (u - 639) * 0.368)) return '第一食堂'
   if (hypot(u - 690, w - 1371) < 31) return '生活区环岛'
   if (u >= 596 && u < 693 && w > 1244 && w < 1348 && w < 1.1 * (u - 600) + 1285)
     return '至善园 · 三饭四饭'
   if (u > 553 && u < 601 && w > 1240 && w < 1269) return '贝岗村大街 · 施工绕行'
   if (u > 713 && u < 779 && w > 1412 && w < 1468) return '至善园 10 号 · 改造'
+  if (u > 709 && u < 838 && w > 1222 && w < 1465) return '至善园'
   return ''
 }
 function stripe(c, u, w, a, width) {
@@ -100,16 +100,16 @@ function pave(c, u, w, angle, width, depth, pattern) {
 }
 // All drawing here is in university-plan units, including the bridge approaches.
 export function livingPaving(c, mask, mini) {
-  if (mask || mini) return
   const near = c.getTransform().a > 5
   const t = c.getTransform()
   if (
-    950 * t.d + t.f > c.canvas.height ||
+    910 * t.d + t.f > c.canvas.height ||
     1550 * t.d + t.f < 0 ||
     285 * t.a + t.e > c.canvas.width ||
     863 * t.a + t.e < 0
   )
     return
+  if (mask || mini) return paintStreets(c, mask, mini)
   c.save()
   // Paved terraces and lockers beside the approach roads.
   pave(c, ...diningPoint(-9, -6.3), hallAngle, 28, 13, near)
@@ -129,23 +129,8 @@ export function livingPaving(c, mask, mini) {
   // Asphalt continues smoothly past the crest into the fork. On the other
   // side of the junction the narrower paths are paved in warm concrete.
   c.lineJoin = c.lineCap = 'round'
-  const forks = roads.filter(
-    (r) =>
-      (r.name === '至善园' && r.p[0] === 691 && r.p[1] === 1210) ||
-      [
-        '生活区入口',
-        '教学区门岗',
-        '生活区门岗',
-        '第一食堂',
-        '中二横路',
-        '明德园 6 号',
-        '生活区环岛',
-        '第三食堂',
-      ].includes(r.name),
-  )
+  const forks = roads.filter((r) => ['教学区门岗', '生活区门岗', '明德园 6 号'].includes(r.name))
   const north = [348, 1025, 354, 1019]
-  // Red pavers along the two streets meet at the foot of the exterior stairs.
-  const walk = [551, 1209, 580.2, 1241, 610.5, 1229.4, 636.5, 1218.9, 680.6, 1206.3]
   // The brick path wraps the glazed tip and continues towards the works.
   const rim = rotunda.map(([q, d]) => thirdPoint(94.8 + (q - 94.8) * 1.37, 8 + (d - 8) * 1.37))
   const lane = [
@@ -158,62 +143,62 @@ export function livingPaving(c, mask, mini) {
   ]
   path(lane, 2.39, '#b9aca2')
   path(lane, 2.05, '#b87965')
-  path(walk, 5.58, '#cbb8a1')
-  path(walk, 4.98, '#b86e55')
   path(north, 12.7, '#d3c4af')
   for (const r of forks) path(r.p, r.width + 1.21, '#dbcdb3')
   path(north, 9.45, '#606872')
   for (const r of forks) path(r.p, r.width, '#69737b')
   c.setLineDash([2.86, 3.55])
-  for (const r of forks)
-    if (!['生活区环岛', '明德园 6 号', '第三食堂', '至善园'].includes(r.name))
-      path(r.p, 0.152, '#fff5d5')
+  for (const r of forks) if (r.name !== '明德园 6 号') path(r.p, 0.152, '#fff5d5')
   c.setLineDash([])
-  for (const [u, w, a, d] of [
-    [384, 902, 0, 7.6],
-    [518.6, 1190.2, pi / 4, 12.9],
-    [524, 1200, 0.77, 8.36],
-    [557, 1199, 2.3, 6.6],
-    [555, 1220, 0.72, 7.18],
-    [610, 1160, 1.57, 6.42],
-    [681.23, 1242, 0.037, 5.34],
-    [723, 1371, pi / 2, 6.11],
-    [689, 1211, 1.22, 8.12],
-    [676, 1354, 0.7, 5.61],
-    [624, 1026, 0.084, 4.76],
-  ])
-    stripe(c, u, w, a, d)
-  c.lineWidth = 0.51
-  c.strokeStyle = '#ecdfc4'
-  c.beginPath()
-  c.arc(690, 1371, 18.78, 0, tau)
-  c.stroke()
+  stripe(c, 384, 902, 0, 7.6)
+  stripe(c, 624, 1026, 0.084, 4.76)
   c.restore()
+  paintStreets(c, mask, mini)
 }
 
-// Direction signs face riders as they leave the cutting. Separate the visible
-// signs from the green arrow that points to the player's current destination.
-function direction(u, w, a, items) {
+// Cream freestanding wayfinding totems with a maroon street header. The
+// destinations are game destinations, not an assertion about current signage.
+function direction(u, w, a, name, items) {
   placement.tr = { x: U(u), z: W(w), a, k: 1, y: 1 }
-  cyl(0x24494b, 0, 1.93, 0, 0.084, 3.86)
-  cyl(steel, 0, 0.31, 0, 0.18, 0.62)
-  block(0, 0, 0.23, 0.23, 3.94)
-  for (const [i, s] of items.entries()) {
-    const h = 3.59 - i * 0.875
-    box(0x275652, 0, h, 0, 5.45, 0.808, 0.15)
-    sign(s, 0, h, -0.081, 5.32, 0.753, pi, '#175952')
-  }
+  box(0xc5bfae, 0, 0.12, 0, 1.76, 0.24, 0.54)
+  box(0xede8dc, 0, 1.59, 0, 1.58, 2.95, 0.25)
+  box(0xd9d5c9, 0, 1.7, -0.14, 1.52, 2.26, 0.07)
+  block(0, 0, 1.6, 0.32, 3.06)
+  sign(
+    (ctx) => {
+      const { width, height } = ctx.canvas
+      const row = height * 0.131
+      ctx.fillStyle = '#634239'
+      ctx.fillRect(0, 0, width, height * 0.182)
+      ctx.fillStyle = '#fff9ea'
+      ctx.font = 'bold 55px sans-serif'
+      ctx.fillText(name, width / 2, height * 0.093)
+      ctx.font = 'bold 37px sans-serif'
+      for (const [i, item] of items.entries()) {
+        const y = height * 0.19 + i * row
+        ctx.fillStyle = '#fffbec'
+        ctx.fillText(item, width / 2, y + row * 0.5)
+        ctx.fillStyle = '#95bb9f'
+        ctx.fillRect(12, y + row, width - 24, 1)
+      }
+    },
+    0,
+    1.7,
+    -0.181,
+    1.45,
+    2.18,
+    pi,
+    '#126043',
+  )
+  sign('中山大学', 0, 2.94, -0.13, 1.17, 0.211, pi, '#ede8dc', '#205343')
   placement.tr = null
 }
 function plantedRing() {
   const x = U(690),
     z = W(1371)
-  cyl(0xb6ae97, x, 0.12, z, 18.17 * S, 0.26)
-  cyl(0x85aa52, x, 0.27, z, 17.76 * S, 0.12)
-  // Circular walk and crown light visible behind the glazed corner.
-  cyl(0xc9c4ad, x, 0.34, z, 9.25, 0.067)
-  cyl(0x83aa4f, x, 0.39, z, 7.7, 0.06)
-  cyl(0xaba993, x, 0.64, z, 0.83, 0.61)
+  // The grass and inner path are on the ground atlas, so the circular
+  // stone edging no longer turns into a pentagon at a distance.
+  cyl(0xaba993, x, 0.31, z, 0.83, 0.62)
   cyl(0xf4f2db, x, 8.22, z, 0.142, 15.52)
   block(x, z, 1.25, 1.25, 15.9)
   for (let j = 0; j < 9; j++) {
@@ -229,30 +214,24 @@ function plantedRing() {
     )
     mesh(ball, 0xfff5ce, x + 1.55 * dx, 17.72, z + 1.55 * dz, 0.187, 0.217, 0.187)
   }
-  for (let i = 0; i < 74; i++) {
-    const a = (i * tau) / 74,
-      r = 19.33
-    mesh(ball, i % 3 ? 0x427847 : 0x5b903e, x + r * cos(a), 0.75, z + r * sin(a), 1.8, 0.61, 1.51, -a)
-    for (const dt of [-0.034, 0, 0.034])
-      mesh(
-        ball,
-        i % 6 > 2 ? 0xe6bb63 : 0xfa856d,
-        x + 20.06 * cos(a + dt),
-        1.11,
-        z + 20.06 * sin(a + dt),
-        0.26,
-        0.22,
-        0.21,
-      )
+  for (const a of [0.4, 2.55, 4.75]) {
+    const X = x + 10.55 * cos(a),
+      Z = z + 10.55 * sin(a)
+    placement.tr = { x: X, z: Z, a: -a, k: 1, y: 1 }
+    box(0x94806a, 0, 0.48, 0, 0.55, 0.11, 2.22)
+    for (const j of [-1, 1]) box(steel, 0, 0.23, 0.83 * j, 0.41, 0.45, 0.12)
+    block(0, 0, 0.55, 2.22, 0.54)
+    placement.tr = null
   }
 }
 export function livingDetails() {
   plantedRing()
-  direction(511, 1168, 0.73, ['第一食堂 ↑', '格致园 ↗'])
-  direction(541, 1199, 0.9, ['← 第一食堂', '格致园 →'])
-  direction(574, 1234, 0.79, ['← 生活区东门', '慎思园 ↑'])
-  direction(660, 1367, 0.86, ['← 三饭 · 四饭', '至善园 ↑'])
-  direction(747, 1375, -pi / 2, ['慎思园 ↑', '明德园 →'])
+  streetEdges()
+  direction(511, 1168, 0.73, '谷风路', ['↑ 第一食堂', '← 明德园', '↗ 格致园'])
+  direction(541, 1199, 0.9, '谷风路', ['↖ 第一食堂', '← 明德园', '↑ 至善园', '→ 格致园'])
+  direction(574, 1234, 0.79, '中二横路', ['← 至善园', '↑ 第三食堂', '↗ 慎思园'])
+  direction(660, 1367, 0.86, '生活区', ['← 第三食堂', '↑ 至善园', '→ 慎思园'])
+  direction(759, 1380.6, -pi / 2, '至善园', ['↑ 慎思园', '↗ 第三食堂', '→ 明德园'])
   const z = W(1115)
   cyl(0xaa9270, hx, 10.28, z, 5.41, 0.23)
   cyl(0xe2ceb1, hx, 10.396, z, 4.93, 0.032)

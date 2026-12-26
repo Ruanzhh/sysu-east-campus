@@ -61,6 +61,12 @@ const routes = [
   ],
 ]
 export const stationRadius = 7
+// Keep outdoor approaches clear even when the active match uses a different route.
+export function nearStation(x, z, margin = 0) {
+  const radiusSquared = (stationRadius + margin) ** 2
+  const inside = ([u, w]) => (u - x) ** 2 + (w - z) ** 2 <= radiusSquared
+  return routes.some(([, recon, aid]) => inside(recon) || inside(aid))
+}
 export const captureMs = 6000
 const stationWindows = {
   recon: { start: 35000, end: 115000 },
