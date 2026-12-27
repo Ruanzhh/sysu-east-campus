@@ -8,6 +8,29 @@ import { shell } from './shell.js'
 import { furnish } from './rooms.js'
 import { prints } from './traces.js'
 import { projector } from './projector.js'
+import surfaceUrl from './surfaces/surface.webp'
+import finishUrl from './surfaces/finish.webp'
+
+// Decode only when entering this mode. Keep the original base colours
+// until both maps are ready, including on slow or disconnected clients.
+function surfaces(compact) {
+  const loader = new T.TextureLoader()
+  const mapsReady = { value: 0 }
+  function load(url) {
+    const tex = loader.load(url, (t) => {
+      if (compact) {
+        const c = document.createElement('canvas')
+        c.width = c.height = t.image.width / 2
+        c.getContext('2d').drawImage(t.image, 0, 0, c.width, c.height)
+        t.image = c
+      }
+      mapsReady.value++
+    })
+    tex.anisotropy = compact ? 2 : 4
+    return { value: tex }
+  }
+  return { mapsReady, surfaces: load(surfaceUrl), finishes: load(finishUrl) }
+}
 
 export function makeLibrary(gl, compact = false) {
   const scene = new T.Scene()
@@ -16,6 +39,7 @@ export function makeLibrary(gl, compact = false) {
   const eye = new T.PerspectiveCamera(68, 1, 0.048, 110)
   const clock = { value: 0 }
   const uniforms = {
+    ...surfaces(compact),
     stains: { value: gritTexture() },
     exposure: { value: 1 },
     outage: { value: new T.Vector4() },
@@ -23,7 +47,7 @@ export function makeLibrary(gl, compact = false) {
   }
   const assets = {
     uniforms,
-    maps: [],
+    maps: [uniforms.surfaces.value, uniforms.finishes.value],
     press: press(compact ? 0.65 : 1),
     window: nightSky(clock),
     glow: softDot(),
@@ -38,6 +62,23 @@ export function makeLibrary(gl, compact = false) {
       specular: 0x587a78,
       shininess: 41,
     }),
+  }
+  // Smudges belong to the glazing and only pick up the light on the pane.
+  // Mirror alternate panels to avoid a repeating wipe across the corridor.
+  assets.glass.onBeforeCompile = (shader) => {
+    shader.uniforms.wipe = { value: assets.contact }
+    shader.vertexShader =
+      'varying vec2 vPane;\n' +
+      shader.vertexShader.replace(
+        '#include <uv_vertex>',
+        '#include <uv_vertex>\nvPane=vec2(gl_InstanceID%2==0?uv.x:1.-uv.x,uv.y);',
+      )
+    shader.fragmentShader =
+      'varying vec2 vPane; uniform sampler2D wipe;\n' +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        '#include <color_fragment>\nfloat marks=texture2D(wipe,vec2(.504,.004)+vPane*.492).a;\ndiffuseColor.a*=.9+1.45*marks;',
+      )
   }
   const floors = levels.map((_, i) => {
     const stage = floorKit(i, assets)
@@ -156,5 +197,5 @@ export function makeLibrary(gl, compact = false) {
     for (const r of trash) r.dispose()
     scene.clear()
   }
-  return { floors, scene, draw, dispose }
+  return { floors, scene, draw, dispose, grain: uniforms.stains.value }
 }

@@ -63,7 +63,7 @@ export function floorKit(i, assets) {
         z: blank.position.z,
       })
     batch.matrices.push(...blank.matrix.elements)
-    batch.finishes.push(kind)
+    batch.finishes.push(kind, Number(geometry === boxGeo))
     batch.colours.push(...new T.Color(c).toArray())
   }
   function piece(geo, c, x, y, z, w, H, d, a = 0, kind = 0, tilt = 0, roll = 0) {
@@ -100,13 +100,26 @@ export function floorKit(i, assets) {
   function panel(x, y, z, w, H, a, spec, tilt = 0, lit = false, roll = 0) {
     let uv
     if (spec === 'rain') uv = { map: assets.window.map, l: 0, r: w / 14, t: 1, b: 0 }
-    else if (spec === 'contact') {
+    else if (spec === 'contact' || spec === 'ring' || spec === 'scuff') {
       if (!assets.contact) return
-      uv = { map: assets.contact, l: 0, r: 1, t: 1, b: 0 }
+      const u = spec === 'ring' ? 0.5 : 0
+      const v = spec === 'scuff' ? 0 : 0.5
+      uv = { map: assets.contact, l: u + 0.004, r: u + 0.496, t: v + 0.496, b: v + 0.004 }
     } else uv = assets.press.region(spec, w, H)
     const id = uv.map.id + ':' + Number(lit) + ':' + layer.id
-    if (!pictures.has(id)) pictures.set(id, { map: uv.map, layer, lit, positions: [], uvs: [] })
+    if (!pictures.has(id))
+      pictures.set(id, { map: uv.map, layer, lit, positions: [], uvs: [], profiles: [] })
     const pg = pictures.get(id)
+    const spine = spec.startsWith('spine|')
+    const count = spine ? Number(spec.split('|')[2]) : 1
+    const kind =
+      spine || spec.startsWith('folder|')
+        ? finish.spine
+        : spec.startsWith('board|')
+          ? finish.board
+          : spec === 'rail'
+            ? finish.steel
+            : finish.paper
     blank.position.set(x, y, z)
     blank.rotation.set(tilt, a, roll, 'YXZ')
     blank.scale.set(w, H, 1)
@@ -126,6 +139,7 @@ export function floorKit(i, assets) {
           .toArray(),
       )
       pg.uvs.push(u ? uv.r : uv.l, v ? uv.t : uv.b)
+      pg.profiles.push(u * count, v, kind)
     }
   }
   function halo(x, y, z, size, colour, opacity = 0.28) {
@@ -167,8 +181,8 @@ export function floorKit(i, assets) {
     for (const [geometry, groups] of batches) {
       for (const g of groups.values()) {
         const geo = geometry.clone()
-        geo.setAttribute('aSurface', new T.InstancedBufferAttribute(new Float32Array(g.finishes), 1))
-        const mesh = new T.InstancedMesh(geo, g.glass ? assets.glass : material, g.finishes.length)
+        geo.setAttribute('aSurface', new T.InstancedBufferAttribute(new Uint8Array(g.finishes), 2))
+        const mesh = new T.InstancedMesh(geo, g.glass ? assets.glass : material, g.finishes.length / 2)
         mesh.instanceMatrix.array.set(g.matrices)
         g.mesh = mesh
         mesh.instanceColor = new T.InstancedBufferAttribute(new Float32Array(g.colours), 3)
@@ -181,6 +195,7 @@ export function floorKit(i, assets) {
       const geo = new T.BufferGeometry()
       geo.setAttribute('position', new T.Float32BufferAttribute(pg.positions, 3))
       geo.setAttribute('uv', new T.Float32BufferAttribute(pg.uvs, 2))
+      geo.setAttribute('aProfile', new T.Uint8BufferAttribute(pg.profiles, 3))
       geo.computeVertexNormals()
       let mat
       if (pg.map === assets.window.map) mat = assets.window

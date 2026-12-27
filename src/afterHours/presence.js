@@ -1,66 +1,7 @@
 import * as T from 'three'
 import { floorAt, levels, overlaps } from './plan.js'
+import { reader } from './reader.js'
 
-function reader() {
-  // Narrow shoulders, a bowed head, a hanging card and dark wet hems.
-  // Keep the face out of the direct light. The shelf ends do the reveal.
-  const root = new T.Group()
-  const cloth = new T.MeshLambertMaterial({ color: 0x66716b, emissive: 0x0d1617 })
-  const dark = new T.MeshLambertMaterial({ color: 0x151718, emissive: 0x030407 })
-  const pale = new T.MeshLambertMaterial({ color: 0xb2ada0, emissive: 0x272924 })
-  const head = new T.Group()
-  root.add(head)
-  head.position.set(0, 1.476, 0.076)
-  head.rotation.x = 0.486
-  const clothTube = new T.CylinderGeometry(0.74, 1, 1, 12)
-  const ball = new T.SphereGeometry(1, 13, 9)
-  const cube = new T.BoxGeometry()
-  function part(geo, mat, x, y, z, w, h, d, tilt = 0, roll = 0, parent = root) {
-    const mesh = new T.Mesh(geo, mat)
-    mesh.position.set(x, y, z)
-    mesh.scale.set(w, h, d)
-    mesh.rotation.set(tilt, 0, roll)
-    mesh.castShadow = true
-    parent.add(mesh)
-    return mesh
-  }
-  part(clothTube, cloth, 0, 1.149, 0.013, 0.21, 0.584, 0.138, 0.185)
-  part(ball, cloth, 0, 1.4, 0.069, 0.241, 0.117, 0.139)
-  part(clothTube, dark, 0, 1.419, 0.091, 0.071, 0.17, 0.061, 0.286)
-  part(ball, pale, 0, 0.141, 0.038, 0.116, 0.162, 0.124, 0, 0, head)
-  part(ball, dark, 0, 0.196, 0.007, 0.143, 0.166, 0.157, 0, 0, head)
-  for (let j = -5; j <= 5; j++)
-    part(
-      clothTube,
-      dark,
-      j * 0.022,
-      0.036 + (j % 3) * 0.045,
-      0.139 - Math.abs(j) * 0.009,
-      0.018,
-      0.287,
-      0.022,
-      -0.32,
-      0,
-      head,
-    )
-  const limbs = []
-  for (const s of [-1, 1]) {
-    part(clothTube, cloth, s * 0.223, 1.078, 0.109, 0.061, 0.723, 0.078, -0.09, s * 0.031)
-    part(ball, pale, s * 0.238, 0.637, 0.151, 0.039, 0.108, 0.043)
-    part(cube, dark, s * 0.045, 1.295, 0.21, 0.013, 0.306, 0.016, 0.049, s * -0.293)
-    const leg = new T.Group()
-    leg.position.set(s * 0.096, 0.897, 0)
-    root.add(leg)
-    part(clothTube, dark, 0, -0.418, 0, 0.083, 0.88, 0.084, 0, 0, leg)
-    part(ball, dark, 0, -0.841, 0.05, 0.081, 0.059, 0.157, 0, 0, leg)
-    limbs.push(leg)
-  }
-  part(cube, pale, 0, 1.092, 0.211, 0.077, 0.112, 0.016, 0.027)
-  part(cube, dark, 0, 1.105, 0.22, 0.045, 0.056, 0.012)
-  root.visible = false
-  root.scale.setScalar(1.12)
-  return { root, limbs, head }
-}
 const smooth = (t) => t * t * (3 - 2 * t)
 // A glance through a wall in 318 must not spend 317's one-time reveal.
 // Test the line to the reader at the real glass and sliding leaf.
@@ -73,7 +14,7 @@ function visibleInRoom(p, room, x, z) {
   return Math.abs(crossing - entrance.x) < 0.69 && (leaf < 0.47 || leaf > 0.7)
 }
 export function presence(library) {
-  const actor = reader()
+  const actor = reader(library.grain)
   library.scene.add(actor.root)
   const lamp = new T.Vector4()
   const stride = library.floors[3].stride
@@ -134,7 +75,7 @@ export function presence(library) {
           actor.root.position.set(0.85, 0, 0.12)
           actor.root.rotation.y = -0.19
           actor.head.rotation.y = 0.016
-          for (const limb of actor.limbs) limb.rotation.x = 0
+          actor.stride(0)
         }
       }
       if (e.type === 'booking') {
@@ -149,7 +90,7 @@ export function presence(library) {
           actor.root.position.set(x, levels[2] + 0.04, z)
           actor.root.rotation.y = 0.38
           actor.head.rotation.y = 0.186 + Math.min(1.12, elapsed)
-          for (const l of actor.limbs) l.rotation.x = 0
+          actor.stride(0)
         }
       }
       if (e.type === 'stacks') {
@@ -167,17 +108,12 @@ export function presence(library) {
           const travel = T.MathUtils.clamp((elapsed - 0.38) / 1.6, 0, 1)
           if (elapsed < 2 && dist > 1.43) {
             const angle = 0.438 * Math.sin(elapsed * 8.5)
-            const sine = Math.abs(Math.sin(angle)),
-              cosine = Math.cos(angle)
-            // Lower the pelvis during a long stride. Match the bottom of
-            // the tilted shoe ellipsoid to the floor, not its centre.
-            const sole = 0.897 - 0.841 * cosine - 0.05 * sine - Math.hypot(0.059 * cosine, 0.157 * sine)
+            const sine = Math.abs(Math.sin(angle))
+            const sole = actor.stride(angle, Math.cos(elapsed * 8.5))
             actor.root.visible = true
             actor.root.position.set(14.61 + 5.43 * travel, levels[3] - sole * actor.root.scale.y, -0.294)
             actor.root.rotation.y = 1.5
             actor.head.rotation.y = -0.69
-            actor.limbs[0].rotation.x = angle
-            actor.limbs[1].rotation.x = -angle
             stride.set(
               actor.root.position.x + 0.05,
               actor.root.position.z,

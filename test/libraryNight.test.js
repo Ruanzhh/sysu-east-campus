@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import test from 'node:test'
 import { Box3, Texture, Scene, Raycaster, Vector3 } from 'three'
 import { floorKit } from '../src/afterHours/builder.js'
+import { finish } from '../src/afterHours/light.js'
 import { shell } from '../src/afterHours/shell.js'
 import { furnish } from '../src/afterHours/rooms.js'
 import { presence } from '../src/afterHours/presence.js'
@@ -43,6 +44,38 @@ const floors = levels.map((_, i) => {
 })
 const doors = floors.flatMap((f) => f.doors)
 const poseAt = (name) => spawnAt(views.find((v) => v[0] === name))
+
+test('闭馆后：合批保留每件家具的材质和每本书的书脊范围', () => {
+  function materials(floor) {
+    const ids = new Set()
+    let group = 0
+    floor.room.traverse((o) => {
+      if (!o.isMesh) return
+      const { position, aSurface, aProfile } = o.geometry.attributes
+      if (o.isInstancedMesh) {
+        assert.equal(aSurface.itemSize, 2)
+        assert.equal(aSurface.count, o.count)
+        for (let i = 0; i < o.count; i++) ids.add(aSurface.getX(i))
+      } else if (aProfile) {
+        assert.equal(aProfile.count, position.count)
+        assert.equal(aProfile.itemSize, 3)
+        for (let i = 0; i < position.count; i++) {
+          const id = aProfile.getZ(i)
+          ids.add(id)
+          if (id === finish.spine) group = Math.max(group, aProfile.getX(i))
+        }
+      }
+    })
+    return { ids, group }
+  }
+  const stacks = materials(floors[3])
+  assert.ok(stacks.group > 1)
+  for (const id of [finish.terrazzo, finish.steel, finish.shelf, finish.cloth, finish.pages])
+    assert.ok(stacks.ids.has(id))
+  const seminar = materials(floors[2])
+  for (const id of [finish.oak, finish.plaster, finish.board, finish.paper, finish.glass])
+    assert.ok(seminar.ids.has(id))
+})
 
 test('闭馆后：全部导览落点可站立，交互目标在面前', () => {
   for (const view of views) {
@@ -111,8 +144,13 @@ test('闭馆后：隔墙或低头不会提前消耗人影，书库停电只出�
   assert.deepEqual(sounds, ['knocks'])
   step(stacks, 9)
   const stride = floors[3].stride
-  for (const t of [9.69, 9.889, 10.091]) {
-    assert.equal(step(stacks, t), 0)
+  // Include heel strike, mid-stance and toe-off for both legs.
+  let previous = 0
+  for (let t = 9.38; t < 10.97; t += 1 / 30) {
+    const dim = step(stacks, t)
+    if (t <= 10.5) assert.equal(dim, 0)
+    assert.ok(dim >= previous && dim <= 1)
+    previous = dim
     assert.equal(stride.w, 1)
     const foot = new Box3().setFromObject(scene.children[0], true).min.y
     assert.ok(Math.abs(foot - levels[3]) < 0.008, '鞋底与地面高度不符 ' + foot)

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { height, levels } from './plan.js'
+import { surfaceShader } from './surface.js'
 
 // The library is a closed set. Bake pools of coloured light and contact
 // shadows once on entry. The torch is the only real-time shadow caster.
@@ -15,6 +16,12 @@ export const finish = {
   ceiling: 7,
   stone: 8,
   glass: 9,
+  spine: 10,
+  paper: 11,
+  board: 12,
+  cloth: 13,
+  pages: 14,
+  shelf: 15,
 }
 export function randomStream(seed) {
   return () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
@@ -96,15 +103,28 @@ export function poolMap() {
 // joints aligned across floor cutouts, curved stair treads and column bases.
 const common = `
 varying vec3 vPlace;
-varying float vSurface;
+flat varying float vSurface;
+varying vec4 vPanel;
+flat varying vec2 vOffset;
 `
 const vertex = `
 vec4 site=vec4(transformed,1.);
 #ifdef USE_INSTANCING
   site=instanceMatrix*site;
-  vSurface=aSurface;
+  vSurface=aSurface.x;
+  vec3 span=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+  vec3 plane=abs(normal);
+  vec3 localPos=position*span;
+  // Local coordinates in metres, then the two half extents for bevels.
+  vPanel=plane.y>.65 ? vec4(localPos.xz,span.xz) :
+    (plane.x>plane.z ? vec4(localPos.zy,span.zy) : vec4(localPos.xy,span.xy));
+  vPanel.zw*=.5*aSurface.y;
+  if (vSurface==2.&&vPanel.z>vPanel.w) vPanel=vPanel.yxwz;
+  vOffset=fract(vec2(dot(span,vec3(4.6,2.7,.3)),dot(span,vec3(.31,3.1,5.2)))+float(gl_InstanceID)*vec2(.617,.313));
 #else
-  vSurface=0.;
+  vSurface=aProfile.z;
+  vPanel=vec4(aProfile.xy,0.,0.);
+  vOffset=vec2(0.);
 #endif
 vPlace=(modelMatrix*site).xyz;
 `
@@ -124,6 +144,7 @@ float seam(vec2 p,float w){
   return max(s.x,s.y);
 }
 vec2 floorUV(vec2 point){return (point+vec2(36.,29.))/vec2(72.,54.);}
+${surfaceShader}
 // A small hot spot and a worn reflector. Modulate the actual shadowed
 // spotlight, so the edge stays on the surfaces as the player turns.
 vec3 reflector(vec3 torch,vec3 view){
@@ -135,7 +156,7 @@ vec3 reflector(vec3 torch,vec3 view){
   float bulb=.17+.87*exp(-r2*36.)+.073*(1.-smoothstep(.003,.011,rim));
   return torch*bulb*(.9+.18*grain.x)*mix(vec3(1.,1.,.94),vec3(.72,.92,1.22),smoothstep(.01,.12,r2));
 }
-vec3 libraryLight(vec3 torch,vec3 base,vec3 face,vec3 view){
+vec3 libraryLight(vec3 torch,vec3 base,vec3 face,vec3 view,vec2 coating){
   vec3 n=abs(face);
   vec2 p=n.y>.65?vPlace.xz:(n.x>n.z?vPlace.zy:vPlace.xy);
   vec3 fine=texture2D(stains,p*.58).rgb;
@@ -145,31 +166,8 @@ vec3 libraryLight(vec3 torch,vec3 base,vec3 face,vec3 view){
   float h=vPlace.y-storey.x;
   float ground=1.-smoothstep(0.,.68,abs(h));
   float wall=1.-n.y;
-  float polish=0.;
-  float patina=.9+.14*fine.r+.115*coarse.r+.08*(cloud-.5);
-  if(vSurface==1.){
-    patina*=1.-.58*seam(p/1.18,.005);
-    patina*=.78+.25*fine.g+.09*coarse.g;
-    polish=1.;
-  }else if(vSurface==2.){
-    vec2 q=p*vec2(.034,.37);
-    float wood=texture2D(stains,q+coarse.rb*.002).b;
-    patina*=.75+.36*wood+.09*coarse.g;
-    polish=.29;
-  }else if(vSurface==3.){
-    patina*=.68+.39*fine.b+.09*coarse.b-.24*seam(p/.5,.006);
-  }else if(vSurface==4.){
-    float mark=texture2D(stains,p*vec2(.031,.004)).g;
-    patina*=.75+.17*coarse.g+.18*cloud-.3*pow(mark,3.)*wall;
-    patina*=1.-.23*wall*smoothstep(.58,.96,coarse.r+cloud*.13);
-  }else if(vSurface==5.){
-    polish=.48;
-  }else if(vSurface==7.){
-    patina*=.81+.14*coarse.b-.45*seam(p/vec2(1.2,.6),.012);
-  }else if(vSurface==8.){
-    patina*=.92+.11*coarse.r-.28*seam(p/.74,.005);
-    polish=.35;
-  }
+  float polish=coating.x, rough=coating.y;
+  float patina=.952+.07*fine.r+.07*coarse.r+.09*(cloud-.5);
   vec3 edge=abs(vPlace-outage.xyz)-circuit;
   float dim=1.-outage.w*(1.-smoothstep(0.,.86,max(edge.x,max(edge.y,edge.z))));
   vec3 diffuse=bake.rgb*(.485+.36*max(face.y,0.)-.33*max(-face.y,0.));
@@ -201,14 +199,20 @@ vec3 libraryLight(vec3 torch,vec3 base,vec3 face,vec3 view){
   float ao=(1.-bake.a*(.26+.63*ground))*(1.-.38*wall*ground);
   vec3 lit=(base*(bounce+diffuse*dim)+torch)*patina*ao;
   if(polish>.0){
-    vec3 ray=reflect(normalize(vPlace-cameraPosition),face);
+    vec3 eye=normalize(cameraPosition-vPlace);
+    vec3 ray=reflect(-eye,face);
     if(ray.y>.05){
-      vec2 uv=floorUV(vPlace.xz+ray.xz*(storey.y-h-.2)/ray.y+(fine.rg-.5)*.23+(coarse.rb-.5)*.45);
+      vec2 uv=floorUV(vPlace.xz+ray.xz*(storey.y-h-.2)/ray.y+((fine.rg-.5)*.62+(coarse.rb-.5)*.96)*rough);
       vec3 r=texture2D(lamps,uv).rgb;
       float glaze=1.-smoothstep(.46,.5,max(abs(uv.x-.5),abs(uv.y-.5)));
-      lit+=(r*r*.25+r*.012)*glaze*polish*dim*(.16+.84*pow(1.-ray.y,2.))*ao;
+      lit+=(r*r*.37+r*.018)*glaze*polish*dim*(1.-.65*rough)*(.16+.84*pow(1.-ray.y,2.))*ao;
     }
-    lit+=torch*polish*.42;
+    // The torch is just below eye level. Use its already shadowed diffuse
+    // energy, so polished surfaces cannot glint in the dark or behind a book.
+    float energy=dot(torch,vec3(.31,.58,.11))/max(.027,dot(base,vec3(.31,.58,.11)));
+    float highlight=pow(max(0.,dot(eye,face)),mix(182.,8.,rough));
+    lit+=torch*polish*.26;
+    lit+=vec3(1.,.93,.79)*min(energy,2.3)*polish*highlight*(1.-rough)*.35;
   }
   if(vSurface==6.) lit=base*(.018+dim*1.25);
   // Keep important signs, lamp faces and the centre of the torch legible.
@@ -224,15 +228,20 @@ export function indoorMaterial(material, i, map, global) {
     })
     shader.vertexShader =
       common +
-      '\n#ifdef USE_INSTANCING\nattribute float aSurface;\n#endif\n' +
+      '\n#ifdef USE_INSTANCING\nattribute vec2 aSurface;\n#else\nattribute vec3 aProfile;\n#endif\n' +
       shader.vertexShader.replace('#include <project_vertex>', vertex + '\n#include <project_vertex>')
     shader.fragmentShader =
       common +
       fragment +
-      shader.fragmentShader.replace(
-        '#include <opaque_fragment>',
-        'outgoingLight=libraryLight(outgoingLight,diffuseColor.rgb,inverseTransformDirection(normal,viewMatrix),vViewPosition);\n#include <opaque_fragment>',
-      )
+      shader.fragmentShader
+        .replace(
+          '#include <normal_fragment_maps>',
+          '#include <normal_fragment_maps>\nvec3 siteFace=inverseTransformDirection(normal,viewMatrix);\nvec2 coating=librarySurface(diffuseColor.rgb,normal,vViewPosition,siteFace);',
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          'outgoingLight=libraryLight(outgoingLight,diffuseColor.rgb,inverseTransformDirection(normal,viewMatrix),vViewPosition,coating);\n#include <opaque_fragment>',
+        )
   }
   material.customProgramCacheKey = () => 'afterHours'
   return material

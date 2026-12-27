@@ -130,10 +130,20 @@ export function paperwork(c, w, h, spec, rand) {
           ink(str[k], x + 0.5 / n, 0.15 + k * 0.09, 0.079, foil, song, 0.77 / n, 'center')
       }
       ink(String(1 + j + id).padStart(2, '0'), x + 0.5 / n, 0.69, 0.056, foil, mono, 0.64 / n, 'center')
-      box(x + 0.034 / n, 0.759, 0.93 / n, 0.143, '#ebe4cc')
+      // Cataloguing labels were applied by hand, with an ageing strip
+      // of clear tape. Keep the call number aligned to the label itself.
+      c.save()
+      const at = w * (x + 0.5 / n)
+      c.translate(at, h * (0.83 + (rand() - 0.5) * 0.042))
+      c.rotate((rand() - 0.5) * 0.105)
+      c.translate(-at, -0.83 * h)
+      box(x + 0.031 / n, 0.739, 0.942 / n, 0.191, '#d6b87d55')
+      box(x + 0.034 / n, 0.759, 0.93 / n, 0.143, rand() < 0.2 ? '#e2cca0' : '#ebe4cc')
       box(x + 0.034 / n, 0.872, 0.93 / n, 0.016, id % 2 ? teal : red)
       ink(list[0] + (32 + id), x + 0.5 / n, 0.797, 0.04, carbon, mono, 0.79 / n, 'center')
       ink('·' + (43 + id + j), x + 0.5 / n, 0.848, 0.039, carbon, mono, 0.8 / n, 'center')
+      box(x + 0.118 / n, 0.745, 0.081 / n, 0.173, '#fffbdb47')
+      c.restore()
     }
     const shade = c.createLinearGradient(0, 0, 0, h)
     shade.addColorStop(0, '#12100857')

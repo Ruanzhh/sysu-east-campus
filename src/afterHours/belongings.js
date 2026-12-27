@@ -130,11 +130,12 @@ export function cable(b, points, color = 0x212725, r = 0.006) {
 }
 export function tea(b, x, y, z, open = false) {
   b.contact(x, y, z, 0.095, 0.095)
-  b.cyl(china, x, y + 0.086, z, 0.057, 0.17)
-  b.cyl(0xa17449, x, y + 0.08, z, 0.059, 0.086)
+  b.cyl(china, x, y + 0.086, z, 0.057, 0.17, m.paper)
+  b.cyl(0xa17449, x, y + 0.08, z, 0.059, 0.086, m.cloth)
   b.cyl(0x50332a, x, y + 0.086, z, 0.06, 0.017)
   b.cyl(0xe8dec5, x, y + 0.166, z, 0.061, 0.015)
   if (open) {
+    b.contact(x + 0.111, y, z + 0.061, 0.096, 0.096)
     b.cyl(0x492e18, x, y + 0.174, z, 0.052, 0.005)
     b.cyl(ink, x + 0.111, y + 0.01, z + 0.061, 0.063, 0.019)
   } else {
@@ -145,7 +146,7 @@ export function tea(b, x, y, z, open = false) {
 export function draft(b, x, y, z, a, spec = 'notebook') {
   const d = b.at(x, z, a)
   d.contact(0, y, 0, 0.193, 0.267)
-  d.box(0xaca790, 0, y + 0.003, 0, 0.214, 0.004, 0.297)
+  d.box(0xaca790, 0, y + 0.003, 0, 0.214, 0.004, 0.297, 0, m.pages)
   d.panel(0, y + 0.006, 0, 0.214, 0.297, 0, spec, -pi / 2)
 }
 export function pen(b, x, y, z, a, color = 0x863d30) {

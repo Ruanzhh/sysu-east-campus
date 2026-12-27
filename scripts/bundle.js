@@ -20,7 +20,7 @@ export async function offlineHtml({ replay = false, test = false, online = false
   const source = test ? entry + '\n' + (await read('test/scenarios.js')) : entry
   const result = await build({
     ...options,
-    // Serve music and illustrations separately from the public Worker.
+    // Serve music, illustrations and the library finish maps separately from the public Worker.
     // Offline exports and in-memory previews stay entirely self-contained.
     ...(tourAssets && {
       outdir: tourAssets,
@@ -30,13 +30,19 @@ export async function offlineHtml({ replay = false, test = false, online = false
         {
           name: 'campus-assets',
           setup(ctx) {
-            ctx.onLoad({ filter: /\.mp3$/ }, async ({ path }) => {
-              const data = await readFile(path)
-              const key = createHash('sha256').update(data).digest('hex').slice(0, 16)
-              await mkdir(tourAssets + '/night-music', { recursive: true })
-              await writeFile(tourAssets + '/night-music/' + key + '.mp3', data)
-              return { contents: '/night-music/' + key + '.mp3', loader: 'text' }
-            })
+            ctx.onLoad(
+              { filter: /\.mp3$|[\\/]afterHours[\\/]surfaces[\\/][^\\/]+\.webp$/ },
+              async ({ path }) => {
+                const data = await readFile(path)
+                const key = createHash('sha256').update(data).digest('hex').slice(0, 16)
+                const sound = path.endsWith('.mp3')
+                const directory = sound ? '/night-music' : '/library-surfaces'
+                const file = directory + '/' + key + (sound ? '.mp3' : '.webp')
+                await mkdir(tourAssets + directory, { recursive: true })
+                await writeFile(tourAssets + file, data)
+                return { contents: file, loader: 'text' }
+              },
+            )
             ctx.onLoad({ filter: /结局预览\.html$/ }, async ({ path }) => {
               const folder = tourAssets + '/night-music'
               await mkdir(folder, { recursive: true })

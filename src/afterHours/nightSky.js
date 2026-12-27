@@ -86,23 +86,77 @@ export function nightSky(clock) {
   }
   return mat
 }
-// A soft rectangular contact patch under loose papers, books and devices.
-// Isolated from the moving flashlight shadow so it also works on phones.
+// Four small masks on one sheet. Contact shadows, drink rings and wheel
+// marks share the same transparent batch. The glass samples the last cell.
 export function contactMap() {
-  const size = 64,
-    pixels = new Uint8Array(size * size * 4)
+  const size = 256,
+    rand = randomStream(3174)
+  const sheet = document.createElement('canvas')
+  sheet.width = sheet.height = 2 * size
+  const c = sheet.getContext('2d')
+  const contact = c.createImageData(size, size)
+  const pixels = contact.data
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++) {
-      const u = Math.max(0, Math.abs(x - 31.5) - 19)
-      const v = Math.max(0, Math.abs(y - 31.5) - 19)
+      const u = Math.max(0, Math.abs(x - 127.5) / 4 - 19)
+      const v = Math.max(0, Math.abs(y - 127.5) / 4 - 19)
       const i = 4 * (y * size + x)
       pixels[i] = pixels[i + 1] = pixels[i + 2] = 255
       pixels[i + 3] = Math.round(255 * Math.exp(-(u * u + v * v) / 32))
     }
-  const texture = new T.DataTexture(pixels, size, size)
-  texture.magFilter = texture.minFilter = T.LinearFilter
-  texture.needsUpdate = true
-  return texture
+  c.putImageData(contact, 0, 0)
+  c.strokeStyle = c.fillStyle = '#fff'
+  c.lineCap = 'round'
+  function arc(x, y, r, a, length, width, opacity) {
+    c.beginPath()
+    c.arc(x, y, r, a, a + length)
+    c.lineWidth = width
+    c.globalAlpha = opacity
+    c.stroke()
+  }
+  // The stain dried unevenly on one side of the cup.
+  for (let j = 0; j < 87; j++) {
+    const a = rand() * 5.32
+    arc(384, 128, 78 + rand() * 8, a, 0.04 + rand() * 0.42, 1 + rand() * 4, 0.12 + 0.29 * rand())
+  }
+  arc(384, 128, 80, 0.28, 4.28, 14, 0.094)
+  for (let j = 0; j < 20; j++) {
+    c.globalAlpha = rand() * 0.61
+    c.beginPath()
+    c.arc(439 + rand() * 59, 140 + rand() * 89, 1 + rand() * 4, 0, Math.PI * 2)
+    c.fill()
+  }
+  for (let j = 0; j < 55; j++) {
+    const offset = rand() * 43
+    arc(
+      324,
+      415,
+      186 + offset,
+      2.72 + rand() * 0.74,
+      0.031 + rand() * 0.26,
+      1 + rand() * 3,
+      0.06 + 0.28 * rand(),
+    )
+  }
+  c.beginPath()
+  c.rect(258, 258, 252, 252)
+  c.clip()
+  for (let j = 0; j < 132; j++)
+    arc(
+      291,
+      589,
+      138 + rand() * 164,
+      4.52 + rand() * 0.61,
+      0.08 + rand() * 0.72,
+      1 + rand() * 5,
+      rand() * 0.068,
+    )
+  for (let j = 0; j < 520; j++) {
+    const x = 259 + rand() * 249
+    c.globalAlpha = 0.08 + rand() * 0.31
+    c.fillRect(x, 259 + Math.pow(rand(), 0.46) * 250, 0.7 + rand() * 1.1, 1 + Math.pow(rand(), 10) * 31)
+  }
+  return new T.CanvasTexture(sheet)
 }
 export function softDot() {
   const c = document.createElement('canvas')

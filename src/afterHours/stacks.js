@@ -17,7 +17,7 @@ function volumes(b, x, y, width, height, face, edition, count, roll = 0) {
   const u = x + (width * c) / 2 - (height * s) / 2
   const v = y + (height * c) / 2 + Math.abs(width * s) / 2
   const d = Math.min(0.241, height * 0.737)
-  b.box(cloth(edition), u, v, face - d / 2, width, height, d, 0, 0, 0, roll)
+  b.box(cloth(edition), u, v, face - d / 2, width, height, d, 0, m.cloth, 0, roll)
   b.panel(u, v, face + 0.0018, width, height, 0, 'spine|' + edition + '|' + count, 0, false, roll)
   // Highlight the paper at the top of the shorter books, visible below eye level.
   if (y < 1.35)
@@ -38,15 +38,15 @@ export function folders(b, x, y, v, count, style = 0) {
   for (let j = 0; j < count; j++) {
     const u = x + 0.088 * j
     const face = v + (j === 1 ? 0.032 : 0)
-    b.box(style ? 0x724d42 : 0x405151, u, y + 0.167, face - 0.122, 0.086, 0.334, 0.244)
+    b.box(style ? 0x724d42 : 0x405151, u, y + 0.167, face - 0.122, 0.086, 0.334, 0.244, 0, m.cloth)
     b.panel(u, y + 0.167, face + 0.0015, 0.086, 0.334, 0, 'folder|' + style)
-    b.box(page, u, y + 0.325, face - 0.139, 0.071, 0.021, 0.211)
+    b.box(page, u, y + 0.325, face - 0.139, 0.071, 0.021, 0.211, 0, m.pages)
   }
 }
 export function carton(b, u, y, z, label = '合订期刊', code = '4F / 03') {
-  b.box(0xb29a70, u, y + 0.118, z, 0.386, 0.236, 0.27)
-  b.box(0x826344, u, y + 0.217, z, 0.394, 0.022, 0.274)
-  b.box(0xc3aa7c, u, y + 0.244, z, 0.408, 0.048, 0.284)
+  b.box(0xb29a70, u, y + 0.118, z, 0.386, 0.236, 0.27, 0, m.cloth)
+  b.box(0x826344, u, y + 0.217, z, 0.394, 0.022, 0.274, 0, m.cloth)
+  b.box(0xc3aa7c, u, y + 0.244, z, 0.408, 0.048, 0.284, 0, m.cloth)
   b.box(0x5d4932, u, y + 0.181, z + 0.137, 0.126, 0.031, 0.005)
   b.panel(u, y + 0.091, z + 0.138, 0.229, 0.093, 0, 'carton|' + label + '|' + code)
   b.box(0x917554, u + 0.127, y + 0.27, z, 0.042, 0.005, 0.274)
@@ -60,8 +60,11 @@ export function pile(b, u, y, z, n, seed = 1) {
     const a = (rand() - 0.5) * 0.218,
       x = u + (rand() - 0.5) * 0.047,
       v = z + (rand() - 0.5) * 0.017
-    b.box(covers[(seed + j * 3) % covers.length], x, y + h / 2, v, w, h, 0.258, a)
-    b.box(page, x + 0.002, y + h / 2, v + 0.006, w - 0.009, h - 0.008, 0.256, a)
+    const book = b.at(x, v, a)
+    const cover = covers[(seed + j * 3) % covers.length]
+    for (const t of [0.002, h - 0.002]) book.box(cover, 0, y + t, 0, w, 0.004, 0.258, 0, m.cloth)
+    book.box(cover, -w / 2 + 0.003, y + h / 2, 0, 0.009, h - 0.005, 0.258, 0, m.cloth)
+    book.box(page, 0.002, y + h / 2, 0, w - 0.011, h - 0.008, 0.25, 0, m.pages)
     if (j === n - 1)
       b.panel(
         x,
@@ -159,11 +162,11 @@ export function archiveRack(f, x, z, a, code, lang, w) {
   const tint = foreign ? 0x8a7965 : trim
   const hero = code === 'V–X' && z === -8.4
   b.hit(0, 0, w, 0.698, 0, true)
-  b.box(0x343d3b, 0, 0.063, 0, w - 0.062, 0.126, 0.581)
+  b.box(0x343d3b, 0, 0.063, 0, w - 0.062, 0.126, 0.581, 0, m.steel)
   for (let k = 0; k <= 5; k++) {
     const y = 0.124 + k * pitch
-    b.box(enamel, 0, y, 0, w, 0.035, 0.666, 0, m.steel)
-    b.box(tint, 0, y + 0.027, 0, w, 0.056, 0.032)
+    b.box(enamel, 0, y, 0, w, 0.035, 0.666, 0, m.shelf)
+    b.box(tint, 0, y + 0.027, 0, w, 0.056, 0.032, 0, m.steel)
   }
   for (let j = 0; j <= count; j++) {
     const u = (j - count / 2) * span
@@ -171,7 +174,7 @@ export function archiveRack(f, x, z, a, code, lang, w) {
     if (end) {
       b.box(tint, u, 1.232, 0, 0.092, 2.456, 0.648, 0, m.steel)
       const dir = j === 0 ? -1 : 1
-      b.box(0xd2cfb9, u + dir * 0.062, 1.255, 0, 0.022, 2.313, 0.526)
+      b.box(0xd2cfb9, u + dir * 0.062, 1.255, 0, 0.022, 2.313, 0.526, 0, m.steel)
       b.panel(
         u + dir * 0.076,
         1.859,
@@ -240,9 +243,10 @@ function returns(f, x, z, a) {
     for (const v of sides) {
       const u = s * 0.477,
         t = v * 0.202
+      b.contact(u, 0, t, 0.114, 0.088)
       b.piece(wheel, 0x171916, u, 0.081, t, 0.078, 0.047, 0.078, 0, 0, pi / 2)
       b.piece(wheel, rail, u, 0.081, t, 0.038, 0.052, 0.038, 0, m.steel, pi / 2)
-      b.box(metal, u, 0.142, t, 0.052, 0.091, 0.061)
+      b.box(metal, u, 0.142, t, 0.052, 0.091, 0.061, 0, m.steel)
       b.cyl(paint, s * 0.567, 0.644, 0.244 * v, 0.026, 0.932, m.steel)
     }
     b.rod(rail, [s * 0.566, 1.107, -0.24], [s * 0.566, 1.107, 0.24], 0.028)
@@ -251,10 +255,17 @@ function returns(f, x, z, a) {
   }
   for (const y of [0.21, 0.68]) {
     b.box(paint, 0, y, 0, 1.166, 0.058, 0.565, 0, m.steel)
-    b.box(enamel, 0, y + 0.031, 0, 1.067, 0.011, 0.552)
-    b.box(paint, 0, y + 0.064, -0.279, 1.136, 0.117, 0.021)
+    b.box(enamel, 0, y + 0.031, 0, 1.067, 0.011, 0.552, 0, m.steel)
+    b.box(paint, 0, y + 0.064, -0.279, 1.136, 0.117, 0.021, 0, m.steel)
     b.box(0xd1ac68, 0, y, 0.286, 1.148, 0.015, 0.004)
   }
+  b.panel(-0.561, 0.002, 0.516, 0.364, 0.813, -0.28, 'scuff', -pi / 2)
+  b.panel(0.41, 0.002, 0.426, 0.28, 0.684, -0.16, 'scuff', -pi / 2)
+  b.contact(-0.308, 0.247, 0.07, 0.386, 0.261)
+  b.contact(0.14, 0.247, 0.087, 0.43, 0.24)
+  b.contact(-0.36, 0.717, 0.073, 0.222, 0.258)
+  b.contact(-0.063, 0.717, 0.124, 0.18, 0.222)
+  b.contact(0.358, 0.717, -0.031, 0.256, 0.21)
   carton(b, -0.308, 0.247, 0.07, '装订维修', '04 / X')
   folders(b, -0.037, 0.247, 0.209, 5)
   pile(b, -0.36, 0.717, 0.073, 5, 4)
@@ -265,10 +276,11 @@ function returns(f, x, z, a) {
   clip.box(0x86583c, 0, 0.539, 0, 0.256, 0.34, 0.016, 0, m.oak, -0.12)
   clip.panel(0, 0.539, 0.013, 0.23, 0.309, 0, 'list', -0.12)
   clip.box(rail, 0, 0.693, -0.021, 0.106, 0.044, 0.053, 0, m.steel)
-  b.box(0x253635, 0.358, 0.761, -0.031, 0.259, 0.092, 0.21)
-  b.box(0x1b2526, 0.358, 0.952, -0.038, 0.216, 0.376, 0.149)
+  b.box(0x253635, 0.358, 0.761, -0.031, 0.259, 0.092, 0.21, 0, m.steel)
+  b.box(0x1b2526, 0.358, 0.952, -0.038, 0.216, 0.376, 0.149, 0, m.steel)
   b.box(0xffcc83, 0.358, 0.963, 0.041, 0.17, 0.246, 0.018, 0, m.lit)
-  for (const k of [-1, 0, 1]) b.box(metal, 0.358, 0.964 + k * 0.063, 0.059, 0.186, 0.012, 0.023)
+  for (const k of [-1, 0, 1])
+    b.box(metal, 0.358, 0.964 + k * 0.063, 0.059, 0.186, 0.012, 0.023, 0, m.steel)
   for (const s of sides) b.cyl(metal, 0.358 + 0.085 * s, 1.182, -0.038, 0.011, 0.114)
   b.rod(ink, [0.273, 1.236, -0.038], [0.443, 1.236, -0.038], 0.014)
   b.box(0xb24126, 0.359, 0.803, 0.043, 0.061, 0.027, 0.026)
@@ -371,16 +383,16 @@ function fallen(b, title, index) {
   const w = open ? 0.422 : 0.212
   const color = [0x254c51, 0x664032, 0x523b37, 0x3b485d, 0xc8b083, 0x3b485d][index]
   b.contact(0, 0, 0, w, 0.291)
-  b.box(color, 0, 0.009, 0, w, 0.014, 0.293)
+  b.box(color, 0, 0.009, 0, w, 0.014, 0.293, 0, m.cloth)
   if (!open) {
-    b.box(page, 0, 0.034, 0, w - 0.008, 0.039, 0.28)
-    b.box(color, -0.101, 0.033, 0, 0.011, 0.051, 0.292)
-    b.box(color, 0, 0.057, 0, w, 0.007, 0.293)
+    b.box(page, 0, 0.034, 0, w - 0.008, 0.039, 0.28, 0, m.pages)
+    b.box(color, -0.101, 0.033, 0, 0.011, 0.051, 0.292, 0, m.cloth)
+    b.box(color, 0, 0.057, 0, w, 0.007, 0.293, 0, m.cloth)
     b.panel(0, 0.062, 0, w, 0.293, 0, 'volume|' + title + '|' + [0, 0, 1, 0, 2, 3][index], -pi / 2)
   } else {
     for (const s of sides) {
       const roll = -0.098 * s
-      b.box(page, s * 0.104, 0.039, 0, 0.204, 0.034, 0.28, 0, 0, 0, roll)
+      b.box(page, s * 0.104, 0.039, 0, 0.204, 0.034, 0.28, 0, m.pages, 0, roll)
       b.panel(
         s * 0.106,
         0.058,
