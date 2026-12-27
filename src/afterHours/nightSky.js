@@ -86,6 +86,24 @@ export function nightSky(clock) {
   }
   return mat
 }
+// A soft rectangular contact patch under loose papers, books and devices.
+// Isolated from the moving flashlight shadow so it also works on phones.
+export function contactMap() {
+  const size = 64,
+    pixels = new Uint8Array(size * size * 4)
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const u = Math.max(0, Math.abs(x - 31.5) - 19)
+      const v = Math.max(0, Math.abs(y - 31.5) - 19)
+      const i = 4 * (y * size + x)
+      pixels[i] = pixels[i + 1] = pixels[i + 2] = 255
+      pixels[i + 3] = Math.round(255 * Math.exp(-(u * u + v * v) / 32))
+    }
+  const texture = new T.DataTexture(pixels, size, size)
+  texture.magFilter = texture.minFilter = T.LinearFilter
+  texture.needsUpdate = true
+  return texture
+}
 export function softDot() {
   const c = document.createElement('canvas')
   c.width = c.height = 128

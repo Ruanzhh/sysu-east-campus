@@ -15,24 +15,41 @@ export function floorKit(i, assets) {
     h = height(i)
   const room = new T.Group(),
     structure = new T.Group(),
-    contents = new T.Group()
+    contents = new T.Group(),
+    detail = new T.Group()
   room.name = '东校园图书馆 ' + (i + 1) + 'F'
   room.position.y = base
   room.add(structure, contents)
+  contents.add(detail)
   const field = poolMap(),
     walls = [],
     items = [],
     marks = [],
     lamps = [],
     batches = new Map()
+  const standby = new T.Vector4(0, 0, 0, 0)
   const pictures = new Map()
-  const floor = { i, room, structure, contents, walls, items, marks, events: [], doors: [] }
+  const stride = new T.Vector4(0, 0, 0, 0)
+  const floor = {
+    i,
+    room,
+    structure,
+    contents,
+    detail,
+    walls,
+    items,
+    marks,
+    events: [],
+    doors: [],
+    halos: [],
+    stride,
+  }
   let layer = structure
   let moving
   const dice = randomStream(403 + i)
   function record(geometry, c, kind) {
     if (!batches.has(geometry)) batches.set(geometry, new Map())
-    const id = (layer === structure ? 0 : 1) + (kind === finish.glass ? 2 : 0)
+    const id = layer.id * 2 + Number(kind === finish.glass)
     const set = batches.get(geometry)
     if (!set.has(id))
       set.set(id, { layer, glass: kind === finish.glass, matrices: [], finishes: [], colours: [] })
@@ -80,16 +97,18 @@ export function floorKit(i, assets) {
     box(0x394c49, x, 0.087, z, w + 0.034, 0.174, d + 0.034, a, finish.stone)
     hit(x, z, w, d, a, true)
   }
-  function panel(x, y, z, w, H, a, spec, tilt = 0, lit = false) {
-    const uv =
-      spec === 'rain'
-        ? { map: assets.window.map, l: 0, r: w / 14, t: 1, b: 0 }
-        : assets.press.region(spec, w, H)
+  function panel(x, y, z, w, H, a, spec, tilt = 0, lit = false, roll = 0) {
+    let uv
+    if (spec === 'rain') uv = { map: assets.window.map, l: 0, r: w / 14, t: 1, b: 0 }
+    else if (spec === 'contact') {
+      if (!assets.contact) return
+      uv = { map: assets.contact, l: 0, r: 1, t: 1, b: 0 }
+    } else uv = assets.press.region(spec, w, H)
     const id = uv.map.id + ':' + Number(lit) + ':' + layer.id
     if (!pictures.has(id)) pictures.set(id, { map: uv.map, layer, lit, positions: [], uvs: [] })
     const pg = pictures.get(id)
     blank.position.set(x, y, z)
-    blank.rotation.set(tilt, a, 0, 'YXZ')
+    blank.rotation.set(tilt, a, roll, 'YXZ')
     blank.scale.set(w, H, 1)
     blank.updateMatrix()
     for (const [u, v] of [
@@ -143,7 +162,8 @@ export function floorKit(i, assets) {
   function build() {
     const map = field.bake()
     assets.maps.push(map)
-    const material = indoorMaterial(new T.MeshLambertMaterial(), i, map, assets.uniforms)
+    const uniforms = { ...assets.uniforms, standby: { value: standby }, stride: { value: stride } }
+    const material = indoorMaterial(new T.MeshLambertMaterial(), i, map, uniforms)
     for (const [geometry, groups] of batches) {
       for (const g of groups.values()) {
         const geo = geometry.clone()
@@ -162,12 +182,18 @@ export function floorKit(i, assets) {
       geo.setAttribute('position', new T.Float32BufferAttribute(pg.positions, 3))
       geo.setAttribute('uv', new T.Float32BufferAttribute(pg.uvs, 2))
       geo.computeVertexNormals()
-      const mat =
-        pg.map === assets.window.map
-          ? assets.window
-          : pg.lit
-            ? new T.MeshBasicMaterial({ map: pg.map })
-            : indoorMaterial(new T.MeshLambertMaterial({ map: pg.map }), i, map, assets.uniforms)
+      let mat
+      if (pg.map === assets.window.map) mat = assets.window
+      else if (pg.map === assets.contact)
+        mat = new T.MeshBasicMaterial({
+          map: pg.map,
+          color: 0x080906,
+          transparent: true,
+          opacity: 0.49,
+          depthWrite: false,
+        })
+      else if (pg.lit) mat = new T.MeshBasicMaterial({ map: pg.map })
+      else mat = indoorMaterial(new T.MeshLambertMaterial({ map: pg.map }), i, map, uniforms)
       const mesh = new T.Mesh(geo, mat)
       mesh.receiveShadow = true
       pg.layer.add(mesh)
@@ -187,6 +213,7 @@ export function floorKit(i, assets) {
       sprite.position.set(l.x, l.y, l.z)
       sprite.scale.setScalar(l.size)
       sprite.userData.peak = l.opacity
+      floor.halos.push(sprite)
       l.layer.add(sprite)
     }
     pictures.clear()
@@ -215,8 +242,17 @@ export function floorKit(i, assets) {
     doors: floor.doors,
     light: field.light,
     shade: field.shade,
+    standby(x, y, z) {
+      standby.set(x, y + base, z, 1)
+    },
     decorate() {
       layer = contents
+    },
+    closeUp(make) {
+      const previous = layer
+      layer = detail
+      make()
+      layer = previous
     },
   }
 }

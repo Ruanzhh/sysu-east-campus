@@ -67,12 +67,12 @@ export function poolMap() {
         },
       )
     },
-    light(x, z, r, tint, strength = 1, aspect = 1) {
+    light(x, z, r, tint, strength = 1, aspect = 1, mask) {
       const color = new T.Color(tint)
       raster(x, z, r, r * aspect, (i, dx, dz) => {
         const u = (dx * dx + (dz * dz) / (aspect * aspect)) / (r * r)
         if (u >= 1) return
-        const k = ((1 - u) ** 2 * strength) / (1 + 3 * u)
+        const k = ((1 - u) ** 2 * strength * (mask ? mask(dx, dz) : 1)) / (1 + 3 * u)
         map[i] += k * color.r
         map[i + 1] += k * color.g
         map[i + 2] += k * color.b
@@ -114,6 +114,9 @@ uniform sampler2D lamps;
 uniform vec2 storey;
 uniform float exposure;
 uniform vec4 outage;
+uniform vec3 circuit;
+uniform vec4 standby;
+uniform vec4 stride;
 float seam(vec2 p,float w){
   vec2 grad=max(fwidth(p),vec2(.0005));
   vec2 d=abs(fract(p+.5)-.5);
@@ -121,7 +124,18 @@ float seam(vec2 p,float w){
   return max(s.x,s.y);
 }
 vec2 floorUV(vec2 point){return (point+vec2(36.,29.))/vec2(72.,54.);}
-vec3 libraryLight(vec3 torch,vec3 base,vec3 face){
+// A small hot spot and a worn reflector. Modulate the actual shadowed
+// spotlight, so the edge stays on the surfaces as the player turns.
+vec3 reflector(vec3 torch,vec3 view){
+  if(dot(torch,torch)<.000001) return torch;
+  vec2 q=(view.xy-vec2(0.,.06))/max(.14,view.z);
+  float r2=dot(q,q);
+  vec2 grain=texture2D(stains,q*.13).rg;
+  float rim=abs(r2-.087+.006*(grain.y-.5));
+  float bulb=.17+.87*exp(-r2*36.)+.073*(1.-smoothstep(.003,.011,rim));
+  return torch*bulb*(.9+.18*grain.x)*mix(vec3(1.,1.,.94),vec3(.72,.92,1.22),smoothstep(.01,.12,r2));
+}
+vec3 libraryLight(vec3 torch,vec3 base,vec3 face,vec3 view){
   vec3 n=abs(face);
   vec2 p=n.y>.65?vPlace.xz:(n.x>n.z?vPlace.zy:vPlace.xy);
   vec3 fine=texture2D(stains,p*.58).rgb;
@@ -156,10 +170,35 @@ vec3 libraryLight(vec3 torch,vec3 base,vec3 face){
     patina*=.92+.11*coarse.r-.28*seam(p/.74,.005);
     polish=.35;
   }
-  float dim=1.-outage.w*(1.-smoothstep(.65,1.,length((vPlace.xyz-outage.xyz)*vec3(.153,.22,.153))));
-  vec3 diffuse=bake.rgb*(.55+.42*max(face.y,0.)-.21*max(-face.y,0.));
-  vec3 bounce=vec3(.019,.032,.05)*(.7+.23*face.y);
-  float ao=(1.-bake.a*(.24+.65*ground))*(1.-.32*wall*ground);
+  vec3 edge=abs(vPlace-outage.xyz)-circuit;
+  float dim=1.-outage.w*(1.-smoothstep(0.,.86,max(edge.x,max(edge.y,edge.z))));
+  vec3 diffuse=bake.rgb*(.485+.36*max(face.y,0.)-.33*max(-face.y,0.));
+  // Dark corners keep a trace of blue skylight. The brightness control
+  // preferentially recovers these shadows before blowing out the lamp faces.
+  vec3 bounce=vec3(.008,.015,.022)*(.69+.32*face.y+.14*face.z)*(.72+.53*cloud)*max(1.,exposure);
+  // The laptop still runs on battery when the room loses power. One
+  // local fill avoids a second shadow pass or a global change in exposure.
+  if(standby.w>0.&&dim<1.){
+    vec3 off=standby.xyz-vPlace;
+    float r=dot(off,off);
+    float k=max(0.,dot(off,face)*inversesqrt(.015+r));
+    bounce+=(1.-dim)*vec3(.27,.56,.85)*(.25+.75*k)*(1.-smoothstep(.36,15.,r))/(1.+2.65*r);
+  }
+  // The cross-aisle light casts a long shadow towards the viewer. Slide
+  // the two feet together as the reader turns side-on and takes a step.
+  // Affect only the baked light, so the player's torch can fill it back in.
+  if(stride.w>0.&&abs(h)<.05){
+    float d=stride.y-vPlace.z;
+    float x=vPlace.x-stride.x-(stride.x-16.57)*d*.53;
+    float split=abs(stride.z)*(1.-smoothstep(0.,.97,d));
+    float width=.106+.225*smoothstep(.56,1.13,d);
+    float shape=abs(abs(x)-split)-width;
+    float penumbra=.078+.075*max(0.,d);
+    float edgeDistance=max(shape,max(-.15-d,d-2.68));
+    diffuse*=.12+.88*smoothstep(-penumbra,penumbra,edgeDistance);
+  }
+  torch=reflector(torch,view);
+  float ao=(1.-bake.a*(.26+.63*ground))*(1.-.38*wall*ground);
   vec3 lit=(base*(bounce+diffuse*dim)+torch)*patina*ao;
   if(polish>.0){
     vec3 ray=reflect(normalize(vPlace-cameraPosition),face);
@@ -167,7 +206,7 @@ vec3 libraryLight(vec3 torch,vec3 base,vec3 face){
       vec2 uv=floorUV(vPlace.xz+ray.xz*(storey.y-h-.2)/ray.y+(fine.rg-.5)*.23+(coarse.rb-.5)*.45);
       vec3 r=texture2D(lamps,uv).rgb;
       float glaze=1.-smoothstep(.46,.5,max(abs(uv.x-.5),abs(uv.y-.5)));
-      lit+=(r*r*.32+r*.024)*glaze*polish*dim*(.22+.78*pow(1.-ray.y,2.))*ao;
+      lit+=(r*r*.25+r*.012)*glaze*polish*dim*(.16+.84*pow(1.-ray.y,2.))*ao;
     }
     lit+=torch*polish*.42;
   }
@@ -192,7 +231,7 @@ export function indoorMaterial(material, i, map, global) {
       fragment +
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
-        'outgoingLight=libraryLight(outgoingLight,diffuseColor.rgb,inverseTransformDirection(normal,viewMatrix));\n#include <opaque_fragment>',
+        'outgoingLight=libraryLight(outgoingLight,diffuseColor.rgb,inverseTransformDirection(normal,viewMatrix),vViewPosition);\n#include <opaque_fragment>',
       )
   }
   material.customProgramCacheKey = () => 'afterHours'

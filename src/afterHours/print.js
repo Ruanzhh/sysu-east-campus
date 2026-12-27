@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { randomStream } from './light.js'
+import { paperwork, printSizes } from './paperwork.js'
 
 // Pack the handwritten notes, stacks, covers and Chinese wayfinding into
 // small shared sheets. No external fonts, photographs or network requests.
@@ -28,6 +29,7 @@ function draw(c, w, h, spec) {
   let seed = 1703
   for (const ch of spec) seed = (Math.imul(seed, 31) + ch.charCodeAt(0)) >>> 0
   const rand = randomStream(seed)
+  if (printSizes[style]) return paperwork(c, w, h, spec, rand)
   const rect = (x, y, a, b, colour) => {
     c.fillStyle = colour
     c.fillRect(x, y, a, b)
@@ -129,6 +131,25 @@ function draw(c, w, h, spec) {
         if (i < 5) stroke(x + 0.015, 0.662, x + 0.094, 0.42, red, 3)
       }
       for (const y of [0.222, 0.361, 0.728, 0.875]) stroke(0.061, y, 0.922, y + 0.002, ink, 1.4)
+    } else if (title === 'studio') {
+      text('校园空间调研', w * 0.062, h * 0.135, h * 0.098, ink, 560, pen)
+      for (const s of [-1, 1]) {
+        const x = 0.339 + s * 0.139
+        stroke(x, 0.367, x + s * 0.091, 0.367)
+        stroke(x + s * 0.091, 0.367, x + s * 0.091, 0.796)
+        stroke(x + s * 0.091, 0.796, x, 0.796)
+        stroke(x, 0.796, x, 0.367)
+        for (let j = 0; j < 3; j++) stroke(x, 0.408 + j * 0.109, x + s * 0.089, 0.408 + j * 0.109, blue)
+      }
+      c.beginPath()
+      c.arc(0.34 * w, 0.565 * h, 0.17 * h, 0, Math.PI * 2)
+      c.stroke()
+      stroke(0.34, 0.943, 0.34, 0.581, red, 2.7)
+      stroke(0.34, 0.581, 0.374, 0.695, red)
+      stroke(0.34, 0.581, 0.309, 0.696, red)
+      text('中庭', w * 0.306, h * 0.515, h * 0.074, ink, 560, pen)
+      text('1 : 200', w * 0.721, h * 0.44, h * 0.114, blue, 600, pen)
+      text('动线 / 采光', w * 0.677, h * 0.675, h * 0.082, red, 560, pen)
     } else if (title === 'graph') {
       text('实验记录', w * 0.082, h * 0.141, h * 0.104, ink, 560, pen)
       stroke(0.11, 0.254, 0.11, 0.807)
@@ -308,17 +329,31 @@ function draw(c, w, h, spec) {
 export function press(scale = 1) {
   const cache = new Map(),
     sheets = [],
-    rows = []
+    free = []
   const size = 2048
-  let bottom = size
-  function sheet() {
-    const page = document.createElement('canvas')
-    page.width = page.height = size
-    const map = new T.CanvasTexture(page)
-    map.anisotropy = 4
-    map.colorSpace = T.SRGBColorSpace
-    sheets.push(map)
-    bottom = 0
+  // Tall book spines and wide shelf tags leave large holes when packed
+  // row by row. Reuse the smallest free rectangle that fits the print.
+  function allocate(width, height) {
+    let slot
+    for (const r of free) {
+      if (r.w >= width && r.h >= height && (!slot || r.w * r.h < slot.w * slot.h)) slot = r
+    }
+    if (slot) free.splice(free.indexOf(slot), 1)
+    else {
+      const page = document.createElement('canvas')
+      page.width = page.height = size
+      const map = new T.CanvasTexture(page)
+      map.anisotropy = 4
+      map.colorSpace = T.SRGBColorSpace
+      sheets.push(map)
+      slot = { map, x: 0, y: 0, w: size, h: size }
+    }
+    const { map, x, y, w, h } = slot
+    const dw = w - width,
+      dh = h - height
+    if (dw >= 44) free.push({ map, x: x + width, y, w: dw, h: dw <= dh ? height : h })
+    if (dh >= 44) free.push({ map, x, y: y + height, w: dw <= dh ? w : width, h: dh })
+    return slot
   }
   function region(spec, w, h) {
     // Reuse the same five facings across similar shelves. Signs are sized
@@ -326,6 +361,12 @@ export function press(scale = 1) {
     const style = spec.split('|')[0]
     let ratio = w / h
     if (style === 'shelves') ratio = ratio < 1.55 ? 1.05 : ratio < 2.65 ? 2 : 3.85
+    // The same edition can sit at different heights and thicknesses.
+    if (style === 'spine') ratio = Number(spec.split('|')[2]) * 0.18
+    if (style === 'edges') ratio = Number(spec.split('|')[1]) * 0.24
+    if (style === 'cover') ratio = 0.747
+    if (style === 'pin') ratio = 1
+    if (style === 'sheet') ratio = 0.72
     const key = spec + '@' + Math.round(ratio * 100)
     if (cache.has(key)) return cache.get(key)
     const max =
@@ -344,20 +385,13 @@ export function press(scale = 1) {
         call: 143,
         exit: 192,
         brass: 352,
-      }[style] ?? 432)
+      }[style] ??
+        printSizes[style] ??
+        432) *
+      (scale < 1 && printSizes[style] ? 0.87 : 1)
     const a = Math.max(38, Math.ceil(max * Math.min(1, ratio))),
       b = Math.max(38, Math.ceil(max / Math.max(1, ratio)))
-    let slot
-    for (const row of rows) {
-      if (row.x + a + 6 <= size && row.h >= b + 6 && (!slot || row.h < slot.h)) slot = row
-    }
-    if (!slot) {
-      if (bottom + b + 6 > size) sheet()
-      slot = { map: sheets.at(-1), x: 0, y: bottom, h: b + 6 }
-      rows.push(slot)
-      bottom += slot.h
-    }
-    const { x, y, map } = slot,
+    const { x, y, map } = allocate(a + 6, b + 6),
       ctx = map.image.getContext('2d', { alpha: false })
     ctx.save()
     ctx.translate(x + 3, y + 3)
@@ -373,7 +407,6 @@ export function press(scale = 1) {
       b: 1 - (y + 2 + b) / size,
       t: 1 - (y + 4) / size,
     }
-    slot.x += a + 6
     cache.set(key, uv)
     return uv
   }

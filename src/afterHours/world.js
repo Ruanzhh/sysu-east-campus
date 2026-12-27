@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { floorKit } from './builder.js'
 import { press } from './print.js'
-import { nightSky, softDot } from './nightSky.js'
+import { nightSky, softDot, contactMap } from './nightSky.js'
 import { gritTexture, randomStream } from './light.js'
 import { levels, floorAt } from './plan.js'
 import { shell } from './shell.js'
@@ -11,14 +11,15 @@ import { projector } from './projector.js'
 
 export function makeLibrary(gl, compact = false) {
   const scene = new T.Scene()
-  scene.background = new T.Color(0x142932)
-  scene.fog = new T.FogExp2(0x152631, 0.027)
+  scene.background = new T.Color(0x071318)
+  scene.fog = new T.FogExp2(0x0a191e, 0.032)
   const eye = new T.PerspectiveCamera(68, 1, 0.048, 110)
   const clock = { value: 0 }
   const uniforms = {
     stains: { value: gritTexture() },
     exposure: { value: 1 },
     outage: { value: new T.Vector4() },
+    circuit: { value: new T.Vector3() },
   }
   const assets = {
     uniforms,
@@ -26,15 +27,16 @@ export function makeLibrary(gl, compact = false) {
     press: press(compact ? 0.65 : 1),
     window: nightSky(clock),
     glow: softDot(),
+    contact: contactMap(),
     glass: new T.MeshPhongMaterial({
       color: 0x89b4af,
-      emissive: 0x163239,
-      opacity: 0.25,
+      emissive: 0x0b1619,
+      opacity: 0.15,
       side: T.DoubleSide,
       transparent: true,
       depthWrite: false,
-      specular: 0xacddd7,
-      shininess: 60,
+      specular: 0x587a78,
+      shininess: 41,
     }),
   }
   const floors = levels.map((_, i) => {
@@ -47,7 +49,7 @@ export function makeLibrary(gl, compact = false) {
   })
   prints(scene)
   const film = projector(floors[0].contents, clock)
-  const beam = new T.SpotLight(0xffefcd, 8.1, 23, 0.43, 0.63, 1.23)
+  const beam = new T.SpotLight(0xffefd6, 1, 20, 0.42, 0.51, 1.32)
   beam.shadow.mapSize.set(768, 768)
   beam.shadow.camera.near = 0.155
   beam.shadow.bias = -0.00014
@@ -77,9 +79,41 @@ export function makeLibrary(gl, compact = false) {
   function draw(p, options, dt) {
     const { time = 0, sway = 0, torch = true, exposure = 1, shadows = true, outage } = options
     const active = floorAt(p.y)
+    const cut = uniforms.outage.value,
+      area = uniforms.circuit.value
+    cut.w = 0
+    if (outage?.w) {
+      cut.copy(outage)
+      // The same circuit feeds an entire fluorescent fitting. Include the
+      // light projected past the 317 window, but leave adjacent rooms live.
+      if (active === 2) {
+        cut.z += 1.63
+        area.set(3.19, 2.24, 6.72)
+      } else if (active === 3) area.set(3.38, 2.24, 4.69)
+      else area.set(3.84, 2.24, 3.84)
+    }
     // All five balconies remain visible across the atrium. Furniture is
     // batched separately from the shell and culled outside the nearer levels.
-    for (const f of floors) f.contents.visible = Math.abs(f.i - active) <= 1
+    for (const f of floors) {
+      f.contents.visible = Math.abs(f.i - active) <= 1
+      // Keep the heavy book and desk batches out of both the main and
+      // the torch passes on other floors. Load them before a stair landing.
+      f.detail.visible = Math.abs(p.y - levels[f.i]) < 3.9
+      // Halos are additive sprites. They must follow the power cut too,
+      // especially the work lamp on the book cart.
+      for (const sprite of f.halos) {
+        const q = sprite.position
+        const distance = cut.w
+          ? Math.max(
+              Math.abs(q.x - cut.x) - area.x,
+              Math.abs(q.y + levels[f.i] - cut.y) - area.y,
+              Math.abs(q.z - cut.z) - area.z,
+            )
+          : 1
+        const drop = cut.w * (1 - T.MathUtils.smoothstep(distance, 0, 0.86))
+        sprite.material.opacity = sprite.userData.peak * (1 - drop)
+      }
+    }
     const aspect = gl.domElement.width / gl.domElement.height
     if (eye.aspect !== aspect) {
       eye.aspect = aspect
@@ -88,15 +122,13 @@ export function makeLibrary(gl, compact = false) {
     }
     clock.value = time
     uniforms.exposure.value = exposure
-    if (outage) uniforms.outage.value.copy(outage)
-    else uniforms.outage.value.w = 0
     if (head == null || !dt || Math.abs(head - p.y) > 1) head = p.y
     else head = T.MathUtils.damp(head, p.y, 22, dt)
     eye.position.set(p.x, head + 1.615 + sway, p.z)
     eye.rotation.set(p.pitch, p.yaw + Math.PI, 0, 'YXZ')
     eye.getWorldDirection(forward)
     beam.castShadow = shadows
-    beam.intensity = torch ? 8.1 : 0
+    beam.intensity = torch ? 7.65 : 0
     beam.position.copy(eye.position).addScaledVector(forward, 0.05)
     beam.position.y -= 0.12
     beam.target.position.copy(eye.position).addScaledVector(forward, 8)

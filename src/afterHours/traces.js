@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { finish as m, randomStream } from './light.js'
-import { pi, sides, local, metal, rail, ink, oak, amber, book, blade } from './fittings.js'
+import { pi, sides, local, metal, rail, ink, oak, amber, blade } from './fittings.js'
 import { levels } from './plan.js'
 
 // Worn tread, irregular edges and gaps where the sole didn't touch. The
@@ -208,11 +208,6 @@ export function traces(f) {
   if (f.i === 3) {
     camera(f, -11.846, -15.861, -0.662)
     lostBag(f, 19.421, 3.823, 1.27)
-    for (let j = 0; j < 8; j++) {
-      const x = 15.864 + f.dice() * 0.86,
-        z = -7.31 + j * 0.375
-      book(f, x, 0.006, z, 3.1 * f.dice(), '教 育 学', j % 3 === 1)
-    }
     f.light(16.574, -0.046, 2.712, blueGlow, 0.38)
     // An old fluorescent fixture hangs by a cable just beyond the aisle.
     f.rod(metal, [18.13, 4.341, 2.153], [18.13, 3.331, 2.153], 0.019)

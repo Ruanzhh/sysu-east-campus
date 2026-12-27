@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import test from 'node:test'
-import { Texture, Scene } from 'three'
+import { Box3, Texture, Scene, Raycaster, Vector3 } from 'three'
 import { floorKit } from '../src/afterHours/builder.js'
 import { shell } from '../src/afterHours/shell.js'
 import { furnish } from '../src/afterHours/rooms.js'
@@ -91,6 +91,38 @@ test('闭馆后：报告厅投影、317 熄灯和书架脚步分别只触发一�
   step('高架书库', 25)
   assert.equal(scene.children[0].visible, false)
   assert.deepEqual(sounds, ['relay', 'relay', 'knocks', 'stacks'])
+})
+
+test('闭馆后：隔墙或低头不会提前消耗人影，书库停电只出现一次并缓慢复明', () => {
+  const scene = new Scene()
+  const visit = presence({ floors, scene })
+  const sounds = []
+  const step = (p, t) => visit.tick(p, t, 0.016, { play: (name) => sounds.push(name) }).w
+  const window = poseAt('317 室')
+  // Inside 318, looking straight through the partition at the table.
+  step({ ...window, x: 8.3, z: -21.42, yaw: -Math.PI / 2 }, 0)
+  step({ ...window, x: 2.12, z: -17.6, yaw: 2.85 }, 1)
+  step({ ...window, pitch: -1.05 }, 2)
+  assert.deepEqual(sounds, [])
+  assert.equal(step(window, 4), 0)
+  assert.equal(step(window, 6.3), 1)
+  const stacks = poseAt('高架书库')
+  step({ ...stacks, z: -8.23, pitch: -0.92 }, 8)
+  assert.deepEqual(sounds, ['knocks'])
+  step(stacks, 9)
+  const stride = floors[3].stride
+  for (const t of [9.69, 9.889, 10.091]) {
+    assert.equal(step(stacks, t), 0)
+    assert.equal(stride.w, 1)
+    const foot = new Box3().setFromObject(scene.children[0], true).min.y
+    assert.ok(Math.abs(foot - levels[3]) < 0.008, '鞋底与地面高度不符 ' + foot)
+  }
+  assert.equal(step(stacks, 11.1), 1)
+  assert.equal(stride.w, 0)
+  const fading = step(stacks, 11.85)
+  assert.ok(fading > 0 && fading < 1)
+  assert.equal(step(stacks, 13), 0)
+  assert.deepEqual(sounds, ['knocks', 'stacks'])
 })
 
 test('闭馆后：45 间预约空间及 311 培训室的门可开关，两面均能操作和通行', () => {
@@ -193,6 +225,58 @@ function walkTo(p, x, z) {
   move(floors, p, x - p.x, z - p.z)
   assert.ok(Math.hypot(p.x - x, p.z - z) < 0.13, '卡在 ' + JSON.stringify(p))
 }
+test('闭馆后：四楼缺书处能看穿两面书架，不能穿墙；顺着书走到归架车后仍可直行', () => {
+  const f = floors[3],
+    p = poseAt('高架书库')
+  f.room.updateMatrixWorld(true)
+  const meshes = []
+  f.contents.traverse((o) => {
+    if (o.isMesh) meshes.push(o)
+  })
+  const blocked = (z) => {
+    const eye = new Vector3(p.x, p.y + 1.615, z)
+    const ray = new Raycaster(eye, new Vector3(1, 0, 0), 0.01, 2.4)
+    return ray.intersectObjects(meshes, false).length > 0
+  }
+  assert.equal(blocked(-7.9), false)
+  assert.equal(blocked(-8.4), true)
+  assert.equal(traverse(floors, p, 17.962, -7.9), false)
+  walkTo(p, p.x, -8.23)
+  assert.equal(nearby(f, p)?.action, 'slip')
+  for (const z of [-3.2, -2.7, -2.12]) {
+    walkTo(p, p.x, z)
+    assert.equal(nearby(f, p)?.action, 'returns')
+  }
+  assert.equal(traverse(floors, p, 17.565, -1.109), false)
+  walkTo(p, p.x, 10.78)
+})
+
+test('闭馆后：317 室可从导览终端走进门，分别读面试稿和预约单，再绕长桌回到走廊', () => {
+  const f = floors[2],
+    d = f.doors.find((d) => d.id === 317)
+  const p = { x: -0.39, z: -16.56, y: levels[2], yaw: Math.PI }
+  assert.equal(nearby(f, p)?.action, 'map')
+  walkTo(p, d.x, -16.6)
+  assert.equal(nearby(f, p)?.action, d)
+  d.move(1)
+  try {
+    walkTo(p, d.x, -19.32)
+    walkTo(p, 2.59, -20.82)
+    assert.equal(nearby(f, p)?.action, 'drafts')
+    walkTo(p, 3.57, -20.81)
+    assert.equal(nearby(f, p)?.action, 'booking')
+    walkTo(p, 0.65, -20.81)
+    walkTo(p, 0.65, -24.12)
+    walkTo(p, 1.54, -25.02)
+    walkTo(p, 5.97, -25.02)
+    walkTo(p, 5.97, -20.11)
+    walkTo(p, d.x, -20.11)
+    walkTo(p, d.x, -16.6)
+  } finally {
+    d.move(0)
+  }
+})
+
 test('闭馆后：两端折返梯和两侧弧梯均可双向步行，中庭不能踏空', () => {
   for (let i = 0; i < levels.length - 1; i++)
     for (const x of wells)

@@ -1,3 +1,4 @@
+import { BoxGeometry } from 'three'
 import { finish as m } from './light.js'
 export const pi = Math.PI
 export const sides = [-1, 1]
@@ -18,8 +19,16 @@ export function local(f, x, z, a = 0) {
     Z = (u, v) => z + v * c - u * s
   return {
     pos: (u, v) => [X(u, v), Z(u, v)],
+    at: (u, v, b = 0) => local(f, X(u, v), Z(u, v), a + b),
+    light: (u, v, ...rest) => f.light(X(u, v), Z(u, v), ...rest),
     box: (col, u, y, v, w, h, d, b = 0, ...rest) =>
       f.box(col, X(u, v), y, Z(u, v), w, h, d, a + b, ...rest),
+    piece: (geo, col, u, y, v, w, h, d, b = 0, ...rest) =>
+      f.piece(geo, col, X(u, v), y, Z(u, v), w, h, d, a + b, ...rest),
+    rod: (col, [u, y, v], [r, h, t], radius) =>
+      f.rod(col, [X(u, v), y, Z(u, v)], [X(r, t), h, Z(r, t)], radius),
+    contact: (u, y, v, w, d, b = 0) =>
+      f.panel(X(u, v), y + 0.0016, Z(u, v), w * 1.58, d * 1.58, a + b, 'contact', -pi / 2),
     cyl: (col, u, y, v, ...rest) => f.cyl(col, X(u, v), y, Z(u, v), ...rest),
     panel: (u, y, v, w, h, b, ...rest) => f.panel(X(u, v), y, Z(u, v), w, h, a + b, ...rest),
     hit: (u, v, w, d, b = 0, ...rest) => f.hit(X(u, v), Z(u, v), w, d, b + a, ...rest),
@@ -28,12 +37,18 @@ export function local(f, x, z, a = 0) {
 export function strip(f, x, z, w = 2.6, tint = blue, strength = 0.38, a = 0, y = f.h - 0.34) {
   const s = local(f, x, z, a)
   s.box(0x374845, 0, y, 0, w + 0.09, 0.128, 0.383)
-  for (const j of sides)
-    s.box(strength ? tint : 0x9ba19b, 0, y - 0.073, j * 0.083, w, 0.041, 0.086, 0, strength ? m.lit : 0)
+  for (const j of sides) {
+    const on = strength > 0 && (j < 0 || strength >= 0.26)
+    s.box(on ? tint : 0x9ba19b, 0, y - 0.073, j * 0.083, w, 0.041, 0.086, 0, on ? m.lit : 0)
+  }
   for (const j of sides)
     s.box(metal, j * w * 0.37, (f.h - 0.22 + y) / 2, 0, 0.027, Math.max(0.09, f.h - 0.22 - y), 0.029)
   if (strength) {
-    f.light(x, z, w + 2.7, tint, strength)
+    // The tall racks and the narrow ceiling baffles confine most of
+    // the light to the lit aisle instead of washing the rows beside it.
+    if (f.i === 3 && Math.abs(a) === pi / 2) f.light(x, z, 2.052, tint, strength, 2.29)
+    else if (f.i === 2 && !a) f.light(x, z, w + 1.32, tint, strength, 0.81)
+    else f.light(x, z, w + 2.7, tint, strength)
     if (strength > 0.49) f.halo(x, y - 0.1, z, 2.65, tint, 0.174)
   }
 }
@@ -48,10 +63,34 @@ export function blade(f, x, z, y, w, title, sub = '', a = 0, lit = false) {
       s.cyl(ink, w * 0.4 * dir, (y + h * 0.5 + f.h - 0.2) / 2, 0, 0.014, f.h - y - h * 0.5 - 0.2)
   }
 }
-export function chair(f, x, z, a = 0, colour = felt) {
+// A bent plywood back, rolled towards the sitter at either end.
+function bentBack() {
+  const part = new BoxGeometry(0.473, 0.323, 0.031, 10, 1, 1)
+  const p = part.attributes.position
+  for (let i = 0; i < p.count; i++) {
+    const k = p.getX(i) / 0.2365
+    p.setZ(i, p.getZ(i) + 0.067 * k * k)
+    p.setY(i, p.getY(i) - 0.028 * k ** 6)
+  }
+  part.computeVertexNormals()
+  return part
+}
+const curved = bentBack()
+export function chair(f, x, z, a = 0, colour = felt, padded = false) {
   const b = local(f, x, z, a)
-  b.box(colour, 0, 0.462, 0, 0.465, 0.066, 0.448)
-  b.box(colour, 0, 0.786, -0.196, 0.464, 0.334, 0.047, 0, m.oak, -0.103)
+  if (padded) {
+    b.box(0x654b37, 0, 0.446, 0, 0.46, 0.027, 0.443, 0, m.oak)
+    b.box(colour, 0, 0.481, 0.004, 0.45, 0.049, 0.434, 0, m.carpet)
+    b.piece(curved, 0x8c6546, 0, 0.789, -0.242, 1, 1, 1, 0, m.oak, -0.106)
+    b.piece(curved, colour, 0, 0.792, -0.217, 0.944, 0.836, 1, 0, m.carpet, -0.106)
+    for (const s of sides) {
+      b.box(rail, s * 0.185, 0.776, -0.219, 0.022, 0.017, 0.03, 0, m.steel)
+      for (const v of sides) b.box(0x212221, s * 0.187, 0.064, v * 0.177, 0.036, 0.054, 0.039)
+    }
+  } else {
+    b.box(colour, 0, 0.462, 0, 0.465, 0.066, 0.448)
+    b.box(colour, 0, 0.786, -0.196, 0.464, 0.334, 0.047, 0, m.oak, -0.103)
+  }
   for (const j of sides) {
     b.box(metal, 0.187 * j, 0.413, -0.178, 0.027, 0.821, 0.027)
     b.box(metal, 0.187 * j, 0.217, 0.176, 0.027, 0.432, 0.027)
@@ -86,10 +125,11 @@ export function drink(f, x, y, z, colour = 0x959c8b) {
   f.cyl(ink, x, y + 0.252, z, 0.045, 0.044)
   f.cyl(rail, x, y + 0.099, z, 0.045, 0.016)
 }
-export function table(f, x, z, w = 3.68, a = 0, style = 'study') {
+export function table(f, x, z, w = 3.68, a = 0, style = 'study', fabric = felt) {
   const b = local(f, x, z, a)
   const count = Math.max(1, Math.round(w / 1.26))
   const one = style === 'pc'
+  const workshop = style === 'workshop'
   const d = one ? 0.97 : 1.33
   b.box(oak, 0, 0.752, 0, w, 0.072, d, 0, m.oak)
   b.box(0x473932, 0, 0.674, 0, w - 0.09, 0.101, d - 0.138)
@@ -101,11 +141,20 @@ export function table(f, x, z, w = 3.68, a = 0, style = 'study') {
     for (let i = 0; i < count; i++) {
       const u = ((i + 0.5) * w) / count - w * 0.5
       for (const j of one ? [1] : sides) {
-        const dz = d / 2 + 0.218 + f.dice() * 0.148
-        chair(f, ...b.pos(u, j * dz), a + (j === 1 ? pi : 0) + (f.dice() - 0.5) * 0.36)
+        const pulled = workshop && j === 1 && i === count - 1
+        const dz = pulled ? 1.407 : d / 2 + 0.218 + f.dice() * 0.148
+        const turn = pulled ? 0.29 : (f.dice() - 0.5) * 0.36
+        chair(
+          f,
+          ...b.pos(u, j * dz),
+          a + (j === 1 ? pi : 0) + turn,
+          fabric,
+          workshop || (one && f.i === 2),
+        )
+        if (pulled) b.hit(u, dz, 0.529, 0.537, turn, false, 0.35)
       }
       if (one) terminal(f, b.pos(u, 0)[0], 0.789, b.pos(u, 0)[1], a, f.dice() > 0.8 ? '已锁定' : '')
-      else {
+      else if (!workshop) {
         if (f.dice() < 0.48) {
           const [X, Z] = b.pos(u, 0.286)
           book(f, X, 0.79, Z, a + 0.23, '建筑构造', f.dice() > 0.37)

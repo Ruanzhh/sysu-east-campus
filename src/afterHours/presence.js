@@ -62,16 +62,28 @@ function reader() {
   return { root, limbs, head }
 }
 const smooth = (t) => t * t * (3 - 2 * t)
+// A glance through a wall in 318 must not spend 317's one-time reveal.
+// Test the line to the reader at the real glass and sliding leaf.
+function visibleInRoom(p, room, x, z) {
+  const { entrance, half, glassStart } = room
+  if (p.z <= entrance.z) return Math.abs(p.x - room.x) < half
+  const crossing = p.x + (x - p.x) * ((entrance.z - p.z) / (z - p.z))
+  if (crossing > glassStart && crossing < room.x + half) return true
+  const leaf = Math.abs(crossing - entrance.leaf.x)
+  return Math.abs(crossing - entrance.x) < 0.69 && (leaf < 0.47 || leaf > 0.7)
+}
 export function presence(library) {
   const actor = reader()
   library.scene.add(actor.root)
   const lamp = new T.Vector4()
+  const stride = library.floors[3].stride
   let callback,
     projection = 0
   const events = library.floors.flatMap((f) => f.events.map((event) => ({ ...event, i: f.i })))
   function tick(p, t, dt, sound) {
     const floor = floorAt(p.y)
     lamp.w = 0
+    stride.w = 0
     projection = 0
     actor.root.visible = false
     for (const d of library.floors[floor].doors) {
@@ -126,35 +138,57 @@ export function presence(library) {
         }
       }
       if (e.type === 'booking') {
-        if (dist < 8.9 && look > 0.66) trigger('knocks')
+        const x = e.x + 0.486,
+          z = e.z - 2.85
+        if (dist < 8.9 && look > 0.66 && Math.abs(p.pitch) < 0.58 && visibleInRoom(p, e, x, z))
+          trigger('knocks')
         const elapsed = e.start == null ? 0 : t - e.start
         if (elapsed > 1.9) dim(e.x, levels[2] + 2, e.z, (elapsed - 1.9) * 4.3)
         if (elapsed < 2.12 && dist > 1.3) {
           actor.root.visible = true
-          actor.root.position.set(e.x + 0.486, levels[2] + 0.04, e.z - 2.85)
+          actor.root.position.set(x, levels[2] + 0.04, z)
           actor.root.rotation.y = 0.38
           actor.head.rotation.y = 0.186 + Math.min(1.12, elapsed)
           for (const l of actor.limbs) l.rotation.x = 0
         }
       }
       if (e.type === 'stacks') {
-        if (dist < 10.52 && look > 0.82 && p.z < -2.9 && p.x > 15.47 && p.x < 17.73) trigger('stacks')
+        if (
+          dist < 10.52 &&
+          look > 0.82 &&
+          Math.abs(p.pitch) < 0.56 &&
+          p.z < -2.9 &&
+          p.x > 15.47 &&
+          p.x < 17.73
+        )
+          trigger('stacks')
         if (e.start != null) {
           const elapsed = t - e.start
           const travel = T.MathUtils.clamp((elapsed - 0.38) / 1.6, 0, 1)
           if (elapsed < 2 && dist > 1.43) {
+            const angle = 0.438 * Math.sin(elapsed * 8.5)
+            const sine = Math.abs(Math.sin(angle)),
+              cosine = Math.cos(angle)
+            // Lower the pelvis during a long stride. Match the bottom of
+            // the tilted shoe ellipsoid to the floor, not its centre.
+            const sole = 0.897 - 0.841 * cosine - 0.05 * sine - Math.hypot(0.059 * cosine, 0.157 * sine)
             actor.root.visible = true
-            actor.root.position.set(
-              14.61 + 5.43 * travel,
-              levels[3] + 0.021 * Math.sin(17 * elapsed),
-              -0.294,
-            )
+            actor.root.position.set(14.61 + 5.43 * travel, levels[3] - sole * actor.root.scale.y, -0.294)
             actor.root.rotation.y = 1.5
             actor.head.rotation.y = -0.69
-            actor.limbs[0].rotation.x = 0.447 * Math.sin(elapsed * 8.5)
-            actor.limbs[1].rotation.x = -actor.limbs[0].rotation.x
+            actor.limbs[0].rotation.x = angle
+            actor.limbs[1].rotation.x = -angle
+            stride.set(
+              actor.root.position.x + 0.05,
+              actor.root.position.z,
+              0.841 * sine * actor.root.scale.y,
+              1,
+            )
           }
-          const pulse = Math.max(0, 1 - Math.abs(elapsed - 1.99) * 1.83)
+          // A single breaker drop after the last step, then a slow return.
+          const pulse =
+            T.MathUtils.smoothstep(elapsed, 1.5, 1.79) *
+            (1 - T.MathUtils.smoothstep(elapsed, 2.33, 3.69))
           if (pulse) dim(e.x, levels[3] + 2, e.z, pulse)
         }
       }
