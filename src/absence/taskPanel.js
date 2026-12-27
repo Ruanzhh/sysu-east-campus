@@ -78,17 +78,18 @@ function radioSeats(parent, cast, seat) {
   }
 }
 
-export function taskPanel(box, send, tone, release) {
-  const remote = element('div', document.body, '', 'radioMonitor')
+export function taskPanel(box, send, tone, release, replay=false) {
+  const remote = element('div', replay?box.parentElement:document.body, '', 'radioMonitor')
   remote.hidden = true
   const click = () => tone(186, 0.045, 0.045)
-  let key,
+  let restore,key,
     update,
     held = false,
     renewed = 0,
     playback
   function reset() {
-    key = update = null
+    key = update = restore = null
+    if(replay)box.removeAttribute('open')
     held = false
     remote.hidden = true
   }
@@ -99,7 +100,7 @@ export function taskPanel(box, send, tone, release) {
   }
   window.addEventListener('blur', stopHold)
   box.addEventListener('close', stopHold)
-  function show(s, seat, now, paused, hidden) {
+  function show(s, seat, now, paused, hidden, values=[]) {
     const c = s.team,
       station = c?.ready[seat]
     if (c?.kind !== 'radio') playback = null
@@ -121,7 +122,8 @@ export function taskPanel(box, send, tone, release) {
         box.setAttribute('aria-labelledby', 'nightQuestion')
         if (!box.open) {
           release()
-          box.showModal()
+          if(replay)box.setAttribute('open','')
+          else box.showModal()
         }
       }
       element('header', root, relay ? '02:00　/　广播' : '02:00　/　' + titles[c.kind])
@@ -140,11 +142,13 @@ export function taskPanel(box, send, tone, release) {
         const lamps = progress(content, digits.length)
         const row = element('section', content)
         let input = ''
+        restore=v=>{input=v.join('')}
         const buttons = [1, 2, 3, 4, 5].map((n) =>
           button(row, String(n), () => {
             if (input.length >= digits.length) return
             click()
             input += n
+            content.dataset.digits=input
             lamps(input.length)
             if (input.length === digits.length) send('answer', input)
             else send('progress', input.length)
@@ -157,7 +161,7 @@ export function taskPanel(box, send, tone, release) {
         const run = [c.seed, c.start, c.attempt, s.taskVersion].join(':')
         if (playback?.run !== run) playback = { run, time: -Infinity, cue: 0 }
         update = (team, t) => {
-          playback.time = Math.max(playback.time, t)
+          playback.time = replay?t:Math.max(playback.time, t)
           const { count, flash, gap, done } = broadcastFrame(team, playback.time)
           const digit = flash ? Number(digits[count - 1]) : 0
           if (digit && playback.cue < count) {
@@ -197,6 +201,7 @@ export function taskPanel(box, send, tone, release) {
       } else if (c.kind === 'count') {
         const row = element('div', content, '', 'countFields')
         const fields = categories.map((name, i) => counter(row, name, i, click))
+        restore=v=>fields.forEach((f,i)=>f.selectedIndex=v[i]||0)
         note.textContent = c.error || '四楼 · 闭馆清单'
         button(content, '核对', () => {
           if (fields.some((f) => !f.value)) {
@@ -212,6 +217,7 @@ export function taskPanel(box, send, tone, release) {
         if (station === c.destination.room) {
           note.textContent = c.error || '输入密钥'
           const field = element('input', content)
+          restore=v=>{field.value=v.join('')}
           field.inputMode = 'numeric'
           field.placeholder = '· · · · · ·'
           field.maxLength = 6
@@ -255,6 +261,7 @@ export function taskPanel(box, send, tone, release) {
         const lamps = c.rooms.map((room) => element('span', board, room))
         lamps.forEach((lamp, i) => lamp.classList.toggle('here', c.rooms[i] === station))
         const b = button(content, '按住开关')
+        restore=v=>{held=!!v[0]}
         b.style.touchAction = 'none'
         b.style.userSelect = 'none'
         function start() {
@@ -280,7 +287,7 @@ export function taskPanel(box, send, tone, release) {
         b.onkeyup = stopHold
         b.onblur = stopHold
         update = (team, t) => {
-          if (held && performance.now() - renewed > 500) {
+          if (!replay && held && performance.now() - renewed > 500) {
             renewed = performance.now()
             send('hold')
           }
@@ -300,6 +307,7 @@ export function taskPanel(box, send, tone, release) {
         leave.title = '离开（Esc）'
       }
     }
+    if(replay)restore?.(values)
     if (!paused) update?.(c, now)
   }
   return { show, reset }

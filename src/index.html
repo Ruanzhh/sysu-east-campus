@@ -630,6 +630,11 @@
     #nightCard strong {font:700 16px serif;letter-spacing:1px}
     #party #nightCard button {background:#efd6bd;color:#381621}
     #nightHint {white-space:pre-line;position:fixed;pointer-events:none;inset:0;box-shadow:inset 0 0 15vw #030311cc;display:flex;justify-content:center;align-items:flex-start;padding:18vh 12px 0;color:#ffe2ce;text-shadow:0 2px 5px black;font:bold clamp(14px,2vw,21px) serif;letter-spacing:2px;text-align:center}
+    #nightHint[data-threat]:not([data-threat=""])::before {
+      content:attr(data-threat);position:absolute;bottom:83%;max-width:94vw;padding:4px 16px;color:#ffcebb;
+      background:linear-gradient(90deg,transparent,#240909c9 20% 80%,transparent);text-shadow:0 1px 5px #240606
+    }
+    #nightHint:has(.pickupLabel)::before { bottom:auto;top:16vh }
     #nightHint .pickupLabel {
       position:absolute;top:7%;max-width:92vw;box-sizing:border-box;
       display:flex;align-items:center;gap:.55em;padding:.4em .75em;
@@ -1215,6 +1220,11 @@
       <button type="button" aria-label="关闭操作设置">×</button>
     </header>
     <section>
+      <div id="voiceControls" hidden>
+        <h3>房间语音</h3>
+        <label class="reverse"><input type="checkbox" id="liveMic" aria-describedby="micHint">自由麦</label>
+        <p id="micHint"></p>
+      </div>
       <h3>步行视角</h3>
       <label class="reverse"><input type="checkbox" id="mouseWalk">鼠标自由视角（步行）</label>
       <label>鼠标灵敏度<input type="range" name="mouse" min="10" max="300" step="5" value="100"><output></output></label>
@@ -1324,7 +1334,7 @@
     <p id="adminHint" role="status" hidden></p>
     <button id="armoryRoom">武器库 · 检视与单人试射</button>
     <div id="createBox">
-      <p>最多 6 人，房间有效期 6 小时。邀请链接仅发给信任的朋友，RTC 直连时对方可能看到你的公网 IP。</p>
+      <p>最多 6 人，房间有效期 6 小时。录制默认关闭。房主开启后会记录游戏、文字及发出的语音，服务器备份可下载 24 小时。邀请链接仅发给信任的朋友，RTC 直连时对方可能看到你的公网 IP。</p>
       <button id="createRoom" class="primary wide">创建房间</button>
     </div>
     <div id="roomInfo" hidden>

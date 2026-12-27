@@ -21,28 +21,7 @@ export function guideSpot(side, seed) {
 
 // A personal glimpse at the edge of vision. Keep it out of combat and its seeded RNG.
 export function mistGlimpse(ground, blocks) {
-  const veil = new T.MeshBasicMaterial({
-    // Cool charcoal separates X from the blue-black campus fog without a halo.
-    color: 0x494d59,
-    transparent: true,
-    depthWrite: false,
-    fog: false,
-  })
-  // Fade from the feet into the fog. Use bind-pose height to keep the fade anchored to the legs.
-  veil.onBeforeCompile = (shader) => {
-    shader.vertexShader =
-      'varying float solidity;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\nsolidity = smoothstep(-0.08, 0.92, position.y);',
-      )
-    shader.fragmentShader =
-      'varying float solidity;\n' +
-      shader.fragmentShader.replace(
-        '#include <opaque_fragment>',
-        'diffuseColor.a *= solidity;\n#include <opaque_fragment>',
-      )
-  }
+  let veil
   const point = new T.Vector3()
   let body, next, path, guiding
   const reached = new Set()
@@ -140,22 +119,7 @@ export function mistGlimpse(ground, blocks) {
       if (!path) return
       path.start = clock
       if (!body) {
-        body = makeX()
-        body.p.scale.set(0.76, 1.08, 1)
-        for (const [i, limb] of body.sides.entries()) {
-          limb.arm.rotation.z = i ? 0.09 : -0.09
-          limb.fore.rotation.x = -0.06
-        }
-        const model = body.p.children.find((child) => child.isSkinnedMesh)
-        model.material = veil
-        model.castShadow = false
-        // One depth pass keeps overlapping limbs from darkening the translucent figure.
-        const depth = model.clone(false)
-        depth.material = new T.MeshBasicMaterial({ transparent: true, colorWrite: false })
-        depth.renderOrder = -1
-        depth.castShadow = false
-        body.p.add(depth)
-        body.p.name = 'X · 雾中剪影'
+        ;({body, veil} = mistActor())
       }
       body.p.position.set(path.a, path.y, path.b)
       body.p.rotation.y = Math.atan2(path.dx, path.dz)
@@ -188,4 +152,46 @@ export function mistGlimpse(ground, blocks) {
     veil.opacity = 0.86 * near * smooth(t, 0, 0.5) * (1 - smooth(t, 3.1, 4))
   }
   return { frame, reset }
+}
+
+export function mistActor(){
+  const veil = new T.MeshBasicMaterial({
+    // Cool charcoal separates X from the blue-black campus fog without a halo.
+    color: 0x494d59,
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+  })
+  // Fade from the feet into the fog. Use bind-pose height to keep the fade anchored to the legs.
+  veil.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'varying float solidity;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nsolidity = smoothstep(-0.08, 0.92, position.y);',
+      )
+    shader.fragmentShader =
+      'varying float solidity;\n' +
+      shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        'diffuseColor.a *= solidity;\n#include <opaque_fragment>',
+      )
+  }
+  const body = makeX()
+  body.p.scale.set(0.76, 1.08, 1)
+  for (const [i, limb] of body.sides.entries()) {
+    limb.arm.rotation.z = i ? 0.09 : -0.09
+    limb.fore.rotation.x = -0.06
+  }
+  const model = body.p.children.find((child) => child.isSkinnedMesh)
+  model.material = veil
+  model.castShadow = false
+  // One depth pass keeps overlapping limbs from darkening the translucent figure.
+  const depth = model.clone(false)
+  depth.material = new T.MeshBasicMaterial({ transparent: true, colorWrite: false })
+  depth.renderOrder = -1
+  depth.castShadow = false
+  body.p.add(depth)
+  body.p.name = 'X · 雾中剪影'
+  return {body, veil}
 }

@@ -433,6 +433,7 @@ function sign(
     })
     mat = new T.MeshBasicMaterial({ map: tex })
     mat.userData.campusSign = true
+    if (typeof s === 'string' && /^[A-Z]?\d{3,4}[A-Z]?$/.test(s)) mat.userData.roomLabel = s
     if (key) signMaterials.set(key, mat)
   }
   const panel = mesh(new T.PlaneGeometry(w, h), mat, x, y, z, 1, 1, 1, rot, 0, 0, p)

@@ -91,9 +91,9 @@ export function jumpScare() {
       cam.add(root)
       root.position.set(0, 0, -1.7)
     },
-    frame(dt) {
+    frame(dt, absolute) {
       if (!root.parent) return
-      age += dt
+      age = absolute ?? age + dt
       if (age >= 0.78) return clear()
       const lunge = 1 - Math.pow(1 - Math.min(1, age / 0.16), 3)
       const recoil = Math.max(0, (age - 0.49) / 0.29)

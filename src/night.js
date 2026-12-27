@@ -1,3 +1,5 @@
+import {cue,emit} from './replay/cues.js'
+import { nightSigns } from './nightSigns.js'
 import { inThirdHall, chaseTarget, personalLimit, nearbyCooldown, regions, regionLimit, zoneOf } from './absence/chasePool.js'
 import { nightDanger } from './nightDanger.js'
 import {deviceAt,switches} from './absence/tasks.js'
@@ -25,7 +27,7 @@ import {
   pursuit,
   attackReady,
   chaseContact,
-  watchedAway, encounterExpired, inspectionState, redLightSeconds, violates,
+  watchedAway, teammateWatching, encounterExpired, inspectionState, redLightSeconds, violates,
   farthestCopy, nextTarget, spawnClear,
   watcherThreat,
   watcherAttack,
@@ -49,7 +51,7 @@ import {
 } from './nightRules.js'
 
 const rules = [
-  '回头客 · 别靠近，持续注视 8 秒',
+  '回头客 · 你或队友盯住她 8 秒，别靠近',
   '晚归者 · 步行拉开距离，别跑',
   '查寝人 · 脚下出现红光时关灯站定',
   '模仿者 · 冲刺拉开距离或拍照驱散',
@@ -155,6 +157,7 @@ export function nightGame({
   let stageCommand = null
   // Local and replicated actors share a pool. Detached figures have no lights
   // or draw calls in the campus scene, and can be reused on the next wave.
+  let replaySerial = 0
   function take(kind) {
     let actor = pool.find((a) => a.kind === kind && !a.root.parent)
     if (!actor) {
@@ -162,6 +165,7 @@ export function nightGame({
       if (actor.lamp) actor.lamp.lens.removeFromParent()
       pool.push(actor)
     }
+    actor.replayId = ++replaySerial
     actor.contact = {}
     actor.resetPose?.()
     scene.add(actor.root)
@@ -239,18 +243,7 @@ export function nightGame({
     notice = text
     until = clock + seconds
   }
-  // Printed signs normally bypass lighting. Let the beam reveal their lettering.
-  const nightSigns = new Map()
-  const signPanels = new Map()
-  function shadeSigns() {
-    scene.traverse((panel) => {
-      const mat = panel.material
-      if (!mat?.userData?.campusSign) return
-      if (!nightSigns.has(mat)) nightSigns.set(mat, new T.MeshLambertMaterial({ map: mat.map, side: mat.side }))
-      signPanels.set(panel, mat)
-      panel.material = nightSigns.get(mat)
-    })
-  }
+  const signs = nightSigns()
   const shots = new Map()
   function begin(round, user, scripted=false) {
     contactAfter = 0
@@ -303,7 +296,7 @@ export function nightGame({
     last = -1
     $('chapter').textContent = '东校异闻录　/　02:00'
     if (scripted) {
-      shadeSigns()
+      signs.begin()
       scene.fog.density = 0.034
       hemi.intensity = 0.045
       sun.intensity = 0.009
@@ -341,6 +334,7 @@ export function nightGame({
         index++
         const copy = kind === 3 ? players.find((u) => u.seat === seat) : null
         dress(a, look ?? copy?.pose?.[6], outfit ?? copy?.pose?.[7])
+        a.copySeat = seat
         a.gait = gait ?? (copy ? 1 : 2)
         a.attack = (attack ?? 0) / 100
         a.morph = (morph ?? (copy ? 0 : 100)) / 100
@@ -414,10 +408,8 @@ export function nightGame({
     sky.visible = saved.sky
     sun.intensity = saved.sun
     hemi.intensity = saved.hemi
-    for (const [panel, mat] of signPanels) panel.material = mat
-    for (const mat of nightSigns.values()) mat.dispose()
-    signPanels.clear()
-    nightSigns.clear()
+    signs.reset()
+    delete hint.dataset.threat
     me = null
     targets = null
     saved = null
@@ -605,6 +597,7 @@ export function nightGame({
       windup: 0,
       actor,
     })
+    if (!copy) wave.at(-1).teachUntil = clock + encounterGrace.first
     if (copy) {
       label.textContent = copy.name
       label.style.setProperty('--player', colors[copy.seat])
@@ -712,9 +705,6 @@ export function nightGame({
       first ? encounterGrace.first : encounterGrace.repeat
     for (const site of sites) {
       addMonster(kind, site.x, site.z, grace, copy)
-      const m = wave.at(-1)
-      m.first = first
-      if (first && kind !== 2) m.teachUntil = clock + encounterGrace.first
     }
     monster ??= wave[0]
     if (kind === 2 && done !== 15) sound.bell()
@@ -776,7 +766,7 @@ export function nightGame({
       m.actor.root.position.set(m.x, ground.floorAt(m.x, m.z, h), m.z)
     }
   }
-  function tryHandoff(m, floor, sight, from) {
+  function tryHandoff(m, floor, sight, from, currentDistance) {
     if (clock < (m.retryAt || 0) || wave.some(other => other.sending)) return
     m.retryAt = clock + 0.25
     const target = nextTarget(m, alive, me.seat, floor, p => {
@@ -785,7 +775,7 @@ export function nightGame({
       if (p.entities?.some(row => row[0] !== m.kind) ||
           (p.entities?.length || 0) >= personalLimit(Math.max(2,power.stage),inRoom(x,z,h,true))) return false
       return sight(from, { x, z, y: ground.floorAt(x,z,h) + 1.4 })
-    })
+    }, currentDistance)
     if (target) {
       m.sending = story.handoff({ target: target.seat, kind: m.kind, x: m.x, z: m.z })
       if (m.sending) m.sentAt = clock
@@ -895,16 +885,21 @@ export function nightGame({
       m.disguise = null
       m.seen = 0
       m.revealed = clock
-      if (guide.discover(m.kind)) {
-        m.first = true
-        m.teachUntil = clock + encounterGrace.first
-      }
+      guide.discover(m.kind)
+      m.teachUntil = clock + encounterGrace.first
     }
     const hidden = m.disguise != null
     const reacting = !evacuating && age < m.grace
     m.alerting = reacting && !hidden
     const walking = reacting || !violates(1, speed, ride, light)
-    const looking = watcher && gaze > 0.7 && sight(from, eye) && sight(cam.position, from)
+    const looking = watcher && !evacuating && (
+      (gaze > 0.7 && sight(from, eye) && sight(cam.position, from)) ||
+      teammateWatching(m, alive, me.seat, h, p => {
+        if (!canEncounter(power, p.seat, clock * 1000)) return false
+        const [a,b,,,,level=0] = p.pose
+        return sight(from, {x:a, z:b, y:ground.floorAt(a,b,level)+1.4})
+      })
+    )
     if (!evacuating && watcher && watchedAway(m, looking, dt)) {
       m.searchOver = true
       return
@@ -917,13 +912,12 @@ export function nightGame({
       }
     }
     if (power.story && !evacuating && !reacting &&
-        ((m.kind === 1 && walking) || m.inspection === 'wait')) {
-      tryHandoff(m, h, sight, from)
+        ((watcher && !looking) || (m.kind === 1 && walking) || m.inspection === 'wait')) {
+      tryHandoff(m, h, sight, from, d)
       if (m.sending) return
     }
     const safe = !evacuating && [looking, walking, m.inspection !== 'chase', hidden][m.kind]
     m.violating = !evacuating && !hidden && !reacting && !safe
-    m.rule = rules[m.kind]
     const goal = indoors && m.inspection !== 'warning' && m.inspection !== 'wait' ? trackPlayer(m, x, z, clock, seesPlayer) : eye
     if (!indoors) m.lastSeen = null
     const tx = goal?.x ?? m.x, tz = goal?.z ?? m.z
@@ -979,7 +973,7 @@ export function nightGame({
     const danger =
       near && !reacting && (evacuating || m.violating || watcherClose || m.kind === 1)
     const hit = watcher
-      ? watcherAttack(m, warned && near, dt, m.grace - age)
+      ? watcherAttack(m, !looking && warned && near, dt, m.grace - age)
       : attackReady(m, warned && !reacting, danger, dt, evacuating)
     if (watcher) {
       const flight = T.MathUtils.smoothstep(m.leap || 0, 0, watcherLeap)
@@ -1007,6 +1001,7 @@ export function nightGame({
       say('管理模式 · 已免疫扑击', 2)
     } else {
       trail.add(x, ground.floorAt(x, z, h), z, yaw)
+      emit(cue.scare,actor.kind)
       scare.show(actor.face(), actor.kind)
       sound.voice(actor.kind)
       hero.wounds += 35
@@ -1034,6 +1029,7 @@ export function nightGame({
     const actor = visitors.find(touches)
     if (actor) caught(actor, x, z, yaw, h)
   }
+  let stride=0
   function frame(dt) {
     for (const a of visitors) {
       a.root.position.lerp(a.target, 1 - Math.exp(-18 * dt))
@@ -1064,6 +1060,14 @@ export function nightGame({
     } else {
       const stage = power.story ? (done === 15 ? 4 : Math.min(3, power.stage)) : done === 15 ? 4 : pursuit(done).second ? 3 : 2
       const threat = wave.some(m => m.disguise == null && m.violating && distance(m, x, z) < 22)
+      if(power.story && !ride && !me.ghost && !me.down && playing() && Math.abs(v)>.5){
+        stride+=Math.abs(v)*dt
+        if(stride>=(Math.abs(v)>4?2.2:1.6)){
+          stride=0
+          sound.tone(132,.13,.023)
+          sound.tone(295,.05,.009)
+        }
+      }else stride=0
       sound.music(sheltered ? 1 : stage, !sheltered && threat, rush, story.quiet || !!power.queue?.length || desk.active || me.down || me.ghost)
     }
     const checking = wave.find(m => m.inspection === 'warning' && !m.sending)
@@ -1192,9 +1196,7 @@ export function nightGame({
           ? '按 R 救援'
           : canBoard ? boardText
           : pickupText ? pickupText
-          : monster && monster.disguise == null && done !== 15 && clock < monster.teachUntil
-            ? '首次遭遇 · ' + monster.rule
-            : clock < until
+          : clock < until
               ? notice
               : patient
                 ? '对讲机　' + patient.name + ' 倒地求救！'
@@ -1207,12 +1209,28 @@ export function nightGame({
         hintText = '查寝人 · 关灯，停下！'
       }
       const attacker = !checking && done !== 15 && wave.reduce((best, m) =>
-        m.first && m.kind === 0 && m.windup > (best?.windup ?? 0) ? m : best, null)
+        m.kind === 0 && m.windup > (best?.windup ?? 0) ? m : best, null)
       if (attacker) {
         const left = Math.ceil(Math.max(watcherWarning - attacker.windup, attacker.grace + attacker.start - clock))
-        hintText = left > 0 ? '回头客 · ' + left + ' 秒后扑击！快退开或躲到墙后' : '回头客 · 扑击！'
+        hintText = left > 0 ? '回头客 · ' + left + ' 秒后扑击！看住她或退开' : '回头客 · 扑击！'
       }
     }
+    // Teach on every arrival, including handoffs. Disguises stay secret until revealed.
+    const arrivals = new Map()
+    if (!me.ghost && !me.down) for (const m of wave) {
+      if (!(clock < m.teachUntil) || m.disguise != null || m.sending) continue
+      const name = rules[m.kind].split(' · ')[0]
+      if (!hintText.startsWith(name + ' · ')) arrivals.set(name, rules[m.kind])
+    }
+    const advice = done === 15 && arrivals.size
+      ? [...arrivals.keys()].join('、') + ' · 别停下，冲刺拉开距离'
+      : [...arrivals.values()].join('\n')
+    const interacting = (pickup && hintText === pickupText) || hintText === boardText ||
+      hintText === '按 R 救援' || hintText === deviceHint
+    const urgent = checking || wave.some(m => m.inspection === 'chase' || (m.kind === 0 && m.windup > 0))
+    if (advice && !interacting && !urgent && !patient) hintText = advice
+    const threats = hintText === advice ? '' : advice
+    if (threats !== hint.dataset.threat) hint.dataset.threat = threats
     if (hint.textContent !== hintText) {
     if ((pickup && hintText === pickupText) || hintText === boardText) {
       const label = document.createElement('span')
@@ -1323,12 +1341,36 @@ export function nightGame({
     frame,
     key,
     mark,
+    // Sample the models seen by the host, without waiting for a server echo.
+    replayEntities() {
+      const result = new Map()
+      function add(id, actor, disguise, stationary = false) {
+        const p = actor.root
+        if (!result.has(id)) result.set(id, [])
+        result.get(id).push([
+          actor.kind,
+          ...[p.position.x, p.position.y, p.position.z, p.rotation.y].map(n => Math.round(n * 100)),
+          disguise ?? -1, stationary ? 0 : actor.gait,
+          stationary ? 0 : Math.round(actor.attack * 100),
+          stationary ? 100 : Math.round(actor.morph * 100),
+          actor.look ?? 0, actor.outfit ?? 0, actor.replayId,
+        ])
+      }
+      if (me) {
+        for (const m of wave) add(me.id, m.actor, m.disguise)
+        for (const actor of sentries.values()) add(me.id, actor, null, true)
+      }
+      for (const actor of visitors) add(actor.owner, actor, actor.copySeat)
+      return result
+    },
     entities() {
       if (!power || me?.ghost || me?.down) return
       const shot = clock - photoAt < 1.5 ? 1 + Math.round(photoAt * 1000) : 0
       const [x,z,,,,h=0] = sample()
       const zone = power.story ? nightZone(x,z,h) : 0
-      if (!wave.length && !light && !shot && !zone) return
+      const offset = cameraYaw ? cameraYaw() - walker.p.rotation.y : 0
+      const turn = Math.round(Math.atan2(Math.sin(offset), Math.cos(offset)) * 100)
+      if (!wave.length && !light && !shot && !zone && !turn) return
       const rows = wave.map(({ kind, actor, disguise, slot }) => {
         const p = actor.root
         return [
@@ -1343,10 +1385,8 @@ export function nightGame({
           ...(slot == null ? [] : [slot]),
         ]
       })
-      if (zone || light || shot) {
+      if (zone || light || shot || turn) {
         const gear = [5, Number(light), shot]
-        const offset = light && cameraYaw ? cameraYaw() - walker.p.rotation.y : 0
-        const turn = Math.round(Math.atan2(Math.sin(offset), Math.cos(offset)) * 100)
         if (zone || turn) gear.push(zone)
         if (turn) gear.push(turn)
         rows.push(gear)

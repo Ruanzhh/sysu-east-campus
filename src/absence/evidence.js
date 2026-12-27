@@ -1,3 +1,4 @@
+import {items} from '../replay/cues.js'
 import { pages } from './pages.js'
 import { storyRoute } from './story.js'
 const objects = new Map([
@@ -200,6 +201,7 @@ export function artifact(k, seed, small = false) {
   for (let i = 0; i < 12000; i++) rect(Math.random() * 864, Math.random() * h, 2, 1, '#64321013')
   c.textContent = title(k) + ' ' + content(k, seed)
   c.setAttribute('aria-label', c.textContent)
+  c.dataset.item=items.indexOf(k)
   if (!piece) return c
   // Crop transparent margins so the fragment sits at its actual pickup point.
   const strip = document.createElement('canvas')
@@ -213,6 +215,7 @@ export function artifact(k, seed, small = false) {
   }
   top = Math.floor(top * scale)
   strip.height = Math.ceil(bottom * scale) - top
+  strip.dataset.item=c.dataset.item
   strip.dataset.top = top
   strip.getContext('2d').drawImage(c, 0, -top)
   strip.textContent = c.textContent

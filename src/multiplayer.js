@@ -1,3 +1,5 @@
+import { roomChat } from './replay/chat.js'
+import chatCSS from './replay/chat.css' with {type:'text'}
 import { isHeli, airborne } from './flight.js'
 import { sportAt } from './venues.js'
 import { attackFx } from './attackFx.js'
@@ -73,6 +75,10 @@ export function multiplayer({
     toast,
     wake: (immediate) => client?.wake(immediate),
   })
+  const style = document.createElement('style')
+  style.textContent = chatCSS
+  document.head.append(style)
+  const chat = roomChat(() => client, sample, hero, release, toast, () => match.horror.replayEntities())
   const available = () =>
     !car.busy &&
     !match.night &&
@@ -333,6 +339,7 @@ export function multiplayer({
     status('连接中')
     client = connectRoom({
       voice: nightScene.shift.receive,
+      talk: chat.receive,
       room,
       name: nickname,
       sample,
@@ -459,6 +466,7 @@ export function multiplayer({
           playing = match.active
         match.update(reply, initial, timing?.oneWay)
         const self = roster.find((u) => u.id === myId)
+        chat.sync(reply, self)
         const isAdmin = self.name === 'administer'
         if (initial || confirmedAdmin !== isAdmin) {
           confirmedAdmin = isAdmin
@@ -572,6 +580,7 @@ export function multiplayer({
         }
       },
       stopped(reason) {
+        chat.close()
         flight.disconnect()
         car.reset()
         duels.disconnect()
@@ -635,7 +644,13 @@ export function multiplayer({
   name.onkeydown = (e) => {
     if (e.key === 'Enter' && !e.isComposing) $(myId ? 'saveName' : 'createRoom').click()
   }
-  $('leaveRoom').onclick = () => {
+  async function savedBeforeLeaving(){
+    const current=client
+    const saved=await chat.checkpoint()
+    return current===client&&(saved||confirm('最新片段尚未备份。继续退出会丢失未下载的内容，仍要退出吗？'))
+  }
+  $('leaveRoom').onclick = async () => {
+    if(!await savedBeforeLeaving())return
     client?.stop()
     dialog.close()
     toast('已退出房间，继续单人漫游')
@@ -648,6 +663,7 @@ export function multiplayer({
       return
     }
     try {
+      if(!await savedBeforeLeaving())return
       await client?.close()
     } catch {
       notice('暂时无法结束房间，请重试。')
@@ -773,7 +789,7 @@ export function multiplayer({
       if (myId && !match.active) peers.mark(c, s, full, sample())
     },
     step(now) {
-      if (myId) car.step(now)
+      if (myId) { car.step(now); chat.frame(now) }
       if ((pending || armed) && !available()) suspendCombat()
       if (armed && match.active && hero.hp > 0)
         trail.record(performance.now(), current(), hero.guard > 0)

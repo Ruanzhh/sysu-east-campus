@@ -1,9 +1,9 @@
 import { walkingPhase, dormDistance, retreatDistance, escapeDistance, runPhase } from './walk.js'
 import { sceneSeconds as durations, reunionWindows } from '../../src/absence/chapters.js'
-import { releases } from './tiles.js'
+import { releases } from './timing.js'
 
 // Non-musical Web Audio foley. All cue times are local to a single film.
-export function foley(id, offset, ctx = new AudioContext()) {
+export function foley(id, offset, ctx = new AudioContext(), cast = window.screening?.cast?.length ?? 3) {
   const end = durations[id]
   const bus = ctx.createGain()
   bus.gain.value = 0.68
@@ -80,7 +80,6 @@ export function foley(id, offset, ctx = new AudioContext()) {
       foot(t, next++, volume, pan, run)
     }
   }
-  const cast = window.screening?.cast?.length ?? 3
   function breath(t, p, v) {
     sound(t, 1.27, 510, 1560, 0.047 * v, p, 0.49)
     sound(t + 1.16, 2.12, 900, 280, 0.055 * v, p, 0.42)

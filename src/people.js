@@ -381,6 +381,12 @@ export const contactTime = 0.38
 
 // All motion is sampled at simulation time. Torso rotation carries the
 // backpack, head and both shoulders. A falling actor keeps its foot anchor.
+// Radians per second. Lengthen the stride instead of spinning faster at sprint speed.
+export function gaitRate(speed) {
+  const v = abs(speed)
+  return Math.sign(speed) * Math.min(v * 2.3, 5 + v * 0.94, 12.6)
+}
+
 export function animatePerson(
   rig,
   phase,

@@ -188,12 +188,17 @@ export function advance(s, seed, rows, me, now, cmd = {}) {
       if (chasePool(active,transfers,now,s.back)[slot] === target.seat) s.chaseTransfers = transfers
       return
     }
-    if (!canReceive(s, active, me, target, kind, now) ||
+    if (kind === 0) {
+      // Wall visibility is checked by the AI owner. Validate distance again
+      // against the most recent server poses before transferring ownership.
+      if (Math.hypot(other[0]-x, other[1]-z) + .2 >= Math.hypot(me.pose[0]-x, me.pose[1]-z)) return
+    } else if (
         !violates(kind, other[3], other[4], target.nightGear?.[0]) ||
-        violates(kind, me.pose[3], me.pose[4], me.nightGear?.[0]) ||
+        violates(kind, me.pose[3], me.pose[4], me.nightGear?.[0])) return
+    if (!canReceive(s, active, me, target, kind, now) ||
         Math.abs((other[5] || 0) - (me.pose[5] || 0)) >= 2 ||
         !Number.isFinite(x) || !Number.isFinite(z) ||
-        Math.hypot(other[0] - x, other[1] - z) > 20 ||
+        Math.hypot(other[0] - x, other[1] - z) > (kind === 0 ? 95 : 20) ||
         !me.entities?.some(row => row[0] === kind &&
           Math.hypot(row[1] / 100 - x, row[3] / 100 - z) < 0.1)) return
     // One short-lived change of ownership, using the same revision and ack as the story action.

@@ -14,6 +14,7 @@ export function roomSocket({
   changed,
   stop,
   voice,
+  talk,
 }) {
   const url = new URL('/api/room/ws', location.href)
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -95,6 +96,7 @@ export function roomSocket({
       if (!ready) return
       if (key === 'refresh') return wake()
       if (key === 'combat') return combat?.(status, latency)
+      if (key === 'talk') return talk?.(status,body)
       if (key === 'peer') return links.receive(status, body)
       if (key === 'move') return links.relay(status, body, packet[3], latency, packet[4])
       if (key === 'pong') {
@@ -124,6 +126,13 @@ export function roomSocket({
     },
     get latency() {
       return latency
+    },
+    talk(packet) {
+      if (!this.ready || socket.bufferedAmount > 16384) return false
+      try {
+        socket.send(JSON.stringify(['talk',packet]))
+        return true
+      } catch { return false }
     },
     request(data) {
       return new Promise((resolve, reject) => {

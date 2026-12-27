@@ -3329,6 +3329,8 @@ test('异闻录 · 晚归者和查寝人只转给同层违规玩家，重复请�
   assert.equal((await pass(4,2,3750)).handoffs[0].kind,1)
   await sync(1,{match,pose:[3,-90,0,0,0],entities:[[5,1,0]]},3800)
   assert.equal((await pass(5,2,3850)).handoffs[0].kind,2)
+  await sync(1,{match,pose:[2,-82,0,0,0]},4900)
+  assert.equal((await pass(6,0,5050)).handoffs[0].kind,0)
 })
 
 test('最终追逐 · 室外双人共享十二只，换人后过滤原主残留快照，分开后归还名额', async (t) => {

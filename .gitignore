@@ -10,3 +10,8 @@ dist/
 
 # Local player feedback and SQLite sidecars
 /feedback.sqlite*
+
+/.local-replays/
+
+.dev.vars
+.dev.vars.*

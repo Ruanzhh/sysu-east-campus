@@ -1,3 +1,5 @@
+import {plays,turns} from './timing.js'
+export {plays,turns}
 import { shadowInk } from '../shadow.js'
 import { hand } from '../opening/hand.js'
 import * as T from 'three'
@@ -7,21 +9,7 @@ const pi = Math.PI,
     x = Math.min(1, Math.max(0, x))
     return x * x * (3 - 2 * x)
   }
-export const turns = [0.4, 2, 3.5, 5.15]
 const play = put(scene, new T.Group(), 0, 0, 0)
-// Timing is shared with the soundtrack. Seat zero belongs to X.
-export const plays = {
-  2: [
-    [2, 17.35],
-    [0, 19.66],
-  ],
-  3: [
-    [1, 11.43],
-    [2, 12.47],
-    [0, 14.38],
-  ],
-  4: turns.map((start, i) => [i, 25 + start]),
-}
 const live = window.screening
 if (live) {
   const n = live.cast.length - (live.id === 2 ? live.boarded.length : 0)

@@ -30,6 +30,8 @@ const saved =
   previous.match(/^database_id\s*=\s*"([\da-f-]+)"/im)?.[1]
 const id = process.env.APAC_D1_ID || saved || local
 if (!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)) throw Error('APAC_D1_ID 格式不正确')
+const bucket=process.env.APAC_REPLAY_BUCKET||previous.match(/^bucket_name = "([a-z0-9-]+)"/m)?.[1]
+if(bucket&&!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket))throw Error('回放桶名称无效')
 await writeFile(
   path,
   `name = "sysu-east-campus-apac"
@@ -53,6 +55,13 @@ class_name = "CampusRoom"
 [[migrations]]
 tag = "campus-room-v1"
 new_sqlite_classes = ["CampusRoom"]
+${bucket?`
+[triggers]
+crons = ["*/10 * * * *"]
+
+[[r2_buckets]]
+binding = "REPLAYS"
+bucket_name = "${bucket}"`:''}
 `,
 )
 console.log('已生成联机 Worker、亚太配置和数据库迁移文件 · dist/online')

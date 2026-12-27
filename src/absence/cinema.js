@@ -9,6 +9,10 @@ const player = html
     scores.set(Number(id), tag)
     return ''
   })
+export function movieScore(id){
+  const tag=scores.get(id)
+  return tag?.slice(tag.indexOf('>')+1,tag.lastIndexOf('</script>'))
+}
 const chapters = [
   ['开场', '0 校道', '3 树洞旧帖', '14 讨论', '26 留言', '30 群聊', '36 发送邀约', '42 等待回复', '45 牌桌', '47.5 黑手出牌', '49.8 空座', '56.3 时钟', '60 停针', '65 车票', '70.5 重玩·花盆旁'],
   ['全员逃离', '0 电子钟', '2.8 车厢', '6.1 清点', '11 落下的人', '18 远景'],
@@ -68,6 +72,8 @@ export function cinema(admin, getPlayers, jump, release, audio, capture) {
     wrap.style.cssText =
       'position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:none;overflow:hidden;background:black'
     const iframe = document.createElement('iframe')
+    iframe.dataset.scene = id
+    iframe.cue = {cast,boarded,offset,seed,replay}
     iframe.style.cssText =
       'width:100%;height:100%;border:none;pointer-events:none;background:black;visibility:hidden'
     iframe.firstFrame = () => {
@@ -86,15 +92,7 @@ export function cinema(admin, getPlayers, jump, release, audio, capture) {
     }
     if (id >= 5) iframe.capture = capture
     const muted = !audio()
-    iframe.srcdoc = player
-      .replace('</footer>', () => '</footer>' + (muted ? '' : (scores.get(id) || '') + (id === 4 ? scores.get(12) : '')))
-      .replace(
-        '<body',
-        () =>
-          '<style>html,body{background:#000}main{display:none!important}</style><script>window.screening=' +
-          JSON.stringify({ id, cast, boarded, offset, seed, muted, replay }).replaceAll('<', '\\u003c') +
-          '</script><body',
-      )
+    iframe.srcdoc = filmDocument({id,...iframe.cue,muted})
     wrap.append(iframe)
     if (test || skip) {
       const b = document.createElement('button')
@@ -163,3 +161,16 @@ export function cinema(admin, getPlayers, jump, release, audio, capture) {
     },
   }
 }
+
+export function filmDocument({id,cast,boarded,offset,seed,muted,replay}) {
+  return player
+      .replace('</footer>', () => '</footer>' + (muted ? '' : (scores.get(id) || '') + (id === 4 ? scores.get(12) : '')))
+      .replace(
+        '<body',
+        () =>
+          '<style>html,body{background:#000}main{display:none!important}</style><script>window.screening=' +
+          JSON.stringify({ id, cast, boarded, offset, seed, muted, replay }).replaceAll('<', '\\u003c') +
+          '</script><body',
+      )
+}
+export function filmTitle(id){ return chapters[id]?.[0] }

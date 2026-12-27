@@ -19,7 +19,8 @@ for (let i = 9; i < 27; i++) {
   })
   sets.push(mat)
 }
-export const releases = [2.5, 5.65, 8.8, 11.95]
+import {releases} from './timing.js'
+export {releases}
 const solo = releases.map((at, i) => {
   const local = put(scene, new T.Group(), 0, 0, 0)
   local.rotation.y = (-i * Math.PI) / 2

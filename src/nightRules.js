@@ -207,14 +207,29 @@ export function farthestCopy(me, players, x, z) {
   return copy
 }
 
-// Only the runner and inspector may switch. Prefer the closest offender on the same floor.
-export function nextTarget(m, players, seat, floor, eligible) {
-  if (m.kind !== 1 && m.kind !== 2) return
-  let best, range = 20
+// This view offset also travels when the torch is off, including a glance backwards.
+export function teammateWatching(m, players, seat, floor, visible) {
+  return players.some(p => {
+    if (p.seat === seat || p.down || p.ghost || Math.abs((p.pose[5] || 0) - floor) >= 2) return false
+    const dx = m.x - p.pose[0], dz = m.z - p.pose[1]
+    const d = Math.hypot(dx, dz)
+    const yaw = p.pose[2] + (p.nightGear?.[3] || 0) / 100
+    return d <= 42 && dx * Math.sin(yaw) + dz * Math.cos(yaw) > .7 * d && visible(p)
+  })
+}
+
+// When nobody looks, the watcher seeks the nearest reachable player.
+// Other mobile threats still require a rule violation.
+export function nextTarget(m, players, seat, floor, eligible, currentDistance) {
+  if (m.kind !== 0 && m.kind !== 1 && m.kind !== 2) return
+  const self = players.find(p => p.seat === seat)
+  let best, range = m.kind === 0
+    ? Math.min(95, currentDistance ?? Math.hypot(self.pose[0] - m.x, self.pose[1] - m.z)) - .2
+    : 20
   for (const p of players) {
     if (p.seat === seat || p.down || p.ghost || Math.abs((p.pose[5] || 0) - floor) >= 2) continue
     const d = Math.hypot(p.pose[0] - m.x, p.pose[1] - m.z)
-    if (d >= range || !violates(m.kind, p.pose[3], p.pose[4], p.nightGear?.[0]) || !eligible(p)) continue
+    if (d >= range || (m.kind !== 0 && !violates(m.kind, p.pose[3], p.pose[4], p.nightGear?.[0])) || !eligible(p)) continue
     best = p
     range = d
   }

@@ -10,7 +10,7 @@ export const options = {
   define: { __SIMULATION_TEST__: 'false', __ROOMS__: 'false' },
 }
 
-export async function offlineHtml({ test = false, online = false, tourAssets } = {}) {
+export async function offlineHtml({ replay = false, test = false, online = false, tourAssets } = {}) {
   const [shell, license, entry] = await Promise.all([
     read('src/index.html'),
     read('node_modules/three/LICENSE'),
@@ -62,7 +62,7 @@ export async function offlineHtml({ test = false, online = false, tourAssets } =
       ],
     }),
     stdin: { contents: source, resolveDir: 'src', sourcefile: 'main.js' },
-    define: { __SIMULATION_TEST__: String(test), __ROOMS__: String(online) },
+    define: { __REPLAY__: String(replay), __SIMULATION_TEST__: String(test), __ROOMS__: String(online) },
     legalComments: 'none',
     minify: !test,
     write: false,

@@ -149,7 +149,7 @@ try {
       .locator('#nightHint')
       .filter({ hasText: /回头客|晚归者|查寝人|模仿者|跟上来了/ })
       .waitFor()
-    assert.match(await a.locator('#nightHint').textContent(), /首次遭遇/)
+    assert.match(await a.locator('#nightHint').textContent(), /回头客 · .*盯住|晚归者 · .*别跑|查寝人 · .*关灯|模仿者 · .*冲刺/)
     await a.locator('#fieldOpen').click()
     await a
       .locator('#caseGhosts')

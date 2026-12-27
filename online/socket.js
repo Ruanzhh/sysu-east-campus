@@ -1,3 +1,4 @@
+import {validCue} from '../src/replay/cues.js'
 import { identify, roomCommand, silence } from './room.js'
 import { canMove, movement } from '../src/room-motion.js'
 import { socketProtocol } from '../src/room-protocol.js'
@@ -73,6 +74,8 @@ function snapshot(state, reply, now) {
   const p = reply.players.find((u) => u.id === reply.self)
   const { round, paused } = reply.match
   state.until = p.tick + silence
+  state.host = !!p.host
+  if(!state.host)state.recording=false
   Object.assign(state, movement(p, reply.match))
   // A receiver pulls its own view on significant events. Never forward one
   // player's private loot, hand, clue or personalized match data to another.
@@ -141,6 +144,7 @@ export class RoomHub {
     this.db = db
     this.sockets = sockets
     this.lastMotion = new WeakMap()
+    this.talkRates = new WeakMap()
     this.signals = new WeakMap()
     this.pending = new WeakMap()
   }
@@ -169,6 +173,34 @@ export class RoomHub {
       if (peer.id !== state.id || !peer.link || peer.member.slice(0, 16) !== to) return
       if (!['ping', 'pong'].includes(message[0]) && (state.link !== 'rtc' || peer.link !== 'rtc')) return
       send(other, ['peer', from, message])
+    })
+  }
+  talk(ws, state, data, now) {
+    if (!Array.isArray(data) || data.length !== 2) return
+    const [type, value] = data
+    const text = type === 'text' && typeof value === 'string' && value.trim() && value.length <= 160 && !/[\x00-\x1f]/.test(value)
+    const mic = type === 'mic' && typeof value === 'string' && /^[A-Za-z0-9+/]{854}==$/.test(value)
+    const view = type === 'view' && Array.isArray(value) && value.length <= 24 && value.every(v => Number.isFinite(v) && Math.abs(v) < 1e10)
+    const mode = (type === 'range'||type==='record') && state.host && typeof value === 'boolean'
+    const effects=type==='effects' && Array.isArray(value) && value.length>0 && value.length<=24 && value.every(validCue)
+    if (!text && !mic && !view && !mode && !effects) return
+    let bucket = this.talkRates.get(ws)
+    if (!bucket || now - bucket.at >= 1000) {
+      bucket = {at:now, text:0, mic:0, effects:0, view:0, range:0, record:0}
+      this.talkRates.set(ws,bucket)
+    }
+    if (++bucket[type] > (mic || effects ? 18 : view ? 8 : 4)) return
+    if (mode) {
+      if(type==='record')state.recording=value
+      else state.range = value
+      ws.serializeAttachment(state)
+    }
+    const event = ['talk',state.member.slice(0,16),[type,value]]
+    if (text || mode) send(ws,event)
+    this.peers(ws,(other,peer) => {
+      if (peer.id !== state.id || ((view || effects) && !peer.host)) return
+      if ((mic || view || effects) && other.bufferedAmount > 16384) return
+      send(other,event)
     })
   }
   async message(ws, raw) {
@@ -201,6 +233,7 @@ export class RoomHub {
     }
     const now = Date.now()
     if (!live(state, now)) return ws.close(4002, 'expired')
+    if (key === 'talk') return this.talk(ws,state,data,now)
     if (key === 'peer') return this.signal(ws, state, data, packet[2], now)
     if (key === 'move') {
       if (!canMove(state, data) || now - (this.lastMotion.get(ws) || 0) < 35) return
@@ -233,10 +266,13 @@ export class RoomHub {
         const events = snapshot(state, body, now)
         ws.serializeAttachment(state)
         const connected = new Set([body.self])
+        body.recording=!!(state.host&&state.recording)
+        if (state.host) body.talkRange = !!state.range
         if (state.link) body.links = {}
         this.peers(ws, (other, peer) => {
           const id = peer.member.slice(0, 16)
           connected.add(id)
+          if (peer.host) { body.talkRange = !!peer.range; body.recording=!!peer.recording }
           if (body.links) body.links[id] = peer.link || 'legacy'
           if (peer.combat) pushCombat(other, peer, state, body, events)
           if (

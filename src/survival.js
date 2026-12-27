@@ -52,21 +52,28 @@ export function survival({
     }
     wake()
   })
-  let attempt = 0, decision
+  let attempt = 0, decision, wipePlaying = false
   const wipe = document.createElement('dialog')
   wipe.id = 'nightWipe'
   wipe.setAttribute('aria-labelledby', 'wipeTitle')
   wipe.innerHTML = `<small>东校异闻录　 /　 02:00</small>
     <h2 id="wipeTitle">没有人赶上末班车</h2>
-    <p></p><footer><button value="retry"></button><button value="ending">进入失败结局</button></footer>`
+    <p></p><footer><button value="retry"></button><button value="ending">退出本局</button></footer>`
   document.body.append(wipe)
   wipe.oncancel = e => e.preventDefault()
   for (const button of wipe.querySelectorAll('button')) button.onclick = () => {
+    if (decision || button.disabled) return
     decision = button.value
     wake()
   }
+  function playEnding(s, me, finish) {
+    const cast = s.cast.slice().sort((a,b) => Number(b.seat === me.seat) - Number(a.seat === me.seat))
+    films.play(storyEndingId(s), cast, s.boarded, 0, finish)
+  }
   function showWipe(s, me, players) {
+    if (wipePlaying) return
     if (!wipe.open) {
+      wipePlaying = true
       nightScene.release()
       nightScene.closeOverlays()
       admin.close()
@@ -74,9 +81,16 @@ export function survival({
       if (horror.guide.open) horror.guide.toggle()
       horror.story.reset()
       horror.stopMusic()
-      films.close()
       playingScene = null
+      playEnding(s, me, () => {
+        wipePlaying = false
+        showChoices(state, me, roster)
+      })
+      return
     }
+    showChoices(s, me, players)
+  }
+  function showChoices(s, me, players) {
     const lead = s.wipeLeader === me.seat
     const name = players.find(p => p.seat === s.wipeLeader)?.name || '队长'
     const retry = s.stage === 1 ? '重试第一处任务' : '回到上一个任务点'
@@ -86,7 +100,7 @@ export function survival({
         (lead ? '' : '等待 ' + name + ' 选择…')
     wipe.querySelector('footer').hidden = !lead
     wipe.querySelector('button').textContent = retry
-    for (const b of wipe.querySelectorAll('button')) b.disabled = !lead || !!decision
+    for (const b of wipe.querySelectorAll('button:not(.saveReplay)')) b.disabled = !lead || !!decision
     if (!wipe.open) wipe.showModal()
   }
   const enroll = $('joinNight'),
@@ -381,6 +395,7 @@ export function survival({
   }
   function reset() {
     wipe.close()
+    wipePlaying = false
     attempt = 0
     decision = undefined
     directing = false
@@ -456,7 +471,7 @@ export function survival({
     reset,
     message() {
       if (observing) return { view: variant(), watch: true, direct: pendingControl }
-      if (wipe.open) return { round, night, attempt, decision }
+      if (wipePlaying || wipe.open) return { round, night, attempt, decision }
       if (pendingControl && ghost) return {round, night, direct:pendingControl}
       if (ending.open) return { round, night }
       const pause = command
@@ -510,7 +525,16 @@ export function survival({
         showWipe(state, me, players)
         return
       }
-      if (wipe.open) {
+      if (wipePlaying || wipe.open) {
+        // The leader may have finished the film before another client.
+        if (round !== m.round) {
+          dismissed = round
+          reset()
+          wake()
+          return
+        }
+        if (wipePlaying) films.close()
+        wipePlaying = false
         wipe.close()
         decision = undefined
       }
@@ -595,8 +619,7 @@ export function survival({
  const s=m.night
  horror.story.reset()
  if(s.hidden){ghost=false;spectral(false);hero.hp=100;nightScene.reunion(me.seat)}
- const id = storyEndingId(s)
- films.play(id,s.cast.slice().sort((a,b)=>Number(b.seat===me.seat)-Number(a.seat===me.seat)),s.boarded,0,()=>ending.show(me.escaped,s.escaped,false,s))
+ playEnding(s, me, () => ending.show(me.escaped, s.escaped, false, s))
  return
  }
         if (shift.online) shift.finish(me.escaped, m.night)

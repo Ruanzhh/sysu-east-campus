@@ -7,8 +7,9 @@ import { applyMotion, freshToken, socketProtocol } from '../src/room-protocol.js
 import { nextDelay } from '../src/roomTiming.js'
 
 const pose = [3, -90, 0, 0, 0]
+const replayCode=freshToken()
 async function fixture(t, url) {
-  const server = url ? null : await preview(0, 'socket test')
+  const server = url ? null : await preview(0, 'socket test',undefined,replayCode)
   const origin = server?.origin ?? new URL(url).origin
   const sockets = []
   let owner
@@ -81,6 +82,7 @@ async function fixture(t, url) {
     }
   }
   return {
+    origin,
     enter,
     connect,
     post,
@@ -334,4 +336,68 @@ test('直连位置按发送者的本局序号合并，晚到的旧帧和未来�
   assert.ok(!applyMotion([later], later, undefined, next, p.motionSeq))
   assert.ok(applyMotion([p], p, 1100, pose))
   assert.equal(p.motionSeq, undefined)
+})
+
+test('房间对话按连接署名，只有房主能改语音范围并接收镜头',async t=>{
+ const f=await fixture(t)
+ const host=await f.connect(await f.enter()), guest=await f.connect(await f.enter())
+ await host.auth()
+ await guest.auth()
+ await host.sync()
+ const {self}=await guest.sync()
+ guest.send('talk',['record',true])
+ guest.send('talk',['range',true])
+ guest.send('talk',['text','x'.repeat(161)])
+ guest.send('talk',['text','一起走'])
+ assert.deepEqual(await host.receive('talk'),['talk',self,['text','一起走']])
+ assert.equal((await guest.receive('talk'))[1],self)
+ host.send('talk',['range',true])
+ assert.deepEqual((await guest.receive('talk'))[2],['range',true])
+ await host.receive('talk')
+ assert.equal((await guest.sync()).talkRange,true)
+ host.send('talk',['record',true])
+ assert.deepEqual((await guest.receive('talk'))[2],['record',true])
+ await host.receive('talk')
+ assert.ok((await guest.sync()).recording)
+ host.send('talk',['record',false])
+ await host.receive('talk')
+ await guest.receive('talk')
+ assert.equal((await guest.sync()).recording,false)
+ guest.send('talk',['view',[1,2,3,0,0,0,1,65,100]])
+ assert.equal((await host.receive('talk'))[2][0],'view')
+ guest.send('talk',['effects',[[5,'bad']]])
+ guest.send('talk',['effects',[[5,1],[6,3,2,0]]])
+ assert.deepEqual(await host.receive('talk'),['talk',self,['effects',[[5,1],[6,3,2,0]]]])
+ const samples=Buffer.alloc(640).toString('base64')
+ guest.send('talk',['mic',samples])
+ assert.deepEqual(await host.receive('talk'),['talk',self,['mic',samples]])
+ assert.ok(!guest.inbox.find(r=>r[0]==='talk'))
+})
+
+test('服务器回放仅房主可写，结束房间后原凭证仍可下载',async t=>{
+  const f=await fixture(t)
+  const host=await f.enter(),guest=await f.enter(),key=freshToken()
+  function request(seat,part,secret=key){
+    const headers={'X-Replay-Key':secret,'X-Replay-Part':String(part)}
+    if(seat)Object.assign(headers,{'X-Room':seat.room,'X-Session':seat.session})
+    return fetch(f.origin+'/api/replays',{method:seat?'POST':'GET',headers,body:seat?'example':undefined})
+  }
+  function verify(seat,body){
+    return fetch(f.origin+'/api/replays',{method:'POST',body,headers:{'X-Room':seat.room,'X-Session':seat.session,'X-Replay-Action':'verify'}})
+  }
+  assert.equal((await verify(guest,replayCode)).status,403)
+  assert.equal((await request(host,0)).status,403)
+  assert.equal((await verify(host,freshToken())).status,401)
+  assert.equal((await verify(host,replayCode)).status,204)
+  for(let i=0;i<5;i++)assert.equal((await verify(host,freshToken())).status,401)
+  assert.equal((await verify(host,replayCode)).status,429)
+  assert.equal((await request(guest,0)).status,403)
+  assert.equal((await request(host,1)).status,409)
+  assert.equal((await request(host,0)).status,204)
+  assert.equal((await request(host,1)).status,204)
+  assert.equal((await request(null,0,host.room)).status,404)
+  await f.post({op:'close',room:host.room,session:host.session})
+  f.closed()
+  assert.equal((await request(host,2)).status,403)
+  assert.equal(await (await request(null,1)).text(),'example')
 })

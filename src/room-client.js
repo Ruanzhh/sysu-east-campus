@@ -39,6 +39,7 @@ export function connectRoom({
   circuit,
   theatre,
   ready,
+  talk,
   voice,
   motion,
   visual,
@@ -178,6 +179,7 @@ export function connectRoom({
           session,
           wake,
           voice,
+          talk,
           motion,
           visual,
           combat,
@@ -269,6 +271,16 @@ export function connectRoom({
     connection(id) {
       return socket?.ready && viaSocket ? socket.links.info(id) : { mode: 'http' }
     },
+    authorizeReplay(code){
+      return fetch('/api/replays',{method:'POST',body:code,signal:AbortSignal.timeout(10000),
+        headers:{'X-Room':room,'X-Session':session,'X-Replay-Action':'verify'}})
+    },
+    uploadReplay(key,part,body){
+      return fetch('/api/replays',{method:'POST',body,signal:AbortSignal.timeout(25000),
+        headers:{'X-Room':room,'X-Session':session,'X-Replay-Key':key,'X-Replay-Part':String(part)}})
+    },
+    talk: packet => socket?.talk(packet),
+    get talkReady() { return !!socket?.ready },
     voice(id, frame) {
       if (socket?.ready && viaSocket) socket.links.voice(id, frame)
     },

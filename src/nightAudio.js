@@ -1,3 +1,4 @@
+import {cue,emit,waves} from './replay/cues.js'
 import { nightMusic } from './nightMusic.js'
 
 // One bus per game. Disconnecting also silences notes already scheduled for a bell.
@@ -14,7 +15,11 @@ export function nightAudio(audio) {
   }
   function context() {
     const ac = audio()
-    if (!ac) return stop()
+    if (!ac) {
+      bus?.disconnect()
+      bus=null
+      return
+    }
     if (bus?.context !== ac) {
       bus?.disconnect()
       bus = ac.createGain()
@@ -23,30 +28,16 @@ export function nightAudio(audio) {
     return ac
   }
   function note(hz, end, duration, volume, delay = 0, type = 'sine', pan = 0) {
+    emit(cue.note,Math.round(hz),Math.round(end),Math.round(duration*1000),Math.round(volume*100000),Math.round(delay*1000),waves.indexOf(type),Math.round(pan*100))
     const ac = context()
     if (!ac) return
-    const t = ac.currentTime + delay,
-      o = ac.createOscillator(),
-      g = ac.createGain()
-    o.type = type
-    o.frequency.setValueAtTime(hz, t)
-    o.frequency.exponentialRampToValueAtTime(end, t + duration)
-    g.gain.setValueAtTime(0.0001, t)
-    g.gain.exponentialRampToValueAtTime(volume, t + 0.018)
-    g.gain.exponentialRampToValueAtTime(0.0001, t + duration)
-    o.connect(g)
-    if (pan && ac.createStereoPanner) {
-      const stereo = ac.createStereoPanner()
-      stereo.pan.value = pan * .65
-      g.connect(stereo).connect(bus)
-    } else g.connect(bus)
-    o.start(t)
-    o.stop(t + duration)
+    playTone(ac,bus,hz,end,duration,volume,delay,type,pan)
   }
   return {
     stop,
     tone: (hz, len = 0.6, gain = 0.06) => note(hz, hz * 0.53, len, gain),
     hush(mute) {
+      emit(cue.hush,+!!mute)
       const ac = context()
       if (!ac) return
       const t = ac.currentTime
@@ -67,22 +58,10 @@ export function nightAudio(audio) {
       note(510, 210, .13, .08, .018)
     },
     paper() {
+      emit(cue.paper)
       const ac = context()
       if (!ac) return
-      const buffer = ac.createBuffer(1, Math.floor(ac.sampleRate * .35), ac.sampleRate)
-      const data = buffer.getChannelData(0)
-      for (let i = 0; i < data.length; i++) {
-        const t = i / data.length
-        data[i] = (Math.random() - .5) * .14 * Math.sin(t * Math.PI) * (1 + .6 * Math.sin(17 * t))
-      }
-      const filter = ac.createBiquadFilter()
-      filter.type = 'bandpass'
-      filter.frequency.setValueAtTime(3200, ac.currentTime)
-      filter.frequency.exponentialRampToValueAtTime(880, ac.currentTime + .35)
-      const source = ac.createBufferSource()
-      source.buffer = buffer
-      source.connect(filter).connect(bus)
-      source.start()
+      playPaper(ac,bus)
     },
     incident(kind) {
       const hz = { card: 980, panel: 94, key: 135 }[kind]
@@ -123,7 +102,7 @@ export function nightAudio(audio) {
       if (kind !== 3) this.voice(kind, 0.38)
     },
     approach(time, distance, kind, walking, disguised, pan = 0) {
-      if (distance > 32 || !audio()) return
+      if (distance > 32) return
       const pressure = Math.max(0, Math.min(1, (24 - distance) / 21))
       const interval = disguised ? 0.44 : 0.68 - 0.46 * pressure
       if (walking && time - foot >= interval) {
@@ -166,4 +145,42 @@ export function nightAudio(audio) {
       }
     },
   }
+}
+
+export function playTone(ac,bus,hz,end,duration,volume,delay,type,pan){
+    const t = ac.currentTime + delay,
+      o = ac.createOscillator(),
+      g = ac.createGain()
+    o.type = type
+    o.frequency.setValueAtTime(hz, t)
+    o.frequency.exponentialRampToValueAtTime(end, t + duration)
+    g.gain.setValueAtTime(0.0001, t)
+    g.gain.exponentialRampToValueAtTime(volume, t + 0.018)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + duration)
+    o.connect(g)
+    if (pan && ac.createStereoPanner) {
+      const stereo = ac.createStereoPanner()
+      stereo.pan.value = pan * .65
+      g.connect(stereo).connect(bus)
+    } else g.connect(bus)
+    o.start(t)
+    o.stop(t + duration)
+    return o
+}
+export function playPaper(ac,bus){
+      const buffer = ac.createBuffer(1, Math.floor(ac.sampleRate * .35), ac.sampleRate)
+      const data = buffer.getChannelData(0)
+      for (let i = 0; i < data.length; i++) {
+        const t = i / data.length
+        data[i] = (Math.random() - .5) * .14 * Math.sin(t * Math.PI) * (1 + .6 * Math.sin(17 * t))
+      }
+      const filter = ac.createBiquadFilter()
+      filter.type = 'bandpass'
+      filter.frequency.setValueAtTime(3200, ac.currentTime)
+      filter.frequency.exponentialRampToValueAtTime(880, ac.currentTime + .35)
+      const source = ac.createBufferSource()
+      source.buffer = buffer
+      source.connect(filter).connect(bus)
+      source.start()
+      return source
 }

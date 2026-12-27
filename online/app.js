@@ -1,3 +1,4 @@
+import {replayRequest,cleanReplays} from './replay.js'
 import { captureScript } from '../src/shift/mic.js'
 import { feedbackAPI } from './feedback.js'
 import { roomAPI } from './room.js'
@@ -6,6 +7,7 @@ import { socketChannel } from './socket.js'
 // Only the playable bundle and same-origin APIs are served.
 export function gameApp(html) {
   return {
+    async scheduled(_event,env){ await cleanReplays(env) },
     async fetch(request, env) {
       const { pathname } = new URL(request.url)
       if (pathname === '/api/room/ws') {
@@ -15,8 +17,9 @@ export function gameApp(html) {
         const id = env.ROOMS.idFromName(channel)
         return env.ROOMS.get(id, { locationHint: 'apac' }).fetch(request)
       }
-      if (pathname === '/api/room' || pathname === '/api/feedback') {
+      if (pathname === '/api/room' || pathname === '/api/feedback'||pathname==='/api/replays') {
         try {
+          if(pathname==='/api/replays')return await replayRequest(request,env)
           if (pathname === '/api/feedback')
             return await feedbackAPI(request, env.feedbackDB ?? env.DB)
           return await roomAPI(request, env.DB)

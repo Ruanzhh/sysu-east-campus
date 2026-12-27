@@ -139,7 +139,7 @@ import { corridorClear } from './nightRules.js'
 import { campusDecay } from './nightDecay.js'
 import { createActors, seatRider, meetups } from './actors.js'
 import { wardrobe } from './wardrobe.js'
-import { animatePerson, equipArmor } from './people.js'
+import { animatePerson, equipArmor, gaitRate } from './people.js'
 import { createEncounters } from './encounters.js'
 import { showInteraction } from './interactionHud.js'
 import { createTheatre } from './seventh.js'
@@ -1149,6 +1149,8 @@ function drive(dt) {
     return steer
   }
   const careful = carefulWalking()
+  const escapingStairs = unlimited && careful && inRoom(x, z, indoorY, true)
+  const stairLimit = escapingStairs ? (keys.ShiftLeft || keys.ShiftRight || keys.TouchBoost ? 4.8 : 3.6) : 2.9
   if (armedFoot()) {
     ;({ v, fuel } = footwork.advance(keys, x, z, yaw, v, fuel, careful, dt))
     const zoom = keys.KeyZ ? gun(team.match.loot.gear).zoom : 1
@@ -1161,7 +1163,7 @@ function drive(dt) {
   if (!unlimited) fuel = clamp(fuel + dt * (boost ? -drain : wantsBoost ? 0 : 0.19), 0, 1)
   let goal = 0
   if (!braking && forward) {
-    if (!riding) goal = careful ? 2.9 : boost ? 8.5 : 5
+    if (!riding) goal = careful ? stairLimit : boost ? 8.5 : 5
     else {
       const incline = pitch(x, z, yaw)
       const grass = terrain(mu(x), mw(z)) < 152
@@ -1188,7 +1190,7 @@ function drive(dt) {
   else if (abs(goal) < abs(v)) rate = 23
   v += clamp(goal - v, -rate * dt, rate * dt)
   if (riding && team?.match.active && !team.match.unrestricted) v = min(v, speedLimit.bike)
-  if (careful) v = clamp(v, -2.1, 2.9)
+  if (careful) v = clamp(v, -2.1, stairLimit)
   const turnRate = riding ? lerp(2.66, 1.61, clamp(abs(v) / 24, 0, 1)) : 3.65
   if (!free) yaw += steer * turnRate * dt * (riding ? controls.bike : controls.walk)
   return steer
@@ -1322,7 +1324,7 @@ function simulate(dt) {
     updateDiningDoors(x, z, dt, indoorY)
   }
   const stepSpeed = strafe && dt ? hypot(x - prevX, z - prevZ) / dt : v
-  walkPhase += clamp(stepSpeed * 3, -14.7, 14.7) * dt
+  walkPhase += gaitRate(stepSpeed) * dt
   walker.p.position.set(x, feetY(), z)
   // This soft contact shadow belongs to the slab, not to the moving boots.
   const clearance = jump ? max(0, jump.y - floorAt(x, z)) : 0
@@ -3812,7 +3814,10 @@ $('introBtn').onclick = () => {
   showIntro()
 }
 
-if (__SIMULATION_TEST__) {
+import { replayPlayer } from './replay/player.js'
+if (typeof __REPLAY__ !== 'undefined' && __REPLAY__) {
+  replayPlayer({bike,brake,rider,walker,npcs,marker,updateTiles,placeSun,ground:{floorAt,roadHeight,pitch,collision}})
+} else if (__SIMULATION_TEST__) {
   runScenarios()
 } else {
   start()

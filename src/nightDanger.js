@@ -1,3 +1,4 @@
+import {cue as events,emit} from './replay/cues.js'
 import { attackWindup, impostorWarning, watcherWarning } from './nightRules.js'
 
 const unit = (x) => Math.max(0, Math.min(1, x))
@@ -72,6 +73,7 @@ export function nightDanger(game, sound) {
     })
     layer.hidden = !visible
     if (strike > 0.68 && !striking && !reduced.matches && !finale) {
+      emit(events.jolt)
       jolt?.cancel()
       jolt = game
         .querySelector('canvas')

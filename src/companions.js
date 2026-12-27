@@ -1,4 +1,4 @@
-import { holdGear, inspectionGlow } from './nightGear.js'
+import { holdGear, inspectionGlow, aimTorch } from './nightGear.js'
 import { decorate, follower } from './accessories.js'
 import { snapshotLag } from './roomTiming.js'
 import { motionTrack } from './motionTrack.js'
@@ -9,7 +9,7 @@ import { T, $, cam, scene, V, pi, abs, min, hypot } from './engine.js'
 import { lookFor, outfitParts } from './looks.js'
 import { colors, jumpHeight } from './room-protocol.js'
 import { seatRider } from './actors.js'
-import { makePerson, animatePerson, equipArmor } from './people.js'
+import { makePerson, animatePerson, equipArmor, gaitRate } from './people.js'
 import { vehicleFor } from './egretModel.js'
 import { isHeli, readFlight } from './flight.js'
 import { streetStrike } from './streetMoves.js'
@@ -52,6 +52,7 @@ function avatar({ bike, brake }, user) {
     track: motionTrack(),
     tick: -1,
     remove() {
+      if (this.torch) scene.remove(this.torch, this.torch.target)
       scene.remove(scooter, seated, walking)
       this.pet.remove()
       this.gt?.remove()
@@ -64,7 +65,8 @@ function avatar({ bike, brake }, user) {
   }
 }
 
-export function companions(models, { roadHeight, floorAt, pitch }) {
+export function companions(models, ground, playback = false) {
+  const {roadHeight, floorAt, pitch} = ground
   const peers = new Map()
   const projected = V()
   function swing(id, seq, form) {
@@ -103,7 +105,12 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
         p.shutterAt = now
       }
       if (!shot) p.shot = undefined
-      p.lampOn = !!u.nightGear?.[0]
+      p.lampOn = !!match?.night && !u.ghost && !u.down && !!u.nightGear?.[0]
+      if (p.lampOn && !p.torch) {
+        p.torch = new T.SpotLight(0xffedc3, 0)
+        p.torch.name = 'teammateTorch'
+      }
+      if (!p.lampOn && p.torch?.parent) scene.remove(p.torch, p.torch.target)
       p.lampTurn = (u.nightGear?.[3] ?? 0) / 100
       // Attach to the interpolated avatar so the marker doesn't trail behind the feet.
       const night = match?.night
@@ -176,7 +183,10 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
       const heli = isHeli(p.user.pose)
       const slip = ride === 2 && !heli ? extra : 0
       const age = (now - p.updated) / 1000
-      const frame = p.track.sample(now, dt, p.x, p.z, p.yaw)
+      const pose = p.user.pose
+      const frame = playback
+        ? { x: pose[0], z: pose[1], yaw: pose[2], v: pose[3], y: jumpHeight(pose), vy: pose[9] }
+        : p.track.sample(now, dt, p.x, p.z, p.yaw)
       // Smooth the gait across irregular network frames, without modifying
       // the displayed position or the original server pose.
       const lateral =
@@ -199,11 +209,23 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
       if (p.jumpY != null && frame.y == null) p.landedAt = now
       p.jumpY = frame.y != null ? y : undefined
       const visible =
-        (p.carryingMe || (heli && p.flight.air) || d > (p.user.fight && !ride ? 0.28 : 0.72)) &&
+        (playback || p.carryingMe || (heli && p.flight.air) || d > (p.user.fight && !ride ? 0.28 : 0.72)) &&
         !p.user.flight &&
         d < 165 &&
         age < 24 &&
         !throws?.obscured({ x: p.x, y, z: p.z })
+      // Use the same wrist socket and beam as the local player. Do not change
+      // the observer's battery, fog distance or compliance with inspection.
+      const beam = p.lampOn && !ride && !p.user.flight && d < 55 && age < 3 && p.torch
+      if (beam && !beam.parent) scene.add(beam, beam.target)
+      if (!beam && p.torch?.parent) scene.remove(p.torch, p.torch.target)
+      if (beam) beam.position.set(p.x, y + 1.65, p.z)
+      const photoAge = (now - (p.shutterAt ?? -Infinity)) / 1000
+      const illuminate = () => {
+        if (!beam) return
+        aimTorch(beam, ground, p.x, p.z, level, p.yaw + p.lampTurn,
+          Number(!!p.user.nightGear[2]), photoAge >= .93, false, false)
+      }
       p.scooter.visible = p.seated.visible = visible && ride === 1
       if (visible && ride === 2) p.gt = vehicleFor(p.gt, p.user.pose[11] ?? 0)
       if (p.gt) p.gt.root.visible = visible && ride === 2
@@ -228,6 +250,7 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
         continue
       }
       if (!visible) {
+        illuminate()
         p.label.hidden = true
         continue
       }
@@ -256,7 +279,7 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
         seatRider(p.scooter, p.seated)
       } else {
         const speed = abs(p.side) > 0.2 ? hypot(frame.v, p.side) : frame.v
-        p.phase += speed * dt * 3
+        p.phase += gaitRate(speed) * dt
         p.walking.position.set(p.x, y, p.z)
         p.walking.rotation.y = p.yaw
         const progress = (now - p.punched) / (1000 * (p.strike?.seconds || 0.435))
@@ -291,7 +314,8 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
           (now - (p.landedAt ?? -1000)) / 1000,
           p.side,
         )
-        holdGear(p.walkRig, p.lampOn, (now - (p.shutterAt ?? -Infinity)) / 1000, null, p.lampTurn)
+        holdGear(p.walkRig, p.lampOn, photoAge, beam?.position, p.lampTurn)
+        illuminate()
       }
       const labelY = heli ? 3.4 : p.user.fight?.action === 'down' ? 0.98 : 1.98
       projected

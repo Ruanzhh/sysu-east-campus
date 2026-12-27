@@ -1,6 +1,6 @@
 import { dangerCue } from '../src/nightDanger.js'
 import {
-  inspectionState, watchedAway, violates, nextTarget, farthestCopy, spawnClear, encounterSites,
+  inspectionState, watchedAway, teammateWatching, violates, nextTarget, farthestCopy, spawnClear, encounterSites,
   preferUnseen,
   trackPlayer,
   indoorPace,
@@ -729,7 +729,7 @@ test('查寝人每次锁定预警三秒，守规即停，连续五秒无人违�
   assert.equal(violates(1, 5, 0, true), false)
 })
 
-test('回头客需连续注视八秒，伪人优先复制最远的存活队友，两者不换目标', () => {
+test('回头客需连续注视八秒，伪人优先复制最远的存活队友且不换目标', () => {
   const m = { x: 0, z: 0 }
   for(let i=0;i<70;i++) assert.ok(!watchedAway(m, true, 0.1))
   assert.ok(!watchedAway(m, false, 0.1))
@@ -1176,4 +1176,28 @@ test('普通阶段前摇半秒，最终追逐缩短范围并保留 1.2 秒前摇
     for (let i = 0; i < 11; i++) assert.equal(tick(reach - .01), false)
     assert.equal(tick(reach - .01), true)
   }
+})
+
+test('回头客允许同层接力注视，视线受阻或无人注视时锁定最近的可达玩家', () => {
+  const m = { kind: 0, x: 0, z: 0 }
+  const players = [18, 9, 6].map((z,seat) => ({seat, pose: [0, z, 0, 0, 0]}))
+  const seen = (visible = () => true) => teammateWatching(m, players, 0, 0, visible)
+  const closest = (eligible = () => true) => nextTarget(m, players, 0, 0, eligible)
+  assert.equal(seen(), false)
+  assert.equal(closest(), players[2])
+  assert.equal(closest(p=>p.seat!==2), players[1])
+  players[1].nightGear = [0,0,0,314]
+  assert.equal(seen(() => false), false)
+  players[1].pose[5] = 4
+  assert.equal(seen(), false)
+  players[1].pose[5] = 0
+  for(let i=0;i<40;i++) assert.equal(watchedAway(m,seen(),.1), false)
+  players[1].down = true
+  assert.equal(seen(), false)
+  players[2].pose[2] = Math.PI
+  for(let i=0;i<39;i++) assert.equal(watchedAway(m,seen(),.1), false)
+  assert.equal(watchedAway(m,seen(),.1), true)
+  players[2].ghost = true
+  assert.equal(seen(), false)
+  assert.equal(closest(), undefined)
 })

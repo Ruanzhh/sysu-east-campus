@@ -63,7 +63,17 @@ try {
   console.log('跳过开场')
   await a.locator('iframe').waitFor({ state: 'detached' })
   await wait(a, (r) => r.players[1]?.nightGear?.[0])
-  console.log('队友开灯')
+  await a.waitForFunction(() => window.campus?.getObjectByName('teammateTorch')?.intensity > 0)
+  const numbers = await a.evaluate(() => {
+    const labels = new Set()
+    window.campus.traverse(o => {
+      const mat = o.material
+      if (mat?.userData.roomLabel && mat.toneMapped === false) labels.add(mat.userData.roomLabel)
+    })
+    return [...labels]
+  })
+  assert.ok(numbers.includes('718') && numbers.includes('D301'))
+  console.log('队友开灯，夜间门牌生效')
   await a.click('#onlineBtn')
   await a.click('#adminOpen')
   await a.selectOption('#adminMonster', '2')
@@ -86,7 +96,8 @@ try {
   )
   await b.waitForFunction(() => window.campus?.children.some(o => o.name === 'inspectionGlow' && o.visible))
   await a.waitForFunction(() => window.campus?.children.some(o => o.name === 'inspectionGlow' && !o.visible))
-  console.log('查寝人和红光转移至开灯的队友')
+  await a.waitForFunction(() => !window.campus.getObjectByName('teammateTorch'))
+  console.log('查寝人和红光转移至开灯的队友，队友关灯后光束消失')
   await wait(
     a,
     (r) => !r.players[1].entities?.length && r.match.night.handoffs?.[0]?.at + 7500 < r.match.elapsed,

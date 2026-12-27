@@ -1,7 +1,7 @@
 import { T, scene, cam, paintedTexture, clamp } from './engine.js'
 
 // Visual only. The actual boarding radius stays centred on the existing diamond.
-function lastBus() {
+export function lastBus() {
   const bus = new T.Group()
   const cube = new T.BoxGeometry()
   const paint = (color) => new T.MeshBasicMaterial({ color })

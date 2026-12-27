@@ -1,18 +1,23 @@
+import {cue,emit} from './replay/cues.js'
 import solitude from './night-music/walk-1.mp3'
 import unease from './night-music/walk-2.mp3'
 import dread from './night-music/walk-3.mp3'
 import danger from './night-music/danger.mp3'
 import escape from './night-music/escape.mp3'
 
+export const tracks=[solitude,unease,dread,danger,escape]
 export function nightMusic(audio) {
   const layers = new Map()
+  // Muted seats still supply their mix to the replay without opening a device.
+  const silent={get currentTime(){return performance.now()/1000}}
   let context, alertUntil = 0
 
   function stop() {
+    for(const url of layers.keys())emit(cue.mix,tracks.indexOf(url),-1,0)
     for (const layer of layers.values()) {
       layer.controller.abort()
       layer.source?.stop()
-      layer.gain.disconnect()
+      layer.gain?.disconnect()
     }
     layers.clear()
     alertUntil = 0
@@ -54,32 +59,36 @@ export function nightMusic(audio) {
     const now = context.currentTime
     if (!layer) {
       if (!level) return
-      const gain = context.createGain()
-      gain.gain.value = 0
-      gain.connect(context.destination)
+      const gain = context.createGain?.()
+      if(gain){
+        gain.gain.value = 0
+        gain.connect(context.destination)
+      }
       layer = { gain, level, controller: new AbortController() }
+      emit(cue.mix,tracks.indexOf(url),Math.round(level*1000),1)
       layers.set(url, layer)
-      load(url, layer, context)
+      if(gain)load(url, layer, context)
     } else if (level && now >= layer.retryAt) {
       delete layer.retryAt
       layer.level = level
       load(url, layer, context)
     } else if (Math.abs(layer.level - level) > 0.01 || (!level && layer.level)) {
       layer.level = level
+      emit(cue.mix,tracks.indexOf(url),Math.round(level*1000),0)
       layer.until = now + 3
       if (layer.source) layer.gain.gain.setTargetAtTime(level, now, 0.45)
     } else if (!level && now >= layer.until) {
       layer.controller.abort()
       layer.source?.stop()
-      layer.gain.disconnect()
+      layer.gain?.disconnect()
+      emit(cue.mix,tracks.indexOf(url),-1,0)
       layers.delete(url)
     }
   }
 
   function update(stage, threat, rush, quiet) {
-    const ctx = audio()
+    const ctx = audio()||silent
     if (context !== ctx) stop()
-    if (!ctx) return
     context = ctx
     if (threat) alertUntil = ctx.currentTime + 3
     const chasing = stage >= 2 && stage < 4 && ctx.currentTime < alertUntil

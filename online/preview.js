@@ -1,3 +1,5 @@
+import {localReplays} from './localReplays.js'
+import {replayLimit,cleanReplays} from './replay.js'
 // The local adapter uses the exact same queries and migrations as the hosted
 // D1 Worker. It never binds to an external interface or reads private files.
 import { createServer } from 'node:http'
@@ -48,14 +50,19 @@ function adapter(sql) {
   }
 }
 // CLI previews retain feedback across restarts. Automated tests stay isolated.
-export async function preview(port = 0, html, feedbackFile) {
+export async function preview(port = 0, html, feedbackFile, replayCode=process.env.REPLAY_ACCESS_CODE) {
   let feedbackDB
   if (feedbackFile) {
     const sql = new DatabaseSync(feedbackFile)
     sql.exec(await readFile(new URL('./drizzle/0020_feedback.sql', import.meta.url), 'utf8'))
+    sql.exec(await readFile(new URL('./drizzle/0021_replays.sql', import.meta.url), 'utf8'))
     feedbackDB = adapter(sql)
   }
+  const REPLAYS=localReplays(feedbackFile?'.local-replays':null)
   const db = await memoryDB()
+  const env={ DB:db, feedbackDB, REPLAY_DB:feedbackDB??db, REPLAYS, REPLAY_ACCESS_CODE:replayCode }
+  if(feedbackFile) await cleanReplays(env)
+  const cleanup=feedbackFile && setInterval(()=>cleanReplays(env).catch(()=>console.warn('回放清理失败')),600000).unref()
   const app = gameApp(html ?? (await offlineHtml({ online: true })))
   const server = createServer(async (req, res) => {
     try {
@@ -63,7 +70,7 @@ export async function preview(port = 0, html, feedbackFile) {
       let length = 0
       for await (const chunk of req) {
         length += chunk.length
-        if (length > (req.url === '/api/feedback' ? 8192 : 1024)) {
+        if (length > (req.url === '/api/replays'?replayLimit:req.url === '/api/feedback' ? 8192 : 1024)) {
           res.writeHead(413).end()
           return
         }
@@ -75,7 +82,7 @@ export async function preview(port = 0, html, feedbackFile) {
           headers: req.headers,
           body: data.length ? Buffer.concat(data) : undefined,
         }),
-        { DB: db, feedbackDB },
+        env,
       )
       res.writeHead(r.status, Object.fromEntries(r.headers))
       res.end(Buffer.from(await r.arrayBuffer()))
@@ -122,6 +129,7 @@ export async function preview(port = 0, html, feedbackFile) {
         for (const ws of sockets.clients) ws.terminate()
         sockets.close()
         server.close(() => {
+          clearInterval(cleanup)
           feedbackDB?.close()
           db.close()
           done()

@@ -1,0 +1,116 @@
+body.replaying > :not(#game, #replayUI),
+body.replaying #game > :not(canvas, .replayFx),
+#replayUI [hidden],
+#replayUI.clean header,
+#replayUI.clean footer {
+  display: none !important;
+}
+#replayUI {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 99999;
+  font: 14px/1.6 system-ui;
+  color: #f4fff9;
+}
+#replayUI :is(header, footer, article) {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #0a2125ef;
+  border: 1px solid #81b8ad66;
+  box-shadow: 0 10px 44px #0005;
+  border-radius: 18px;
+  padding: 12px 18px;
+  pointer-events: auto;
+  width: min(900px, 88vw);
+}
+#replayUI :is(header, div) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+#replayUI header {
+  top: 16px;
+}
+#replayUI header b {
+  letter-spacing: 2px;
+}
+#replayUI footer {
+  bottom: 16px;
+  max-height: 55vh;
+  overflow: auto;
+}
+#replayUI article {
+  top: 42%;
+  font-size: 19px;
+  text-align: center;
+  width: min(420px, 80vw);
+}
+#replayUI :is(select, input, button) {
+  border: 1px solid #7cb4ae70;
+  background: #16363d;
+  color: white;
+  padding: 6px;
+  border-radius: 8px;
+  font: inherit;
+  max-width: 40vw;
+  accent-color: #8edfc3;
+  cursor: pointer;
+}
+#replayUI :is(#play, #render) {
+  background: #abead2;
+  color: #0b302a;
+  min-width: 72px;
+  font-weight: bold;
+}
+#replayUI #scrub {
+  flex: 1;
+  max-width: 100%;
+}
+#replayUI #cue {
+  max-width: 220px;
+}
+#replayUI small {
+  color: #b4d4cc;
+  display: block;
+  margin-top: 6px;
+}
+#replayUI input[type='number'] {
+  width: 76px;
+}
+#replayUI div {
+  margin: 6px 0;
+}
+#replayUI output {
+  position: absolute;
+  top: 22%;
+  width: 90vw;
+  left: 5vw;
+  text-align: center;
+  font-size: 18px;
+  text-shadow:
+    0 1px 5px #000,
+    0 1px 10px #000;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+#replayUI iframe {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: black;
+  z-index: -1;
+  pointer-events: none;
+}
+#replayUI.recording :is(header, footer) {
+  display: none;
+}
+.replayFx { position:fixed; inset:0; pointer-events:none; z-index:10 }
+.replayFx [hidden],.replayFx dialog:not([open]) { display:none !important }
+.replayFx #nightCooperation[open] { position:fixed; inset:0; margin:auto; max-height:72vh; overflow:auto }
+.replayFx:has(dialog[open]) { background:#03070b9e; backdrop-filter:blur(4px) }
