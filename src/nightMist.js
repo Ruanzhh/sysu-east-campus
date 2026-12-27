@@ -1,6 +1,23 @@
 import { T, cam, scene } from './engine.js'
-import { makeX } from './people.js'
+import { wings, roomNumber, pitchY } from './xiaoyuanPlan.js'
+import { frame as worldPoint } from './diningPlan.js'
+import { dormDoor718, sidePoint } from './absence/story.js'
+import { animatePerson, makeX } from './people.js'
 import { clearLine, corridorClear } from './nightRules.js'
+
+const wing = wings.find(w => w.id === 'B')
+const lab = wing.rooms.find(r => roomNumber(wing.id, 2, r.n) === 'D301')
+const labDoor = { ...worldPoint(wing.t, lab.gate, 2.95), level: wing.base + 2 * pitchY }
+// The table switches sides with the round. Leave its chair and both pickups clear.
+const library = [0, 1].map(seed => {
+  const desk = sidePoint(seed, 2)
+  return { ...desk, z: desk.z - 1.35 }
+})
+export function guideSpot(side, seed) {
+  if (side === 1) return dormDoor718
+  if (side === 2) return library[seed % 2]
+  if (side === 3) return labDoor
+}
 
 // A personal glimpse at the edge of vision. Keep it out of combat and its seeded RNG.
 export function mistGlimpse(ground, blocks) {
@@ -27,7 +44,8 @@ export function mistGlimpse(ground, blocks) {
       )
   }
   const point = new T.Vector3()
-  let body, next, path
+  let body, next, path, guiding
+  const reached = new Set()
   const smooth = T.MathUtils.smoothstep
   function hide() {
     if (body) body.p.visible = false
@@ -36,6 +54,8 @@ export function mistGlimpse(ground, blocks) {
 
   function reset() {
     hide()
+    reached.clear()
+    guiding = null
     next = 2 + Math.random() * 2
   }
 
@@ -64,19 +84,59 @@ export function mistGlimpse(ground, blocks) {
       if (h ? !corridorClear(ground, cam.position, point, h) : !clearLine(cam.position, point, blocks)) continue
       point.project(cam)
       if (Math.abs(point.x) > 0.72 || Math.abs(point.y) > 0.82 || Math.abs(point.z) > 1) continue
-      return { a, b, y, side }
+      // Walk across the view, trying the opposite direction near a wall.
+      for (const sign of [side, -side]) {
+        const dx = sign * Math.cos(angle) * 3.6, dz = -sign * Math.sin(angle) * 3.6
+        if (walkable(a, b, dx, dz, h, y)) return { a, b, y, side, dx, dz }
+      }
     }
   }
 
-  function frame(clock, allowed, x, z, h, yaw, device, chase) {
-    if (!allowed) {
+  function walkable(a, b, dx, dz, h, y) {
+    for (let i = 1; i <= 16; i++) {
+      const x = a + dx * i / 16, z = b + dz * i / 16
+      if (ground.collision(x, z, 0, -.15, h) || Math.abs(ground.floorAt(x, z, h) - y) > .32) return false
+    }
+    return true
+  }
+
+  function guidePath(spot, x, z) {
+    let { x: a, z: b, level: y } = spot
+    let dx = 0, dz = -3.8
+    if (spot === dormDoor718) {
+      dx = 3.2 * Math.sin(.092)
+      dz = 3.2 * Math.cos(.092)
+    } else if (spot !== labDoor) {
+      // Approach either desk from the west stair landing (-17.9, 35.5).
+      dx = 4
+      dz = (b - 35.5) * dx / (a + 17.9)
+      a -= dx
+      b -= dz
+    }
+    if (Math.hypot(x - a, z - b) < 2.8) return
+    point.set(a, y + 1.3, b).project(cam)
+    if (Math.abs(point.x) > .94 || Math.abs(point.y) > .94 || Math.abs(point.z) > 1) return
+    point.set(a, y + 1.3, b)
+    if (corridorClear(ground, cam.position, point, y) && walkable(a, b, dx, dz, y, y))
+      return { a, b, y, dx, dz, side: 1 }
+  }
+
+  function frame(clock, allowed, x, z, h, yaw, device, chase, spot = null) {
+    if (guiding !== spot) {
+      guiding = spot
+      hide()
+      next = clock + (guiding ? .25 : 1.5)
+    }
+    if (spot && Math.hypot(x - spot.x, z - spot.z) <= 2.8) reached.add(spot)
+    if (!allowed || reached.has(spot)) {
       hide()
       next = clock + 1.5
       return
     }
     if (!path && clock >= next) {
-      path = findPath(x, z, h, yaw, device, chase)
-      next = clock + (path ? (chase ? 17 : device ? 5 : 6) + Math.random()*2.5 : 0.5)
+      path = guiding ? guidePath(spot, x, z) : findPath(x, z, h, yaw, device, chase)
+      if (guiding) next = clock + (path ? 5.5 : 0.2)
+      else next = clock + (path ? (chase ? 17 : device ? 5 : 6) + Math.random() * 2.5 : 0.5)
       if (!path) return
       path.start = clock
       if (!body) {
@@ -98,27 +158,33 @@ export function mistGlimpse(ground, blocks) {
         body.p.name = 'X · 雾中剪影'
       }
       body.p.position.set(path.a, path.y, path.b)
-      body.p.rotation.y = Math.atan2(x - path.a, z - path.b) + path.side * 0.82
+      body.p.rotation.y = Math.atan2(path.dx, path.dz)
     }
     if (!path) return
     const t = clock - path.start
-    const distance = Math.hypot(x - path.a, z - path.b)
-    if (t >= 4 || distance <= 11) {
+    // Ease into a steady walk and stop before fading. Sample stride by distance.
+    const u = T.MathUtils.clamp(t - .6, 0, 3)
+    const f = (u < .4 ? u*u/.8 : u > 2.6 ? 2.6 - (3-u)**2/.8 : u-.2) / 2.6
+    const a = path.a + path.dx*f, b = path.b + path.dz*f
+    const distance = Math.hypot(x - a, z - b)
+    if (t >= 4 || distance <= (guiding ? 1.8 : 11)) {
       if (!chase && t < 2) next = clock + 1.5
       return hide()
     }
 
-    // The body stays still. Only the head turns toward the camera.
+    const length = Math.hypot(path.dx, path.dz)
+    body.p.position.set(a, ground.floorAt(a, b, h), b)
+    animatePerson(body, length*f*3.85, length/2.6 * Math.min(1, u/.4, (3-u)/.4), null, clock)
     const turn = smooth(t, 0.68, 1.23)
-    const look = Math.atan2(cam.position.x - path.a, cam.position.z - path.b) - body.p.rotation.y
+    const look = Math.atan2(cam.position.x - a, cam.position.z - b) - body.p.rotation.y
     body.head.rotation.set(
       0.38 - 0.4 * turn,
-      Math.atan2(Math.sin(look), Math.cos(look)) * turn,
+      T.MathUtils.clamp(Math.atan2(Math.sin(look), Math.cos(look)), -.65, .65) * turn,
       path.side * (0.05 + 0.32 * turn),
       'YXZ',
     )
     body.p.visible = true
-    const near = smooth(distance, 11, 16)
+    const near = guiding ? smooth(distance, 1.8, 3.2) : smooth(distance, 11, 16)
     veil.opacity = 0.86 * near * smooth(t, 0, 0.5) * (1 - smooth(t, 3.1, 4))
   }
   return { frame, reset }

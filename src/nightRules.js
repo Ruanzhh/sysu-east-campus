@@ -108,8 +108,14 @@ export function encounterExpired(m, clock, distance) {
   return clock - (m.revealed ?? m.start) >= 8 || distance >= 15
 }
 
-export const impostorReach = 3
-export const impostorReveal = 3.5
+export const impostorReach = 3.6
+export const impostorReveal = 5
+export const attackWindup = finale => finale ? 1.2 : 0.5
+export function attackReach(kind, finale = false) {
+  if (finale) return kind === 3 ? 3 : 3.4
+  if (kind === 3) return impostorReach
+  return kind === 1 || kind === 2 ? 4 : 3.4
+}
 export const impostorWarning = 6
 
 // The photographer already clears their own wave. Apply the same flash to
@@ -215,8 +221,8 @@ export function nextTarget(m, players, seat, floor, eligible) {
   return best
 }
 
-export function spawnClear(kind, x, z, floor, players, minimum) {
-  const radius = kind === 0 ? 13 : minimum
+export function spawnClear(kind, x, z, floor, players, minimum, manualIndoor = false) {
+  const radius = kind === 0 ? (manualIndoor ? watcherReach + 2 : 13) : minimum
   return players.every(p => p.ghost || Math.abs((p.pose[5] || 0) - floor) >= 2 ||
     Math.hypot(p.pose[0] - x, p.pose[1] - z) >= radius)
 }
@@ -233,20 +239,20 @@ export function pursuitSpeed(kind, evacuating, obeying, disguised, grace = false
 
 // A clear close-range warning also counts when the attacker is behind the player.
 // A slow frame or returning from the background must never skip the warning.
-export function attackReady(m, warned, danger, dt) {
+export function attackReady(m, warned, danger, dt, finale = false) {
   const step = Math.min(0.1, dt)
   if (warned) m.seen += step
   m.windup = warned && danger && m.seen >= 1.5 ? m.windup + step : 0
-  return m.windup >= 1.2
+  return m.windup + 1e-9 >= attackWindup(finale)
 }
 
 // A remote pursuer has no local AI. Require uninterrupted proximity
 // to that same body, just as the local attacker needs a full wind-up.
 export function chaseContact(track, player, body, clear, dt) {
   const near = Math.abs(player.y - body.y) < 1.25 &&
-    Math.hypot(player.x - body.x, player.z - body.z) < (body.kind === 3 ? impostorReach : 3.4)
+    Math.hypot(player.x - body.x, player.z - body.z) < attackReach(body.kind, true)
   track.windup = near && clear(player, body) ? (track.windup || 0) + Math.min(dt, 0.1) : 0
-  return track.windup >= 1.2
+  return track.windup + 1e-9 >= attackWindup(true)
 }
 
 // Clip the sight segment against the campus's rotated collision boxes.
@@ -319,8 +325,10 @@ export function encounterSites(x, z, angle, kind, size, indoors, blocked) {
 }
 
 // Test spawns prefer the front of the player, then try shorter clear paths.
-export function summonSite(x, z, yaw, blocked, kind) {
-  for (const radius of kind === 0 ? [14, 13.1, 16] : [9, 8, 7, 6.1]) {
+export function summonSite(x, z, yaw, blocked, kind, indoors = false) {
+  const radii = kind === 0 ? [14, 13.1, 16] : [9, 8, 7, 6.1]
+  if (indoors) radii.push(...(kind === 0 ? [11, 9, 8] : [5.5, 4.8]))
+  for (const radius of radii) {
     for (let i = 0; i < 24; i++) {
       const angle = yaw + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 12
       const a = x + Math.sin(angle) * radius
@@ -349,6 +357,11 @@ export function trackPlayer(m, x, z, now, visible) {
   m.waitUntil ??= now + 1.5
   if (now >= m.waitUntil) m.searchOver = true
   return null
+}
+
+// A building's outer collision box encloses its walkable rooms.
+export function monsterSight(ground, blocks, indoors, h, a, b) {
+  return indoors ? corridorClear(ground, a, b, h) : clearLine(a, b, blocks)
 }
 
 // Probe the current floor's actual walls, including partitions inside a building block.

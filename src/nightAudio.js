@@ -85,12 +85,12 @@ export function nightAudio(audio) {
       source.start()
     },
     incident(kind) {
-      const hz = { echo: 740, radio: 340, card: 980, panel: 94, key: 135 }[kind]
+      const hz = { card: 980, panel: 94, key: 135 }[kind]
       for (const delay of [0, 0.27, 0.61])
         note(
           hz,
-          hz * (kind === 'echo' ? 0.96 : 0.38),
-          kind === 'echo' ? 0.65 : 0.19,
+          hz * 0.38,
+          0.19,
           0.036,
           delay,
           'triangle',

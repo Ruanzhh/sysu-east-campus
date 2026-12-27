@@ -1,4 +1,4 @@
-import { impostorWarning, watcherWarning } from './nightRules.js'
+import { attackWindup, impostorWarning, watcherWarning } from './nightRules.js'
 
 const unit = (x) => Math.max(0, Math.min(1, x))
 
@@ -15,7 +15,7 @@ export function dangerCue(m, x, z, forward, finale) {
   const side = (dz * forward.x - dx * forward.z) / scale
   const front = (dx * forward.x + dz * forward.z) / scale
   const near = unit((20 - distance) / 16)
-  const strike = unit((m.windup || 0) / (m.kind === 0 ? watcherWarning : 1.2))
+  const strike = unit((m.windup || 0) / (m.kind === 0 ? watcherWarning : attackWindup(finale)))
   const intensity = Math.max(alerting ? 0.42 : 0, unit(near * (m.violating ? 0.98 : 0.68) + strike * 0.6))
   return { side, front, intensity, strike }
 }

@@ -44,6 +44,25 @@ export function password(c, now) {
   const period = c.seats.length === 1 ? 0 : Math.floor((now - c.at) / 30000)
   return String((randomStream(c.seed)(1000000) + 731293 * period) % 1000000).padStart(6, '0')
 }
+export function taskAnswer(c, now) {
+  switch (c.kind) {
+    case 'radio':
+      return broadcast(c).match(/.{5}/g).join(' · ')
+    case 'count': {
+      const counts = inventory(c.seed)
+      return categories.map((label, i) => label + ' ' + counts[i]).join(' · ')
+    }
+    case 'circuit':
+      return '同时按住 ' + c.rooms.join('、')
+    case 'code': {
+      // Opening the first terminal resets the rotation epoch.
+      const code = password(c, c.revealed ? now : c.at)
+      const time = c.seats.length === 1 ? '固定' : !c.revealed ? '开启显示端后开始计时'
+        : Math.ceil((30000 - (now - c.at) % 30000) / 1000) + ' 秒后更新'
+      return code + ' · ' + time + '\n输入端 · ' + c.destination.name
+    }
+  }
+}
 function device(room, x, z, level) {
   return { room, name: '公教楼 ' + room[0] + ' 栋 · ' + room, x, z, level }
 }
@@ -60,8 +79,11 @@ for (const i of [1, 2]) switches.push(device('A' + (i + 1) + '06', 83.6, -226.6,
 // Start in the residential district, then follow the teaching area west.
 const radios = [
   { name: '明德园 7 号楼西侧', x: -123.3, z: 604.1, level: 0 },
-  { name: '格致园 3 号楼外', x: -306, z: 738.7, level: 0 },
-  { name: '东校园门诊部 1F', x: -223.42, z: 560.36, level: 0.14 },
+  // North gallery, just beyond the stairs of the guest house.
+  { name: '格致园 3 号 2F', x: U(432) + 19 * Math.cos(.748) - 15.66 * Math.sin(.748),
+    z: W(1223) - 19 * Math.sin(.748) - 15.66 * Math.cos(.748), level: 3.97 },
+  { name: '东校园门诊部 2F', x: -223.42, z: 560.36, level: 4.14 },
+  { name: '东校园门诊部 3F', x: -223.42, z: 560.36, level: 8.14 },
 ]
 // Surveyed central corridors. The north building of 樱园 3 号 faces 樱园 2 号.
 const terminalPairs = [
@@ -76,12 +98,14 @@ const terminalPairs = [
 ]
 export function codeTerminals(seed) {
   // Use a separate stream so the first task doesn't predict the chosen pair.
-  const layout = randomStream(Math.imul(seed ^ 0x78c41b, 0x9e3779b1))(16)
+  const layout = randomStream(Math.imul(seed ^ 0x78c41b, 0x9e3779b1))(32)
+  // Eight pairs in base three, excluding the all-ground-floor layout.
+  const levels = (layout >> 2) + 1
   const pair = terminalPairs[layout & 1]
   const first = (layout >> 1) & 1
   return [first, 1 - first].map((i, index) => {
     const [building, x, z, base] = pair[i]
-    const floor = (layout >> (2 + index)) & 1
+    const floor = index === 0 ? levels % 3 : Math.floor(levels / 3)
     const name = building + ' ' + (floor + 1) + 'F'
     return { room: name, name, x, z, level: base + floor * 3.36 }
   })
@@ -96,11 +120,11 @@ export function taskKind(seed, stage, size, first = size > 1 ? firstTask(seed) :
   return first === 'radio' ? 'count' : 'radio'
 }
 export function taskPoint(kind, seed, stage = 1) {
-  if (kind === 'circuit') return switches[0]
+  if (kind === 'circuit') return switches[(seed % 3) * 5]
   if (kind === 'code') return codeTerminals(seed)[0]
   if (kind === 'count') return { name: '图书馆 4F', x: -16.9, z: 37.2, level: 19.28 }
   // If only one player remains after a multiplayer count, don't send them back south.
-  if (stage > 1) return { name: '公教楼 E 栋 1F', x: 99.17, z: -58.64, level: 5.36 }
+  if (stage > 1) return { name: '公教楼 E 栋 2F', x: 99.17, z: -58.64, level: floors[1] }
   return radios[seed % radios.length]
 }
 export function createTask(kind, seats, seed, now) {
@@ -108,8 +132,9 @@ export function createTask(kind, seats, seed, now) {
   const draw = randomStream(seed)
   if (kind === 'code') c.destination = codeTerminals(seed)[1]
   if (kind === 'circuit') {
-    const pool = switches.slice(5, 20)
-    c.rooms = ['A101']
+    const start = taskPoint('circuit', seed)
+    const pool = switches.slice(5, 20).filter(p => p.level !== start.level)
+    c.rooms = [start.room]
     while (c.rooms.length < seats.length) c.rooms.push(pool.splice(draw(pool.length), 1)[0].room)
     c.lights = {}
   }

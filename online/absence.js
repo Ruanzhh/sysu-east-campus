@@ -4,7 +4,7 @@ import { sharedEntities, encodeEntities } from './entities.js'
 import { validPose } from '../src/room-motion.js'
 import { durations } from '../src/absence/chapters.js'
 import {
-  introState, step,
+  introState, step, setTeamTask,
   changeTask,
   canEncounter,
   canSummon,
@@ -418,11 +418,16 @@ function decideWipe(batch, sql, id, member, msg, now, expiry, s, rows, me, leade
     supervision: s.supervision, directAck: s.directAck, acks: s.acks,
     firstKind: s.firstKind, seenDiaries: s.seenDiaries, side: s.side,
     pages: s.pages.filter(k => !String(k).startsWith('ticket') || Number(k.at(-1)) <= stage),
-    checkpoints: s.checkpoints, restart: s.checkpoints?.[stage] || {},
+    checkpoints: { ...s.checkpoints },
     introEnd: elapsed - 25000, protectedUntil: elapsed + 10000,
     taskVersion: (s.taskVersion || 0) + 1,
   }
   step(next, round, stage, seats, elapsed)
+  // A party can shrink after completing a cooperative task. Keep it playable solo.
+  const kind = s.checkpoints?.[stage]
+  if (typeof kind === 'string' && kind !== next.team.kind && (kind !== 'circuit' || seats.length > 1))
+    setTeamTask(next, kind, seats, elapsed, round)
+  next.restartPoint = next.spots[0]
   batch.push(sql(`UPDATE matches SET loot=? WHERE ${guard}`, JSON.stringify(next), ...args))
   batch.push(sql(`UPDATE players SET eliminated=0,health=100,wounds=0,exposure=0,kits=1,entities=NULL
     WHERE room=? AND entered=? AND updated>? AND eliminated=1 AND health=0 AND changes()=1`,
@@ -465,7 +470,6 @@ export async function storyMove(batch, sql, id, member, msg, now, expiry) {
   const leader = wipeLeader(s, present)
   if (leader != null) return decideWipe(batch, sql, id, member, msg, now, expiry, s, present, me, leader)
   if (m.decision) return
-  const stage = s.stage
   const filmStart = s.film?.start
   const cmd = m.storyAction
   const fresh = cmd && Number.isSafeInteger(cmd.seq) && cmd.seq > (s.acks[me.seat] || 0)
@@ -482,15 +486,6 @@ export async function storyMove(batch, sql, id, member, msg, now, expiry) {
   }
   if (fresh) s.acks[me.seat] = cmd.seq
   advance(s, m.round, rows, me, now - m.round - me.paused_ms, fresh ? cmd : undefined)
-  if (s.stage !== stage && s.stage > 0 && s.stage < 4 && cmd?.op !== 'jump') {
-    const points = (s.checkpoints ??= {})
-    points[s.stage] = {}
-    for (const p of present) {
-      if (p.eliminated || !p.health || p.pose[4]) continue
-      const [x,z,yaw,,,h=0] = p.pose
-      points[s.stage][p.seat] = [x,z,h,yaw]
-    }
-  }
   if (!fresh && JSON.stringify(s) === me.state) return
   s.rev++
   batch.push(

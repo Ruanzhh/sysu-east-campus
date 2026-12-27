@@ -134,6 +134,7 @@ import {
   doorCoords,
 } from './diningPlan.js'
 import { plantCampus, streetLamps } from './landscape.js'
+import { corridorClear } from './nightRules.js'
 import { campusDecay } from './nightDecay.js'
 import { createActors, seatRider, meetups } from './actors.js'
 import { wardrobe } from './wardrobe.js'
@@ -1977,7 +1978,10 @@ function renderChart(full, x, z, view, yaw, airborne) {
     if (nightMap) {
       reserved.push({ x: x * s, z: z * s, w: 18, h: 18 })
       for (const p of team.match.horror.storyTargets) {
-        reserved.push({ x: p.x * s, z: p.z * s, w: 22 + p.name.length * 12, h: 17 })
+        reserved.push(
+          { x: p.x * s, z: p.z * s, w: 14, h: 14 },
+          { x: p.x * s, z: p.z * s - 30, w: 6 + p.name.length * 12, h: 17 },
+        )
       }
     }
     labelBuildings(c, chartFrame, s, reserved, nightMap)
@@ -3580,8 +3584,24 @@ if (__ROOMS__) {
       superfish,
       restartAt(point, seat) {
         jump = null
-        if (point) nightTeleport(...point, 0.115, true)
-        else this.reunion(seat)
+        if (!point) return this.reunion(seat)
+        // Choose separate walkable positions around the device, facing it.
+        const { x: a, z: b, level } = point
+        const zone = nightZone(a, b, level)
+        const floor = floorAt(a, b, level, false)
+        const eye = { x: a, z: b, y: floor + 1.4 }
+        const used = []
+        for (let i = 0; i < 48; i++) {
+          const angle = i * pi / 8, r = [1.65, 2.25, 1.1][Math.floor(i / 16)]
+          const u = a + r * sin(angle), v = b + r * cos(angle)
+          if (nightZone(u, v, level) !== zone || collision(u, v, 0, .05, level, undefined, false) ||
+              abs(floorAt(u, v, level, false) - floor) > .1 ||
+              !corridorClear({ collision }, eye, { x: u, z: v, y: eye.y }, level) ||
+              used.some(p => hypot(p.x - u, p.z - v) < 1.12)) continue
+          if (used.length === seat) return nightTeleport(u, v, level, atan2(a-u, b-v), .115, true)
+          used.push({ x: u, z: v })
+        }
+        nightTeleport(a, b, level, yaw, .115, true)
       },
       transfer(a,b,level,h,angle) {
         jump = null

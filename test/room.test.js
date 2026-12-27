@@ -1416,15 +1416,15 @@ test('倒地后只允许同层近距离救援一次，保留已结算伤害', as
   )
 })
 
-import { clearLine, attackReady, encounterExpired, pursuitSpeed, encounterGrace, impostorReach, impostorReveal, indoorPace } from '../src/nightRules.js'
+import { clearLine, attackReady, encounterExpired, pursuitSpeed, encounterGrace, attackReach, impostorReach, impostorReveal, indoorPace } from '../src/nightRules.js'
 test('鬼怪需要先现身，扑击中断和掉帧都不能跳过预警', () => {
   const m = { seen: 0, windup: 0 }
   for (let i = 0; i < 200; i++) assert.equal(attackReady(m, false, true, 0.1), false)
   assert.equal(attackReady(m, true, true, 10), false)
-  for (let i = 0; i < 23; i++) assert.equal(attackReady(m, true, true, 0.1), false)
+  for (let i = 0; i < 17; i++) assert.equal(attackReady(m, true, true, 0.1), false)
   assert.equal(attackReady(m, false, true, 0.1), false)
   assert.equal(m.windup, 0)
-  for (let i = 0; i < 11; i++) assert.equal(attackReady(m, true, true, 0.1), false)
+  for (let i = 0; i < 4; i++) assert.equal(attackReady(m, true, true, 0.1), false)
   assert.equal(attackReady(m, true, true, 0.1), true)
   assert.equal(attackReady(m, true, false, 0.1), false)
 })
@@ -2719,7 +2719,7 @@ test('晚归者 · 缓冲期内不因冲刺加速，结束后持续冲刺仍被�
       const speed = pursuitSpeed(1, false, false, false, t < grace)
       assert.equal(speed, t < grace ? 2.1 : 12)
       distance = Math.max(2.8, distance + (8.5 - speed) / 60)
-      const near = distance < 3.4
+      const near = distance < attackReach(1)
       hit = attackReady(m, near, near && t > grace, 1 / 60)
       if (hit) {
         assert.ok(t > grace + 1)
@@ -2744,7 +2744,7 @@ test('普通阶段伪人从现形开始计时，追满八秒或拉开十五米�
 })
 
 test('模仿者现形后追速为每秒 5.5 米', () => {
-  assert.ok(impostorReach > 2.8 && impostorReach < 3.4 && impostorReach < impostorReveal)
+  assert.ok(impostorReach === 3.6 && impostorReach < attackReach(1) && impostorReach < impostorReveal)
   assert.equal(pursuitSpeed(3, false, false, true), 5)
   for (const obeying of [true, false]) {
     const speed = pursuitSpeed(3, false, obeying, false)
@@ -3471,6 +3471,7 @@ test('凌晨两点 · 团灭由首位报名者决定，回退一章保留支线�
   const retry = await play(0,{...tick,decision:'retry'},2700)
   assert.equal(retry.round,round)
   assert.equal(retry.night.stage,3)
+  assert.deepEqual(retry.night.restartPoint, retry.night.spots[0])
   assert.equal(retry.night.attempt,1)
   assert.equal(retry.night.wipeLeader,undefined)
   assert.equal(retry.health,100)

@@ -1,3 +1,4 @@
+import { taskAnswer, titles } from './absence/tasks.js'
 import { canSummon, currentMemory, taskOptions, sites, phaseName } from './absence/story.js'
 import {cinema} from './absence/cinema.js'
 import { battlefield } from './battlefield.js'
@@ -78,10 +79,13 @@ export function survival({
     }
     const lead = s.wipeLeader === me.seat
     const name = players.find(p => p.seat === s.wipeLeader)?.name || '队长'
-    wipe.querySelector('p').textContent = !lead ? '等待 ' + name + ' 选择…'
-      : decision ? '正在同步…' : '重新出发时，全队恢复生命，保留已收集的支线物品和装备。'
+    const retry = s.stage === 1 ? '重试第一处任务' : '回到上一个任务点'
+    const chapter = phaseName[Math.max(1, s.stage - 1)]
+    wipe.querySelector('p').textContent = decision ? '正在同步…'
+      : '全队可以' + retry + '（' + chapter + '），恢复全部生命，保留支线物品和装备。' +
+        (lead ? '' : '等待 ' + name + ' 选择…')
     wipe.querySelector('footer').hidden = !lead
-    wipe.querySelector('button').textContent = (s.stage === 1 ? '重试' : '回到') + phaseName[Math.max(1, s.stage - 1)]
+    wipe.querySelector('button').textContent = retry
     for (const b of wipe.querySelectorAll('button')) b.disabled = !lead || !!decision
     if (!wipe.open) wipe.showModal()
   }
@@ -90,7 +94,15 @@ export function survival({
   const admin = $('adminPanel')
   const free = $('adminFree')
   const task = $('adminTask'), applyTask = $('changeTask')
+  const answer = $('adminAnswer'), answerText = $('adminAnswerText')
   let taskKey = ''
+  function updateAnswer(team, elapsed) {
+    answer.hidden = !team
+    if (!team) answer.open = false
+    const text = team && answer.open ? titles[team.kind] + '\n' + taskAnswer(team, elapsed) : ''
+    if (answerText.textContent !== text) answerText.textContent = text
+  }
+  admin.addEventListener('close', () => updateAnswer(null))
   function updateTaskMenu(state, seed) {
     const key = state ? [seed, state.stage, state.mode, state.team?.kind, state.taskVersion,
       state.spots?.[0]?.name, !!state.queue?.length, !!state.film].join(':') : ''
@@ -524,6 +536,8 @@ export function survival({
         toast(unrestricted ? '管理员已解除你的限制 · 无敌 · M 转移 · V 载具' : '已恢复游戏限制')
       const manage = (eligible || directing) && !m.paused && !pendingControl
       films.enable(manage && state.story && !state.boarded.length)
+      if (admin.open)
+        updateAnswer((eligible || directing) && state.mode === 'task' ? state.team : null, m.elapsed)
       updateTaskMenu(manage && (directing || !currentMemory(state, me.seat, m.elapsed)) ? state : null, m.round)
       spawn.disabled = monsterMenu.disabled = true
       free.disabled = !manage
@@ -617,7 +631,7 @@ export function survival({
           hero.hp = m.health
           horror.reset()
           horror.begin(round, me, true)
-          nightScene.restartAt(state.restart?.[me.seat] ?? Object.values(state.restart || {})[0], me.seat)
+          nightScene.restartAt(state.restartPoint || state.spots?.[0], me.seat)
           toast('重新出发 · ' + phaseName[state.stage])
         }
         const clip = m.night.film || currentMemory(m.night, me.seat, m.elapsed)

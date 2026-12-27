@@ -60,13 +60,12 @@ export function incidents(sound) {
       pending.length = 0
       seen.clear()
     },
-    frame(clock, targets, x, z, h, allowed) {
+    frame(clock, targets, x, z, allowed) {
       function queue(id, kind, text) {
         if (seen.has(id)) return
         seen.add(id)
         pending.push({ kind, text })
       }
-      if (h < 1 || clock >= 20) queue(0, 'echo', '三饭窗口响起取餐铃。')
       for (const p of targets) {
         if (!cues[p.game] || Math.hypot(p.x - x, p.z - z) > 42) continue
         const texts = cues[p.game]

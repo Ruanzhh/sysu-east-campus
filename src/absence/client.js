@@ -198,7 +198,7 @@ export function investigation(wake, release, sample, tone, sound, toast, testing
     if (s.mode !== 'intro') {
       const text = voice.tick(s.stage, elapsed, blocked, s.cast.length)
       if (text) {
-        murmur.textContent = text
+        murmur.textContent = '“' + text + '”'
         murmur.dataset.kind = voice.kind
         fadeAt = elapsed + voice.duration
       }

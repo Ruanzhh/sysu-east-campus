@@ -16,9 +16,9 @@ for (let seed = 0; seed < 6; seed++) {
 const stations = new Map()
 for (let seed = 1; seed <= 100; seed++)
   for (const p of codeTerminals(seed)) stations.set(p.name,p)
-assert.equal(stations.size,8)
+assert.equal(stations.size,12)
 pts.push(...stations.values())
-pts.push(...switches,taskPoint('radio',0),taskPoint('radio',1),taskPoint('radio',2),taskPoint('radio',1,2),taskPoint('count',0))
+pts.push(...switches,taskPoint('radio',0),taskPoint('radio',1),taskPoint('radio',2),taskPoint('radio',3),taskPoint('radio',1,2),taskPoint('count',0))
 const result = await build({
   ...options,
   stdin: {
@@ -31,6 +31,61 @@ import {artifact as clueCanvas} from './absence/evidence.js'
 import {endingScene as inspectEnding} from './nightEnding.js'
 import { hallExits, protectedPassage } from './nightPath.js'
 import { onNightStairs } from './nightRules.js'
+import { dormDoor718 } from './absence/story.js'
+import { mistGlimpse, guideSpot } from './nightMist.js'
+window.checkDoorway=()=>{
+ const d=dormDoor718
+ const hit=interiorAt(d.x,d.z,d.level)
+ if(hit?.p.name!=='至善园 4 号'||hit.f.i!==6||collision(d.x,d.z,0,0,d.level))return false
+ const glimpse=mistGlimpse({floorAt,collision},[])
+ const x=d.x+12*Math.cos(.092),z=d.z-12*Math.sin(.092)
+ cam.position.set(x,d.level+1.6,z)
+ cam.lookAt(d.x,d.level+1.3,d.z)
+ cam.updateMatrixWorld()
+ glimpse.reset()
+ const tick=(t,a=x,b=z,door=d)=>glimpse.frame(t,true,a,b,d.level,0,null,false,door)
+ tick(0)
+ tick(.4)
+ tick(1)
+ const ghost=scene.getObjectByName('X · 雾中剪影')
+ if(!ghost?.visible||ghost.position.x!==d.x||ghost.position.z!==d.z)return false
+ tick(3.8)
+ if(!ghost.visible||ghost.position.z<d.z+3)return false
+ tick(4.5)
+ if(ghost.visible)return false
+ tick(6)
+ tick(7)
+ if(!ghost.visible)return false
+ tick(7.1,d.x+1,d.z)
+ if(ghost.visible)return false
+ tick(12)
+ tick(13)
+ if(ghost.visible)return false
+ tick(13.1,x,z,null)
+ if(ghost.visible)return false
+ for(const [side,seed] of [[2,0],[2,1],[3,1]]) {
+   const site=guideSpot(side,seed)
+   const show=showClues({floorAt})
+   show(seed,{side,stage:2,mode:'task',pages:[]})
+   const {x:a,z:b,level}=site
+   const eyeX=side===2?a-4:a+9, eyeZ=side===2?b-6:b
+   if(collision(a,b,0,0,level)||Math.abs(floorAt(a,b,level)-level)>.1||
+      !nightZone(a,b,level)||nightZone(a,b,level)!==nightZone(eyeX,eyeZ,level))
+      throw Error('鬼影位置或楼层异常 '+JSON.stringify(site))
+   cam.position.set(eyeX,level+1.6,eyeZ)
+   cam.lookAt(a,level+1.3,b)
+   cam.updateMatrixWorld()
+   for(const t of [14,14.5,15.2])glimpse.frame(t,true,eyeX,eyeZ,level,0,null,false,site)
+   if(!ghost.visible)throw Error('鬼影起点不可见 '+JSON.stringify(site))
+   const start=ghost.position.clone()
+   glimpse.frame(18.2,true,eyeX,eyeZ,level,0,null,false,site)
+   show()
+   if(!ghost.visible||start.distanceTo(ghost.position)<3||
+      (side===2?Math.abs(ghost.position.x-a)>.01:ghost.position.z>b-3))throw Error('鬼影不可见 '+JSON.stringify(site))
+ }
+ glimpse.reset()
+ return true
+}
 window.checkEndings=()=>{
  const view=inspectEnding(()=>{})
  const dialog=document.querySelectorAll('#nightEnding')
@@ -264,12 +319,15 @@ try {
   assert.deepEqual(lab.reset, lab.before)
   assert.ok(await p.evaluate(()=>window.checkShading()), "三饭楼梯与折返平台保持室内光照，门外恢复室外光照")
   assert.ok(await p.evaluate(pt=>window.checkReturn(pt),pts[4]), '小炒桌旁落脚点和七个出入口')
-  assert.ok(await p.evaluate(args=>window.checkStations(args),[...stations.values()]),'装置和两张主线纸条均可到达')
+  const indoorStations=[...stations.values(), ...[1,2,3].map(seed=>taskPoint('radio',seed)), taskPoint('radio',1,2)]
+  for (const station of indoorStations)
+    assert.ok(await p.evaluate(args=>window.checkStations(args),[station]),station.name+' 装置和主线纸条均可到达')
   const rows = await p.evaluate((pts) => window.check(pts), pts)
   console.table(rows)
   assert.ok(await p.evaluate(pt=>window.checkWater(pt),pts[0]), '热水卡传送点可拾取并能向过道后退一米')
   if (!(await p.evaluate((pt) => window.checkDesk(pt), pts[1])))
     throw Error('718 日记未贴合桌面或无法从过道拾取')
+  assert.ok(await p.evaluate(()=>window.checkDoorway()),'718 门前鬼影可重复出现，靠近或离开七楼后消失')
   const [doors, hover] = await p.evaluate(() => window.checkMap())
   console.log(doors, hover)
   await p.screenshot({ path: '/tmp/nightBuildings.jpg' })

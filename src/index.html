@@ -702,6 +702,9 @@
     #nightExposure input {grid-column:1/-1;accent-color:#90eac2;width:100%;touch-action:pan-y}
     #nightExposure small {align-self:center;color:#bad2d1}
     #adminPanel #resetExposure {width:auto;margin:0;padding:6px 10px;font-size:13px}
+    #adminAnswer {margin:12px 0;padding:10px 12px;background:#10202b;border:1px solid #688986;border-radius:10px}
+    #adminAnswer summary {cursor:pointer;color:#f6cc80}
+    #adminAnswerText {margin-top:8px;white-space:pre-line;line-height:1.65;font-variant-numeric:tabular-nums}
     #adminPanel #adminClose {background:transparent}
     #adminTask, #adminMonster {width:100%;padding:8px;margin-top:6px;border:1px solid #688986;border-radius:8px;background:#10202b;color:white}
     #partyHeader {position:sticky;top:0;z-index:3;background:#113d39;box-shadow:0 -24px #113d39}
@@ -1292,6 +1295,10 @@
       <small>10% – 250% · 仅本人画面</small>
       <button id="resetExposure">恢复默认</button>
     </div>
+    <details id="adminAnswer" hidden>
+      <summary>查看当前解谜答案</summary>
+      <div id="adminAnswerText"></div>
+    </details>
     <label for="adminTask">修改当前任务</label>
     <select id="adminTask" disabled><option>调查阶段可用</option></select>
     <small>全队同步 · 重置本次解谜进度，保留线索</small>

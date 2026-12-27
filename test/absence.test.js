@@ -6,7 +6,7 @@ import {
   indoorPace,
   corridorClear,
   chaseContact,
-  summonSite,
+  summonSite, monsterSight, attackReady, attackReach,
   onNightStairs,
   escapeBatch,
   reduceEncounter,
@@ -35,7 +35,7 @@ import {
   storyRoute,
   taskProtected,
 } from '../src/absence/story.js'
-import { broadcast, broadcastDuration, inventory, password, switches, beatMs, lit } from '../src/absence/tasks.js'
+import { createTask, taskAnswer, broadcast, broadcastDuration, inventory, password, switches, beatMs, lit } from '../src/absence/tasks.js'
 test('红字保留建筑、楼层和房号，隐藏任务和设备名称', () => {
   assert.equal(whisperLocation('公教楼 A 栋 1F · 合上电闸'), '公教楼 A 栋 1F')
   assert.equal(whisperLocation('图书馆外 · 借书证'), '图书馆外')
@@ -226,12 +226,14 @@ for (const n of [2, 4, 6]) {
     act(end + 2, host, 'answer', answer)
     assert.equal(s.mode, 'loot')
   })
-  test(n + ' 人同去 A101，按住及松开后两秒内接通电路', () => {
+  test(n + ' 人同去公教楼集合教室，按住及松开后两秒内接通电路', () => {
     const { s, move, act } = team(n, 1003)
     const seats = Array.from({ length: n }, (_, i) => i)
     step(s, 1003, 2, seats, 0)
     assert.equal(s.spots.length, 1)
-    assert.equal(s.spots[0].room, 'A101')
+    const start = s.spots[0].room
+    assert.equal(start, s.team.rooms[0])
+    assert.match(start, /^A[123]01$/)
     const c = s.team
     assert.equal(new Set(c.rooms).size, n)
     c.rooms.forEach((room, i) => {
@@ -243,8 +245,8 @@ for (const n of [2, 4, 6]) {
     })
     act(200, 0, 'hold')
     act(300, 0, 'release')
-    assert.ok(lit(c, 'A101', 2299))
-    assert.ok(!lit(c, 'A101', 2300))
+    assert.ok(lit(c, start, 2299))
+    assert.ok(!lit(c, start, 2300))
     for (let i = 1; i < n; i++) act(2400 + i, i, 'hold')
     assert.equal(s.mode, 'task')
     act(2600, 0, 'hold')
@@ -788,9 +790,9 @@ test('队友相机同层六米全向驱散，重复快照和过期闪光不再�
   assert.equal(teammateFlash(shots, player, night, 120100), true)
 })
 
-test('模仿者在伪装期间提前触发方向红边，保持原现形距离', () => {
+test('模仿者在伪装期间提前触发方向红边，先预警再现形', () => {
   const cue = z => dangerCue({ x: 0, z, kind: 3, disguise: 0 }, 0, 0, { x: 0, z: -1 }, false)
-  assert.equal(impostorReveal, 3.5)
+  assert.equal(impostorReveal, 5)
   assert.equal(cue(6.1), undefined)
   assert.equal(cue(6).front, -1)
   assert.ok(cue(6).intensity > 0.5)
@@ -996,19 +998,34 @@ test('主线转向西侧，调查筱园 2 号实验室后再看密钥，车票�
   }
 })
 
-test('隔楼密语两组楼各有两个方向、四种楼层搭配', () => {
+test('公教楼集合点覆盖三个楼层，其他开关与集合点分层', () => {
+  const starts = new Set()
+  for (let seed = 1; seed <= 30; seed++) {
+    const s = introState()
+    step(s, seed, 2, [0,1,2,3,4,5], 0)
+    const start = s.spots[0]
+    starts.add(start.room)
+    assert.equal(s.team.rooms[0], start.room)
+    for (const room of s.team.rooms.slice(1))
+      assert.notEqual(switches.find(p => p.room === room).level, start.level)
+  }
+  assert.deepEqual(starts, new Set(['A101','A201','A301']))
+})
+
+test('隔楼密语两组楼各有两个方向、八种楼层搭配且至少一端在楼上', () => {
   const layouts = new Set()
   for (let seed = 1; seed <= 256; seed++) {
     const s = introState()
     step(s, seed, 3, [0, 1], 0)
     const [a, b] = [s.spots[0].name, s.team.destination.name]
-    const buildings = [a, b].map(name => name.replace(/ [12]F$/, '')).sort()
+    const buildings = [a, b].map(name => name.replace(/ [123]F$/, '')).sort()
     assert.deepEqual(buildings, a.startsWith('筱')
       ? ['筱园 4 号东楼', '筱园 4 号西楼']
       : ['樱园 2 号', '樱园 3 号北楼'])
+    assert.ok(!a.endsWith("1F") || !b.endsWith("1F"))
     layouts.add(a + b)
   }
-  assert.equal(layouts.size, 16)
+  assert.equal(layouts.size, 32)
 })
 
 test('日常红字按章节轮换，轮内不重复，跨轮不连读同一句', () => {
@@ -1098,4 +1115,65 @@ test('最终追逐 · 擦身不受伤，同一追兵连续近身才攻击，隔�
   }
   for (let i = 0; i < 11; i++) assert.equal(tick(2.8), false)
   assert.equal(tick(2.8), true)
+})
+
+test('管理员答案跟随电报重试、清点顺序、联动房间和首次开机后的密钥轮换', () => {
+  const task = kind => createTask(kind, [0, 1], 21, 0)
+  const radio = task('radio')
+  for (radio.attempt of [0, 1]) {
+    const digits = broadcast(radio)
+    assert.equal(taskAnswer(radio, 0), digits.slice(0, 5) + ' · ' + digits.slice(5))
+  }
+  const [books, tables, pots] = inventory(21)
+  assert.equal(taskAnswer(task('count'), 0), `书架 ${books} · 长桌 ${tables} · 盆栽 ${pots}`)
+  const circuit = task('circuit')
+  assert.equal(taskAnswer(circuit, 0), '同时按住 ' + circuit.rooms.join('、'))
+  const code = task('code')
+  assert.ok(taskAnswer(code, 65000).startsWith(password(code, 0)))
+  code.at = 65000
+  code.revealed = true
+  for (const t of [94999, 95000]) assert.ok(taskAnswer(code, t).startsWith(password(code, t)))
+  assert.match(taskAnswer(code, 95000), /30 秒后更新/)
+  code.seats.pop()
+  assert.ok(taskAnswer(code, 95000).startsWith(password(code, code.at) + ' · 固定'))
+})
+
+test('室内攻击按走廊和内墙判定，管理员可在窄楼层安全刷怪', () => {
+  const blocks = [{ x: 0, z: 0, base: 0, h: 12, w: 17, d: 19, c: 1, s: 0 }]
+  const eye = { x: 0, y: 5.54, z: 0 }, chest = { ...eye, x: 2.8 }
+  const ground = { collision: () => false }
+  const sight = indoors => monsterSight(ground, blocks, indoors, 4.14, eye, chest)
+  assert.equal(sight(false), false)
+  assert.equal(sight(true), true)
+  const m = { seen: 0, windup: 0 }
+  for (let i = 0; i < 30; i++) attackReady(m, true, sight(true), .1)
+  assert.ok(m.windup >= 1.2)
+  ground.collision = (x, z, y, pad, floor) => floor === 4.14 && x >= 1 && x <= 1.5
+  assert.equal(sight(true), false)
+  assert.equal(attackReady(m, true, sight(true), .1), false)
+  for (const kind of [0, 1, 2, 3]) {
+    const max = kind === 0 ? 9 : 5
+    const site = summonSite(0, 0, 0, (x,z) => Math.hypot(x,z) > max, kind, true)
+    assert.ok(site)
+    assert.equal(spawnClear(kind,site.x,site.z,4.14,[{pose:[0,0,0,0,0,4.14]}],4.7,true), true)
+    assert.equal(spawnClear(kind,site.x,site.z,4.14,[{pose:[site.x,site.z,0,0,0,4.14]}],4.7,true), false)
+  }
+})
+
+test('普通阶段前摇半秒，最终追逐缩短范围并保留 1.2 秒前摇', () => {
+  for (const [kind, normal, reach] of [[1, 4, 3.4], [2, 4, 3.4], [3, 3.6, 3]]) {
+    assert.equal(attackReach(kind), normal)
+    assert.equal(attackReach(kind, true), reach)
+    for (const finale of [false, true]) {
+      const m = { seen: 1.5, windup: 0 }
+      const frames = finale ? 72 : 30
+      for (let i = 1; i <= frames; i++)
+        assert.equal(attackReady(m, true, true, 1 / 60, finale), i === frames)
+    }
+    const track = {}
+    const tick = x => chaseContact(track, { x, y: 0, z: 0 }, { kind, x: 0, y: 0, z: 0 }, () => true, .1)
+    for (let i = 0; i < 15; i++) assert.equal(tick(reach + .01), false)
+    for (let i = 0; i < 11; i++) assert.equal(tick(reach - .01), false)
+    assert.equal(tick(reach - .01), true)
+  }
 })

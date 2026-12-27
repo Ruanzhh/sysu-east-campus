@@ -23,13 +23,13 @@ function hall(name, x, z, level = 9.45) {
     level,
   )
 }
-function dorm(floor, n = 0, desk = false) {
+function dorm(floor, n = 0, desk = false, aisleZ = 7.3) {
   const start = (-50 * S) / 2 + 2
   const spacing = (50 * S - 4) / 14
   // Match the left loft in dormRooms.bedroom. Keep the clue near the
   // aisle edge of the writing surface, clear of the ladder and chair.
   const x = start + spacing * n + (desk ? 0.65 + 0.12 : spacing / 2)
-  const z = desk ? 7.55 : 7.3
+  const z = desk ? 7.55 : aisleZ
   const spot = point(
     '至善园 4 号 · ' + floor + '楼 ' + (floor * 100 + 18 + n),
     U(731) + x * Math.cos(0.092) + z * Math.sin(0.092),
@@ -40,6 +40,8 @@ function dorm(floor, n = 0, desk = false) {
   if (desk) spot.approach = { dx: Math.cos(0.092), dz: -Math.sin(0.092) }
   return spot
 }
+// Just outside the 4.72 m partition, centred on the open doorway.
+export const dormDoor718 = dorm(7, 0, false, 3.78)
 export const lampRack = hall('麻将桌 · 手电筒', 67.5, 22.3)
 export const door = hall('三饭三楼 · 麻将房门口', 67.5, 18)
 export const sideGroups = [['water'], [1, 'library'], [2, 'card'], [3, 'meal'], [5, 'tile']]
@@ -94,6 +96,8 @@ export function taskOptions(s) {
 }
 export function setTeamTask(s, kind, seats, now, seed) {
   if (s.stage === 1) s.firstKind = kind
+  s.checkpoints ??= {}
+  s.checkpoints[s.stage] = kind
   s.team = createTask(kind, seats, seed, now)
   s.spots = [{ ...taskPoint(kind, seed, s.stage), i: s.stage }]
 }
