@@ -2,7 +2,8 @@ import { nv12Reader } from './nv12.js'
 import { redLines } from './redLines.js'
 import { cue as types } from './cues.js'
 import { presentation } from './presentation.js'
-import { replaySound } from './sound.js'
+import { composite } from './composite.js'
+import { replaySound, offlineSound } from './sound.js'
 import { gl } from '../engine.js'
 import { openTimeline } from './segments.js'
 import { atTime } from './archive.js'
@@ -211,9 +212,8 @@ export function replayPlayer(models) {
   canvas.width = 1920
   canvas.height = 1080
   const c = canvas.getContext('2d')
-  function capture() {
+  function capture(source = gl.domElement) {
     c.setTransform(canvas.width / 1920, 0, 0, canvas.height / 1080, 0, 0)
-    const source = gl.domElement
     const scale = Math.min(1920 / source.width, 1080 / source.height)
     const w = source.width * scale,
       h = source.height * scale
@@ -221,8 +221,19 @@ export function replayPlayer(models) {
     c.fillStyle = 'black'
     c.fillRect(0, 0, 1920, 1080)
     c.filter = source.style.filter || 'none'
+    c.save()
+    if (source.style.opacity) c.globalAlpha = +source.style.opacity
+    if (source.style.transform) {
+      const matrix = new DOMMatrix(source.style.transform)
+      c.translate(960, 540)
+      c.transform(matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f)
+      c.translate(-960, -540)
+    }
     c.drawImage(source, (1920 - w) / 2, (1080 - h) / 2, w, h)
+    c.restore()
     c.filter = 'none'
+  }
+  function subtitles() {
     c.font = '36px system-ui'
     c.textAlign = 'center'
     c.shadowBlur = 5
@@ -362,18 +373,37 @@ export function replayPlayer(models) {
     canvas.height = innerHeight
     const gpu = gl.getContext()
     const read = nv12Reader(canvas)
+    const overlay = composite()
     window.sysuOffline = {
       renderer: gpu.getParameter(
         gpu.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gpu.RENDERER,
       ),
+      sound(from, samples) {
+        return offlineSound(
+          timeline,
+          seats.get(+who.value),
+          films,
+          +who.value,
+          view.value === 'original',
+          from,
+          samples,
+          speechMix,
+        )
+      },
       async frame(time, dt) {
         ms = time
         if (timeline.pageAsync) tape = await timeline.pageAsync(ms)
         const id = +who.value
-        draw(tape, ms, dt, id, view.value)
+        const original = view.value === 'original'
+        const film = await films.frame(ms, original, id)
+        display(tape, seats.get(id), ms, id, original && !film)
+        red.show(ms, id, original && !film)
+        if (!film) draw(tape, ms, dt, id, view.value)
         if (gpu.isContextLost()) throw Error('WebGL 上下文丢失')
         updateCaption(true)
-        capture()
+        capture(film?.querySelector('body > canvas') ?? gl.domElement)
+        if (original) await overlay(c, film)
+        subtitles()
         return read()
       },
     }
@@ -433,7 +463,10 @@ export function replayPlayer(models) {
           '　' +
           (focus.escaped ? '已撤离' : focus.ghost ? '已淘汰' : focus.down ? '倒地' : '') +
           '　空格播放或暂停'
-    if (record && !tab) capture()
+    if (record && !tab) {
+      capture()
+      subtitles()
+    }
     if (running && ms >= until) record ? finish() : play(false)
   }
   requestAnimationFrame(frame)
@@ -459,6 +492,6 @@ function speechMix(ctx, dest) {
   peaks.release.value = 0.16
   lowCut.connect(presence).connect(boost).connect(peaks)
   peaks.connect(ctx.destination)
-  peaks.connect(dest)
+  if (dest) peaks.connect(dest)
   return lowCut
 }

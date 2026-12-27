@@ -5,7 +5,8 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openTimeline } from '../src/replay/segments.js'
-import { settings, mixVoice } from '../scripts/offline-video.mjs'
+import { decodeVoice } from '../src/replay/speech.js'
+import { settings, seatSettings } from '../scripts/offline-video.mjs'
 
 test('按半开区间确定帧数，避免浮点误差多一帧', () => {
   const config = { fps: 60, quality: 18, size: '2160p' }
@@ -20,26 +21,49 @@ async function fixture(t) {
   const dir = await mkdtemp(join(tmpdir(), 'sysu-video-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   const file = join(dir, 'input.sysureplay')
-  execFileSync(process.execPath, ['test/videoFixture.mjs', file])
+  execFileSync(process.execPath, ['test/videoFixture.mjs', file, '--story'])
   return { dir, file }
 }
 
 test('离线跳转等待当前段与相邻段，语音按采样点裁切', async (t) => {
-  const { dir, file } = await fixture(t)
+  const { file } = await fixture(t)
   const timeline = await openTimeline(new Blob([await readFile(file)]))
   for (const ms of [5950, 1950, 3950, 7950]) {
     const tape = await timeline.pageAsync(ms)
     assert.equal(tape.frames.at(-1)[0], ms - 50)
     assert.equal(tape.nextFrame[0], ms + 50)
   }
-  const path = join(dir, 'mix.raw')
-  assert.equal(await mixVoice(file, path, { from: 0.54, to: 2.55 }), true)
-  const bytes = await readFile(path)
-  assert.equal(bytes.length, 32160 * 4)
-  const samples = new Float32Array(bytes.buffer, bytes.byteOffset, 32160)
-  assert.ok(samples.subarray(0, 640).some((v) => Math.abs(v) > 0.1))
-  assert.ok(samples.subarray(640, 31360).every((v) => v === 0))
-  assert.ok(samples.subarray(31360).some((v) => Math.abs(v) > 0.1))
+  const packets = []
+  for await (const [time, , data] of timeline.voiceBetween(540, 2550)) {
+    const start = (time - 540) * 16
+    const packet = decodeVoice(data)
+    packets.push([
+      time,
+      packet.slice(Math.max(0, -start), Math.min(packet.length, 32160 - start)).length,
+    ])
+  }
+  assert.deepEqual(packets, [
+    [500, 640],
+    [2500, 800],
+  ])
+  for await (const _ of timeline.voiceBetween(580, 2500)) assert.fail('返回了区间外的音频')
+})
+
+test('按视频帧时长分配码率，预留 AAC 和容器开销', () => {
+  const config = { fps: 30, quality: 18, size: '1080p', 'target-mb': 135 }
+  const { bitrate, frames } = settings(config, 0, 403.765)
+  assert.equal(frames, 12113)
+  const perSeat = seatSettings({ ...config, 'target-mb': '135,65' }, 0, 403.765, 2)
+  assert.equal(perSeat[0].bitrate, bitrate)
+  assert.ok(perSeat[1].bitrate < bitrate / 2)
+  assert.throws(() => seatSettings({ ...config, 'target-mb': '135,65' }, 0, 403.765, 3))
+  assert.deepEqual(
+    seatSettings(config, 0, 403.765, 2).map((c) => c.bitrate),
+    [bitrate, bitrate],
+  )
+  assert.ok(bitrate > 2466000 && bitrate < 2467000)
+  for (const bad of ['0', -1, NaN, '2mb', Infinity, 1])
+    assert.throws(() => settings({ ...config, 'target-mb': bad }, 0, 403.765))
 })
 
 test('实际导出跨段 MP4 并校验帧数和 AAC 时长', { skip: !process.env.FFPROBE }, async (t) => {
@@ -51,6 +75,8 @@ test('实际导出跨段 MP4 并校验帧数和 AAC 时长', { skip: !process.en
       'scripts/export-video.mjs',
       file,
       '--offline',
+      '--target-mb',
+      '0.6',
       '--from',
       '1.75',
       '--to',
@@ -71,6 +97,8 @@ test('实际导出跨段 MP4 并校验帧数和 AAC 时长', { skip: !process.en
     ['h264', 1920, 1080, 'bt709', 30],
   )
   assert.equal(audio.codec_name, 'aac')
+  assert.equal(audio.channels, 2)
+  assert.equal(+audio.sample_rate, 24000)
   assert.equal(+video.duration, 1)
   assert.ok(Math.abs(+audio.duration - 1) < 0.01)
 })

@@ -1,3 +1,4 @@
+import { voiceBuffer } from './speech.js'
 import { cue, waves } from './cues.js'
 import { atTime } from './archive.js'
 import { tracks } from '../nightMusic.js'
@@ -184,5 +185,118 @@ export function replaySound(ctx, out, controls) {
       assets.clear()
       buses.forEach((b) => b.disconnect())
     },
+  }
+}
+
+// Render bounded stereo blocks with a lead-in for notes and gain envelopes.
+// All scheduling uses replay timestamps, independent of GPU or encoder speed.
+export async function* offlineSound(timeline, rows, films, seat, original, from, samples, speechMix) {
+  const rate = 24000
+  const cache = new Map()
+  const notes = [...(rows.get(cue.note) || []), ...(rows.get(cue.paper) || [])]
+    .map((r) => [r[0] + (r[7] || 0), r])
+    .sort((a, b) => a[0] - b[0])
+  const layers = tracks.map(() => [])
+  for (const [t, , , k, level, restart] of rows.get(cue.mix) || []) {
+    const list = layers[k]
+    list.push([t, level, restart ? t : (list.at(-1)?.[2] ?? t)])
+  }
+  for (let base = 0; base < samples; base += 30 * rate) {
+    const n = Math.min(30 * rate, samples - base)
+    const lead = Math.min(Math.round(from * rate) + base, 5 * rate)
+    const start = from * 1000 + (base - lead) / 24,
+      end = start + (lead + n) / 24
+    const ctx = new OfflineAudioContext(2, lead + n, rate)
+    const at = (t) => Math.max(0, (t - start) / 1000)
+    const speech = speechMix(ctx)
+    const voice = timeline.voiceBetween?.(start, end) ?? timeline.voice
+    for await (const [t, , data] of voice) {
+      if (t + 80 <= start || t >= end) continue
+      const source = ctx.createBufferSource()
+      source.buffer = voiceBuffer(ctx, data)
+      source.connect(speech)
+      source.start(at(t), Math.max(0, (start - t) / 1000))
+    }
+    const spans = original ? films.spans(seat, start, end) : [{ start, end }]
+    for (const span of spans) {
+      if (span.start >= span.end) continue
+      const a = span.start,
+        b = span.end
+      if (span.row) {
+        if (span.paused) continue
+        if (!cache.has(span.row)) {
+          for (const key of cache.keys()) if (typeof key === 'object') cache.delete(key)
+          cache.set(span.row, await renderFilm(span.row[3]))
+        }
+        const src = ctx.createBufferSource()
+        src.buffer = cache.get(span.row)
+        src.connect(ctx.destination)
+        if (span.clock < src.buffer.duration) src.start(at(a), Math.max(0, span.clock), at(b) - at(a))
+        continue
+      }
+      for (const [k, list] of layers.entries()) {
+        let gain, source
+        for (let i = Math.max(0, atTime(list, a)); i < list.length && list[i][0] < b; i++) {
+          const [t, level, epoch] = list[i]
+          const when = at(Math.max(a, t))
+          if (level < 0) {
+            source?.stop(when)
+            source = null
+            continue
+          }
+          if (source) {
+            gain.gain.setTargetAtTime(level / 1000, when, 0.45)
+            continue
+          }
+          if (!cache.has(k)) cache.set(k, await decode(ctx, tracks[k].split(',')[1]))
+          source = ctx.createBufferSource()
+          source.buffer = cache.get(k)
+          source.loop = true
+          gain = ctx.createGain()
+          gain.gain.value = level / 1000
+          source.connect(gain).connect(ctx.destination)
+          source.start(when, ((Math.max(a, t) - epoch) / 1000) % source.buffer.duration)
+          source.stop(at(b))
+        }
+      }
+      const effects = ctx.createGain()
+      effects.connect(ctx.destination)
+      const quiet = rows.get(cue.hush) || []
+      for (let i = Math.max(0, atTime(quiet, a)); i < quiet.length && quiet[i][0] < b; i++) {
+        const [t, , , mute] = quiet[i],
+          until = t + (mute ? 500 : 2000)
+        if (until <= a) continue
+        effects.gain.cancelScheduledValues(at(Math.max(t, a)))
+        effects.gain.setTargetAtTime(mute ? 0 : 0.3, at(Math.max(t, a)), 0.025)
+        effects.gain.setTargetAtTime(1, at(until), 0.12)
+      }
+      for (let i = atTime(notes, a - 0.001) + 1; i < notes.length && notes[i][0] < b; i++) {
+        const [t, r] = notes[i]
+        // Ignore notes queued before a cut into the current game scene.
+        if (r[0] < a && a !== start) continue
+        if (r[2] === cue.paper) playPaper(ctx, effects, at(t))
+        else
+          playTone(
+            ctx,
+            effects,
+            r[3],
+            r[4],
+            r[5] / 1000,
+            Math.max(0.0001, r[6] / 100000),
+            at(t),
+            waves[r[8]],
+            r[9] / 100,
+          )
+      }
+      effects.gain.cancelScheduledValues(at(b))
+      effects.gain.setValueAtTime(0, at(b))
+    }
+    const buffer = await ctx.startRendering()
+    const pcm = new Float32Array(n * 2)
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buffer.getChannelData(ch)
+      for (let i = 0; i < n; i++) pcm[2 * i + ch] = data[i + lead]
+    }
+    yield pcm
   }
 }

@@ -103,6 +103,37 @@ export function movieTrack(parent) {
   return {
     load,
     show,
+    // Split at pauses as well as cuts so that a seek can start inside a movie.
+    spans(seat, start, end) {
+      rows = bySeat.get(seat) || bySeat.get(host)
+      const cuts = [start, end]
+      for (const list of [rows, pauses])
+        for (let i = atTime(list, start) + 1; i < list.length && list[i][0] < end; i++)
+          cuts.push(list[i][0])
+      cuts.sort((a, b) => a - b)
+      return cuts.slice(0, -1).map((t, i) => {
+        const row = active(t)
+        const offset = row?.[3].cue?.offset
+        return {
+          start: t,
+          end: cuts[i + 1],
+          row,
+          paused: pauses[atTime(pauses, t)]?.[1],
+          clock: row
+            ? (Number.isFinite(offset) ? offset : 0) + (filmTime(t) - filmTime(row[0])) / 1000
+            : 0,
+        }
+      })
+    },
+    async frame(ms, enabled, seat) {
+      if (!show(ms, true, enabled, seat)) return null
+      if (!screen.contentWindow.preview) {
+        await new Promise((resolve) => screen.addEventListener('load', resolve, { once: true }))
+      }
+      // The preview hook cancels the wall-clock loop and draws at the supplied time.
+      screen.contentWindow.preview(current[3].film, clock)
+      return screen.contentDocument
+    },
     get audio() {
       return current ? { row: current, clock, paused: screen.roomPaused } : null
     },

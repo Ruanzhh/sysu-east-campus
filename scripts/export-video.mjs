@@ -1,4 +1,4 @@
-import { settings, encoder, renderOffline } from './offline-video.mjs'
+import { settings, seatSettings, encoder, renderOffline } from './offline-video.mjs'
 import { parseArgs } from 'node:util'
 import { basename, join, parse, resolve } from 'node:path'
 import { constants } from 'node:fs'
@@ -7,9 +7,11 @@ import { offlineHtml } from './bundle.js'
 import { launchGameBrowser } from './browser.js'
 
 const help = `npm run export-video -- "文件.sysureplay" [选项]
-  --offline              固定帧率离线渲染三维画面、聊天和玩家语音，不含剧情动画、界面、配乐或音效
+  --offline              逐帧渲染视频，玩家镜头含剧情动画、界面、音效和语音
   --size 1080p           离线分辨率 720p、1080p、1440p、2160p
   --fps 60               离线帧率 1～120
+  --jobs 2               并行导出的席位数，1～6，1080p 及以下默认 2，其他默认 1
+  --target-mb 140        每份 MP4 目标大小（MB），可按席位填 135,65，与 --quality 二选一
   --quality 18           离线 CQ/CRF 1～51，越小画质越高
   --encoder auto         自动尝试 h264_nvenc、libx264，另可指定 hevc_nvenc、av1_nvenc
   --list                 查看席位、玩家、房主和时长
@@ -29,6 +31,8 @@ async function main() {
       size: { type: 'string' },
       fps: { type: 'string' },
       quality: { type: 'string' },
+      jobs: { type: 'string' },
+      'target-mb': { type: 'string' },
       encoder: { type: 'string' },
       list: { type: 'boolean' },
       player: { type: 'string' },
@@ -47,17 +51,31 @@ async function main() {
   if (!(await stat(file)).isFile()) throw Error('请选择回放文件')
   if (!Object.hasOwn(views, opts.view)) throw Error('镜头可选 original、follow 或 above')
   if (opts.player != null && opts.seat != null) throw Error('昵称与席位只需指定一个')
-  if (!opts.offline && [opts.size, opts.fps, opts.quality, opts.encoder].some((v) => v != null))
-    throw Error('编码参数需要 --offline')
-  const options = { size: '1080p', fps: '60', quality: '18', encoder: 'auto', ...opts }
-  const { width, height } = settings(options, 0, 1)
-  // Use a fresh, isolated browser with one local tab, no external requests or user profile.
-  const browser = await launchGameBrowser(
-    opts.offline ? [] : ['--auto-accept-this-tab-capture', '--window-size=2080,1320'],
-    opts.offline,
+  if (
+    !opts.offline &&
+    [opts.size, opts.fps, opts.quality, opts.encoder, opts.jobs, opts['target-mb']].some(
+      (v) => v != null,
+    )
   )
-  let timer
-  try {
+    throw Error('编码参数需要 --offline')
+  const started = performance.now()
+  const options = { size: '1080p', fps: '60', quality: '18', encoder: 'auto', ...opts }
+  if (opts.quality != null && opts['target-mb'] != null) throw Error('画质和目标大小只需指定一个')
+  const { width, height } = settings({ ...options, 'target-mb': undefined }, 0, 1)
+  const concurrency = Number(opts.jobs ?? (height <= 1080 ? 2 : 1))
+  if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 6)
+    throw Error('并行席位数应为 1～6')
+  const html = await offlineHtml({ replay: true })
+  const browsers = []
+  async function openPlayer() {
+    // Use a fresh, isolated browser with one local tab, no external requests or user profile.
+    const browser = await launchGameBrowser(
+      opts.offline
+        ? ['--disable-gpu-vsync', '--disable-frame-rate-limit']
+        : ['--auto-accept-this-tab-capture', '--window-size=2080,1320'],
+      opts.offline,
+    )
+    browsers.push(browser)
     const page = await browser.newPage({
       viewport: { width, height },
       screen: { width: 2080, height: 1320 },
@@ -71,7 +89,6 @@ async function main() {
       await cdp.send('Browser.setContentsSize', { windowId, width: 1920, height: 1080 }).catch(() => {})
     }
     const url = 'http://127.0.0.1:5190/'
-    const html = await offlineHtml({ replay: true })
     await page.route('**/*', (route) =>
       route.request().url() === url
         ? route.fulfill({ contentType: 'text/html;charset=utf-8', body: html })
@@ -102,9 +119,18 @@ async function main() {
         { timeout: 300000 },
       ),
     ])
+
+    if (!(await page.locator('#who option').count()))
+      throw Error(await page.textContent('#replayUI article'))
+    await page.selectOption('#view', opts.view)
+    if (opts['no-subtitles']) await page.uncheck('#sub')
+    return { page, failure }
+  }
+  let timer
+  try {
+    const { page, failure } = await openPlayer()
     const { seats, duration, mp4 } = await page.evaluate(() => {
       const who = document.querySelector('#who')
-      if (!who.options.length) throw Error(document.querySelector('#replayUI article').textContent)
       return {
         seats: Array.from(who.options, (o) => ({ id: o.value, name: o.textContent, host: o.selected })),
         duration: +document.querySelector('#to').value,
@@ -151,19 +177,32 @@ async function main() {
       )
         throw Error('文件已存在，请更换 --output 文件名 ' + output)
     }
-    await page.selectOption('#view', opts.view)
-    if (opts['no-subtitles']) await page.uncheck('#sub')
     if (opts.offline) {
+      const configs = seatSettings(options, from, to, jobs.length)
+      const encoders = new Map()
+      const queue = jobs.map((job, i) => {
+        const config = configs[i]
+        if (!encoders.has(config.bitrate)) encoders.set(config.bitrate, encoder(config, options.encoder))
+        return { ...job, config, enc: encoders.get(config.bitrate) }
+      })
+      const workers = Array.from({ length: Math.min(concurrency, jobs.length) }, async (_, index) => {
+        const player = index === 0 ? { page, failure } : await openPlayer()
+        while (queue.length) {
+          const { selected, output, config, enc } = queue.shift()
+          await player.page.selectOption('#who', selected.id)
+          const label = '席位' + (+selected.id + 1)
+          await Promise.race([player.failure, renderOffline(player.page, output, config, enc, label)])
+          console.log('已保存', output)
+        }
+      })
+      const results = await Promise.allSettled(workers)
+      for (const result of results) if (result.status === 'rejected') throw result.reason
       console.log(
-        '离线模式仅导出三维画面、聊天字幕和玩家语音。需要剧情界面、配乐和音效请去掉 --offline。',
+        jobs.length +
+          ' 个视角已完成，含启动、混音和写盘共 ' +
+          ((performance.now() - started) / 1000).toFixed(2) +
+          ' 秒',
       )
-      const config = settings(options, from, to)
-      const enc = encoder(config, options.encoder)
-      for (const { selected, output } of jobs) {
-        await page.selectOption('#who', selected.id)
-        await Promise.race([failure, renderOffline(page, file, output, config, enc)])
-        console.log('已保存', output)
-      }
       return
     }
     await page.click('#options')
@@ -212,7 +251,7 @@ async function main() {
     }
   } finally {
     clearInterval(timer)
-    await browser.close()
+    await Promise.all(browsers.map((browser) => browser.close()))
   }
 }
 main().catch((err) => {

@@ -1,11 +1,10 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, openAsBlob } from 'node:fs'
-import { open, mkdtemp, copyFile, rm, constants } from 'node:fs/promises'
+import { existsSync, createWriteStream } from 'node:fs'
+import { mkdtemp, copyFile, rm, constants } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { WebSocketServer } from 'ws'
-import { openTimeline } from '../src/replay/segments.js'
-import { decodeVoice } from '../src/replay/speech.js'
+import { finished } from 'node:stream/promises'
 
 export function settings(opts, from, to) {
   const sizes = {
@@ -28,9 +27,23 @@ export function settings(opts, from, to) {
   )
     throw Error('请检查分辨率、帧率和画质参数')
   const frames = Math.max(1, Math.ceil((to - from) * fps - 1e-8))
-  return { width, height, fps, quality, frames, from, to }
+  const target = opts['target-mb']
+  const bitrate =
+    target == null ? null : Math.floor((Number(target) * 8e6 * 0.97 * fps) / frames - 128000)
+  if (bitrate != null && (!Number.isSafeInteger(bitrate) || bitrate < 100000 || bitrate > 500000000))
+    throw Error('目标文件大小超出可用码率范围')
+  return { width, height, fps, quality, frames, from, to, bitrate }
 }
-export function encoder({ width, height, quality }, choice) {
+export function seatSettings(options, from, to, count) {
+  const targets = options['target-mb']?.toString().split(',') ?? [undefined]
+  if (targets.length !== 1 && targets.length !== count)
+    throw Error('目标大小请填一个数，或按导出顺序为每个席位填写一个数')
+  return Array.from({ length: count }, (_, i) =>
+    settings({ ...options, 'target-mb': targets[i] ?? targets[0] }, from, to),
+  )
+}
+
+export function encoder({ width, height, quality, bitrate }, choice) {
   const paths = process.env.FFMPEG
     ? [process.env.FFMPEG]
     : ['.workflow/video/nvenc', '.workflow/video/ffmpeg', 'ffmpeg'].filter(
@@ -42,9 +55,12 @@ export function encoder({ width, height, quality }, choice) {
     const args = [
       '-c:v',
       codec,
-      ...(codec === 'libx264'
-        ? ['-preset', 'veryfast', '-crf', quality]
-        : ['-preset', 'p5', '-rc', 'vbr', '-cq', quality, '-b:v', 0]),
+      ...(codec === 'libx264' ? ['-preset', 'veryfast'] : ['-preset', 'p5', '-rc', 'vbr']),
+      ...(bitrate
+        ? ['-b:v', bitrate, '-maxrate', bitrate * 2, '-bufsize', bitrate * 2]
+        : codec === 'libx264'
+          ? ['-crf', quality]
+          : ['-cq', quality, '-b:v', 0]),
       '-pix_fmt',
       codec === 'libx264' ? 'yuv420p' : 'nv12',
     ]
@@ -74,49 +90,72 @@ export function encoder({ width, height, quality }, choice) {
   throw Error('FFmpeg 试编码失败，请检查 FFMPEG 路径和驱动。' + error)
 }
 
-// Mix a second at a time, including packets crossing the cut or a segment boundary.
-export async function mixVoice(file, path, { from, to }) {
-  const out = await open(path, 'wx')
-  const length = Math.ceil((to - from) * 16000)
-  let base = 0,
-    block = new Float32Array(16000 + 1280),
-    hasVoice = false
-  async function flush() {
-    const n = Math.min(16000, length - base)
-    if (n > 0) {
-      const data = Buffer.from(block.buffer, 0, n * 4)
-      for (let offset = 0; offset < data.length; ) {
-        const { bytesWritten } = await out.write(data, offset, data.length - offset, base * 4 + offset)
-        if (!bytesWritten) throw Error('无法写入语音轨道')
-        offset += bytesWritten
-      }
-    }
-    block.copyWithin(0, 16000)
-    block.fill(0, 1280)
-    base += 16000
-  }
-  try {
-    await openTimeline(await openAsBlob(file), null, async (rows) => {
-      for (const [t, , data] of rows) {
-        const start = Math.round((t - from * 1000) * 16)
-        if (start + 1280 <= 0 || start >= length) continue
-        hasVoice = true
-        // At most two blocks contain audio. Leave long silent gaps sparse.
-        for (let k = 0; k < 2 && start >= base + 16000; k++) await flush()
-        if (start >= base + 16000) base = Math.floor(start / 16000) * 16000
-        const pcm = decodeVoice(data)
-        for (let i = Math.max(0, -start); i < 1280; i++)
-          block[start - base + i] += pcm[Math.floor((i * pcm.length) / 1280)]
-      }
+async function renderAudio(page, path, { from, to }) {
+  const samples = Math.max(1, Math.round((to - from) * 24000))
+  const token = '/' + crypto.randomUUID()
+  const server = new WebSocketServer({
+    host: '127.0.0.1',
+    port: 0,
+    path: token,
+    maxPayload: 30 * 24000 * 8,
+  })
+  const out = createWriteStream(path, { flags: 'wx' })
+  const complete = finished(out)
+  complete.catch(() => {})
+  let timer,
+    bytes = 0
+  const failed = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(Error('等待离线音轨超时')), 120000)
+    server.on('error', reject)
+    out.on('error', reject)
+    server.once('connection', (ws) => {
+      server.close()
+      ws.on('error', reject)
+      ws.on('message', (chunk, binary) => {
+        timer.refresh()
+        bytes += chunk.length
+        if (!binary || bytes > samples * 8) return reject(Error('音轨大小异常'))
+        out.write(chunk, (err) => (err ? reject(err) : ws.send('ok')))
+      })
     })
-    if (hasVoice) {
-      await flush()
-      await flush()
-      await out.truncate(length * 4)
-    }
-    return hasVoice
+  })
+  try {
+    await once(server, 'listening')
+    const url = 'ws://127.0.0.1:' + server.address().port + token
+    const send = page.evaluate(
+      async ({ url, from, samples }) => {
+        const socket = new WebSocket(url)
+        let wake,
+          closed = false
+        const wait = () =>
+          new Promise((resolve) => {
+            wake = resolve
+          })
+        socket.onopen = socket.onmessage = () => wake()
+        socket.onclose = () => {
+          closed = true
+          wake()
+        }
+        await wait()
+        for await (const block of window.sysuOffline.sound(from, samples)) {
+          if (closed) throw Error('音轨连接中断')
+          socket.send(block)
+          await wait()
+        }
+        socket.close()
+      },
+      { url, from, samples },
+    )
+    await Promise.race([send, failed])
+    if (bytes !== samples * 8) throw Error('音轨不完整')
+    out.end()
+    await complete
   } finally {
-    await out.close()
+    clearTimeout(timer)
+    for (const ws of server.clients) ws.terminate()
+    server.close()
+    out.destroy()
+    await complete.catch(() => {})
   }
 }
 
@@ -178,25 +217,26 @@ async function sendFrames({ url, frames, fps, from, source }) {
   }
 }
 
-export async function renderOffline(page, file, output, config, enc) {
+export async function renderOffline(page, output, config, enc, label) {
   const { width, height, fps, frames } = config
   const temp = await mkdtemp(join(dirname(output), '.sysu-'))
   const movie = join(temp, 'video.mp4'),
     audio = join(temp, 'voice.raw')
   let server, child, timer
   try {
-    const voice = await mixVoice(file, audio, config)
+    await renderAudio(page, audio, config)
     const path = '/' + crypto.randomUUID()
     server = new WebSocketServer({ host: '127.0.0.1', port: 0, path, maxPayload: 256 * 1024 })
     await once(server, 'listening')
     const url = 'ws://127.0.0.1:' + server.address().port + path
     console.log(
+      label,
       await page.evaluate(() => window.sysuOffline.renderer),
       enc.codec,
       width + 'x' + height,
       fps + ' fps',
       frames + ' 帧',
-      voice ? '含语音' : '无语音',
+      config.bitrate ? Math.round(config.bitrate / 1000) + ' kbps' : 'CQ/CRF ' + config.quality,
     )
     const start = performance.now()
     child = spawn(
@@ -204,8 +244,19 @@ export async function renderOffline(page, file, output, config, enc) {
       [
         '-v',
         'error',
+        '-filter_threads',
+        '1',
+        // Label the GPU output on input too, or FFmpeg inserts a CPU RGB round trip.
         '-f',
         'rawvideo',
+        '-colorspace',
+        'bt709',
+        '-color_trc',
+        'bt709',
+        '-color_primaries',
+        'bt709',
+        '-color_range',
+        'tv',
         '-pix_fmt',
         'nv12',
         '-s',
@@ -214,9 +265,18 @@ export async function renderOffline(page, file, output, config, enc) {
         fps,
         '-i',
         'pipe:0',
-        ...(voice
-          ? ['-f', 'f32le', '-ar', '16000', '-ac', '1', '-i', audio, '-c:a', 'aac', '-b:a', '96k']
-          : []),
+        '-f',
+        'f32le',
+        '-ar',
+        24000,
+        '-ac',
+        2,
+        '-i',
+        audio,
+        '-c:a',
+        'aac',
+        '-b:a',
+        '128k',
         ...enc.args,
         '-colorspace',
         'bt709',
@@ -257,7 +317,7 @@ export async function renderOffline(page, file, output, config, enc) {
             if (err) reject(err)
             else ws.send('ok')
           })
-          if (count % (fps * 5) === 0) console.log(count + '/' + frames + ' 帧')
+          if (count % (fps * 5) === 0) console.log(label, count + '/' + frames + ' 帧')
         })
       })
     })
@@ -272,6 +332,7 @@ export async function renderOffline(page, file, output, config, enc) {
     if (count !== frames) throw Error('编码提前结束')
     const elapsed = (performance.now() - start) / 1000
     console.log(
+      label,
       elapsed.toFixed(2) +
         ' 秒，' +
         (frames / elapsed).toFixed(1) +

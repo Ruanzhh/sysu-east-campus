@@ -42,11 +42,10 @@ export async function packageReplay(parts, start = 0, end = Infinity) {
 
 // Keep only lightweight timeline data, the current section and a prefetched
 // neighbor. Voice packets and high-frequency pose frames dominate long games.
-export async function openTimeline(file, progress, onVoice) {
+export async function openTimeline(file, progress) {
   const motion = monsterMotion()
   if ((await file.slice(0, 8).text()) !== magic) {
     const tape = await decodeTape(file)
-    await onVoice?.(tape.voice)
     motion.scan(tape)
     return motion.apply(tape)
   }
@@ -66,7 +65,6 @@ export async function openTimeline(file, progress, onVoice) {
     const blob = file.slice(offset, offset + size)
     offset += size
     const data = await decodeTape(blob)
-    await onVoice?.(data.voice)
     motion.scan(data)
     if (!i) {
       index = newTape(data.host)
@@ -74,8 +72,8 @@ export async function openTimeline(file, progress, onVoice) {
       first = data
     }
     if (data.host !== index.host || data.frames[0][0] < index.end) throw Error('回放分段顺序异常')
-    const at = Math.min(...['frames','voice','cues','events'].map((k) => data[k][0]?.[0] ?? Infinity))
-    parts.push([at, blob])
+    const at = Math.min(...['frames', 'voice', 'cues', 'events'].map((k) => data[k][0]?.[0] ?? Infinity))
+    parts.push([at, blob, data.voice[0]?.[0], data.voice.at(-1)?.[0]])
     for (const [, people] of data.frames) for (const p of people) names.set(p.seat, p.name)
     for (const k of ['events', 'cues']) {
       bytes += JSON.stringify(data[k]).length
@@ -99,6 +97,14 @@ export async function openTimeline(file, progress, onVoice) {
   if (offset !== file.size) throw Error('回放文件损坏')
   index.names = names
   index.frames = motion.apply(first).frames
+  // Stream voice separately. A packet can overlap a page or clip boundary.
+  index.voiceBetween = async function* (start, end) {
+    for (const [, blob, a, b] of parts) {
+      if (a == null || b + 80 <= start || a >= end) continue
+      for (const row of (await decodeTape(blob)).voice)
+        if (row[0] + 80 > start && row[0] < end) yield row
+    }
+  }
   let pos = 0,
     current = first,
     pending,

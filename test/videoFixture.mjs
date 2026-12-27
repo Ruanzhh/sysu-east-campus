@@ -27,6 +27,13 @@ for (let j = 0; j < 5; j++) {
       ),
     ],
   ]
+  if (process.argv.includes('--story')) {
+    if (j === 0) tape.events.push([1800, '剧情', 0, { film: 1, cue: { offset: 3 } }])
+    if (j === 1) {
+      tape.events.unshift([2300, '剧情结束', 0, { film: null }])
+      tape.cues.push([2350, 0, 1, 132, 70, 130, 2300, 0, 0, 0], [2400, 0, 8])
+    }
+  }
   parts.push(await encodeTape(tape))
 }
 await writeFile(process.argv[2], new Uint8Array(await (await packageReplay(parts)).arrayBuffer()), {

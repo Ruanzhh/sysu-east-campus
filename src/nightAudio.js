@@ -167,7 +167,7 @@ export function playTone(ac,bus,hz,end,duration,volume,delay,type,pan){
     o.stop(t + duration)
     return o
 }
-export function playPaper(ac,bus){
+export function playPaper(ac,bus,start=ac.currentTime){
       const buffer = ac.createBuffer(1, Math.floor(ac.sampleRate * .35), ac.sampleRate)
       const data = buffer.getChannelData(0)
       for (let i = 0; i < data.length; i++) {
@@ -176,11 +176,11 @@ export function playPaper(ac,bus){
       }
       const filter = ac.createBiquadFilter()
       filter.type = 'bandpass'
-      filter.frequency.setValueAtTime(3200, ac.currentTime)
-      filter.frequency.exponentialRampToValueAtTime(880, ac.currentTime + .35)
+      filter.frequency.setValueAtTime(3200, start)
+      filter.frequency.exponentialRampToValueAtTime(880, start + .35)
       const source = ac.createBufferSource()
       source.buffer = buffer
       source.connect(filter).connect(bus)
-      source.start()
+      source.start(start)
       return source
 }
