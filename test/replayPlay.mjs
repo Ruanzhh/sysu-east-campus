@@ -49,8 +49,14 @@ await withFriends(
       { timeout: 10000 },
     )
     await guest.waitForTimeout(1200)
+    await guest.evaluate(() => window.dispatchEvent(new Event('blur')))
+    assert.equal(await guest.isChecked('#liveMic'), true)
+    assert.equal(await guest.textContent('#holdMic'), '自由麦已暂停')
+    await guest.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await guest.waitForFunction(() => document.querySelector('#holdMic').textContent.includes('讲话中'))
     await guest.click('#controlsBtn')
     await guest.uncheck('#liveMic')
+    await guest.evaluate(() => window.dispatchEvent(new Event('focus')))
     assert.equal(await guest.textContent('#holdMic'), '按住 I 讲话')
     await guest.click('#doneControls')
     await host.click('#onlineBtn')
@@ -72,6 +78,7 @@ await withFriends(
     assert.ok(!tape.events.some((e) => ['录制前', '录制后'].includes(e[1])))
     assert.ok(tape.frames.some((f) => Object.keys(f[2]).length === 2))
     assert.ok(tape.voice.length > 0)
+    assert.ok(tape.voice.every(([, , data]) => Buffer.from(data, 'base64').length === 1280))
     console.log('双人回放', tape.frames.length, '帧', tape.voice.length, '个语音包', data.length, '字节')
     await host.locator('#replayHistory summary').waitFor({ timeout: 20000 })
     const recovered = await host

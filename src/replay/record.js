@@ -1,5 +1,6 @@
 import { currentMix, listenCues, observeNight, validCue } from './cues.js'
 import { cam, scene, sun, sky } from '../engine.js'
+import { recordLighting } from './lighting.js'
 import { filmTitle } from '../absence/cinema.js'
 import { backupPanel, download } from './backup.js'
 import { packageReplay } from './segments.js'
@@ -216,6 +217,12 @@ export function recorder(sample, hero, send, toast, connection, monsters) {
           x.children.find((c) => c.isSkinnedMesh)?.material.opacity ?? 0.7,
         ].map(round),
       )
+    if (latest.match.night?.story) {
+      const brightness = parseFloat(
+        document.getElementById('game').style.getPropertyValue('--night-brightness'),
+      )
+      recordLighting(v, scene.fog.density, sun.intensity, hemi?.intensity || 0, brightness || 92)
+    }
     if (!self.host) {
       if (now >= relay) {
         relay = now + 200
@@ -229,7 +236,7 @@ export function recorder(sample, hero, send, toast, connection, monsters) {
     const people = latest.players.map((p) => {
       const u = person(p)
       if (actors) {
-        const gear = u.entities?.filter(r => r[0] >= 4) ?? []
+        const gear = u.entities?.filter((r) => r[0] >= 4) ?? []
         u.entities = [...(actors.get(p.id) ?? []), ...gear]
       }
       if (p === self && !p.ghost && !p.down) u.pose = sample()

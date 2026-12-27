@@ -1,3 +1,4 @@
+import { validVoice } from '../src/replay/speech.js'
 import {validCue} from '../src/replay/cues.js'
 import { identify, roomCommand, silence } from './room.js'
 import { canMove, movement } from '../src/room-motion.js'
@@ -179,7 +180,7 @@ export class RoomHub {
     if (!Array.isArray(data) || data.length !== 2) return
     const [type, value] = data
     const text = type === 'text' && typeof value === 'string' && value.trim() && value.length <= 160 && !/[\x00-\x1f]/.test(value)
-    const mic = type === 'mic' && typeof value === 'string' && /^[A-Za-z0-9+/]{854}==$/.test(value)
+    const mic = type === 'mic' && validVoice(value)
     const view = type === 'view' && Array.isArray(value) && value.length <= 24 && value.every(v => Number.isFinite(v) && Math.abs(v) < 1e10)
     const mode = (type === 'range'||type==='record') && state.host && typeof value === 'boolean'
     const effects=type==='effects' && Array.isArray(value) && value.length>0 && value.length<=24 && value.every(validCue)
@@ -211,7 +212,10 @@ export class RoomHub {
     try {
       packet = JSON.parse(raw)
     } catch {}
-    if (packet?.[0] !== 'peer' && size > 1024) return ws.close(1009, 'size')
+    if (packet?.[0] !== 'peer' && size > 1024) {
+      const voice = packet?.[0] === 'talk' && packet[1]?.[0] === 'mic' && validVoice(packet[1][1])
+      if (!voice || size > 1792) return ws.close(1009, 'size')
+    }
     if (!Array.isArray(packet)) return ws.close(1008, 'invalid')
     const [key, data] = packet
     const state = ws.deserializeAttachment()

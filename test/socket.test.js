@@ -368,9 +368,11 @@ test('房间对话按连接署名，只有房主能改语音范围并接收镜�
  guest.send('talk',['effects',[[5,'bad']]])
  guest.send('talk',['effects',[[5,1],[6,3,2,0]]])
  assert.deepEqual(await host.receive('talk'),['talk',self,['effects',[[5,1],[6,3,2,0]]]])
- const samples=Buffer.alloc(640).toString('base64')
- guest.send('talk',['mic',samples])
- assert.deepEqual(await host.receive('talk'),['talk',self,['mic',samples]])
+ for(const bytes of [640,1280]){
+   const samples=Buffer.alloc(bytes).toString('base64')
+   guest.send('talk',['mic',samples])
+   assert.deepEqual(await host.receive('talk'),['talk',self,['mic',samples]])
+ }
  assert.ok(!guest.inbox.find(r=>r[0]==='talk'))
 })
 

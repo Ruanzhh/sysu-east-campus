@@ -30,7 +30,7 @@ export function replayPlayer(models) {
         <select id="cue" aria-label="事件"></select><label><input type="checkbox" checked id="sub">字幕</label>
         <button id="hide">隐藏 · H</button><button id="options">音轨与导出</button></div>
       <aside hidden><div id="tracks"></div><div>片段（秒）<input id="from" type="number" min="0" value="0" step=".1"> 至 <input id="to" type="number" min="0" step=".1">
-        <button id="render">导出视频</button><small>按原速录制，请保持此页在前台</small></div></aside>
+        <button id="render">导出视频</button><small>导出仅保留聊天字幕和剧情文字，请保持此页在前台</small></div></aside>
       <small id="info"></small>
     </footer>`
   document.body.append(panel)
@@ -57,6 +57,7 @@ export function replayPlayer(models) {
     dirty = false,
     ctx,
     dest,
+    speech,
     record,
     voice = 0,
     until
@@ -121,6 +122,7 @@ export function replayPlayer(models) {
       )
       ctx ??= new AudioContext()
       dest ??= ctx.createMediaStreamDestination()
+      speech ??= speechMix(ctx, dest)
       timeline = data
       tape = data.page?.(0) ?? data
       films.load(data)
@@ -154,8 +156,7 @@ export function replayPlayer(models) {
         who.add(new Option(name, seat))
         const gain = ctx.createGain()
         gains.set(seat, gain)
-        gain.connect(ctx.destination)
-        gain.connect(dest)
+        gain.connect(speech)
         const label = document.createElement('label'),
           volume = document.createElement('input')
         volume.type = 'range'
@@ -206,18 +207,21 @@ export function replayPlayer(models) {
   )
   addEventListener('resize', () => (dirty = true))
   const canvas = document.createElement('canvas')
-  canvas.width = 1280
-  canvas.height = 720
+  canvas.width = 1920
+  canvas.height = 1080
   const c = canvas.getContext('2d')
   function capture() {
     const source = gl.domElement
-    const scale = Math.min(1280 / source.width, 720 / source.height)
+    const scale = Math.min(1920 / source.width, 1080 / source.height)
     const w = source.width * scale,
       h = source.height * scale
+    c.shadowBlur = 0
     c.fillStyle = 'black'
-    c.fillRect(0, 0, 1280, 720)
-    c.drawImage(source, (1280 - w) / 2, (720 - h) / 2, w, h)
-    c.font = '24px system-ui'
+    c.fillRect(0, 0, 1920, 1080)
+    c.filter = source.style.filter || 'none'
+    c.drawImage(source, (1920 - w) / 2, (1080 - h) / 2, w, h)
+    c.filter = 'none'
+    c.font = '36px system-ui'
     c.textAlign = 'center'
     c.shadowBlur = 5
     c.shadowColor = '#000'
@@ -225,7 +229,7 @@ export function replayPlayer(models) {
     caption.textContent
       .split('\n')
       .reverse()
-      .forEach((s, i) => c.fillText(s, 640, 675 - i * 33, 1200))
+      .forEach((s, i) => c.fillText(s, 960, 1012 - i * 50, 1800))
   }
   function finish() {
     play(false)
@@ -279,7 +283,7 @@ export function replayPlayer(models) {
         )
           return
         tab = await navigator.mediaDevices.getDisplayMedia({
-          video: window.sysuTabExport ? { frameRate: 30, width: 1280, height: 720 } : { frameRate: 30 },
+          video: window.sysuTabExport ? { frameRate: 30, width: 1920, height: 1080 } : { frameRate: 30 },
           audio: false,
           preferCurrentTab: true,
           monitorTypeSurfaces: 'exclude',
@@ -292,7 +296,11 @@ export function replayPlayer(models) {
       }
       const stream = tab || canvas.captureStream(30)
       stream.addTrack(dest.stream.getAudioTracks()[0])
-      const writer = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 5000000 })
+      const writer = new MediaRecorder(stream, {
+        mimeType,
+        videoBitsPerSecond: 16000000,
+        audioBitsPerSecond: 192000,
+      })
       const parts = []
       writer.ondataavailable = (e) => {
         if (e.data.size) parts.push(e.data)
@@ -311,6 +319,8 @@ export function replayPlayer(models) {
       }
       speed.value = 1
       seek(start)
+      // Discard preview captions before the first captured frame.
+      caption.textContent = ''
       writer.start(1000)
       record = writer
       if (tab) {
@@ -374,11 +384,14 @@ export function replayPlayer(models) {
       : draw(tape, ms, Math.max(0.001, Math.min(delta * 0.001, 0.15)), +who.value, view.value)
     const index = atTime(timeline.events, ms)
     const lines = []
+    const night = tape.states[atTime(tape.states, ms)]?.[1]?.night
+    const chase = night?.stage === 4 || night?.done === 15
     if ($('#sub').checked)
       for (let i = index; i >= 0 && lines.length < 3; i--) {
         const [t, text, , d] = timeline.events[i]
         if (ms - t > 3700) break
-        if (d?.line) continue
+        if (record && !d?.chat) continue
+        if (d?.line || (chase && !d?.chat && /^(回头客|晚归者|查寝人|模仿者) 出现$/.test(text))) continue
         lines.unshift(d?.chat ? d.name + '　' + text : text)
       }
     caption.textContent = lines.join('\n')
@@ -395,4 +408,28 @@ export function replayPlayer(models) {
     if (running && ms >= until) record ? finish() : play(false)
   }
   requestAnimationFrame(frame)
+}
+
+// Only the microphone tracks pass through this chain. Keep the same mix in the file and preview.
+function speechMix(ctx, dest) {
+  const lowCut = ctx.createBiquadFilter()
+  lowCut.type = 'highpass'
+  lowCut.frequency.value = 95
+  const presence = ctx.createBiquadFilter()
+  presence.type = 'peaking'
+  presence.frequency.value = 2350
+  presence.Q.value = 0.85
+  presence.gain.value = 3
+  const boost = ctx.createGain()
+  boost.gain.value = 2
+  const peaks = ctx.createDynamicsCompressor()
+  peaks.threshold.value = -14
+  peaks.knee.value = 10
+  peaks.ratio.value = 5
+  peaks.attack.value = 0.003
+  peaks.release.value = 0.16
+  lowCut.connect(presence).connect(boost).connect(peaks)
+  peaks.connect(ctx.destination)
+  peaks.connect(dest)
+  return lowCut
 }

@@ -1,6 +1,6 @@
 import { $ } from '../engine.js'
 import { recorder } from './record.js'
-import { attenuation, encodeVoice, voiceBuffer } from './speech.js'
+import { attenuation, duration, encodeVoice, rate, voiceBuffer } from './speech.js'
 
 export function roomChat(connection, sample, hero, release, toast, monsters) {
   const send = (message) => connection()?.talk(message)
@@ -112,6 +112,8 @@ export function roomChat(connection, sample, hero, release, toast, monsters) {
     module,
     held = false,
     live = false,
+    away = false,
+    connecting = false,
     muted = false,
     serial = 0,
     timer,
@@ -128,15 +130,23 @@ export function roomChat(connection, sample, hero, release, toast, monsters) {
   function status() {
     $('voiceControls').hidden = !me || shifted
     $('liveMic').checked = live
-    $('liveMic').disabled = held || !connection()?.talkReady
+    $('liveMic').disabled = held || (!live && !connection()?.talkReady)
     $('micHint').textContent = !connection()?.talkReady
       ? '等待房间语音连接…'
       : (live
           ? stream
             ? '自由麦已开启，关闭设置后仍会讲话。'
-            : '正在连接麦克风…'
+            : away
+              ? '已暂停，返回游戏后恢复自由麦。'
+              : '正在连接麦克风…'
           : '关闭时可按住 I 讲话。') + '房主可保存语音。'
-    $('holdMic').textContent = stream ? '● 讲话中' : held || live ? '连接麦克风…' : '按住 I 讲话'
+    $('holdMic').textContent = stream
+      ? '● 讲话中'
+      : connecting
+        ? '连接麦克风…'
+        : live
+          ? '自由麦已暂停'
+          : '按住 I 讲话'
     dock.classList.toggle('speaking', !!stream)
     $('listen').textContent = muted ? '收听队友' : '静音队友'
     $('chatState').textContent = shifted
@@ -154,8 +164,12 @@ export function roomChat(connection, sample, hero, release, toast, monsters) {
     tools.querySelector('small').textContent = me?.host ? tape.status() : label
   }
   function stop() {
+    live = false
+    pauseMic()
+  }
+  function pauseMic() {
     serial++
-    held = live = false
+    held = connecting = false
     if (work) {
       work.port.onmessage = null
       work.port.close()
@@ -171,12 +185,18 @@ export function roomChat(connection, sample, hero, release, toast, monsters) {
     clearTimeout(timer)
     timer = setTimeout(() => (dock.firstChild.textContent = ''), 4200)
   }
+  function syncMic() {
+    if (away || shifted || !connection()?.talkReady) {
+      if (stream || connecting) pauseMic()
+    } else if (live && !stream && !connecting) speak(true)
+  }
   async function speak(free) {
-    if (!me || stream || held || live || shifted) return
+    if (!me || stream || connecting || (live && !free) || shifted || away) return
     if (!connection()?.talkReady) return toast('语音需要房间 WebSocket 连接')
     const request = ++serial
     live = free
     held = !free
+    connecting = true
     status()
     try {
       const out = audio()
@@ -191,13 +211,14 @@ export function roomChat(connection, sample, hero, release, toast, monsters) {
         return
       }
       stream = mic
+      connecting = false
       source = out.createMediaStreamSource(mic)
       work = new AudioWorkletNode(out, 'shift-input', {
         numberOfInputs: 1,
         numberOfOutputs: 0,
         channelCount: 1,
       })
-      const block = new Int16Array(1280)
+      const block = new Int16Array(rate * duration)
       let pos = 0,
         tail = 0
       work.port.onmessage = ({ data }) => {
@@ -330,7 +351,14 @@ export function roomChat(connection, sample, hero, release, toast, monsters) {
     if (held) stop()
   }
   $('holdMic').onlostpointercapture = drop
-  addEventListener('blur', stop)
+  addEventListener('blur', () => {
+    away = true
+    syncMic()
+  })
+  addEventListener('focus', () => {
+    away = false
+    syncMic()
+  })
   addEventListener('pagehide', stop)
   addEventListener(
     'pointerdown',
@@ -382,7 +410,7 @@ export function roomChat(connection, sample, hero, release, toast, monsters) {
       me = self
       shifted = !!reply.match.night?.shift
       dock.hidden = shifted
-      if ((shifted || !connection()?.talkReady) && (live || held)) stop()
+      syncMic()
       range.disabled = !me.host
       range.selectedIndex = Number(!!reply.talkRange)
       const changed = toggle.hidden === !!me.host || tape.recording !== reply.recording

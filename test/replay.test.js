@@ -63,10 +63,25 @@ test('异常文件、逆序、损坏的语音包拒绝读取', async () => {
 })
 test('80 毫秒语音独立解码，附近语音随距离衰减', () => {
   const data = encodeVoice(new Int16Array(1280).fill(16384))
-  assert.equal(data.length, 856)
-  const values = new Float32Array(640)
-  voiceBuffer({ createBuffer: () => ({ getChannelData: () => values }) }, data)
-  assert.ok(Math.abs(values[100] - 0.5) < 0.02)
+  assert.equal(data.length, 1708)
+  const ctx = {
+    createBuffer(channels, count, rate) {
+      const values = new Float32Array(count)
+      return { sampleRate: rate, duration: count / rate, getChannelData: () => values }
+    },
+  }
+  for (const [packet, rate] of [
+    [data, 16000],
+    [Buffer.alloc(640, 239).toString('base64'), 8000],
+  ]) {
+    const buffer = voiceBuffer(ctx, packet)
+    assert.equal(buffer.sampleRate, rate)
+    assert.equal(buffer.duration, 0.08)
+    assert.ok(Math.abs(buffer.getChannelData(0)[100] - 0.5) < 0.02)
+  }
+  const alternating = Int16Array.from({ length: 1280 }, (_, i) => (i % 2 ? -16384 : 16384))
+  const samples = voiceBuffer(ctx, encodeVoice(alternating)).getChannelData(0)
+  assert.ok(samples[0] > 0.48 && samples[1] < -0.48)
   assert.equal(attenuation([0, 0], [3, 4]), 1)
   assert.equal(attenuation([0, 0], [0, 30]), 0)
 })
@@ -214,4 +229,22 @@ test('旧回放跨分段补齐追兵移动，保留停步、换位和实录坐�
   assert.deepEqual(motion.apply(b).frames.map(x), [500, 750, 750, 5000, 5000, 5150, 5150, 5150, 5350])
   const live = { liveMonsters: true, frames: [frame(0, 0), frame(400, 0), frame(800, 500)] }
   assert.equal(x(motion.apply(live).frames[1]), 0)
+})
+
+import { recordLighting, replayLighting } from '../src/replay/lighting.js'
+
+test('夜间回放按席位恢复灯光，兼容无个人采样和带鬼影的旧镜头', () => {
+  const env = [0, 0.026, 0, 0.09, 0.29]
+  const read = (view, next, seat = 1) =>
+    replayLighting(view, next, 0.5, { seat, nightGear: [0, 0, 102] }, 0, { done: 3 }, env)
+  const a = Array(9).fill(0)
+  const b = Array(14).fill(0)
+  assert.deepEqual(read(a, b), [0.058, 0.009, 0.032, 92])
+  assert.deepEqual(read(b, a, 0), [0.026, 0.09, 0.29, 50])
+  recordLighting(a, 0.034, 0.009, 0.045, 70)
+  recordLighting(b, 0.024, 0.09, 0.36, 90)
+  assert.equal(a.length, 13)
+  assert.equal(b.length, 18)
+  assert.equal(read(a, b)[3], 80)
+  assert.equal(read(b, undefined)[0], 0.024)
 })

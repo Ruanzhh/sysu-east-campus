@@ -12,7 +12,7 @@ const help = `npm run export-video -- "文件.sysureplay" [选项]
   --view original        玩家镜头 original、第三人称 follow、俯瞰 above
   --from 0 --to 60       开始和结束秒数，默认整段
   --output "片段.mp4"    多席位会追加席位编号，默认保存到回放旁边，不覆盖已有文件
-  --no-subtitles         去掉事件字幕，保留剧情红字`
+  --no-subtitles         隐藏玩家聊天字幕，保留剧情红字`
 const views = { original: '玩家镜头', follow: '第三人称', above: '俯瞰' }
 async function main() {
   const { values: opts, positionals } = parseArgs({
@@ -37,18 +37,18 @@ async function main() {
   if (!Object.hasOwn(views, opts.view)) throw Error('镜头可选 original、follow 或 above')
   if (opts.player != null && opts.seat != null) throw Error('昵称与席位只需指定一个')
   // Use a fresh, isolated browser with one local tab, no external requests or user profile.
-  const browser = await launchGameBrowser(['--auto-accept-this-tab-capture', '--window-size=1440,960'])
+  const browser = await launchGameBrowser(['--auto-accept-this-tab-capture', '--window-size=2080,1320'])
   let timer
   try {
     const page = await browser.newPage({
-      viewport: { width: 1280, height: 720 },
-      screen: { width: 1440, height: 960 },
+      viewport: { width: 1920, height: 1080 },
+      screen: { width: 2080, height: 1320 },
       serviceWorkers: 'block',
     })
     // Chrome captures the physical tab, which can be smaller than the emulated viewport.
     const cdp = await page.context().newCDPSession(page)
     const { windowId } = await cdp.send('Browser.getWindowForTarget')
-    await cdp.send('Browser.setContentsSize', { windowId, width: 1280, height: 720 }).catch(() => {})
+    await cdp.send('Browser.setContentsSize', { windowId, width: 1920, height: 1080 }).catch(() => {})
     const url = 'http://127.0.0.1:5190/'
     const html = await offlineHtml({ replay: true })
     await page.route('**/*', (route) =>

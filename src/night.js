@@ -1201,14 +1201,15 @@ export function nightGame({
               : patient
                 ? '对讲机　' + patient.name + ' 倒地求救！'
                 : ''
-    if (!me.ghost && !me.down && !story.safe) {
+    const showRules = !unlimited && !me.ghost && !me.down
+    if (showRules && !story.safe) {
       if (checking) {
         const left = Math.max(1, Math.ceil(checking.start + redLightSeconds - clock))
         hintText = '查寝人 · ' + left + ' 秒内关灯，保持静止'
       } else if (wave.some(m => m.inspection === 'chase')) {
         hintText = '查寝人 · 关灯，停下！'
       }
-      const attacker = !checking && done !== 15 && wave.reduce((best, m) =>
+      const attacker = !checking && wave.reduce((best, m) =>
         m.kind === 0 && m.windup > (best?.windup ?? 0) ? m : best, null)
       if (attacker) {
         const left = Math.ceil(Math.max(watcherWarning - attacker.windup, attacker.grace + attacker.start - clock))
@@ -1216,15 +1217,13 @@ export function nightGame({
       }
     }
     // Teach on every arrival, including handoffs. Disguises stay secret until revealed.
-    const arrivals = new Map()
-    if (!me.ghost && !me.down) for (const m of wave) {
+    const arrivals = new Set()
+    if (showRules) for (const m of wave) {
       if (!(clock < m.teachUntil) || m.disguise != null || m.sending) continue
       const name = rules[m.kind].split(' · ')[0]
-      if (!hintText.startsWith(name + ' · ')) arrivals.set(name, rules[m.kind])
+      if (!hintText.startsWith(name + ' · ')) arrivals.add(rules[m.kind])
     }
-    const advice = done === 15 && arrivals.size
-      ? [...arrivals.keys()].join('、') + ' · 别停下，冲刺拉开距离'
-      : [...arrivals.values()].join('\n')
+    const advice = [...arrivals].join('\n')
     const interacting = (pickup && hintText === pickupText) || hintText === boardText ||
       hintText === '按 R 救援' || hintText === deviceHint
     const urgent = checking || wave.some(m => m.inspection === 'chase' || (m.kind === 0 && m.windup > 0))

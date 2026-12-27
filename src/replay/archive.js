@@ -1,3 +1,4 @@
+import { validVoice } from './speech.js'
 import { validCue } from './cues.js'
 // Only public game data belongs here. Never serialize the transport envelope,
 // room invitation, reconnect credentials, private hands or admin commands.
@@ -157,9 +158,7 @@ export async function decodeTape(blob) {
     )
       bad()
   }
-  for (const [, seat, data] of tape.voice)
-    if (!Number.isInteger(seat) || typeof data !== 'string' || !/^[A-Za-z0-9+/]{854}==$/.test(data))
-      bad()
+  for (const [, seat, data] of tape.voice) if (!Number.isInteger(seat) || !validVoice(data)) bad()
   return tape
 }
 // Last item at or before a time. Shared by arbitrary seeks and continuous play.

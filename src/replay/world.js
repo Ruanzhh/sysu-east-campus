@@ -12,6 +12,7 @@ import { chuteModel, transportModel } from '../airModels.js'
 import { lastBus } from '../nightChase.js'
 import { northGate } from '../nightRules.js'
 import { atTime } from './archive.js'
+import { replayLighting } from './lighting.js'
 
 const mix = (a, b, f) => a + (b - a) * f
 const angle = (a, b, f) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * f
@@ -155,10 +156,25 @@ export function world(models) {
       if (hemi) hemi.intensity = env[4]
       sky.visible = !!env[5]
     }
+    const story = match.night?.story ? match.night : null
+    if (story && env) {
+      const [density, direct, ambient, brightness] = replayLighting(
+        v,
+        next?.[2][focus.seat],
+        f,
+        focus,
+        tape.host,
+        story,
+        env,
+      )
+      scene.fog.density = density
+      sun.intensity = direct
+      if (hemi) hemi.intensity = ambient
+      gl.domElement.style.filter = 'brightness(' + brightness.toFixed(1) + '%)'
+    } else gl.domElement.style.filter = ''
     sky.position.copy(cam.position)
     placeSun(cam.position.x, cam.position.z)
     updateTiles(cam.position.x, cam.position.z, true, 230, false, cam.position.y)
-    const story = match.night?.story ? match.night : null
     if (story) signs.begin()
     else signs.reset()
     room(match.round, story, elapsed)
