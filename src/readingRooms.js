@@ -40,19 +40,13 @@ import {
   linen,
 } from './indoorKit.js'
 import { southHeight, southRear } from './southEntrance.js'
+import { inner, outer, start, end, count, span, stepAt } from './libraryRotunda.js'
 
 // BV14a41147aN, 00:38–01:15. The two exterior thresholds set the rise.
 // The tread count, radii and the centre of the rotunda are estimates.
 const centre = 11.5,
-  inner = 10.15,
-  outer = 13.65,
-  start = 0.81,
-  end = 2.13
-const count = 40,
-  span = (end - start) / count,
   marble = 0xe6d7c2,
   brass = 0xb98050
-const stepAt = (i) => Math.min(i, 18) + Math.max(0, i - 22)
 function arcHeight(x, z, rise) {
   const theta = atan2(abs(x), z - centre)
   const i = clamp(Math.floor((theta - start) / span) + 1, 0, count)

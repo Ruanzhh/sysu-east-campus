@@ -1,0 +1,222 @@
+import * as T from 'three'
+import { finish, poolMap, indoorMaterial, randomStream } from './light.js'
+import { levels, height, obstacle } from './plan.js'
+
+const boxGeo = new T.BoxGeometry(),
+  column = new T.CylinderGeometry(1, 1, 1, 16)
+const unit = new T.Vector3(0, 1, 0)
+const blank = new T.Object3D(),
+  point = new T.Vector3()
+
+// All y values are relative to the current storey. A kit owns only its CPU
+// staging buffers. The returned scene owns the GPU buffers and light maps.
+export function floorKit(i, assets) {
+  const base = levels[i],
+    h = height(i)
+  const room = new T.Group(),
+    structure = new T.Group(),
+    contents = new T.Group()
+  room.name = '东校园图书馆 ' + (i + 1) + 'F'
+  room.position.y = base
+  room.add(structure, contents)
+  const field = poolMap(),
+    walls = [],
+    items = [],
+    marks = [],
+    lamps = [],
+    batches = new Map()
+  const pictures = new Map()
+  const floor = { i, room, structure, contents, walls, items, marks, events: [], doors: [] }
+  let layer = structure
+  let moving
+  const dice = randomStream(403 + i)
+  function record(geometry, c, kind) {
+    if (!batches.has(geometry)) batches.set(geometry, new Map())
+    const id = (layer === structure ? 0 : 1) + (kind === finish.glass ? 2 : 0)
+    const set = batches.get(geometry)
+    if (!set.has(id))
+      set.set(id, { layer, glass: kind === finish.glass, matrices: [], finishes: [], colours: [] })
+    const batch = set.get(id)
+    blank.updateMatrix()
+    if (moving)
+      moving.push({
+        batch,
+        offset: batch.matrices.length + 12,
+        x: blank.position.x,
+        z: blank.position.z,
+      })
+    batch.matrices.push(...blank.matrix.elements)
+    batch.finishes.push(kind)
+    batch.colours.push(...new T.Color(c).toArray())
+  }
+  function piece(geo, c, x, y, z, w, H, d, a = 0, kind = 0, tilt = 0, roll = 0) {
+    blank.position.set(x, y, z)
+    blank.rotation.set(tilt, a, roll, 'YXZ')
+    blank.scale.set(w, H, d)
+    record(geo, c, kind)
+  }
+  function box(...args) {
+    piece(boxGeo, ...args)
+  }
+  function cyl(c, x, y, z, r, H, kind = 0) {
+    piece(column, c, x, y, z, r, H, r, 0, kind)
+  }
+  function rod(c, A, B, r) {
+    point.fromArray(B).sub(blank.position.fromArray(A))
+    blank.position.addScaledVector(point, 0.5)
+    blank.scale.set(r, point.length(), r)
+    blank.quaternion.setFromUnitVectors(unit, point.normalize())
+    record(column, c, finish.steel)
+  }
+  function hit(x, z, w, d, a = 0, solid = false, ao = 0.77) {
+    const wall = obstacle(x, z, w, d, a)
+    wall.solid = solid
+    walls.push(wall)
+    if (ao) field.shade(x, z, w, d, a, ao)
+    return wall
+  }
+  function wall(x, z, w, d, c = 0xb7b6aa, H = h - 0.18, a = 0) {
+    box(c, x, H / 2, z, w, H, d, a, finish.plaster)
+    box(0x394c49, x, 0.087, z, w + 0.034, 0.174, d + 0.034, a, finish.stone)
+    hit(x, z, w, d, a, true)
+  }
+  function panel(x, y, z, w, H, a, spec, tilt = 0, lit = false) {
+    const uv =
+      spec === 'rain'
+        ? { map: assets.window.map, l: 0, r: w / 14, t: 1, b: 0 }
+        : assets.press.region(spec, w, H)
+    const id = uv.map.id + ':' + Number(lit) + ':' + layer.id
+    if (!pictures.has(id)) pictures.set(id, { map: uv.map, layer, lit, positions: [], uvs: [] })
+    const pg = pictures.get(id)
+    blank.position.set(x, y, z)
+    blank.rotation.set(tilt, a, 0, 'YXZ')
+    blank.scale.set(w, H, 1)
+    blank.updateMatrix()
+    for (const [u, v] of [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 0],
+      [1, 1],
+      [0, 1],
+    ]) {
+      pg.positions.push(
+        ...point
+          .set(u - 0.5, v - 0.5, 0)
+          .applyMatrix4(blank.matrix)
+          .toArray(),
+      )
+      pg.uvs.push(u ? uv.r : uv.l, v ? uv.t : uv.b)
+    }
+  }
+  function halo(x, y, z, size, colour, opacity = 0.28) {
+    lamps.push({ x, y, z, size, colour, opacity, layer })
+  }
+  function item(x, z, label, action, reach = 2.2) {
+    items.push({ x, z, label, action, reach })
+  }
+  function mark(x, z, label) {
+    marks.push({ x, z, label })
+  }
+  // A door leaf, chair or book moves inside the original batch. Its collider
+  // travels the same distance so an ajar door has a real, changing gap.
+  function slide(dx, dz, make) {
+    const parts = []
+    moving = parts
+    const w = make()
+    moving = null
+    const x = w?.x,
+      z = w?.z
+    return (t) => {
+      if (w) {
+        w.x = x + t * dx
+        w.z = z + t * dz
+      }
+      for (const p of parts) {
+        const attr = p.batch.mesh.instanceMatrix
+        attr.array[p.offset] = p.x + t * dx
+        attr.array[p.offset + 2] = p.z + t * dz
+        attr.needsUpdate = true
+      }
+    }
+  }
+  function build() {
+    const map = field.bake()
+    assets.maps.push(map)
+    const material = indoorMaterial(new T.MeshLambertMaterial(), i, map, assets.uniforms)
+    for (const [geometry, groups] of batches) {
+      for (const g of groups.values()) {
+        const geo = geometry.clone()
+        geo.setAttribute('aSurface', new T.InstancedBufferAttribute(new Float32Array(g.finishes), 1))
+        const mesh = new T.InstancedMesh(geo, g.glass ? assets.glass : material, g.finishes.length)
+        mesh.instanceMatrix.array.set(g.matrices)
+        g.mesh = mesh
+        mesh.instanceColor = new T.InstancedBufferAttribute(new Float32Array(g.colours), 3)
+        g.matrices = g.finishes = g.colours = null
+        mesh.castShadow = mesh.receiveShadow = !g.glass
+        g.layer.add(mesh)
+      }
+    }
+    for (const pg of pictures.values()) {
+      const geo = new T.BufferGeometry()
+      geo.setAttribute('position', new T.Float32BufferAttribute(pg.positions, 3))
+      geo.setAttribute('uv', new T.Float32BufferAttribute(pg.uvs, 2))
+      geo.computeVertexNormals()
+      const mat =
+        pg.map === assets.window.map
+          ? assets.window
+          : pg.lit
+            ? new T.MeshBasicMaterial({ map: pg.map })
+            : indoorMaterial(new T.MeshLambertMaterial({ map: pg.map }), i, map, assets.uniforms)
+      const mesh = new T.Mesh(geo, mat)
+      mesh.receiveShadow = true
+      pg.layer.add(mesh)
+    }
+    for (const l of lamps) {
+      const sprite = new T.Sprite(
+        new T.SpriteMaterial({
+          map: assets.glow,
+          color: l.colour,
+          opacity: l.opacity,
+          blending: T.AdditiveBlending,
+          transparent: true,
+          depthWrite: false,
+          fog: false,
+        }),
+      )
+      sprite.position.set(l.x, l.y, l.z)
+      sprite.scale.setScalar(l.size)
+      sprite.userData.peak = l.opacity
+      l.layer.add(sprite)
+    }
+    pictures.clear()
+    batches.clear()
+    lamps.length = 0
+    return floor
+  }
+  return {
+    i,
+    h,
+    base,
+    box,
+    cyl,
+    rod,
+    piece,
+    wall,
+    hit,
+    panel,
+    halo,
+    mark,
+    item,
+    dice,
+    build,
+    slide,
+    events: floor.events,
+    doors: floor.doors,
+    light: field.light,
+    shade: field.shade,
+    decorate() {
+      layer = contents
+    },
+  }
+}

@@ -32,9 +32,12 @@ export function visitSearch(select) {
     closePicker()
   }
   panel.onkeydown = (e) => e.stopPropagation()
+  // A touch tap dispatches a click after pointerup. Showing the dialog on
+  // pointerdown lets that same tap select a destination under the finger.
   select.onpointerdown = (e) => {
-    if (e.button === 0) openPicker(e)
+    if (e.button === 0 && e.pointerType !== 'touch') openPicker(e)
   }
+  select.onclick = openPicker
   select.onkeydown = (e) => {
     if (['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(e.key)) openPicker(e)
   }

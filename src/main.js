@@ -2,6 +2,7 @@ import { walkSlide, clearReach } from './walkClearance.js'
 import { visitSearch } from './visitSearch.js'
 import { buildingLabels } from './buildingLabels.js'
 import { setupIntro } from './intro/index.js'
+import { afterHours } from './afterHours/index.js'
 import { illuminate, lightFloor } from './roomLight.js'
 import { daylightPass } from './daylight.js'
 import { walkLook } from './walkLook.js'
@@ -2491,10 +2492,15 @@ visits.forEach(([name], i) => {
 })
 const exhibits = document.createElement('optgroup')
 exhibits.label = '推理夜展'
+exhibits.append(new Option('图书馆 · 闭馆后', 'afterHours'))
 exhibits.append(new Option('黄屋奇案 · 第二声', 'yellow'))
 scenery.append(exhibits)
 const resetVisitSearch = visitSearch(scenery)
 scenery.onchange = () => {
+  if (scenery.value === 'afterHours') {
+    scenery.value = ''
+    return openLibrary()
+  }
   if (scenery.value === 'yellow') {
     scenery.value = ''
     if (map) showMap(false)
@@ -3246,11 +3252,29 @@ addEventListener('resize', () => {
   if (map) chart(true)
 })
 const bench = armory(sound)
+const closedLibrary = afterHours({ gl, controls, sound: openAudio, soundEnabled: () => state.sound })
+function openLibrary(spot) {
+  if (closedLibrary.active) return
+  if (team?.connected || team?.showing) return toast('闭馆后为单人场景，请先离开同游房间')
+  if (team?.match.active || team?.match.signed || race >= 0 || flight.active || arena.active ||
+      gt.active || gt.flight?.air || jump || theatre.active || shift.active || tableGame?.active ||
+      closet.open || hangar.open || bench.showing || document.querySelector('dialog[open]'))
+    return toast('请先结束当前活动或关闭面板')
+  if (map) showMap(false)
+  if (pause) paused(false)
+  unlockAim()
+  releaseTable()
+  gt.silence()
+  closedLibrary.start(spot)
+}
 home()
 // A name is stable when collaborators add or reorder camera positions.
 function linkedView() {
   const link = new URLSearchParams(location.hash.slice(1))
   const label = link.get('view')
+  if (closedLibrary.active) closedLibrary.close()
+  if (label === '闭馆后' || label === '图书馆闭馆后')
+    return queueMicrotask(() => openLibrary(link.get('spot')))
   if (arena.active || flight.active || hangar.open) return
   if (label === '直升机') return hangar.show(HELI)
   if (label === '机甲' || label === '车库') return hangar.show()
@@ -3764,6 +3788,7 @@ function launchGame(id) {
       team.open()
       $('roomMode').value = id
       return $('roomMode').onchange()
+    case 'afterHours': return openLibrary()
     case 'shift': return openShift()
     case 'race': return flight.open(false, 'river', false)
     case 'items': return flight.open(false, undefined, true)
@@ -3808,6 +3833,14 @@ function start() {
     last = now
     team?.step(now)
     walking.sync()
+    if (closedLibrary.active) {
+      if (!gl.getContext().isContextLost()) {
+        closedLibrary.frame(frameTime)
+        controls.rendered(now)
+      }
+      requestAnimationFrame(frame)
+      return
+    }
     if (shift.active) {
       if (!gl.getContext().isContextLost()) shift.frame(frameTime)
       requestAnimationFrame(frame)

@@ -3,6 +3,7 @@ import race from './race.webp'
 import night from './night.webp'
 import drop from './drop.webp'
 import tour from './tour.webp'
+import library from './library.webp'
 
 const games = [
   ['race', '东校飞车', '竞速', '沿谷河漂移，和朋友来一场道具战。', '单人 / 联机', race],
@@ -22,6 +23,14 @@ const games = [
     '把校园搬上棋盘。到三饭三楼，按 R 入座。',
     '单人 / 联机',
     tour,
+  ],
+  [
+    'afterHours',
+    '图书馆 · 闭馆后',
+    '惊悚',
+    '从二楼回廊沿弧梯下楼，或带上手电，去楼上的研讨室和书库。按 M 查看五层导览。',
+    '单人场景体验',
+    library,
   ],
   ['shift', '异闻录 · 错层', '惊悚', '走进错位的校园，寻找换乘路线和隐藏出口。', '单人 / 联机'],
   ['heli', '直升机航拍', '探索', '进入车库选择直升机，飞越校园，在天台降落。', '单人 / 联机'],
