@@ -18,7 +18,7 @@ const diaryStyles = readFileSync('previews/diary/ink.css','utf8')
 const titles = ['结局预览', '全员逃离', '部分逃离', '全员失败', '隐藏结局']
 const js = (
   await build({ entryPoints: ['previews/endings/film.js'], bundle: true, minify: true, write: false })
-).outputFiles[0].text
+).outputFiles[0].text.replace(/[ \t]+$/gm, '')
 for (const [id, title] of titles.entries()) {
   if (id && process.argv.includes('--game-only')) break
   writeFileSync(
@@ -32,7 +32,7 @@ main{inset:0;background:linear-gradient(145deg,#10242bcd,#05080eef);padding-top:
 button{padding:.85em 1.25em;margin:.45em;border:1px solid #e8ddbe66;color:#eee2ce;background:#101d22cc;font:inherit;font-size:.87em;cursor:pointer}
 button:hover,button:focus{background:#e8ddbe;color:#101d22}small{font-size:.56em;letter-spacing:.24em;color:#bdd6cd}
 h1{font-size:1.8em;font-weight:400;letter-spacing:.2em;margin:.38em 0 .7em}footer{position:absolute;bottom:0;width:100%;height:3px;background:#c9ab77;transform-origin:left;z-index:3}
-${diaryStyles}</style><body data-id="${id}"><div id="game" data-film hidden></div><aside></aside><main><small>东校异闻录　 /　凌晨两点</small><h1>${title}</h1>${titles.map((t, i) => (i && (!id || id === i) ? '<button data-film="' + i + '">▶　' + t + '</button>' : '')).join('')}<p><small>空格 暂停　·　← → 快进退　·　Esc 返回</small></p>${credits}</main><footer></footer>${tracks(id || 1,id || 12)}<script>${js}</script></body></html>`,
+${diaryStyles}</style><body data-id="${id}"><div id="game" data-film hidden></div><aside></aside><main><small>东校异闻录　 /　凌晨两点</small><h1>${title}</h1>${!id ? '<button data-film="0" data-solo>▶　序章 · 单人群聊</button><button data-film="0">▶　序章 · 多人群聊</button><br>' : ''}${titles.map((t, i) => (i && (!id || id === i) ? '<button data-film="' + i + '">▶　' + t + '</button>' : '')).join('')}<p><small>空格 暂停　·　← → 快进退　·　Esc 返回</small></p>${credits}</main><footer></footer>${tracks(id || 1,id || 12)}${id === 4 ? tracks(12,12) : ""}<script>${js}</script></body></html>`,
   )
 }
 

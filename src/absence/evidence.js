@@ -15,14 +15,15 @@ export const title = (k) =>
         ? '校园卡'
         : k === 'water'
           ? '热水卡'
-          : (k.startsWith('ticket') ? '末班校车票 · ' : '学校传闻 ') + k.at(-1))
+          : '末班校车票 · ' + k.at(-1) + '/4')
 function content(k, seed) {
   if (objects.has(k)) return objects.get(k)[1]
   if (k === 'water') return '至善园 4 号，房号以 7 开头，其余字迹模糊'
-  if (k === 'card') return '超算中心，房间号以 3 开头，其余字迹模糊'
-  if (k === 'ticket1') return '中山大学 · 东校园　末班校车'
-  if (k === 'ticket2') return '发车时间　02:00　上车地点：'
-  if (k === 'ticket3' || k === 'ticketFull')
+  if (k === 'card') return '筱园 2 号 B 座，房间号以 D3 开头，其余字迹模糊'
+  if (k === 'ticket1') return '末班校车　发车时间　02:00'
+  if (k === 'ticket2') return '中山大学 · 东校园　单程'
+  if (k === 'ticket3') return '上车地点：'
+  if (k === 'ticket4' || k === 'ticketFull')
     return (k === 'ticketFull' ? '末班校车　发车时间　02:00　上车地点：' : '') + stopName(seed)
   return pages[k]
 }
@@ -30,9 +31,9 @@ function stopName(seed) {
   return storyRoute(seed)[4].name.split(' · ')[0]
 }
 function edge(n, x) {
-  if (n === 0 || n === 3) return n * 288
+  if (n === 0 || n === 4) return n * 216
   // The tear runs between the colon and the first character of the stop.
-  if (n === 2)
+  if (n === 3)
     return (
       676 -
       103 * Math.tanh((x - 296) / 50) -
@@ -40,7 +41,7 @@ function edge(n, x) {
       9 * Math.sin(x / 27) +
       6 * Math.sin(x * 1.31)
     )
-  return n * 288 + 21 * Math.sin(x / 114 + n * 4) + 9 * Math.sin(x / 23 + n) + 6 * Math.sin(x * 1.31 + n)
+  return (n === 1 ? 266 : 452) + 21 * Math.sin(x / 114 + n * 4) + 9 * Math.sin(x / 23 + n) + 6 * Math.sin(x * 1.31 + n)
 }
 // Use the same stationery in the 3D scene and the reader.
 export function artifact(k, seed, small = false) {
@@ -50,7 +51,6 @@ export function artifact(k, seed, small = false) {
   const c = document.createElement('canvas'),
     g = c.getContext('2d')
   const body = content(k, seed)
-  const rumor = String(k).startsWith('rumor')
   const size = body.length < 55 ? 54 : body.length < 90 ? 49 : 45
   const lineHeight = Math.round(size * 1.38)
   const rows = []
@@ -78,7 +78,7 @@ export function artifact(k, seed, small = false) {
       ? 540
       : ticket
         ? 864
-        : Math.max(360, (rumor ? 246 : 164) + rows.length * lineHeight)
+        : Math.max(360, 164 + rows.length * lineHeight)
   c.width = small ? 216 : 864
   c.height = (h * c.width) / 864
   g.scale(c.width / 864, c.width / 864)
@@ -112,39 +112,7 @@ export function artifact(k, seed, small = false) {
     g.fillStyle = color
     g.fillRect(x, y, w, d)
   }
-  if (rumor) {
-    const forum = k === 'rumor1'
-    const note = k === 'rumor2'
-    const folded = k === 'rumor3'
-    if (!folded) rect(0, 0, 864, h, forum ? '#eeece2' : note ? '#fff9e6' : '#fff3d4bc')
-    if (forum) {
-      text('东校园论坛　 /　 校园杂谈', 56, 65, 30, '#4c6269')
-      rect(52, 88, 760, 3, '#4c6269')
-    }
-    if (note) {
-      for (let y = 132; y < h; y += lineHeight) rect(0, y, 864, 2, '#6682a260')
-      rect(44, 0, 2, h, '#c94a4850')
-    }
-    if (folded) {
-      const y = 148 + 1.5 * lineHeight
-      rect(0, y, 864, 8, '#77441632')
-      rect(0, y + 8, 864, 4, '#fffbde')
-      rect(407, 0, 5, h, '#77441622')
-    }
-    rows.forEach((line, i) => {
-      const y = (note ? 123 : 158) + i * lineHeight + (forum && i >= 3 ? 14 : 0)
-      const reply = forum && i >= rows.indexOf('后来呢？')
-      if (reply && (line === '后来呢？' || line.startsWith('……'))) rect(52, y - size - 9, 760, 2, '#40505c42')
-      if (note) text(line, 62, y, size, '#233960', 'Kaiti SC, STKaiti, KaiTi, cursive')
-      else text(line, 62, y, size, reply ? '#374954' : ink)
-    })
-    if (forum || folded || note) {
-      for (let x = 0; x < 864; x += 3) {
-        const tear = 12 + 5 * Math.sin(x * .28) + 7 * Math.cos(x * .076)
-        g.clearRect(x, note ? 0 : h - tear, 3, tear)
-      }
-    }
-  } else if (objects.has(k)) {
+  if (objects.has(k)) {
     const [name, place] = objects.get(k)
     const tint = k === 'meal' ? '#963c2c' : '#244f56'
     if (k === 'tile') {
@@ -200,12 +168,12 @@ export function artifact(k, seed, small = false) {
     g.lineWidth = 1.5
     g.strokeRect(35, 35, 794, 794)
     for (let y = 48; y < 820; y += 17) rect(664, y, 2, 8, ink + '88')
-    text('中山大学  ·  东校园', 70, 104, 38)
-    text('末 班 校 车', 65, 216, 89)
-    text('单 程', 696, 149, 42)
-    text('发车时间', 70, 390, 40)
-    text('02:00', 66, 516, 124, ink, 'Georgia,serif')
-    text('存 根', 696, 453, 42)
+    text('末 班 校 车', 68, 113, 68)
+    text('发车时间', 70, 202, 39)
+    text('02:00', 270, 205, 92, ink, 'Georgia,serif')
+    text('中山大学  ·  东校园', 70, 373, 49)
+    text('单 程', 696, 373, 42)
+    text('存 根', 696, 532, 38)
     text('上车地点：', 62, 704, 42)
     g.font = 'bold 65px Songti SC,serif'
     g.fillText(stopName(seed), 342, 708, 294)
@@ -303,17 +271,17 @@ function drawPass(g, water, ink, rect, text) {
     c.fillStyle = '#293439'
     c.fill(new Path2D('M54 77L75 52L81 69L113 52L142 72Q145 157 98 160Q52 149 54 77'))
   })
-  const fields = ['姓 名', water ? '宿 舍' : '单 位', '房 号']
+  const fields = ['姓 名', water ? '宿 舍' : '楼 栋', '房 号']
   fields.forEach((v, i) => {
     text(v, 292, 215 + i * 88, 30, tint, sans)
     rect(292, 239 + i * 88, 507, 1.5, ink + '40')
   })
-  text(water ? '至善园 4 号' : '超算中心', 439, 306, 48, ink, sans)
-  text(water ? '7' : '3', 439, 395, 54, ink, sans)
+  text(water ? '至善园 4 号' : '筱园 2 号 B 座', 439, 306, water ? 48 : 41, ink, sans)
+  text(water ? '7' : 'D3', 439, 395, 54, ink, sans)
   // Overlapping strokes leave no recoverable name or room number.
   for (const [x, y, w] of [
     [429, 151, 180],
-    [476, 328, 88],
+    [water ? 476 : 512, 328, 88],
   ]) {
     faded(x, y, w, 83, 8, (c) => {
       c.fillStyle = ink

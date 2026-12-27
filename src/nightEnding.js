@@ -21,8 +21,10 @@ export function endingScene(choose) {
   const dialog = document.createElement('dialog')
   dialog.id = 'nightEnding'
   dialog.innerHTML = `<canvas width="1120" height="540"></canvas><section>
- <small>东校异闻录　/　末班车</small><h2></h2><p></p>
+ <div class="stub"><div><small>东校异闻录　/　末班车</small><h2 id="nightEndTitle" tabindex="-1"></h2><p></p></div>
+ <div class="passengers" hidden>上车人数<strong></strong><span>末班校车</span></div></div>
  <footer><button data-place="watch">观战队友</button><button data-place="campus">返回校园</button><button data-place="room">回到联机房间</button></footer></section>`
+  dialog.setAttribute('aria-labelledby', 'nightEndTitle')
   document.body.append(dialog)
   const c = dialog.querySelector('canvas').getContext('2d')
   let frame, start, success, route
@@ -112,25 +114,33 @@ export function endingScene(choose) {
     },
     close,
     show(escaped, count, active, night) {
-      if (!dialog.open) {
+      const opening = !dialog.open
+      if (opening) {
         success = escaped
         route = success && night?.shift ? ending(night).id : 0
         dialog.querySelector('small').textContent =
           '东校异闻录　/　' +
           (night?.shift ? (route === 4 ? '谷河' : route === 8 ? '北站' : '错层') : '末班车')
         dialog.querySelector('canvas').style.display=night?.story?'none':'block'
-        dialog.querySelector('section').style.paddingTop=night?.story?'30px':''
+
         dialog.showModal()
         start = performance.now()
         if(!night?.story)paint(start + (matchMedia('(prefers-reduced-motion: reduce)').matches ? 4900 : 0))
       }
       let title = escaped ? '你上了末班车' : count ? '有人走出了校园' : '麻将桌又坐满了'
       let note = active ? '仍有人留在校内' : '本局结束'
-      if (night?.story && !active) {
+      const ticket = night?.story && !active
+      dialog.classList.toggle('ticket', !!ticket)
+      const stub = dialog.querySelector('.passengers')
+      stub.hidden = !ticket
+      if (ticket) {
         const id = storyEndingId(night)
         const [name, caption] = endings[id]
         dialog.querySelector('small').textContent = '结局 ' + id + '　/　' + name
         title = caption
+        dialog.dataset.ending = id
+        stub.querySelector('strong').textContent = String(count + (id === 4 ? 1 : 0)).padStart(2, '0')
+        note = ['','人数没错。可我还是又数了一遍。','车开了。远处还有人打牌。','墙上的钟，还是凌晨两点。','这一次，他坐在我们中间。'][id]
       }
       if (night?.shift) {
         const end = ending(night)
@@ -138,7 +148,13 @@ export function endingScene(choose) {
         note = escaped ? end.copy : '电梯显示屏又跳回了 02:17。'
       }
       dialog.querySelector('h2').textContent = title
-      dialog.querySelector('p').textContent = note + '　·　已撤离 ' + count + ' 人'
+      if (ticket && dialog.dataset.ending === '4') {
+        const tail = document.createElement('span')
+        tail.textContent = title.slice(3)
+        dialog.querySelector('h2').replaceChildren(title.slice(0, 3), tail)
+      }
+      if (ticket && opening) dialog.querySelector('h2').focus()
+      dialog.querySelector('p').textContent = ticket ? note : note + '　·　已撤离 ' + count + ' 人'
       dialog.querySelector('[data-place=watch]').hidden = !active
       dialog.querySelector('[data-place=room]').hidden = active
     },

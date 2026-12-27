@@ -1,4 +1,4 @@
-import { chaseCountdown, finalLeadMs, storyRoute, sites } from './story.js'
+import { invitationMs, chaseCountdown, finalLeadMs, storyRoute, sites } from './story.js'
 
 export function whisperLocation(name) {
   // Keep room numbers and reading areas, including the dorm's building separator.
@@ -6,7 +6,7 @@ export function whisperLocation(name) {
   return /^(?:\d+楼 \d+|[AB]\d+|阅览区)$/.test(detail) ? name : building
 }
 
-// Use the room timeline, including pauses. Picking up rumor 1 changes stage
+// Use the room timeline, including pauses. Picking up the first ticket changes stage
 // but must neither start nor restart the opening whisper.
 export function cueAt(s, elapsed) {
   if (s.mode === 'intro' || s.film) return ''
@@ -19,6 +19,7 @@ export function cueAt(s, elapsed) {
   if (s.stage === 3) return t < 3000 ? 'doubt' : t < 11500 ? 'third' : ''
   if (s.mode === 'vote' ? t < finalLeadMs : elapsed < s.countdownAt)
     return t < 2000 ? 'leave' : t < 3000 ? 'resign' : 'black'
+  if (s.back && elapsed >= s.inviteAt && elapsed < s.inviteAt + invitationMs) return 'invite'
   return chaseCountdown(s, elapsed) || ''
 }
 
@@ -29,11 +30,12 @@ export function guidance(sound) {
   document.body.append(layer)
   let key
   const lines = {
-    awake: '你怎么在这里？',
-    found: '找到了啊。',
-    doubt: '情况更糟了，真的还要继续吗？',
-    leave: '……就这么想走吗？',
-    resign: '算了。',
+    invite: '来麻将房找我吧……\n给你留了个位置……',
+    awake: '想回家的话……',
+    found: '你找到了啊……',
+    doubt: '情况更糟了，真的还要继续吗……',
+    leave: '如果你真的那么想离开的话……',
+    resign: '如果你真的那么想离开的话……',
   }
   function clear() {
     if (key == null) return
@@ -45,7 +47,16 @@ export function guidance(sound) {
     if (!cue) return clear()
     const index = 0
     layer.classList.toggle('abovePaper', reading)
-    const token = [seed, cue, index, s.team?.seats.length, s.taskVersion].join(':')
+    if (typeof cue === 'number' && !layer.hidden && layer.dataset.cue === 'run') {
+      const seconds = layer.querySelector('strong')
+      if (seconds.dataset.count !== String(cue)) {
+        seconds.dataset.count = cue
+        seconds.firstChild.data = '还有 ' + cue + ' 秒，它们将蜂拥而至……规则将失去作用'
+        sound.heartbeat()
+      }
+      return
+    }
+    const token = [seed, cue === 'resign' ? 'leave' : cue, index, s.team?.seats.length, s.taskVersion].join(':')
     if (token === key) return
     key = token
     layer.hidden = false
@@ -54,7 +65,6 @@ export function guidance(sound) {
     const line = document.createElement('div')
     layer.replaceChildren(line)
     if (cue === 'black') return
-    const you = s.cast.length > 1 ? '你们' : '你'
     const place = (p, mine = true) => {
       const label = document.createElement(mine ? 'b' : 'span')
       label.textContent = whisperLocation(p.name)
@@ -62,30 +72,31 @@ export function guidance(sound) {
     }
     line.append('“')
     if (cue === 'first') {
-      line.append('想回家的话，就去')
-      place(s.stage === 1 ? sites(s, seed)[0] : storyRoute(seed)[1])
-      line.append('吧。\n那里有' + you + '的车票。')
+      line.append('想回家的话，也许你应该去')
+      place(s.stage === 1 ? sites(s, seed)[0] : storyRoute(seed, s.cast.length)[1])
+      line.append('看看……')
     } else if (cue === 'second') {
-      line.append('它们应该也注意到' + you + '了。\n下一处在')
+      line.append('下一张在')
       place(sites(s, seed)[index] ?? sites(s, seed)[0])
-      line.append('。')
+      line.append('……小心点，它们注意到你了……')
     } else if (cue === 'third') {
       line.append('最后一张碎片在')
       place(sites(s, seed)[0])
-      line.append('。\n别怪我没提醒过' + you + '。')
+      line.append('……')
     } else if (run) {
       line.append('跑！\n别回头！')
       sound.heartbeat()
     } else {
       line.append(lines[cue])
-      if (cue === 'found') sound.tile()
+      if (cue === 'found' || cue === 'invite') sound.tile()
       if (cue === 'awake' || cue === 'doubt') sound.hush(cue === 'doubt')
     }
     line.append('”')
     if (run) {
       const warning = document.createElement('strong')
       warning.id = 'swarmCountdown'
-      warning.textContent = '还有 ' + cue + ' 秒，它们将蜂拥而至。'
+      warning.dataset.count = cue
+      warning.textContent = '还有 ' + cue + ' 秒，它们将蜂拥而至……规则将失去作用'
       line.append(warning)
     }
   }

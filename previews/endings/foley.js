@@ -1,5 +1,5 @@
 import { walkingPhase, dormDistance, retreatDistance, escapeDistance, runPhase } from './walk.js'
-import { durations, reunionWindows } from '../../src/absence/chapters.js'
+import { sceneSeconds as durations, reunionWindows } from '../../src/absence/chapters.js'
 import { releases } from './tiles.js'
 
 // Non-musical Web Audio foley. All cue times are local to a single film.

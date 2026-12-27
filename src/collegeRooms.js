@@ -158,7 +158,7 @@ function archive(f, x, z, w, d) {
     box(oak, x, f.height - 0.35, Z + 1.55, w - 0.15, 0.126, 0.135)
   }
 }
-function furnish(f, x, z, w, d, room, seed, chapter) {
+function furnish(f, x, z, w, d, room, seed) {
   const count = max(1, Math.floor(d / 5.3)),
     span = d / count
   for (let n = 0; n < count; n++) {
@@ -176,7 +176,7 @@ function furnish(f, x, z, w, d, room, seed, chapter) {
           W = min(4, w * 0.5 - 2.48)
         if (room === '资料室') shelf(f, X, Z, W, 5, seed)
         else if (room === '实验教学室') lab(f, X, Z, W)
-        else desk(f, X, Z, W, room === '计算机室' || room === '设计工作室', true, chapter)
+        else desk(f, X, Z, W, room === '计算机室' || room === '设计工作室', true)
       }
     }
   }
@@ -479,9 +479,7 @@ function sideRooms(p, f, j, side, accent) {
       archive(f, x, z, w, depth)
       viewpoint(p, '信管文库', x - 3.39, -4.51, 154, 1, 0.094)
     } else {
-      // The notebook is in the first east room on the positive-Z side of the corridor.
-      const storyLab = p.name === '超算中心' && f.i === 2 && number === 0
-      furnish(f, x, z, w, depth, name, number, storyLab ? 3 : undefined)
+      furnish(f, x, z, w, depth, name, number)
     }
     lamp(f, x, side * 0.91, 2.96, 0.26)
   }

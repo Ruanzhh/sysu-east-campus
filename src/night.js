@@ -1,10 +1,11 @@
+import { inThirdHall, chaseTarget, personalLimit, nearbyCooldown, regions, regionLimit, zoneOf } from './absence/chasePool.js'
 import { nightDanger } from './nightDanger.js'
 import {deviceAt,switches} from './absence/tasks.js'
-import { holdGear, shutter, aimTorch } from './nightGear.js'
+import { holdGear, shutter, aimTorch, inspectionGlow } from './nightGear.js'
 import { title as clueTitle } from './absence/evidence.js'
 import {memoryRoom} from './absence/room.js'
 import {investigation} from './absence/client.js'
-import {taskProtected, protectionMs, chaseCountdown,storyRoute,phaseName,near,lampRack,sites as sitesForTeam} from './absence/story.js'
+import {canEncounter,canSummon,taskProtected, protectionMs, chaseCountdown,storyRoute,phaseName,near,lampRack,sites as sitesForTeam} from './absence/story.js'
 import { tableLights, incidents } from './nightIncidents.js'
 import { outageLeft } from './nightPower.js'
 import { nightChase } from './nightChase.js'
@@ -15,7 +16,7 @@ import { decorate } from './accessories.js'
 import { nightDesk } from './nightDesk.js'
 import { campusDecay } from './nightDecay.js'
 import { nightGuide } from './nightGuide.js'
-import { stairLights, protectedPassage } from './nightPath.js'
+import { hallExits, stairLights, protectedPassage } from './nightPath.js'
 import { bloodTrail, jumpScare } from './nightEffects.js'
 import { hideDiningPeople, $, T, scene, cam, sky, sun } from './engine.js'
 import { figure } from './nightFigures.js'
@@ -24,18 +25,21 @@ import {
   pursuit,
   clearLine,
   attackReady,
-  firstInspection,
+  chaseContact,
+  watchedAway, encounterExpired, inspectionState, redLightSeconds, violates,
+  farthestCopy, nextTarget, spawnClear,
   watcherThreat,
   watcherAttack,
   watcherWarning,
   watcherLeap,
-  impostorReveal,
+  impostorReveal, impostorReach,
+  teammateFlash, inFlashRadius,
   reduceEncounter,
   onNightStairs,
   indoorLimit, indoorPace, indoorBearing, trackPlayer, corridorClear,
   pursuitSpeed,
   encounterGrace,
-  encounterSites,
+  encounterSites, summonSite,
   escapeBatch,
   preferUnseen,
   escapeRadius,
@@ -46,18 +50,20 @@ import {
 } from './nightRules.js'
 
 const rules = [
-  '回头客 · 别靠近',
+  '回头客 · 别靠近，持续注视 8 秒',
   '晚归者 · 步行拉开距离，别跑',
-  '查寝人 · 避开光束',
-  '模仿者 · 靠近队友或拍照驱散',
+  '查寝人 · 脚下出现红光时关灯站定',
+  '模仿者 · 冲刺拉开距离或拍照驱散',
 ]
 export function nightGame({
+  cameraYaw,
   release,
   walker,
   invincible,
   screening,
   carefulWalking,
   inRoom,
+  nightZone,
   npcs,
   blocks,
   playing,
@@ -92,7 +98,7 @@ export function nightGame({
     relay = value
     wake()
   })
-  const story=investigation(wake,release,sample,tone,sound,toast)
+  const story=investigation(wake,release,sample,tone,sound,toast,()=>monster?.summoned)
  const memory=memoryRoom(ground)
   const stairs = stairLights()
   const hud = $('matchHud'),
@@ -114,8 +120,9 @@ export function nightGame({
 
   const cameraForward = new T.Vector3()
   const pool = []
+  let contactAfter = 0, contactFrame = 0
   const spawnedKinds = new Set()
-  let firstWave = false, teachUntil = 0, inspectionLesson = {}
+  const received = new Map()
   let wave = []
   let nextIndoorPursuer = 0
   let trail,
@@ -136,6 +143,7 @@ export function nightGame({
     light,
     battery,
     monster,
+    pendingSpawn,
     next,
     photoAt,
     clicked,
@@ -143,12 +151,9 @@ export function nightGame({
     until,
     notice,
     seed,
-    inspection,
     last
   const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
-  let stageCommand = null,
-    calledAt=-1,callFailed=false,
-    bellFor = 0
+  let stageCommand = null
   // Local and replicated actors share a pool. Detached figures have no lights
   // or draw calls in the campus scene, and can be reused on the next wave.
   function take(kind) {
@@ -158,9 +163,36 @@ export function nightGame({
       if (actor.lamp) actor.lamp.lens.removeFromParent()
       pool.push(actor)
     }
+    actor.contact = {}
     actor.resetPose?.()
     scene.add(actor.root)
     return actor
+  }
+  // Sentries stand just outside the thresholds. They never acquire a target
+  // or take a pursuit slot from a teammate who is still on the road.
+  const sentries = new Map()
+  const outsideDoors = hallExits.flatMap((door, i) => [-1, 0, 1].map(offset => ({
+    x: door.x - Math.sin(door.a) * 1.2 + offset * Math.cos(door.a) * 0.78,
+    z: door.z - Math.cos(door.a) * 1.2 - offset * Math.sin(door.a) * 0.78,
+    a: door.a, kind: (i + offset + 1) % 2,
+  })))
+  function guardHall(active, x, z) {
+    for (const door of outsideDoors) {
+      let actor = sentries.get(door)
+      if (!active || distance(door, x, z) > 48) {
+        actor?.root.removeFromParent()
+        sentries.delete(door)
+        continue
+      }
+      if (!actor) {
+        actor = take(door.kind)
+        actor.root.position.set(door.x, ground.floorAt(door.x, door.z, 0), door.z)
+        actor.root.rotation.y = door.a
+        actor.root.visible = true
+        sentries.set(door, actor)
+      }
+      actor.pose(clock, 0, 0, 1)
+    }
   }
   function dress(actor, look = 0, outfit = 0) {
     if (!actor.rig) return
@@ -169,9 +201,19 @@ export function nightGame({
     actor.look = look
     actor.outfit = outfit
   }
-  // Only one dynamic beam regardless of party size. All inspectors retain
-  // their sweeping visible cones, including those sent by another player.
-  const patrol = new T.SpotLight(0xffbd71, 0, 35, Math.PI/6, 0.55, 1.4)
+  // Keep a single dynamic red light. Other inspectors still show their cones.
+  const patrol = new T.SpotLight(0xff1609, 0, 35, Math.PI/6, 0.55, 1.4)
+  const footLight = inspectionGlow()
+  footLight.material = footLight.material.clone()
+  function markInspection(x, z, h) {
+    const inspector = done !== 15 && !me.down && !me.ghost && !story.safe &&
+      wave.find(m => m.kind === 2 && !m.sending)
+    footLight.visible = !!inspector
+    if (!inspector) return
+    footLight.position.set(x, ground.floorAt(x, z, h) + 0.045, z)
+    footLight.material.opacity = inspector.inspection === 'wait' ? 0.48 :
+      inspector.inspection === 'chase' ? 1 : 0.85
+  }
   function sweep() {
     let closest,
       range = 32 * 32
@@ -187,7 +229,11 @@ export function nightGame({
     if (!closest) return
     closest.updateWorldMatrix(true, false)
     patrol.position.set(0, 0, 0.38).applyMatrix4(closest.matrixWorld)
-    patrol.target.position.set(0, 0, 3).applyMatrix4(closest.matrixWorld)
+    const local = wave.find(m => m.actor.lamp === closest && m.inspection)
+    if (local) {
+      const [x,z,,,,h = 0] = sample()
+      patrol.target.position.set(x, ground.floorAt(x,z,h) + 0.1, z)
+    } else patrol.target.position.set(0, 0, 3).applyMatrix4(closest.matrixWorld)
     patrol.color.copy(closest.lens.color)
   }
   function say(text, seconds = 5) {
@@ -206,7 +252,10 @@ export function nightGame({
       panel.material = nightSigns.get(mat)
     })
   }
+  const shots = new Map()
   function begin(round, user, scripted=false) {
+    contactAfter = 0
+    shots.clear()
     $('game').classList.add('nightScene')
     targetsDone=null
     nextIndoorPursuer = 0
@@ -218,7 +267,8 @@ export function nightGame({
     applyExposure()
     $('names').append(label)
     trail ??= bloodTrail()
-    scene.add(patrol, patrol.target)
+    footLight.visible = false
+    scene.add(patrol, patrol.target, footLight)
     saved = {
       fog: scene.fog,
       bg: scene.background,
@@ -250,10 +300,8 @@ export function nightGame({
     light = false
     battery = 100
     spawnedKinds.clear()
-    inspectionLesson = {}
+    received.clear()
     last = -1
-    bellFor = 0
-    inspection = 1
     $('chapter').textContent = '东校异闻录　/　02:00'
     if (scripted) {
       shadeSigns()
@@ -267,18 +315,27 @@ export function nightGame({
     say('最后一局散了。广播说，四点以前必须离校。', 7)
   }
   const visitors = []
-  function syncVisitors(players, user) {
+  function syncVisitors(players, user, state, elapsed) {
     let index = 0
     for (const p of players) {
       if (p.id === user.id) continue
-      for (const [kind, x, y, z, angle, seat, gait, attack, morph, look, outfit] of p.entities || []) {
+      for (const [kind, x, y, z, angle, seat, gait, attack, morph, look, outfit, slot] of p.entities || []) {
         if (kind === 4) continue
+        // The source may still be publishing the last frozen pose until its ack arrives.
+        const sent = state.handoffs?.[p.seat]
+        if (sent?.kind === kind && elapsed - sent.at < 2000 &&
+            Math.hypot(sent.x - x / 100, sent.z - z / 100) < 0.1) continue
         let a = visitors[index]
-        const fresh = !a || a.kind !== kind || a.owner !== p.id
+        const fresh = !a || a.kind !== kind || a.owner !== p.id || a.remoteSlot !== slot
         if (fresh) {
           a?.root.removeFromParent()
           a = take(kind)
           a.owner = p.id
+          a.remoteSlot = slot
+          if (a.lamp) {
+            a.lamp.beam.scale.y = 1
+            a.lamp.beam.position.z = 1.96
+          }
           a.target ??= new T.Vector3()
           visitors[index] = a
         }
@@ -289,7 +346,10 @@ export function nightGame({
         a.attack = (attack ?? 0) / 100
         a.morph = (morph ?? (copy ? 0 : 100)) / 100
         a.target.set(x / 100, y / 100, z / 100)
-        if (fresh || a.root.position.distanceTo(a.target) > 6) a.root.position.copy(a.target)
+        if (fresh || a.root.position.distanceTo(a.target) > 6) {
+          a.contact = {}
+          a.root.position.copy(a.target)
+        }
         a.root.rotation.y = angle / 100
         a.root.visible = true
       }
@@ -297,16 +357,32 @@ export function nightGame({
     while (visitors.length > index) visitors.pop().root.removeFromParent()
   }
   function vanish() {
+    pendingSpawn = null
     dangerOverlay.clear()
-    firstWave = false
-    teachUntil = 0
-    delete inspectionLesson.until
     monster = null
     for (const m of wave) m.actor.root.removeFromParent()
     wave = []
     label.hidden = true
     const { delay, jitter } = pursuit(done)
     next = clock + delay + random() * jitter
+  }
+  function receiveFlashes(players, night, elapsed) {
+    for (const p of players) {
+      if (p.id === me.id || !teammateFlash(shots, p, night, elapsed)) continue
+      const remaining = wave.filter(m => {
+        if (!inFlashRadius(p.pose, m.actor.root.position)) return true
+        m.actor.root.removeFromParent()
+        return false
+      })
+      if (remaining.length === wave.length) continue
+      wave = remaining
+      if (!wave.length) vanish()
+      else {
+        if (!wave.includes(monster)) monster = wave[0]
+        label.hidden = true
+        if (done === 15) next = clock + 3
+      }
+    }
   }
   function reset() {
     story.reset();memory()
@@ -317,6 +393,7 @@ export function nightGame({
     $('game').classList.remove('nightScene')
     holdGear(walker,false)
     vanish()
+    guardHall(false)
     syncVisitors([], me)
     label.remove()
     rescue = undefined
@@ -332,7 +409,7 @@ export function nightGame({
     guide.reset()
     stairs.reset()
     trail.reset()
-    scene.remove(beam, beam.target, signal, patrol, patrol.target)
+    scene.remove(beam, beam.target, signal, patrol, patrol.target, footLight)
     scene.fog = saved.fog
     scene.background = saved.bg
     sky.visible = saved.sky
@@ -352,7 +429,7 @@ export function nightGame({
   }
   function update(m, user, players) {
     const preparing = m.night.mode === 'vote' || chaseCountdown(m.night, m.elapsed) > 0
-    syncVisitors(preparing || taskProtected(m.night,m.elapsed) || m.night.film ? [] : players, user)
+    syncVisitors(preparing || taskProtected(m.night,m.elapsed) || m.night.film ? [] : players, user, m.night, m.elapsed)
     desk.sync(m, user)
     guide.team(players)
     if (m.paused) { sound.stop(); dangerOverlay.clear() }
@@ -383,6 +460,7 @@ export function nightGame({
     }
     if (power?.taskVersion !== m.night.taskVersion) desk.close()
     power = m.night
+    if (power.story && kit && !m.kits && !user.down && !user.ghost) story.react('rescue', m.elapsed)
     kit = m.kits
     if (user.down) {
       vanish()
@@ -392,7 +470,7 @@ export function nightGame({
     clock = m.elapsed / 1000
     if(power.story){
  if(power.mode==='vote'&&guide.open)guide.toggle()
- targets=story.sync(m,user)
+ targets=story.sync(m,user,players,guide.open || desk.active)
  const actual=preparing?7:power.done
  if(power.mode!=='task'||actual!==done||power.queue?.length)desk.close()
  if(!targetsDone||done!==actual){
@@ -403,10 +481,13 @@ export function nightGame({
  if(done>=3&&actual<3)decay.reset()
  done=actual;targetsDone=done||-1
  vanish()
- next=clock+(done===15?0:protectionMs/1000);inspection=Math.floor(clock/150)+1
+ if(done===15){next=clock;battery=100}
  scene.fog.density=done<3?.034:done===3?.035:.058
  if(done===15){cool=clock;chase.begin(route[4],clock)}
  }
+ syncHandoffs(m.elapsed)
+ syncEncounter(m.elapsed)
+ receiveFlashes(players, power, m.elapsed)
  memory(currentRound,power,m.elapsed)
  if((story.safe||me.ghost)&&monster)vanish()
  if(power.mode==='loot'&&targets.length>1)targets.sort((a,b)=>distance(a,...sample())-distance(b,...sample()))
@@ -494,7 +575,6 @@ export function nightGame({
       return
     }
     if (k === 'KeyC') {
-      if(power.call?.seat===me.seat)return
       if (clock < cool) return toast('相机正在充电')
       cool = clock + (done === 15 ? 32 : 55)
       photoAt = clock
@@ -534,57 +614,199 @@ export function nightGame({
   function habitat(x, z, h) {
     const indoors = inRoom(x, z, h, true)
     const floor = ground.floorAt(x, z, h)
-    const blocked = (a, b) =>
+    const blocked = (a, b, kind, minimum = indoors ? 6 : done === 15 ? 12 : 10) =>
+      !spawnClear(kind, a, b, h, alive, minimum) ||
       ground.collision(a, b, 0, 0, h) ||
       inRoom(a, b, h) !== indoors ||
       (indoors && pursuit(done).second && protectedPassage(a, b, h)) ||
       Math.abs(ground.floorAt(a, b, h) - floor) > (indoors ? 0.6 : 2)
     return { indoors, blocked }
   }
-  function spawn(x, z, yaw, h, check = false) {
-    if (pursuit(done).second && onNightStairs(inRoom, x, z, h)) return
+  function summon(kind) {
+    if (!Number.isInteger(kind) || !rules[kind] || !me || me.down || me.ghost ||
+        !canSummon(power, me.seat, clock * 1000)) return toast('当前暂时无法刷新怪物')
+    const [x, z, yaw, , , h = 0] = sample()
+    const { blocked } = habitat(x, z, h)
+    const origin = { x, z, y: ground.floorAt(x, z, h) + 1.4 }
+    const site = summonSite(x, z, yaw, (a, b) => {
+      if (blocked(a, b, kind, 6)) return true
+      const end = { x: a, z: b, y: ground.floorAt(a, b, h) + 1.4 }
+      return !corridorClear(ground, origin, end, h) || !clearLine(origin, end, blocks)
+    }, kind)
+    if (!site) return toast('附近没有合适的空位，请换到开阔处')
+    const slot = ownedSlots()[0]
+    if (power.chasePool && slot == null) return toast('追兵正在追赶队友')
+    vanish()
+    const copy = kind === 3 && done !== 15 ? farthestCopy(me, alive, x, z) : null
+    startWave(kind, [site], copy)
+    monster.slot = slot
+    monster.summoned = true
+    monster.actor.root.position.set(site.x, ground.floorAt(site.x, site.z, h), site.z)
+    if (done === 15) next = clock + 3
+    wake()
+  }
+  function syncEncounter(elapsed) {
+    if (!pendingSpawn) return
+    const {seq, kind, sites, copy, sent} = pendingSpawn
+    if ((power.acks[me.seat] || 0) < seq && clock - sent < 3) return
+    pendingSpawn = null
+    if (monster || me.ghost || me.down || story.safe) return
+    const grant = power.encounters?.[me.seat]
+    const [x,z,,,,h=0] = sample()
+    // A delayed reply must never spawn on top of a player who moved meanwhile.
+    if (grant?.seq !== seq || elapsed - grant.at >= 2500 || nightZone(x,z,h) !== grant.zone ||
+        onNightStairs(inRoom,x,z,h)) return
+    const {blocked} = habitat(x,z,h)
+    const safe = sites.filter(site => !blocked(site.x,site.z,kind))
+    if (!safe.length) return
+    startWave(kind,safe,copy)
+    for (const m of wave) m.actor.root.position.set(m.x, ground.floorAt(m.x,m.z,h), m.z)
+  }
+  function spawn(x, z, yaw, h) {
+    if (pendingSpawn || onNightStairs(inRoom, x, z, h)) return
+    if (power.story) {
+      if (power.stage < 2 || !canEncounter(power,me.seat,clock*1000)) return
+      // If the local budget is busy, wait without rerolling the personal timer.
+      next = clock + 0.5
+      const group = regions(alive.filter(p => !p.down)).find(g => g.some(p => p.seat === me.seat))
+      const zone = nightZone(x,z,h)
+      if (!group || group.some(p => clock*1000 - power.encounters?.[p.seat]?.at < nearbyCooldown(power.stage)) ||
+          group.reduce((n,p) => n + (p.entities?.length || 0),0) >= regionLimit(power.stage,zone,group.length)) return
+    }
     const { indoors, blocked } = habitat(x, z, h)
     const clue = targets.find((p) => p.game && distance(p, x, z) < 35 && Math.abs(p.level - h) < 1)
     const local = { card: 0, panel: 2, echo: 3, key: 1, radio: 1 }[clue?.game]
-    const preferred = check
-      ? 2
-      : pursuit(done).second && last !== 3 && random() < 0.35
+    const preferred = pursuit(done).second && last !== 3 && random() < 0.35
         ? 3
         : local != null && local !== last && random() < 0.55
           ? local
           : (last + 1 + Math.floor(random() * 3)) % 4
-    const kind = check ? preferred : preferUnseen(preferred, spawnedKinds, random)
+    const kind = preferUnseen(preferred, spawnedKinds, random)
     const rearBias = indoors && pursuit(done).second
     const a = rearBias ? indoorBearing(yaw, random) : yaw + (kind === 0 ? Math.PI : random() - 0.5)
-    const copy = kind === 3 ? alive.find((p) => p.id !== me.id) || me : null
-    const { size } = pursuit(done, check)
+    const copy = kind === 3 ? farthestCopy(me, alive, x, z) : null
+    const size = indoors || !pursuit(done).second ? 1 : 1 + Math.floor(random() * pursuit(done).size)
     const sites = encounterSites(x, z, a, kind, size, indoors, (u, v) =>
-      (rearBias && ((u-x)*Math.sin(yaw) + (v-z)*Math.cos(yaw)) * Math.cos(a-yaw) < 0) || blocked(u, v))
+      (rearBias && ((u-x)*Math.sin(yaw) + (v-z)*Math.cos(yaw)) * Math.cos(a-yaw) < 0) || blocked(u, v, kind))
     if (!sites.length) {
       next = clock + 1
       return
     }
-    if (!check && reduceEncounter(power.story ? sitesForTeam(power, currentRound) : targets,
+    if (reduceEncounter(power.story ? sitesForTeam(power, currentRound) : targets,
       power.story && story.extra, x, z, h, sites, random, indoors)) {
       // Skip the whole wave. Re-rolling on the next frame would defeat the reduction.
       const { delay, jitter } = pursuit(done)
       next = clock + delay + random() * jitter
       return
     }
+    if (!power.story) return startWave(kind, sites, copy)
+    const seq = story.reserveEncounter(kind, sites.length)
+    if (seq) pendingSpawn = {seq,kind,sites,copy,sent:clock}
+  }
+  function startWave(kind, sites, copy) {
     last = kind
-    firstWave = kind !== 3 && guide.discover(kind)
-    teachUntil = firstWave && !(power.story && kind === 2) ? clock + encounterGrace.first : 0
-    const grace = firstWave ? encounterGrace.first : encounterGrace.repeat
-    for (const site of sites) addMonster(kind, site.x, site.z, grace, copy)
-    monster = wave[0]
-    if(power.story&&!desk.active&&!guide.open&&kind===2&&inspectionLesson.used&&random()<.3)story.inspect()
+    const first = done !== 15 && kind !== 3 && guide.discover(kind)
+    const grace = done === 15 || kind === 3 ? 0 : kind === 2 ? redLightSeconds :
+      first ? encounterGrace.first : encounterGrace.repeat
+    for (const site of sites) {
+      addMonster(kind, site.x, site.z, grace, copy)
+      const m = wave.at(-1)
+      m.first = first
+      if (first && kind !== 2) m.teachUntil = clock + encounterGrace.first
+    }
+    monster ??= wave[0]
+    if (kind === 2 && done !== 15) sound.bell()
     sound.encounter(clock, kind)
+  }
+  function ownedSlots() {
+    return Object.keys(power.chasePool || {}).map(Number).filter(id => power.chasePool[id] === me.seat)
+  }
+  function syncPool(elapsed) {
+    const slots = ownedSlots()
+    wave = wave.filter(m => {
+      if (!slots.includes(m.slot)) {
+        m.actor.root.removeFromParent()
+        return false
+      }
+      if (m.sending && (power.acks[me.seat] >= m.sending || clock - m.sentAt >= 3)) delete m.sending
+      return true
+    })
+    if (!wave.includes(monster)) monster = wave[0] ?? null
+    for (const slot of slots) {
+      const event = power.chaseTransfers?.[slot]
+      if (event?.target !== me.seat || received.get(slot) === event.at) continue
+      received.set(slot, event.at)
+      if (elapsed - event.at > 2500 || wave.some(m => m.slot === slot) || !canEncounter(power, me.seat, elapsed)) continue
+      const [x,z,,,,h = 0] = sample()
+      if (wave.length >= (inRoom(x,z,h,true) ? indoorLimit : 6)) continue
+      addMonster(event.kind, event.x, event.z, 0, null)
+      const m = wave.at(-1)
+      m.slot = slot
+      m.actor.root.position.set(m.x, ground.floorAt(m.x, m.z, h), m.z)
+      monster ??= m
+    }
+  }
+  function syncHandoffs(elapsed) {
+    if (power.chasePool) return syncPool(elapsed)
+    for (const m of wave) {
+      if (!m.sending || ((power.acks[me.seat] || 0) < m.sending && clock - m.sentAt < 3)) continue
+      if (power.handoffs?.[me.seat]?.seq === m.sending) {
+        m.actor.root.removeFromParent()
+        m.sent = true
+      }
+      delete m.sending
+    }
+    if (wave.some(m => m.sent)) {
+      wave = wave.filter(m => !m.sent)
+      if (!wave.length) vanish()
+      else if (monster.sent) monster = wave[0]
+    }
+    for (const [from, event] of Object.entries(power.handoffs || {})) {
+      if (event.target !== me.seat || received.get(from) === event.seq) continue
+      received.set(from, event.seq)
+      if (me.down || me.ghost || elapsed - event.at > 3000 || !canEncounter(power, me.seat, elapsed)) continue
+      const [x,z,,,,h = 0] = sample()
+      if (wave.some(m => m.kind !== event.kind) ||
+          wave.length >= personalLimit(Math.max(2,power.stage),inRoom(x,z,h,true))) continue
+      startWave(event.kind, [event], null)
+      const m = wave.at(-1)
+      m.summoned = power.stage < 2
+      m.actor.root.position.set(m.x, ground.floorAt(m.x, m.z, h), m.z)
+    }
+  }
+  function tryHandoff(m, floor, sight, from) {
+    if (clock < (m.retryAt || 0) || wave.some(other => other.sending)) return
+    m.retryAt = clock + 0.25
+    const target = nextTarget(m, alive, me.seat, floor, p => {
+      if (!canEncounter(power, p.seat, clock * 1000)) return false
+      const [x,z,,,,h = 0] = p.pose
+      if (p.entities?.some(row => row[0] !== m.kind) ||
+          (p.entities?.length || 0) >= personalLimit(Math.max(2,power.stage),inRoom(x,z,h,true))) return false
+      return sight(from, { x, z, y: ground.floorAt(x,z,h) + 1.4 })
+    })
+    if (target) {
+      m.sending = story.handoff({ target: target.seat, kind: m.kind, x: m.x, z: m.z })
+      if (m.sending) m.sentAt = clock
+    }
+  }
+  function redirect(m, h, d, sight, from) {
+    if (clock < (m.retryAt || 0)) return
+    m.retryAt = clock + 0.15
+    const target = chaseTarget(m, alive, me.seat, h, d, clock, p => {
+      const [x,z,,,,floor=0] = p.pose
+      if (zoneOf(p) !== zoneOf(me) || !canSummon(power,p.seat,clock*1000) || onNightStairs(inRoom,x,z,floor) ||
+          (p.entities?.length || 0) >= (inRoom(x,z,floor,true) ? indoorLimit : 6)) return false
+      return sight(from, {x,z,y:ground.floorAt(x,z,floor)+1.4})
+    })
+    if (target == null || wave.some(other => other.sending)) return
+    m.sending = story.handoff({target,slot:m.slot,kind:m.kind,x:m.x,z:m.z})
+    if (m.sending) m.sentAt = clock
   }
   function reinforce(x, z, h, yaw) {
     // Suspend replacement only. The existing wave still moves and attacks in haunt().
     if (onNightStairs(inRoom, x, z, h)) return
     // A flash or a hit clears the group briefly. Distance replacements never wait.
-    if (clock < next && wave.length === 0) return
+    if (clock < next) return
     for (let i = wave.length - 1; i >= 0; i--) {
       const m = wave[i]
       if (distance(m, x, z) <= escapeRadius) continue
@@ -595,74 +817,42 @@ export function nightGame({
     if (wave.length >= (inRoom(x, z, h) ? indoorLimit : pursuit(15).size)) return
     const { indoors, blocked } = habitat(x, z, h)
     if (indoors && clock < nextIndoorPursuer) return
-    const batch = escapeBatch(wave, x, z, last, random, blocked, yaw, indoors, spawnedKinds)
+    const free = ownedSlots().filter(id => !wave.some(m => m.slot === id))
+    if (power.chasePool && !free.length) return
+    const others = alive.filter(p => p.seat !== me.seat).flatMap(p => p.entities || [])
+    const occupied = (a,b,k) => (power.back && inThirdHall(nightZone(a,b,0))) || blocked(a,b,k) || others.some(r =>
+      Math.abs(r[2]/100-h)<2 && Math.hypot(r[1]/100-a,r[3]/100-b)<3)
+    const batch = escapeBatch(wave, x, z, last, random, occupied, yaw, indoors, spawnedKinds,
+      power.chasePool ? free.length : undefined)
     if (indoors) nextIndoorPursuer = clock + (batch.length ? 3 : 0.5)
     for (const entry of batch) {
       last = entry.kind
       // Masks are already revealed in the final stampede.
       guide.discover(last, false)
       addMonster(last, entry.x, entry.z, 0, null)
+      wave.at(-1).slot = free.shift()
     }
     monster ??= wave[0]
   }
   function haunt(dt, x, z, yaw, speed, ride, h) {
-    // Each campus-wide inspection uses the room clock, even if players split up.
-    if(power.call&&power.call.seat===me.seat){
- const moment=power.call.at
- if(calledAt!==moment){
- calledAt=moment;callFailed=false;sound.bell();tone(620,.38)
- }
- const age=clock-moment/1000
- if(!callFailed){
- if(age>=5&&age<9&&(light||ride||Math.abs(speed)>.2)){
- callFailed=true;story.cancelCall()
- for(const m of wave)if(m.kind===2){m.alarm=clock+10;m.grace=0}
- say('点名 · 已暴露，快离开！',2)
- }else if(age<9){
- for(const m of wave){
- m.actor.root.visible=true
- m.actor.pose(clock,0,0,m.actor.morph)
- }
- hint.textContent='◎ '+me.name+'　'+(age<5?'熄灯，站稳　'+Math.ceil(5-age):'不要动　'+Math.ceil(9-age))
- return
- }else{callFailed=true;story.cancelCall();vanish();say('放行。',3);return}
- }
- }
-    const countdown = power.story?Infinity:inspection * 150 - clock
-    if (done && done !== 15 && countdown < 8 && bellFor !== inspection) {
-      sound.bell()
-      bellFor = inspection
-    }
     const indoorChase = pursuit(done).second && inRoom(x, z, h, true)
     const onSteps = indoorChase && onNightStairs(inRoom, x, z, h)
-    if (indoorChase && wave.length > indoorLimit) {
+    if (done === 15 && indoorChase && wave.length > indoorLimit) {
       wave.sort((a, b) => distance(a, x, z) - distance(b, x, z))
       for (const m of wave.splice(indoorLimit)) m.actor.root.removeFromParent()
       monster = wave[0]
     }
     if (done === 15) reinforce(x, z, h, yaw)
-    else if (countdown <= 0) {
-      inspection = Math.floor(clock / 150) + 1
-      if (done && done !== 15) {
-        vanish()
-        spawn(x, z, yaw, h, true)
-      }
-    } else if (countdown < 8 && done && done !== 15) {
-      if (monster) vanish()
-      say('点名 · 八秒内熄灯，保持步行。', 1)
-    } else if (!monster && clock >= next && done) spawn(x, z, yaw, h)
+    else if (!monster && clock >= next && done) spawn(x, z, yaw, h)
     if (!monster) return
-    if (done !== 15 && inspectionLesson.until == null && (clock - monster.start > 26 || wave.every((m) => distance(m, x, z) > 95)))
-      return vanish()
-    if (inspectionLesson.until != null) {
-      const result = firstInspection(inspectionLesson, clock, false, light, ride || Math.abs(speed) > 0.2)
-      if (result === 'pass') return vanish()
-      if (result === 'alarm') {
-        for (const m of wave) if (m.kind === 2) m.alarm = clock + 10
-      }
-    }
+    if (done !== 15 && wave.every(m => distance(m, x, z) > 95)) return vanish()
     const stairs = onSteps || (done === 15 && carefulWalking())
     for (const m of wave) {
+      if (m.sending) continue
+      if (done !== 15 && encounterExpired(m, clock, distance(m, x, z))) {
+        m.searchOver = true
+        continue
+      }
       pursue(m, dt, x, z, yaw, speed, ride, h, stairs, indoorChase)
       if (!monster) return
     }
@@ -694,56 +884,58 @@ export function nightGame({
     const eye = { x, y: ground.floorAt(x, z, h) + 1.4, z }
     const from = { x: m.x, y: ground.floorAt(m.x, m.z, h) + 1.4, z: m.z }
     const seesPlayer = !indoorChase || stairs || sight(from, eye)
+    if (evacuating && m.slot != null && !m.windup && !stairs && alive.length > 1) {
+      redirect(m, h, d, sight, from)
+      if (m.sending) return
+    } else m.candidate = undefined
     if (m.disguise != null && seesPlayer && d <= impostorReveal) {
       m.disguise = null
       m.seen = 0
       m.revealed = clock
       if (guide.discover(m.kind)) {
-        firstWave = true
-        teachUntil = clock + encounterGrace.first
+        m.first = true
+        m.teachUntil = clock + encounterGrace.first
       }
     }
     const hidden = m.disguise != null
-    const solo = m.kind === 3 && !alive.some((p) => p.id !== me.id && !p.down)
-    const walking = !ride && Math.abs(speed) < 5.5
-    if (power.story && m.kind === 2 && !evacuating) {
-      const scan = d < 35 && (d < 8 || Math.abs(0.58 * Math.sin(clock * 1.6)) < Math.PI / 6) && sight(from, eye)
-      if (scan && !inspectionLesson.used) firstInspection(inspectionLesson, clock, true)
-      if (inspectionLesson.until != null) {
-        m.exposure = 0
-      } else {
-        m.exposure = Math.max(0, Math.min(1, (m.exposure || 0) + dt * (scan ? (d < 8 ? 1 / 0.6 : 1) : -0.5)))
-        if (m.exposure >= 1) m.alarm = clock + 10
+    const reacting = !evacuating && age < m.grace
+    m.alerting = reacting && !hidden
+    const walking = reacting || !violates(1, speed, ride, light)
+    const looking = watcher && gaze > 0.7 && sight(from, eye) && sight(cam.position, from)
+    if (!evacuating && watcher && watchedAway(m, looking, dt)) {
+      m.searchOver = true
+      return
+    }
+    if (!evacuating && m.kind === 2) {
+      m.inspection = inspectionState(m, clock, !reacting && violates(2, speed, ride, light))
+      if (m.inspection === 'leave') {
+        m.searchOver = true
+        return
       }
     }
-    const safe =
-      !evacuating &&
-      [
-        gaze > 0.7,
-        walking,
-        power.story?!(m.alarm>clock):!light && walking,
-        solo
-          ? walking
-          : alive.some(
-              (p) =>
-                p.id !== me.id &&
-                Math.hypot(x - p.pose[0], z - p.pose[1]) < 8 &&
-                Math.abs((p.pose[5] || 0) - h) < 2,
-            ),
-      ][m.kind]
-
-    m.violating = !evacuating && !hidden && age >= m.grace && !safe
-    m.rule = solo ? '模仿者 · 独处时步行拉开距离' : rules[m.kind]
-    const goal = indoorChase ? trackPlayer(m, x, z, clock, seesPlayer) : eye
+    if (power.story && !evacuating && !reacting &&
+        ((m.kind === 1 && walking) || m.inspection === 'wait')) {
+      tryHandoff(m, h, sight, from)
+      if (m.sending) return
+    }
+    const safe = !evacuating && [looking, walking, m.inspection !== 'chase', hidden][m.kind]
+    m.violating = !evacuating && !hidden && !reacting && !safe
+    m.rule = rules[m.kind]
+    const goal = indoorChase && m.inspection !== 'warning' && m.inspection !== 'wait' ? trackPlayer(m, x, z, clock, seesPlayer) : eye
     if (!indoorChase) m.lastSeen = null
     const tx = goal?.x ?? m.x, tz = goal?.z ?? m.z
     const gap = seesPlayer ? d : distance(m, tx, tz)
-    const speedLimit = pursuitSpeed(m.kind, evacuating, safe, hidden, solo, age < m.grace || inspectionLesson.until != null)
+    const speedLimit = pursuitSpeed(m.kind, evacuating, safe, hidden, reacting)
     const velocity = watcher && m.windup > 0 ? 0 : indoorChase ? indoorPace(speedLimit, stairs) : stairs ? Math.min(speedLimit, 2.1) : speedLimit
     const step = Math.min(Math.max(0, gap - (seesPlayer ? 2.8 : 0)), velocity * dt) / Math.max(0.01, gap)
     m.walking = step > 0
-    m.x += (tx - m.x) * step
-    m.z += (tz - m.z) * step
+    const nx = m.x + (tx - m.x) * step, nz = m.z + (tz - m.z) * step
+    if (power.back && inThirdHall(nightZone(nx, nz, 0))) {
+      m.searchOver = true
+      return
+    }
+    m.x = nx
+    m.z = nz
     const y = ground.floorAt(m.x, m.z, h)
     actor.root.visible = true
     actor.root.position.set(m.x, y, m.z)
@@ -764,7 +956,8 @@ export function nightGame({
       sight(cam.position, chest)
     const range = distance(m, x, z)
     const watcherClose = watcherThreat(m.kind, range)
-    const close = (watcherClose || range < 3.4) && Math.abs(y - ground.floorAt(x, z, h)) < 1.25
+    const reach = m.kind === 3 ? impostorReach : 3.4
+    const close = (watcherClose || range < reach) && Math.abs(y - ground.floorAt(x, z, h)) < 1.25
     screen.copy(chest)
     screen.y += 1
     screen.project(cam)
@@ -781,10 +974,10 @@ export function nightGame({
     const near = !hidden && close && sight(eye, chest)
     const warned = !hidden && (visible || (near && playing() && !guide.open && !desk.active))
     const danger =
-      near && age > m.grace && (evacuating || m.violating || watcherClose || m.kind === 1 || (!power.story&&m.kind === 2) || solo)
+      near && !reacting && (evacuating || m.violating || watcherClose || m.kind === 1)
     const hit = watcher
       ? watcherAttack(m, warned && near, dt, m.grace - age)
-      : attackReady(m, warned, danger, dt)
+      : attackReady(m, warned && !reacting, danger, dt)
     if (watcher) {
       const flight = T.MathUtils.smoothstep(m.leap || 0, 0, watcherLeap)
       actor.attack = 0.4 * T.MathUtils.smoothstep(m.windup, 2, watcherWarning) + 0.6 * flight
@@ -795,22 +988,48 @@ export function nightGame({
       }
     } else actor.attack = T.MathUtils.smoothstep(m.windup, 0.67, 1.16)
     actor.pose(clock, actor.gait, actor.attack, actor.morph)
-    if (hit) {
-      if (invincible()) {
-        say('管理模式 · 已免疫扑击', 2)
-        vanish()
-        return
-      }
+    if (actor.lamp) {
+      const length = evacuating ? 3.4 : Math.min(30, d)
+      actor.lamp.beam.scale.y = length / 3.4
+      actor.lamp.beam.position.z = 0.26 + length / 2
+    }
+    if (hit) caught(actor, x, z, yaw, h)
+  }
+  function caught(actor, x, z, yaw, h) {
+    if (done === 15) {
+      if (clock < contactAfter) return
+      contactAfter = clock + 3
+    }
+    if (invincible()) {
+      say('管理模式 · 已免疫扑击', 2)
+    } else {
       trail.add(x, ground.floorAt(x, z, h), z, yaw)
-      scare.show(actor.face(), m.kind)
-      sound.voice(m.kind)
+      scare.show(actor.face(), actor.kind)
+      sound.voice(actor.kind)
       hero.wounds += 35
       hero.hp = Math.max(0, hero.hp - 35)
+      if (power.story) story.react('hurt', clock * 1000)
       wake()
       say('被抓住了 · 生命 −35', 3)
       tone(203, 1, 0.12)
-      vanish()
     }
+    vanish()
+  }
+  function checkContact(x, z, yaw, h, dt) {
+    const eye = { x, y: ground.floorAt(x, z, h) + 1.4, z }
+    const clear = (a, b) => inRoom(x, z, h, true)
+      ? corridorClear(ground, a, b, h) : clearLine(a, b, blocks)
+    // Locally simulated monsters already attack in pursue().
+    function touches(actor) {
+      if (!actor.root.visible) return false
+      // A skipped frame can be a cutscene, a respawn, or hit protection.
+      if (actor.contact.frame !== contactFrame - 1) actor.contact.windup = 0
+      actor.contact.frame = contactFrame
+      const pos = actor.root.position
+      return chaseContact(actor.contact, eye, { x: pos.x, y: pos.y + 1.4, z: pos.z, kind: actor.kind }, clear, dt)
+    }
+    const actor = visitors.find(touches)
+    if (actor) caught(actor, x, z, yaw, h)
   }
   function frame(dt) {
     for (const a of visitors) {
@@ -820,23 +1039,34 @@ export function nightGame({
       if (a.root.visible) a.pose(clock, a.gait, a.attack, a.morph)
     }
     const [x, z, yaw, v, ride, h = 0] = sample()
+    contactFrame++
     clock += Math.min(dt, Math.max(0, 3 - (performance.now() - stamp) / 1000))
-    if (power.story) story.frame(clock * 1000)
+    const returning = done === 15 && power.back
+    const sheltered = returning && inThirdHall(nightZone(x, z, h))
+    guardHall(returning, x, z)
+    if (sheltered && wave.length) vanish()
+    if (power.story) {
+      const warning = done !== 15 && wave.some(m => !m.sending &&
+        (m.inspection === 'warning' || m.windup > 0 || (m.violating && distance(m, x, z) < 22)))
+      story.encounter(monster?.kind, clock * 1000, warning)
+      story.frame(clock * 1000, guide.open || desk.active || screening())
+    }
     const reserve = outageLeft(power, clock * 1000)
     guide.power(power, reserve, crew, me, currentRound, desk.active)
     scare.frame(dt)
     const rush =
-      done === 15 ? chase.frame(clock, x, z, h, distance(route[4], x, z), !me.down && !me.ghost) : 0
+      done === 15 ? chase.frame(clock, x, z, h, distance(route[4], x, z), !sheltered && !me.down && !me.ghost) : 0
     if (screening() || power.film || (power.story && power.mode === 'intro')) {
       sound.stopMusic()
     } else {
       const stage = power.story ? (done === 15 ? 4 : Math.min(3, power.stage)) : done === 15 ? 4 : pursuit(done).second ? 3 : 2
       const threat = wave.some(m => m.disguise == null && m.violating && distance(m, x, z) < 22)
-      sound.music(stage, threat, rush, story.quiet || !!power.call || !!power.queue?.length || desk.active || me.down || me.ghost)
+      sound.music(sheltered ? 1 : stage, !sheltered && threat, rush, story.quiet || !!power.queue?.length || desk.active || me.down || me.ghost)
     }
+    const checking = wave.find(m => m.inspection === 'warning' && !m.sending)
     if (monster && !me.ghost && !me.down && !story.safe && !desk.active && !guide.open && playing() && !screening()) {
       cam.getWorldDirection(cameraForward)
-      const pan = dangerOverlay.frame(dt, monster, x, z, cameraForward, done === 15, inspectionLesson.until != null)
+      const pan = dangerOverlay.frame(dt, monster, x, z, cameraForward, done === 15, !!checking)
       sound.approach(clock, distance(monster, x, z), monster.kind, monster.walking, monster.disguise != null, pan)
     } else dangerOverlay.clear()
     const left = Math.max(0, Math.ceil(deadline / 1000 - clock))
@@ -844,7 +1074,10 @@ export function nightGame({
     let p = targets.slice().sort((a, b) => distance(a, x, z) - distance(b, x, z))[0]
     const step = stairs.target(x, z, !power.back&&done && !me.ghost ? h : 0)
     if (step) p = step
-    if(power.story)$('caseGear').textContent='电量 '+Math.ceil(battery)+'% · 急救包 '+kit
+    const unlimited = done === 15 || power.stage === 4
+    if (unlimited) battery = 100
+    const charge = unlimited ? '∞' : Math.ceil(battery) + '%'
+    if(power.story)$('caseGear').textContent='电量 '+charge+' · 急救包 '+kit
  else guide.refresh(
       route,
       done,
@@ -853,8 +1086,8 @@ export function nightGame({
       clock,
       time,
       '电量 ' +
-        Math.ceil(battery) +
-        '% · 急救包 ' +
+        charge +
+        ' · 急救包 ' +
         kit +
         ' · 相机' +
         (clock >= cool ? '就绪' : '冷却 ' + Math.ceil(cool - clock) + 's'),
@@ -867,11 +1100,16 @@ export function nightGame({
     signal.rotation.y = clock * 2
     signal.material.color.setHex(step || done === 15 ? 0x8dffdd : 0xffc276)
     if (!me.ghost && !me.down) {
-      if (light) {
-        battery = Math.max(0, battery - dt * 0.27)
+      if (!unlimited) {
+        battery = Math.max(0, Math.min(100, battery + dt * (light ? -0.27 : 0.5)))
         if (!battery) light = false
-      } else battery = Math.min(100, battery + dt * 0.5)
-      if (!desk.active&&!story.safe) haunt(dt, x, z, yaw, v, ride, h)
+      }
+      if (!sheltered && !desk.active && !story.safe) {
+        haunt(dt, x, z, yaw, v, ride, h)
+        if (done === 15 && clock >= contactAfter && !screening() &&
+            (!power.story || canEncounter(power, me.seat, clock * 1000)))
+          checkContact(x, z, yaw, h, dt)
+      }
       if (!story.safe&&done && done !== 15) {
         const msg = events.frame(
           clock,
@@ -883,19 +1121,18 @@ export function nightGame({
             !guide.open &&
             !desk.active &&
             playing() &&
-            clock >= until &&
-            (power.story||inspection * 150 - clock > 8),
+            clock >= until,
         )
         if (msg) say(msg, 4)
       }
-      const angle = yaw - Math.atan2(p.x - x, p.z - z)
+      const angle = (cameraYaw?.() ?? yaw) - Math.atan2(p.x - x, p.z - z)
       const arrow = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][
         (Math.round((angle * 4) / Math.PI) + 16) % 8
       ]
       $('target').textContent = p.name
       $('detail').textContent =
         p.i != null && (power.story?near(p,sample(),p.i===4?5:3.5):inReach(p, sample()))
-          ? 'R ' + (p.i === 4 ? '撤离' : p.game ? '开始挑战' : p.name.split(' · ')[1])
+          ? 'R ' + (p.i === 4 ? (power.back ? '调查' : '撤离') : p.game ? '开始挑战' : p.name.split(' · ')[1])
           : p.game && distance(p, x, z) < 12 && Math.abs(p.level - h) >= 1
             ? (p.level > h ? '↑ 上楼' : '↓ 下楼') + ' · ' + p.name.split(' · ')[0]
             : arrow +
@@ -907,17 +1144,17 @@ export function nightGame({
       hud.textContent =
         time +
         '　' +
-        (power.story?phaseName[power.stage]+(done===15?' · 冲刺∞':'')+' · '+(wave.length?wave.length+(done===15?'只追逐':'只异象')+' · ':''):pursuit(done).second
+        (power.story?phaseName[power.stage]+(done===15?' · 冲刺∞':'')+' · '+(wave.length?wave.length+(done===15?'只追你':'只异象')+' · ':''):pursuit(done).second
           ? (done === 15 ? '最终阶段 · 冲刺∞ · ' : '二阶段 · ') +
-            (wave.length ? wave.length + (done === 15 ? '只追逐 · ' : '只异象 · ') : '')
+            (wave.length ? wave.length + (done === 15 ? '只追你 · ' : '只异象 · ') : '')
           : '') +
-        (done === 15 ? '撤离' : power.story?power.pages.filter(k=>String(k).startsWith('ticket')).length+'/3 车票':done ? 3 - targets.length + '/3 线索' : 'R 调查麻将桌') +
+        (done === 15 ? '撤离' : power.story?power.pages.filter(k=>String(k).startsWith('ticket')).length+'/4 车票':done ? 3 - targets.length + '/3 线索' : 'R 调查麻将桌') +
         (invincible() ? ' · 无敌 · 生命 ' : ' · 生命 ') +
         hero.hp +
         (power.story && !hasLamp
           ? ' · 未拿手电'
           : done || hasLamp
-            ? ' · F ' + (light ? '灯亮' : '灯灭') + Math.ceil(battery) + '%'
+            ? ' · F ' + (light ? '灯亮' : '灯灭') + charge
             : '') +
         (power.story && !hasCamera ? ' · 未拿相机' : done || hasCamera ? ' · C ' + (clock >= cool ? '拍照' : Math.ceil(cool - clock) + 's') : '')
     }
@@ -925,7 +1162,8 @@ export function nightGame({
     const canBoard = busStop && done === 15 && !me.escaped && !me.down && !me.ghost &&
       (power.story ? power.mode === 'task' && !chaseCountdown(power, clock * 1000) && near(p, sample(), 5)
         : inReach(p, sample()))
-    const pickupText = power.story && !pickup && deviceAt(power,sample()) ? 'R 查看装置' : pickup ? 'R 拾取' + (pickup === lampRack ? (hasLamp ? '照相机' : '手电筒') : clueTitle(pickup.id)) : ''
+    const deviceHint = power.team?.kind === 'radio' ? 'R 加入电报 · 准备' : 'R 查看装置'
+    const pickupText = power.story && !pickup && deviceAt(power,sample()) ? deviceHint : pickup ? 'R 拾取' + (pickup === lampRack ? (hasLamp ? '照相机' : '手电筒') : clueTitle(pickup.id)) : ''
     if(power.story){
  if (pickup) {
    if (!power.stage && pickup === lampRack) $('target').textContent = '麻将桌 · ' + (hasLamp ? '照相机' : '手电筒')
@@ -934,16 +1172,16 @@ export function nightGame({
  else if(power.team && deviceAt(power,sample())){
    const spot=deviceAt(power,sample())
    $('target').textContent=spot.name
-   $('detail').textContent='R 查看装置'
+   $('detail').textContent=deviceHint
  } else if(!step&&near(p,sample(),p.i===4?5:3.5))$('detail').textContent=$('caseList').textContent.split(' · ').slice(1).join(' · ').split('\n')[0]
- if (monster?.kind === 2 && done !== 15 && firstWave && monster.alarm > clock) hud.textContent += ' · 已暴露'
+
  }
     const patient = alive.find((p) => p.down)
     if (patient && !me.down && !me.ghost && kit && nearby(sample()))
       $('detail').textContent = 'R 使用急救包'
     const boardText = 'R 键上车'
     if (canBoard && !(kit && nearby(sample()))) $('detail').textContent = boardText
-    hint.classList.toggle('danger', inspectionLesson.until != null)
+    hint.classList.toggle('danger', !!checking)
     let hintText = me.ghost
       ? ''
       : me.down
@@ -952,24 +1190,22 @@ export function nightGame({
           ? '按 R 救援'
           : canBoard ? boardText
           : pickupText ? pickupText
-          : monster && monster.disguise == null && done !== 15 && clock < teachUntil
+          : monster && monster.disguise == null && done !== 15 && clock < monster.teachUntil
             ? '首次遭遇 · ' + monster.rule
             : clock < until
               ? notice
               : patient
                 ? '对讲机　' + patient.name + ' 倒地求救！'
                 : ''
-    if(power.call&&!story.safe&&!callFailed){
- const age=clock-power.call.at/1000
- const target=crew.find(p=>p.seat===power.call.seat)
- if(age<9&&target)hintText='◎ '+target.name+'　'+(age<5?'熄灯，站稳　'+Math.ceil(5-age):'不要动　'+Math.ceil(9-age))
- }
     if (!me.ghost && !me.down && !story.safe) {
-      if (inspectionLesson.until != null) {
-        hintText = '查寝人 · ' + Math.ceil(inspectionLesson.until - clock) + ' 秒内关灯，保持静止'
+      if (checking) {
+        const left = Math.max(1, Math.ceil(checking.start + redLightSeconds - clock))
+        hintText = '查寝人 · ' + left + ' 秒内关灯，保持静止'
+      } else if (wave.some(m => m.inspection === 'chase')) {
+        hintText = '查寝人 · 关灯，停下！'
       }
-      const attacker = firstWave && done !== 15 && wave.reduce((best, m) =>
-        m.kind === 0 && m.windup > (best?.windup ?? 0) ? m : best, null)
+      const attacker = !checking && done !== 15 && wave.reduce((best, m) =>
+        m.first && m.kind === 0 && m.windup > (best?.windup ?? 0) ? m : best, null)
       if (attacker) {
         const left = Math.ceil(Math.max(watcherWarning - attacker.windup, attacker.grace + attacker.start - clock))
         hintText = left > 0 ? '回头客 · ' + left + ' 秒后扑击！快退开或躲到墙后' : '回头客 · 扑击！'
@@ -993,7 +1229,8 @@ export function nightGame({
     }
     const flashing = age >= shutter && age < shutter + .22
     beam.position.set(x, ground.floorAt(x, z, h) + 1.65, z)
-    holdGear(walker, carrying && light, age, beam.position)
+    const aim = cameraYaw?.() ?? yaw
+    holdGear(walker, carrying && light, age, beam.position, aim - walker.p.rotation.y)
     const lit = (light && age >= .93) || me.ghost || flashing
     // Ease the fog separately so a brief lamp flicker never blinds the player.
     const blend = 1 - Math.exp(-9 * dt)
@@ -1009,23 +1246,26 @@ export function nightGame({
     hemi.intensity += (ambient * (reserve ? 0.38 : 1) - hemi.intensity) * blend
     sun.intensity += (T.MathUtils.lerp(0.09, 0.009, indoorBlend) - sun.intensity) * blend
     const flicker = monster && monster.disguise == null && Math.sin(clock * 9) > 0.85
-    aimTorch(beam, ground, x, z, h, yaw, indoorBlend, lit, flashing, flicker)
+    aimTorch(beam, ground, x, z, h, aim, indoorBlend, lit, flashing, flicker)
+    markInspection(x, z, h)
     sweep()
+    const passing = power.story && done === 15 && !story.safe && !sheltered &&
+      !nightZone(x,z,h) && distance(route[4],x,z) > 35
     mist.frame(
       clock,
       (power.story && power.stage===1 && !taskProtected(power,clock*1000) && !power.queue?.length || !story.safe&&done) &&
-        done !== 15 &&
-        !monster &&
+        (passing || (done !== 15 && !monster)) &&
         !me.down &&
         !me.ghost &&
         !guide.open &&
         !desk.active &&
-        playing() &&
-        (power.story||inspection * 150 - clock > 8),
+        playing(),
       x,
       z,
       h,
       yaw,
+      power.story && power.stage === 3 && power.mode === 'task' ? targets[0] : null,
+      passing,
     )
   }
   function mark(c, s, full) {
@@ -1046,7 +1286,7 @@ export function nightGame({
     c.restore()
   }
   return {
-    guide,story,
+    guide,story,summon,
     setExposure(outdoor, indoor) {
       outdoorExposure = outdoor
       indoorExposure = indoor
@@ -1063,8 +1303,10 @@ export function nightGame({
     entities() {
       if (!power || me?.ghost || me?.down) return
       const shot = clock - photoAt < 1.5 ? 1 + Math.round(photoAt * 1000) : 0
-      if (!wave.length && !light && !shot) return
-      const rows = wave.map(({ kind, actor, disguise }) => {
+      const [x,z,,,,h=0] = sample()
+      const zone = power.story ? nightZone(x,z,h) : 0
+      if (!wave.length && !light && !shot && !zone) return
+      const rows = wave.map(({ kind, actor, disguise, slot }) => {
         const p = actor.root
         return [
           kind,
@@ -1075,13 +1317,22 @@ export function nightGame({
           Math.round(actor.morph * 100),
           actor.look ?? 0,
           actor.outfit ?? 0,
+          ...(slot == null ? [] : [slot]),
         ]
       })
-      if (light || shot) rows.push([5, Number(light), shot])
+      if (zone || light || shot) {
+        const gear = [5, Number(light), shot]
+        const offset = light && cameraYaw ? cameraYaw() - walker.p.rotation.y : 0
+        const turn = Math.round(Math.atan2(Math.sin(offset), Math.cos(offset)) * 100)
+        if (zone || turn) gear.push(zone)
+        if (turn) gear.push(turn)
+        rows.push(gear)
+      }
       return rows
     },
+    get storyTargets() { return targets || [] },
     get destinations() {
-      if(power?.story&&invincible()){
+      if(power?.story&&(invincible() || me?.ghost)){
         const c=power.team
         const list=[...targets]
         if(c?.revealed)list.push(c.destination)
@@ -1091,11 +1342,18 @@ export function nightGame({
       }
       return targets || []
     },
+    get exploring() {
+      return power?.story && power.stage < 4 && !wave.length && !me?.ghost && !me?.down
+    },
+    blockedExit(x, z, a, b, h) {
+      return power?.back && done === 15 && !me.ghost &&
+        inThirdHall(nightZone(x, z, h)) && !inThirdHall(nightZone(a, b, h))
+    },
     get evacuating() {
       return done === 15
     },
-    advanceStage(exit) {
-      if(power?.story)return story.jump(exit?4:2)
+    advanceStage(exit, value) {
+      if(power?.story)return story.jump(value ?? (exit?4:2))
       stageCommand = exit ? { skipToExit: true } : { skipFirst: true }
       wake()
     },

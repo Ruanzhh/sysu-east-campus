@@ -10,25 +10,15 @@ const player = html
     return ''
   })
 const chapters = [
-  ['开场', '0 牌桌', '2.5 黑手出牌', '4.8 空座', '11 时钟', '19 回望牌桌', '21.5 重玩·花盆旁'],
-  ['全员逃离', '0 车厢', '5 清点', '11 落下的人', '18 远景'],
-  ['部分逃离', '0 车厢', '12 牌桌', '16.6 出牌', '21.2 黑影'],
+  ['开场', '0 校道', '3 树洞旧帖', '14 讨论', '26 留言', '30 群聊', '36 发送邀约', '42 等待回复', '45 牌桌', '47.5 黑手出牌', '49.8 空座', '56.3 时钟', '60 停针', '65 车票', '70.5 重玩·花盆旁'],
+  ['全员逃离', '0 电子钟', '2.8 车厢', '6.1 清点', '11 落下的人', '18 远景'],
+  ['部分逃离', '0 电子钟', '2.8 车厢', '12 挂钟', '14.9 牌桌', '16.6 出牌', '21.2 黑影'],
   ['全员失败', '0 空站', '8 两点', '11.1 出牌', '16 黑影'],
   [
     '隐藏结局',
-    '0 门口',
-    '3 独自打牌',
-    '3.2 第一次换座',
-    '6.4 第二次换座',
-    '9.5 第三次换座',
-    '13 重逢',
-    '19 入座',
-    '25 出牌',
-    '33 邀请',
-    '45 路灯',
-    '59 校车',
-    '66 对视',
-    '73 远景',
+    '0 门缝', '6 换座', '13 等待', '20 最后一张', '23 回头',
+    '27 重逢', '33 入座', '39 出牌', '47 邀请', '59 路灯',
+    '73 电子钟', '75.8 校车', '80 对视', '87 远景',
   ],
   ...interludes,
 ]
@@ -97,7 +87,7 @@ export function cinema(admin, getPlayers, jump, release, audio, capture) {
     if (id >= 5) iframe.capture = capture
     const muted = !audio()
     iframe.srcdoc = player
-      .replace('</footer>', () => '</footer>' + (muted ? '' : scores.get(id) || ''))
+      .replace('</footer>', () => '</footer>' + (muted ? '' : (scores.get(id) || '') + (id === 4 ? scores.get(12) : '')))
       .replace(
         '<body',
         () =>
@@ -131,7 +121,7 @@ export function cinema(admin, getPlayers, jump, release, audio, capture) {
       timer = setTimeout(iframe.finish, ((replay ? replaySeconds : durations[id]) + 3 - offset) * 1000)
   }
   preview.onclick = () => {
-    const cast = getPlayers().map((p) => ({ seat: p.seat, look: p.pose[6], outfit: p.pose[7] }))
+    const cast = getPlayers().map((p) => ({ seat: p.seat, name: p.name, look: p.pose[6], outfit: p.pose[7] }))
     if (+scene.value === 2 && cast.length < 2) cast.push({ seat: -1, look: 3 })
     admin.close()
     play(
@@ -143,7 +133,7 @@ export function cinema(admin, getPlayers, jump, release, audio, capture) {
       true,
       undefined,
       1003,
-      +scene.value === 0 && +cut.value === 21.5,
+      +scene.value === 0 && +cut.value === 57.5,
     )
   }
   return {

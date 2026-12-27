@@ -43,6 +43,7 @@ const tube = (p, c, x, y, z, w, h, d) => mesh(taper, c, x, y, z, w, h, d, 0, 0, 
 const cache = new Map()
 const waist = 0.9,
   neck = 0.532,
+  jacketScale = 0.555 / 0.519,
   thigh = 0.417,
   shin = 0.39,
   upper = 0.302,
@@ -202,13 +203,12 @@ function outfit(index, ride, rig, corner, sport, far = false, shirtStyle = 0, dy
   }
   part(rig.body, (p) => {
     jacket(p, look)
-    // Fit the collar to the head joint without stretching the arms or
-    // changing hip, foot or scooter contacts. Pattern length is 519 mm.
-    for (const piece of p.children) {
-      piece.position.y *= neck / 0.519
-      piece.scale.y *= neck / 0.519
-    }
     if (styling) campusClothes(p, campus)
+    // Lift the collar and shoulders independently of the head, keeping foot and seat contacts.
+    for (const piece of p.children) {
+      piece.position.y *= jacketScale
+      piece.scale.y *= jacketScale
+    }
   })
   part(rig.head, (p) => {
     if (styling) return flattenDetails(p, (h) => campusHead(h, campus))
@@ -241,7 +241,7 @@ export function makePerson(index = 0, ride = false, corner, sport, garment) {
   const body = joint(hips, 0, 0, 0)
   const head = joint(body, 0, neck, 0)
   const limbs = sides.map((s) => {
-    const arm = joint(body, s * (ride ? 0.215 : 0.197), 0.427, 0)
+    const arm = joint(body, s * (ride ? 0.215 : 0.197), 0.441, 0)
     const fore = joint(arm, 0, -upper, 0)
     const leg = joint(hips, s * (ride ? 0.181 : 0.099), 0, 0)
     const knee = joint(leg, 0, -thigh, 0)

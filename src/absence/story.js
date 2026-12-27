@@ -1,5 +1,5 @@
 import { createTask, taskKind, taskPoint, titles } from './tasks.js'
-import { routeFor } from '../nightRules.js'
+import { northGate, routeFor } from '../nightRules.js'
 import { S, U, W } from '../campusGround.js'
 import { durations } from './chapters.js'
 export const openingMs = durations[0] * 1000
@@ -42,10 +42,19 @@ function dorm(floor, n = 0, desk = false) {
 }
 export const lampRack = hall('麻将桌 · 手电筒', 67.5, 22.3)
 export const door = hall('三饭三楼 · 麻将房门口', 67.5, 18)
-export const sideGroups = [['water'], [1, 'library'], [2, 'card'], [3, 'meal'], [5, 'tile'], [6]]
+export const sideGroups = [['water'], [1, 'library'], [2, 'card'], [3, 'meal'], [5, 'tile']]
 export function currentMemory(s, seat, now) {
   const clip = s.memories?.[seat]
   return clip && now < clip.end ? clip : null
+}
+export function canSummon(s, seat, now) {
+  return s?.mode === 'task' && canEncounter(s, seat, now)
+}
+export function canEncounter(s, seat, now) {
+  return !!s?.story && (s.mode === 'task' || s.mode === 'loot') && !s.film &&
+    !(s.queue?.length && (!s.back || s.reading?.audience.includes(seat))) &&
+    !currentMemory(s, seat, now) && !taskProtected(s, now) && !chaseCountdown(s, now) &&
+    !s.team?.ready[seat] && !s.boarded.includes(seat)
 }
 // Keep the card hidden behind the pot. Approach from the open aisle in front.
 const waterCard = hall('热水卡', 70.8, 25.22)
@@ -56,8 +65,10 @@ export function sidePoint(round, n) {
     waterCard,
     dorm(7, 0, true),
     point('校园卡', round % 2 ? 8.5 : -8.5, 37.2, 14.72),
-    point('实验室日记', 270.55, -396.9, 13.26),
-    hall('小炒旁的日记', 47.4, 23.56, 4.95),
+    // D301, middle of the first workstation room in Xiaoyuan 2's B wing.
+    { ...point('筱园 2 号 · 实验室日记', U(536) + 14.1, W(640.5) - 2, 8.16),
+      approach: { dx: 0, dz: -1 } },
+    { ...hall('小炒旁的日记', 47.4, 23.56, 4.95), approach: { dx: 1, dz: 0 } },
     door,
   ][n]
 }
@@ -82,24 +93,29 @@ export function taskOptions(s) {
   return Object.entries(titles).filter(([key]) => key !== 'circuit' || s.team.seats.length > 1)
 }
 export function setTeamTask(s, kind, seats, now, seed) {
+  if (s.stage === 1) s.firstKind = kind
   s.team = createTask(kind, seats, seed, now)
-  s.spots = [{ ...taskPoint(kind, seed), i: s.stage }]
+  s.spots = [{ ...taskPoint(kind, seed, s.stage), i: s.stage }]
 }
 export function changeTask(s, id, now) {
   if (!taskOptions(s).some(([key]) => key === id)) return
   setTeamTask(s, id, s.team.seats, now, s.team.seed)
   s.taskVersion = (s.taskVersion || 0) + 1
 }
-export function storyRoute(seed) {
+export function storyRoute(seed, size = 1) {
   const r = routeFor(seed)
-  r[0] = { ...r[0], name: '麻将桌 · 学校传闻 1' }
-  for (let i = 1; i <= 3; i++) r[i] = { ...taskPoint(taskKind(seed, i, 1), seed), i }
+  r[4] = { ...northGate, i: 4 }
+  r[0] = { ...r[0], name: '麻将房 · 车票 1/4' }
+  for (let i = 1; i <= 3; i++) r[i] = { ...taskPoint(taskKind(seed, i, size), seed, i), i }
   return r
 }
 export function sites(s, seed) {
-  if (s.stage === 4) return [{ ...(s.back ? door : storyRoute(seed)[4]), i: 4 }]
+  if (s.stage === 4) {
+    const target = s.side === 4 ? { ...sidePoint(seed, 4), name: '三饭二楼 · 小炒窗口' } : door
+    return [{ ...(s.back ? target : storyRoute(seed)[4]), i: 4 }]
+  }
   if (s.spots) return s.spots
-  const r = storyRoute(seed)
+  const r = storyRoute(seed, s.cast?.length)
   return [r[s.stage]]
 }
 export function near(p, pose, radius = 3.35) {
@@ -111,6 +127,9 @@ export function near(p, pose, radius = 3.35) {
   )
 }
 export function step(s, seed, n, seats, now) {
+  delete s.encounters
+  delete s.handoffs
+  delete s.chaseTransfers
   s.stage = n
   s.done = [0, 1, 3, 7, 15][n]
   s.mode = 'task'
@@ -120,24 +139,32 @@ export function step(s, seed, n, seats, now) {
   delete s.spots
   delete s.votes
   delete s.until
-  if (n >= 1 && n <= 3) setTeamTask(s, taskKind(seed, n, seats.length), seats, now, seed)
+  if (n <= 1) delete s.firstKind
+  if (n >= 1 && n <= 3) setTeamTask(s, taskKind(seed, n, seats.length, s.firstKind), seats, now, seed)
 }
 export const phaseName = ['麻将房', '第一阶段', '第二阶段', '第三阶段', '最终追逐']
 
 export function pickups(s, side) {
-  const ids = side
-    ? sideGroups[s.side] || []
-    : s.stage
-      ? ['ticket' + s.stage, 'rumor' + (s.stage + 1)]
-      : ['rumor1']
+  const ids = side ? sideGroups[s.side] || [] : ['ticket' + (s.stage + 1)]
   return ids.filter((id) => !s.pages?.includes(id))
+}
+
+// The last two rooms only open on the return journey.
+export function sideAvailable(s) {
+  if (!s || s.pendingSide || s.mode === 'intro') return false
+  return s.stage < 4 ? s.side < 4 : s.mode === 'task' && s.back && s.side === 4
+}
+export const invitationMs = 5500
+export function returnReady(s, now) {
+  return s.back && s.side >= 5 && (s.inviteAt == null || now >= s.inviteAt + invitationMs) &&
+    !Object.values(s.memories || {}).some(m => m.id === 11 && now < m.end)
 }
 
 // Keep each object's world position stable when someone takes its neighbour.
 export function clueSpots(s, seed) {
   const out = []
-  if (s.stage >= 4 || s.mode === 'intro') return out
-  if (!s.pendingSide) {
+  if (s.mode === 'intro') return out
+  if (sideAvailable(s)) {
     const n = s.side
     const origin = sidePoint(seed, n)
     for (const id of pickups(s, true)) {
@@ -145,7 +172,7 @@ export function clueSpots(s, seed) {
       const i = ids.indexOf(id)
       const along = i - (ids.length - 1) / 2
       const angle = n === 4 ? -1.49 : n === 1 ? 0.092 : 0
-      const dx = n === 1 ? 0 : along * (n === 5 ? 1.8 : n === 3 ? 1.42 : 0.92)
+      const dx = n === 1 ? 0 : along * (n === 3 ? 1.42 : 0.92)
       const dz = n === 1 ? -0.27 - along * 0.96 : n === 3 ? 0.1 : 0
       out.push({
         id,
@@ -162,14 +189,13 @@ export function clueSpots(s, seed) {
   if (!s.pendingMain && (!s.stage || s.mode === 'loot')) {
     for (const p of sites(s, seed))
       for (const id of pickups(s, false)) {
-        const ticket = id.startsWith('ticket')
         out.push({
           id,
           side: false,
-          x: p.x + (s.stage ? (ticket ? -0.82 : 0.82) : 0),
+          x: p.x - (s.stage ? 0.82 : 0),
           z: p.z,
           level: p.level,
-          angle: ticket ? -0.17 : 0.12,
+          angle: -0.17,
           height: 0.05,
           radius: s.stage ? 2 : 2.35,
         })

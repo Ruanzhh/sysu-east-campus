@@ -1,3 +1,4 @@
+import { profiles, pixelRatio } from './quality.js'
 import { S, U, W, mu, mw, pt, grade, rise } from './campusGround.js'
 export { terrace } from './campusGround.js'
 import * as T from 'three'
@@ -33,8 +34,14 @@ const gl = $('game').hasAttribute('data-film') ? null : new T.WebGLRenderer({
   powerPreference: 'high-performance',
 })
 if (gl) $('game').append(gl.domElement)
+let graphics = profiles.high
+export function setGraphics(profile) {
+  if (graphics === profile) return
+  graphics = profile
+  resize()
+}
 function resize() {
-  gl.setPixelRatio(min(devicePixelRatio, 1.65, Math.sqrt(3000000 / (innerWidth * innerHeight))))
+  gl.setPixelRatio(pixelRatio(graphics, innerWidth, innerHeight, devicePixelRatio))
   gl.setSize(innerWidth, innerHeight)
   cam.aspect = innerWidth / innerHeight
   cam.updateProjectionMatrix()
@@ -268,10 +275,11 @@ function updateTiles(x, z, aerial = false, range = 190, race = false, viewY = ca
       continue
     }
     // Looking down from the race deck, tiny hardware is subpixel even in the nearest tile.
-    if ((aerial && !race) || d > (race ? 46 : 69)) {
+    const detail = race ? 46 : graphics.detail
+    if ((aerial && !race) || d > detail) {
       mesh.count = coarse
       mesh.geometry = far || near
-    } else if (d < (race ? 40 : 62)) {
+    } else if (d < detail - (race ? 6 : 7)) {
       mesh.count = full
       mesh.geometry = near
     }

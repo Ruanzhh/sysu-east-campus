@@ -1,6 +1,6 @@
 import { writeDiary } from '../diary/ink.js'
 import { foley } from './foley.js'
-import { draw as intro, shadowArm } from '../opening/intro.js'
+import { draw as intro, frameClock, shadowArm } from '../opening/intro.js'
 import { lookFor } from '../../src/looks.js'
 import { decorate } from '../../src/accessories.js'
 const live = window.screening
@@ -11,29 +11,30 @@ import { styleCast } from './cast.js'
 import { round, plays } from './round.js'
 import * as T from 'three'
 import { makePerson, makeNPC, makeX } from '../../src/people.js'
-import { scene as room, cam, r, put, box, paint, light, rigs, last } from '../opening/room.js'
+import { scene as room, cam, r, put, box, paint, light, rigs, hands, last } from '../opening/room.js'
 const pi = Math.PI,
   sin = Math.sin,
   clamp = (x) => Math.max(0, Math.min(1, x)),
   ease = (x) => clamp(x) ** 2 * (3 - 2 * clamp(x))
-import { durations as lengths, replaySeconds } from '../../src/absence/chapters.js'
+import { forum, chatLines } from '../opening/forum.js'
+import { durations as lengths, replaySeconds, forumSeconds, chapterCards, cardSeconds } from '../../src/absence/chapters.js'
 const durations = live?.replay ? [replaySeconds, ...lengths.slice(1)] : lengths
 import { interlude } from './interludes.js'
 let short, shortId
 const lines = [
   [],
   [
-    [1, 4.5, '刚才发生的事，他们好像已经不记得了。'],
-    [5, 7.6, '一、二……人数没错。'],
+    [2.85, 5.9, '刚才发生的事，他们好像已经不记得了。'],
+    [6.1, 7.9, '一、二……人数没错。'],
     [8, 10.5, '可我为什么还想再数一遍？'],
     [11, 14, '总觉得，我们把谁落在学校里了。'],
     [17, 20.5, '如果再来一次，一切会有改变吗？'],
   ],
   [
-    [0.8, 3.4, '车已经开出来了，大家却都不说话。'],
-    [3.6, 6.1, '我刚才好像还在等谁上车。'],
-    [6.3, 9, '可现在想想，出发时就是这些人吗？'],
-    [9.2, 11.8, '……我怎么连这个都记不清了。'],
+    [2.85, 5.25, '车已经开出来了，大家却都不说话。'],
+    [5.35, 7.45, '我刚才好像还在等谁上车。'],
+    [7.55, 9.65, '可现在想想，出发时就是这些人吗？'],
+    [9.75, 11.9, '……我怎么连这个都记不清了。'],
     [12.8, 15, '车是不是已经走了？'],
     [15.3, 18.2, '我原本想和谁一起回去来着……'],
     [18.6, 20, '算了。'],
@@ -108,7 +109,7 @@ for (const s of [-1, 1]) {
   box(bus, 0x50647a, 1.35 * s, 0.41, 0, 0.12, 0.82, 7)
   box(bus, 0x8f98a1, 1.35 * s, 1.98, 0, 0.12, 0.36, 7)
   box(bus, flat(0xffe3bf), 0.72 * s, 2.1, 0, 0.12, 0.025, 6)
-  box(bus, 0xffb944, 0.47 * s, 1.89, 0, 0.026, 0.026, 6)
+  box(bus, 0xffb944, 0.71 * s, 1.89, 0, 0.026, 0.026, 6)
   for (let i = -3; i <= 3; i++) {
     box(bus, 0x344152, 1.33 * s, 1.3, i * 1.38, 0.12, 1.2, 0.096)
     box(bus, 0x212a35, 1.26 * s, 0.83, i, 0.12, 0.052, 1)
@@ -151,6 +152,29 @@ const sign = (text, bg = '#173743', fg = '#f9d494') =>
     g.scale(1, 3.5)
     g.fillText(text, 256, 105, 454)
   })
+// The clock in the hall stays frozen. Only the bus clock advances.
+const led = document.createElement('canvas')
+led.width = 768
+led.height = 168
+const ledMap = new T.CanvasTexture(led)
+ledMap.colorSpace = T.SRGBColorSpace
+box(bus, 0x202428, 0, 1.92, -3.185, 1.26, .34, .1, .026)
+box(bus, new T.MeshBasicMaterial({map: ledMap}), 0, 1.92, -3.13, 1.19, .26, .01)
+function setBusClock(seconds) {
+  const value = '02:00:' + String(seconds).padStart(2, '0')
+  if (led.dataset.time === value) return
+  led.dataset.time = value
+  const g = led.getContext('2d')
+  g.fillStyle = '#0b1113'
+  g.fillRect(0, 0, led.width, led.height)
+  g.font = 'bold 134px monospace'
+  g.textAlign = 'center'
+  g.shadowColor = '#ff6537'
+  g.shadowBlur = 15
+  g.fillStyle = '#ffb875'
+  g.fillText(value, 384, 129)
+  ledMap.needsUpdate = true
+}
 const hall = put(bus, new T.Group(), -2.6, 0, 0)
 box(hall, 0x774f3b, 0, 1, 0, 0.15, 4, 3)
 box(hall, sign('第三饭堂'), 0.1, 1.65, 0, 0.03, 0.57, 2.36).rotation.y = 0
@@ -254,6 +278,11 @@ if (live) {
     dress(walkers[slot], p)
   })
 }
+const witness = makeX()
+put(street,witness.p,-3.26,0,-1.4)
+witness.p.visible = false
+const shadeWitness = styleCast([], [witness])
+shadeWitness(true,0,true)
 const lighting = lanterns(street, walkers)
 const costume = styleCast(
   [...people.slice(0, 3), ...walkers.slice(0, 3), ...riders, ...extras, ...walkers.slice(4)],
@@ -292,7 +321,8 @@ function outside(t, warm, walk = false) {
   }
   view(street, -3.04, 1.54 + t * 0.21, 4, -2.3, 1.58, -4 - 3 * t, 45 - t * 1.8)
 }
-function ride(t, hidden, partial) {
+function ride(t, hidden, partial, elapsed) {
+  setBusClock(Math.floor(elapsed + .25))
   dawn.intensity = hidden ? 1.85 : 0
   bus.background.set(hidden ? 0xffd29e : 0x122442)
   overhead.color.set(partial ? 0x98bded : 0xffe4b5)
@@ -323,6 +353,10 @@ function ride(t, hidden, partial) {
     riders[3].head.rotation.y = -0.62 * lean
     riders[2].head.rotation.y = 0.62 * lean
     riders[3].head.rotation.x = 0.21 * (1 - lean) + 0.09 * sin(t * 3) * lean
+  }
+  if (elapsed < 2.8) {
+    view(bus, .14 - .09 * ease(elapsed / 2.8), 1.76, -1.87, 0, 1.92, -3.13, 36)
+    return
   }
   const u = ease((t - 2) / 6.4),
     back = hidden ? 0 : ease((t - 14) / 2)
@@ -484,11 +518,16 @@ function desk(t, id, poseOnly = false) {
     view(room, -1.74 + u * 0.38, 1.77, 1.93, 0.22, 1.06, 0, 46 - 4 * u)
     return
   }
+  if ((id === 2 && t < 2.9) || (id === 3 && t < 3.1)) {
+    frameClock(t - (id === 2 ? .2 : .55))
+    cam.updateProjectionMatrix()
+    r.render(room, cam)
+    return
+  }
   if (id === 2) {
     const k = ease(t / 5)
     view(room, 0.88 - 0.59 * k, 1.41 + 0.3 * k, 1.03, -0.74, 0.99 - 0.24 * k, 0, 38 - 9 * k)
-  } else if (id === 3 && t < 3.1) view(room, 0, 1.33, 0.81, 0.62, 2, -2.8, 23 - t)
-  else if (id === 3) view(room, 0.03, 1.32, 0.59, 0, 0.78, 0.1, 43 - 2 * (t - 3))
+  } else if (id === 3) view(room, 0.03, 1.32, 0.59, 0, 0.78, 0.1, 43 - 2 * (t - 3))
   else if (t < 13) {
     const u = ease(t / 3.2)
     const pan = ease(turn / 3)
@@ -517,7 +556,127 @@ const caption = document.querySelector('aside'),
   menu = document.querySelector('main'),
   bar = document.querySelector('footer')
 const films = new Map()
+let solo = group.length === 1
+let phone, luggage, messages
+// Render the same outfits as the table scene, once per phone, without a
+// second WebGL context. Store small portraits for replay and timeline seeks.
+function openingPhone() {
+  const cast = group.length ? group : [{ look: 0, name: '我' }]
+  if (!live && !solo) cast.push({ look: 2, name: '小林' })
+  messages = chatLines(cast, live?.seed ?? Math.floor(Math.random() * 4294967296))
+  const studio = new T.Scene()
+  const lens = new T.OrthographicCamera(-.36, .36, .36, -.36, .01, 6)
+  lens.position.set(0, 1.46, 2)
+  const key = new T.DirectionalLight(0xffefdc, 2)
+  key.position.set(-2, 3, 4)
+  const rig = makePerson()
+  studio.add(rig.p, key, new T.HemisphereLight(0xfffaff, 0xd1bcad, 1.6))
+  const image = document.createElement('canvas')
+  image.width = image.height = 96
+  const viewport = r.getViewport(new T.Vector4())
+  r.setViewport(0, 0, 96, 96)
+  try {
+    return forum(messages, (player, index) => {
+      dress(rig, player)
+      studio.background = new T.Color([0xa3ccc5, 0xf1cd9b, 0xadc6ea, 0xd5c2db, 0xc2d9a2, 0xeab2a9][index])
+      r.render(studio, lens)
+      image.getContext('2d').drawImage(r.domElement, 0, r.domElement.height - 96, 96, 96, 0, 0, 96, 96)
+      return image.toDataURL()
+    })
+  } finally {
+    r.setViewport(viewport)
+  }
+}
+function prologue(t) {
+  phone ??= openingPhone()
+  phone(t)
+  caption.textContent = ''
+  const lift = ease((t-1.7)/1.3)
+  r.domElement.style.opacity = Math.min(1,t/.75) * (1-ease((t-43.4)/1))
+  r.domElement.style.filter = 'blur('+lift*5+'px) saturate(1.15)'
+  if (t >= 44.4) return
+  const sceneTime = t
+  if (!luggage) {
+    luggage = new T.Group()
+    street.add(luggage)
+    box(luggage,0xba6548,0,.33,0,.38,.55,.26,.04)
+    for (const x of [-.12,.12]) {
+      box(luggage,0x394155,x,.77,0,.024,.4,.025)
+      box(luggage,0x202029,x,.05,0,.06,.1,.09)
+    }
+    box(luggage,0x282735,0,.97,0,.29,.035,.04)
+  }
+  const dusk = ease((t-5)/21)
+  luggage.visible = true
+  coach.visible = false
+  street.fog ??= new T.FogExp2(0xf4bc95,.047)
+  street.fog.color.set(0xf4bc95).lerp(new T.Color(0x544969),dusk)
+  street.background.set(0xffd4a5).lerp(new T.Color(0x534765),dusk)
+  roadLight.intensity = 2.4 - dusk*1.8
+  walkers.forEach((a,i)=>{
+    a.p.visible = i<3
+    if (i>=3) return
+    const d = sceneTime * (1.03+.08*i)
+    stroll(a,d,i)
+    a.p.position.set(i===0 ? -1.14 : 1+i*.73,0,-7+d-i*2)
+    if (!i) {
+      luggage.position.set(-1.55,0,a.p.position.z-.3)
+      a.sides[0].arm.rotation.x = .34
+      a.sides[0].arm.rotation.z = -.32
+    }
+  })
+  view(street,-3.1+Math.min(sceneTime,4)*.18,1.47,-.45,0,1.38,-9,41)
+}
+// Keep the chapter on the same clock as the preceding shot, including on seek.
+const card = document.createElement('div')
+card.id = 'chapterCard'
+card.style.cssText = 'position:fixed;inset:0;z-index:50;pointer-events:none;display:none;place-content:center;text-align:center;background:#040609;color:#e8dfcd;font-family:"Songti SC","SimSun",serif'
+card.innerHTML = '<small style="font:clamp(13px,2.2vmin,24px) system-ui;color:#a28b74;letter-spacing:.4em"></small><div style="font-size:clamp(32px,8vmin,92px);letter-spacing:.32em;text-indent:.32em;margin:.3em 0 .5em"></div>'
+document.body.append(card)
+// The doorway take replaces the first 13 seconds of solo play.
+const reunionDelay = durations[12] - 13
+let doorwayTake, doorwayContext
 function draw(id, t) {
+  const clock = t
+  if (id === 4) {
+    if (t < durations[12]) {
+      if (!doorwayTake) {
+        doorwayContext = { people, extras, desk, view, live, costume, doors, doorway, honey, coach, dress, street }
+        doorwayTake = interlude(12, doorwayContext)
+      }
+      doorwayContext.jamb.visible = true
+      caption.textContent = ''
+      shadowArm.visible = false
+      r.domElement.style.filter = 'none'
+      writeDiary(12, t)
+      round(0, t, false)
+      doorwayTake(t)
+      bar.style.transform = 'scaleX(' + t / durations[id] + ')'
+      return
+    }
+    if (doorwayContext) doorwayContext.jamb.visible = false
+    t -= reunionDelay
+  }
+  const copy = chapterCards[id]
+  const elapsed = t - durations[id] + cardSeconds
+  if (copy && elapsed >= 0) {
+    card.style.display = 'grid'
+    copy.forEach((line, index) => {
+      const el = card.children[index]
+      if (el.textContent !== line) el.textContent = line
+      el.style.opacity = ease((elapsed - index * .26) / .64) * (1 - ease((elapsed - 3.24) / .76))
+    })
+    return
+  }
+  card.style.display = 'none'
+  witness.p.visible = id === 1 && t >= 18
+  if (!id && t < forumSeconds) return prologue(t)
+  if (phone) {
+    phone(null)
+    if (luggage) luggage.visible = false
+    r.domElement.style.filter = 'none'
+  }
+  if (!id) t -= forumSeconds
   writeDiary(id, t)
   const end = durations[id]
   if (id >= 5) {
@@ -552,14 +711,16 @@ function draw(id, t) {
   doorway.visible = id === 4
   if (id === 0) {
     doors.forEach((d) => (d.visible = false))
-    people.forEach((a, i) => (a.p.visible = i < 2 && !!group[i + 1]))
-    chairs.forEach((a, i) => (a.visible = i >= 2 || !!group[i + 1] || (i === 0 && group.length === 1)))
+    people.forEach((a, i) => (a.p.visible = i < 2 && (live ? !!group[i + 1] : !solo && i === 0)))
+    chairs.forEach((a, i) => (a.visible = i >= 2 || !!group[i + 1] || i === 0))
     costume(false, 0, true)
     table(0, t)
     round(0, t, false)
-    intro(t)
+    intro(t, solo)
     return
   }
+  hands[0].rotation.z = hands[2].rotation.z = 0
+  hands[1].rotation.z = -pi / 3
   chairs.forEach((a) => (a.visible = true))
   shadowArm.visible = false
   last.visible = true
@@ -590,13 +751,13 @@ function draw(id, t) {
       view(room, 0.07 * u, 2.05 - 0.13 * u, 0.14 + 0.52 * u, 0.09 * u, 0.76, 0.18 * u, 36 - 6 * u)
     } else view(room, 0, 2.35, 0.055, 0, 0.75, 0, 26 - 2 * ease((t - 25) / 8))
   }
-  if (id === 1) t < 18 ? ride(t, false, false) : outside(t - 18, false)
+  if (id === 1) t < 18 ? ride(t, false, false, t) : outside(t - 18, false)
   if (id === 2) {
     opacity = Math.min(opacity, Math.abs(t - 12) * 2)
-    if (!close) t < 12 ? ride(t, false, true) : desk(t - 12, id)
+    if (!close) t < 12 ? ride(t, false, true, t) : desk(t - 12, id)
   }
   if (id === 3) {
-    opacity = Math.min(opacity, Math.max(7.6 - t, t - 9) * 1.7)
+    opacity = Math.min(opacity, Math.max(7.6 - t, t - 8.4) * 1.7)
     if (!close) t < 8 ? outside(t, false) : desk(t - 8, id)
   }
   if (id === 4) {
@@ -605,20 +766,26 @@ function draw(id, t) {
       if (t < 25) desk(t, id)
       else if (t < 45) desk(t + 11, id)
       else if (t < 59) outside(t - 45, true, true)
-      else if (t < 73) ride((t - 59) * 0.84, true, false)
+      else if (t < 73) ride((t - 59) * 0.84, true, false, t - 59)
       else outside((t - 73) * 0.72, true)
     }
   }
+  if (id === 4) opacity = Math.min(opacity, (t - 13) / .55)
   const cue = lines[id].find(([a, b]) => a <= t && t < b)
-  caption.textContent = cue?.[3] ? '我　“' + cue[2] + '”' : cue?.[2] || ''
+  caption.textContent = cue?.[3] ? '“' + cue[2] + '”' : cue?.[2] || ''
   caption.style.color = cue?.[3] ? 'white' : '#c1f6cf'
   r.domElement.style.opacity = clamp(opacity)
 
-  bar.style.transform = 'scaleX(' + t / end + ')'
+  bar.style.transform = 'scaleX(' + clock / end + ')'
 }
 function soundtrack(id, offset) {
   const ctx = new AudioContext()
   function tone(t, f, d, g, type = 'sine') {
+    if (id === 4) {
+      if (t < 13) return
+      t += reunionDelay
+    }
+    if (!id) t += forumSeconds
     if (t < offset) return
     const start = ctx.currentTime + t - offset,
       o = ctx.createOscillator(),
@@ -637,8 +804,20 @@ function soundtrack(id, offset) {
     tone(t + 0.008, 386, 0.124, 0.129)
     tone(t + 0.045, 1345, 0.07, 0.031)
   }
-  for (let i = 0; i < durations[id]; i++) {
+  if (!id) {
+    for (const [at,hz] of [[0,330],[2,392],[4,494],[6,440],[9,330],[12,294],[15,247]]) {
+      tone(at-forumSeconds,hz,3,.024)
+      tone(at-forumSeconds,hz/2,4,.029)
+    }
+    for (const [i, {at}] of (messages ?? []).entries()) {
+      tone(at - forumSeconds, i ? 784 : 430, .12, .032)
+      tone(at + .07 - forumSeconds, i ? 659 : 640, .17, .025)
+    }
+    for (let j=0;j<16;j++) clack(-.95+j*.052)
+  }
+  for (let i = 0; i < (durations[id] - (id ? 0 : forumSeconds) - (chapterCards[id] ? cardSeconds : 0)); i++) {
     const engine = id === 1 || (id === 2 && i < 12) || (id === 3 && i < 7) || (id === 4 && i >= 59)
+    if (!id && i >= 13 && i < 17) continue
     tone(i, engine ? 51 : 73, 2.4, id === 4 ? 0.014 : 0.055)
     tone(i + 0.5, engine ? 52 : 74, 2.4, id === 4 ? 0.012 : 0.038)
     if (id === 4 && i >= 45 && i < 59)
@@ -647,15 +826,17 @@ function soundtrack(id, offset) {
   if (id === 0) {
     for (let j = 0; j < 42; j++) tone(0.045 * j, 570 + ((j * 179) % 490), 0.068, 0.043, 'triangle')
     clack(1.96)
-    tone(12, 1550, 0.04, 0.06)
-    tone(12.2, 980, 0.07, 0.055)
+    for (let second = 11; second <= 15; second++) {
+      tone(second, 1550, .026, .08)
+      tone(second + .014, 870, .037, .055)
+    }
   }
   if (id === 3)
     for (let i = 0; i < 38; i++) tone(8 + i * 0.046, 435 + ((i * 291) % 652), 0.08, 0.047, 'triangle')
   for (const [, at] of plays[id] || []) clack(at + 0.68)
   if (id === 1) clack(20.52)
   if (id === 4) {
-    for (const at of releases) clack(at)
+    if (offset < durations[12]) foley(12, offset, ctx)
 
     for (const at of [18.2, 18.75, 19.6]) {
       tone(at, 118, 0.43, 0.034, 'triangle')
@@ -667,7 +848,7 @@ function soundtrack(id, offset) {
   const melody = [293, 220, 277, 196, 185, 220, 147]
   melody.forEach((f, i) => {
     let t = 0.4 + i * 2.16
-    if (t < durations[id] - 1) {
+    if (t < 13) {
       tone(t, f, 3, 0.049)
       tone(t, f / 2, 4, 0.052)
       tone(t + 0.03, f * 2, 1.6, 0.01)
@@ -694,10 +875,12 @@ async function playScore(ctx, id, offset) {
     source.connect(fade).connect(ctx.destination)
     const now = ctx.currentTime
     const elapsed = live ? position : offset + now
-    if (elapsed >= buffer.duration) return
+    const delay = id === 4 ? Math.max(0, durations[12] - elapsed) : 0
+    const seek = id === 4 ? elapsed + delay - reunionDelay : elapsed
+    if (seek >= buffer.duration) return
     fade.gain.setValueAtTime(0, now)
     fade.gain.linearRampToValueAtTime(0.79, now + 0.05)
-    source.start(now, elapsed)
+    source.start(now + delay, seek)
   } catch (error) {
     if (ctx === audio) console.warn('剧情配乐加载失败', error)
   }
@@ -708,10 +891,14 @@ let audio,
   paused = false,
   frame
 function stop() {
+  card.style.display = 'none'
   cancelAnimationFrame(frame)
   audio?.close()
   audio = null
   film = 0
+  phone?.(null)
+  if (luggage) luggage.visible = false
+  r.domElement.style.filter = "none"
   writeDiary(0, 0)
   menu.hidden = !!live
   caption.textContent = ''
@@ -730,6 +917,7 @@ function start(id, offset = 0) {
   position = offset = host?.roomTime?.() ?? offset
   const began = performance.now()
   audio = live?.muted ? null : id >= 5 ? foley(id, offset) : soundtrack(id, offset)
+  if (audio && id === 4 && offset < durations[12]) playScore(audio, 12, offset)
   if (audio && id) playScore(audio, id, offset)
   if (audio?.state === 'suspended' && !live && id >= 5) {
     const unlock = document.createElement('button')
@@ -778,12 +966,17 @@ function start(id, offset = 0) {
 document.querySelectorAll('button').forEach(
   (b) =>
     (b.onclick = () => {
+      if (b.dataset.film === '0' && solo !== b.hasAttribute('data-solo')) {
+        solo = b.hasAttribute('data-solo')
+        document.getElementById('treeHole')?.remove()
+        phone = null
+      }
       deal()
       start(+b.dataset.film)
     }),
 )
 window.onkeydown = (e) => {
-  if (!film) return
+  if (!menu.hidden) return
   if (e.code === 'Escape') stop()
   if (e.code === 'Space') {
     e.preventDefault()

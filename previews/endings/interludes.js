@@ -18,7 +18,7 @@ import { figure } from '../../src/nightFigures.js'
 import { makeNPC, makePerson, animatePerson } from '../../src/people.js'
 import { artifact } from '../../src/absence/evidence.js'
 import { storyRoute } from '../../src/absence/story.js'
-import { durations, reunionWindows } from '../../src/absence/chapters.js'
+import { sceneSeconds as durations, reunionWindows } from '../../src/absence/chapters.js'
 import { memory } from './memory.js'
 
 const { sin, cos, PI } = Math
@@ -427,7 +427,7 @@ function exterior(id, live, dress, coach, view, street) {
 function puzzle(seed, view) {
   const stage = new T.Scene()
   stage.background = new T.Color(0x10171a)
-  const strips = [1, 2, 3].map((i) => {
+  const strips = [1, 2, 3, 4].map((i) => {
     const canvas = artifact('ticket' + i, seed)
     const texture = new T.CanvasTexture(canvas)
     texture.colorSpace = T.SRGBColorSpace
@@ -440,9 +440,9 @@ function puzzle(seed, view) {
   })
   return (t) => {
     strips.forEach(({ plane, center }, i) => {
-      const k = 1 - smooth(t, 0.1 + i * 0.65, 1.7 + i * 0.65)
-      plane.position.set(k * [-1.6, -0.6, 2][i], center + k * [0.4, 0, -0.3][i], 0)
-      plane.rotation.set(0, k * (i === 2 ? 1.48 : 0), k * [0.28, -0.24, -0.5][i])
+      const k = 1 - smooth(t, 0.1 + i * 0.48, 1.7 + i * 0.48)
+      plane.position.set(k * [-1.6, -0.6, 0.8, 2][i], center + k * [0.4, 0.1, -0.1, -0.3][i], 0)
+      plane.rotation.set(0, k * (i === 3 ? 1.48 : 0), k * [0.28, -0.24, 0.18, -0.5][i])
     })
     view(stage, 0, 0, 4.4 - 0.7 * smooth(t, 0, 4), 0, 0, 0, 33)
   }
@@ -459,7 +459,7 @@ export function interlude(id, ctx) {
   if (id === 12) {
     // A fixed jamb and a half-open door. Only the observer moves.
     entranceWall.forEach((part) => (part.visible = false))
-    const frame = put(room, new T.Group(), 0, 0, 2.9)
+    const frame = ctx.jamb = put(room, new T.Group(), 0, 0, 2.9)
     for (const side of [-1, 1]) {
       box(frame, 0x34231e, side * 1.46, 1.3, 0, 2, 2.6, 0.13)
       box(frame, 0x714734, side * 0.466, 1.3, 0.055, 0.092, 2.6, 0.13, 0.01)

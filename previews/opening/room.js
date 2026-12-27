@@ -103,6 +103,13 @@ const clock = paint((g) => {
   g.textAlign = 'center'
   g.textBaseline = 'middle'
   g.fillStyle = '#242126'
+  for (let i = 0; i < 60; i++) {
+    g.save()
+    g.translate(256, 256)
+    g.rotate(i * pi / 30)
+    g.fillRect(-1.5, -247, 3, i % 5 ? 8 : 15)
+    g.restore()
+  }
   g.font = 'bold 39px Arial'
   for (let i = 1; i <= 12; i++)
     g.fillText(i, 256 + 205 * Math.sin((i * pi) / 6), 256 - 205 * Math.cos((i * pi) / 6))
@@ -126,7 +133,11 @@ const hands = [0, pi / 3, 0].map((a, i) => {
   const p = put(scene, new T.Group(), 0.62, 2, -2.8 + i * 0.009)
   p.rotation.z = -a
   const h = [0.253, 0.17, 0.31][i]
-  box(p, i === 2 ? 0xaf2b1c : 0x201919, 0, h / 2, 0, i === 2 ? 0.005 : 0.018, h, 0.006)
+  box(p, i === 2 ? 0xe22516 : 0x201919, 0, h / 2, 0, i === 2 ? 0.012 : 0.018, h, 0.006)
+  if (i === 2) {
+    box(p, 0xe22516, 0, -0.038, 0, 0.012, 0.08, 0.006)
+    put(p, new T.Mesh(new T.CircleGeometry(.019, 20), new T.MeshBasicMaterial({color:0xb62319})), 0, 0, .005)
+  }
   return p
 })
 box(scene, wood, 0, 0.68, 0, 1.2, 0.14, 1.2, 0.03)
@@ -179,22 +190,5 @@ for (let i = 0; i < 4; i++) {
     }
 }
 const last = tile(scene, 0.04, 0.06, 7, true)
-box(
-  scene,
-  paint((g) => {
-    g.fillStyle = '#efe2c5'
-    g.fillRect(0, 0, 512, 512)
-    g.fillStyle = '#3d3029'
-    g.font = 'bold 66px serif'
-    g.fillText('学校传闻', 45, 107)
-    for (let i = 0; i < 8; i++) g.fillRect(45, 160 + i * 38, i === 7 ? 253 : 420, 6)
-  }),
-  0.52,
-  0.005,
-  0.865,
-  0.21,
-  0.26,
-  0.004,
-).rotation.set(-pi / 2, 0, -1.56)
 box(scene, 0x43838c, 1.04, 0.005, 0.07, 0.09, 0.008, 0.058)
 export { faces, scene, cam, r, put, box, paint, light, rigs, hands, last, tile }

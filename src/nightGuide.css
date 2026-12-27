@@ -477,15 +477,20 @@ body:has(#nightPage:not([hidden])) #game.nightScene > canvas {
   z-index: 10000;
   text-align: center;
   white-space: pre-line;
-  font: 600 clamp(24px, 2.8vw, 42px)/1.45 'Kaiti SC', STKaiti, KaiTi, serif;
+  font: 700 clamp(26px, 3.4vw, 52px)/1.32 'Kaiti SC', STKaiti, KaiTi, serif;
   letter-spacing: .06em;
-  color: #ed6460;
+  color: #ff7066;
   text-shadow: 0 2px 4px #080000, 0 0 14px #180000, 0 0 28px #5b0a0b;
 }
 #nightWhisper > div {
   position: absolute;
-  top: 28%;
-  width: min(90%, 1190px);
+  top: 23%;
+  width: max-content;
+  max-width: min(92%, 1190px);
+  box-sizing: border-box;
+  padding: .28em .9em;
+  text-wrap: balance;
+  background: linear-gradient(90deg, transparent, #170405df 14% 86%, transparent);
   left: 50%;
   transform: translate(-50%, -50%);
   animation: nightInk .38s ease-out;
@@ -493,11 +498,12 @@ body:has(#nightPage:not([hidden])) #game.nightScene > canvas {
 #nightWhisper b, #nightWhisper span { color: #ffedca; }
 #nightWhisper span { opacity: .76; font-size: .85em; }
 #nightWhisper[data-cue=awake] { background: radial-gradient(transparent 30%, #07030891); }
-#nightWhisper[data-cue=awake] > div { top: 50%; animation: nightQuestion 2s both; }
+#nightWhisper[data-cue=awake] > div { animation: nightQuestion 2s both; }
 #nightWhisper[data-cue=second] > div { animation: nightEcho .6s; }
-#nightWhisper[data-cue=doubt] { backdrop-filter: blur(2px); color: #d34444; font-size: clamp(28px,3.5vw,51px); }
+#nightWhisper[data-cue=doubt] { background: radial-gradient(transparent 30%, #07030891); }
 #nightWhisper[data-cue=black] { background: black; }
-#nightWhisper[data-cue=run] > div { font-size: 1.5em; animation: none; }
+#nightWhisper[data-cue=black] > div { display: none; }
+#nightWhisper[data-cue=run] > div { font-size: 1.2em; animation: none; }
 #swarmCountdown { display: block; font-size: .58em; color: #ffeccc; }
 #nightWhisper.abovePaper > div {
   top: 1%;
@@ -514,9 +520,12 @@ body:has(#nightPage:not([hidden])) #game.nightScene > canvas {
   overflow-wrap: anywhere;
 }
 @media (max-height: 540px), (max-width: 480px) {
-  #nightWhisper[data-cue=third]:not(.abovePaper) > div {
-    top: 38%;
-    font-size: clamp(18px, 5.2dvh, 24px);
+  #nightWhisper:not(.abovePaper) > div {
+    top: max(18dvh, 66px);
+    transform: translateX(-50%);
+    font-size: clamp(20px, min(5.6vw, 6dvh), 26px);
+    padding: .22em .45em;
+    line-height: 1.2;
   }
 }
 @keyframes nightInk { from { opacity: 0; filter: blur(3px); } }
@@ -551,11 +560,11 @@ body:has(#nightPage:not([hidden])) #game.nightScene > canvas {
 .nightDanger .top { --edge: 66% 26% at 50% -5% }
 .nightDanger .bottom { --edge: 66% 26% at 50% 105% }
 .nightDanger :is(.left,.right,.top,.bottom) {
-  background:radial-gradient(ellipse var(--edge),#100003 12%,var(--blood,#471020d9) 38%,#65081b59 64%,transparent);
+  background:radial-gradient(ellipse var(--edge),#fa2434 12%,var(--blood,#c51127ed) 38%,#98051b66 64%,transparent);
 }
-.nightDanger.urgent { --blood:#9d101dd9 }
-.nightDanger .all { background:radial-gradient(ellipse 75% 77%,transparent 50%,#57040fa8 82%,#930719) }
-.nightDanger .lamp { background:radial-gradient(ellipse 75% 77%,transparent 45%,#f1933277 76%,#ffbd62) }
+.nightDanger.urgent { --blood:#fa1429 }
+.nightDanger .all { box-shadow:inset 0 0 4vmin 1vmin #ff182e; background:radial-gradient(ellipse 75% 77%,transparent 50%,#95051aa8 82%,#df0a21) }
+.nightDanger .lamp { background:radial-gradient(ellipse 75% 77%,transparent 45%,#eb092199 76%,#ff122d) }
 
 /* The equipment shares the dialog with the ending vote. Scope the chassis to tasks. */
 #nightCooperation:has(.taskConsole) {
@@ -639,3 +648,37 @@ body:has(#nightPage:not([hidden])) #game.nightScene > canvas {
   #nightCooperation:has(.deviceError) .taskConsole {animation:signalError .24s ease-out}
 }
 @keyframes signalError {25%,75%{transform:translateX(-3px)}50%{transform:translateX(3px)}}
+.radioStatus {margin:16px 0 8px;color:#dfd5ba;font-size:14px}
+.radioSeats {display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:6px}
+.radioSeats>div {display:flex;justify-content:center;align-items:center;gap:6px;min-width:0;padding:7px;border:1px dashed #758385;color:#b2bcbd;font-size:14px;border-radius:5px}
+.radioSeats span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.radioSeats small {flex:none}
+.radioSeats .controller {background:#352e20;color:#ffdc95;border:1px solid #ab8a53}
+.radioSeats .ready {background:#183532;color:#a0e6d1;border:1px solid #53887a}
+
+#nightMurmur {
+  position: fixed;
+  left: 50%;
+  top: max(15dvh, 72px);
+  transform: translateX(-50%);
+  width: min(86vw, 840px);
+  text-wrap: balance;
+  z-index: 9500;
+  pointer-events: none;
+  text-align: center;
+  font: 600 clamp(18px, 1.65vw, 30px)/1.45 'Kaiti SC', STKaiti, KaiTi, serif;
+  letter-spacing: .08em;
+  color: #ed716b;
+  text-shadow: 0 1px 3px #100000, 0 0 8px #170303, 0 0 24px #570000;
+}
+
+#nightMurmur[data-kind=memory], #nightMurmur[data-kind=monster] {
+  top: max(17dvh, 72px);
+  font-size: clamp(19px, 1.8vw, 32px);
+  color: #e98c83;
+}
+#nightMurmur[data-kind=chase] {
+  top: max(14dvh, 68px);
+  font-size: clamp(19px, 1.8vw, 32px);
+  text-shadow: 0 2px 4px #080000, 0 0 12px #100000, 0 0 24px #300000;
+}

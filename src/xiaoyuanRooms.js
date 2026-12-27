@@ -195,7 +195,9 @@ function seminar(a, b, id, i, kind, label) {
       }
     shelves(b - 2.05, -5.45)
   } else if (kind === 2) {
-    // Reading room / workstation bays.
+    // D301 keeps its board, windows and shelves when the workstations disappear.
+    const chapter = placement.chapter
+    if (label === 'D301') placement.chapter = 3
     for (let j = 0; j < 2; j++) {
       const x = a + 2.64 + j * (width - 5.28)
       desk(x, -3.24, 3.6, 0.88)
@@ -209,6 +211,7 @@ function seminar(a, b, id, i, kind, label) {
       }
       roomBlock(x, -2.86, 3.64, 1.88, 1.65)
     }
+    placement.chapter = chapter
     shelves(b - 2.15, 1.63)
   } else {
     // Classroom rows face the writing surface on the east wall.

@@ -1,4 +1,4 @@
-import { currentMemory, taskOptions, sites } from './absence/story.js'
+import { canSummon, currentMemory, taskOptions, sites, phaseName } from './absence/story.js'
 import {cinema} from './absence/cinema.js'
 import { battlefield } from './battlefield.js'
 import { challenge } from './shift/rules.js'
@@ -51,6 +51,40 @@ export function survival({
     }
     wake()
   })
+  let attempt = 0, decision
+  const wipe = document.createElement('dialog')
+  wipe.id = 'nightWipe'
+  wipe.setAttribute('aria-labelledby', 'wipeTitle')
+  wipe.innerHTML = `<small>东校异闻录　 /　 02:00</small>
+    <h2 id="wipeTitle">没有人赶上末班车</h2>
+    <p></p><footer><button value="retry"></button><button value="ending">进入失败结局</button></footer>`
+  document.body.append(wipe)
+  wipe.oncancel = e => e.preventDefault()
+  for (const button of wipe.querySelectorAll('button')) button.onclick = () => {
+    decision = button.value
+    wake()
+  }
+  function showWipe(s, me, players) {
+    if (!wipe.open) {
+      nightScene.release()
+      nightScene.closeOverlays()
+      admin.close()
+      horror.desk.close()
+      if (horror.guide.open) horror.guide.toggle()
+      horror.story.reset()
+      horror.stopMusic()
+      films.close()
+      playingScene = null
+    }
+    const lead = s.wipeLeader === me.seat
+    const name = players.find(p => p.seat === s.wipeLeader)?.name || '队长'
+    wipe.querySelector('p').textContent = !lead ? '等待 ' + name + ' 选择…'
+      : decision ? '正在同步…' : '重新出发时，全队恢复生命，保留已收集的支线物品和装备。'
+    wipe.querySelector('footer').hidden = !lead
+    wipe.querySelector('button').textContent = (s.stage === 1 ? '重试' : '回到') + phaseName[Math.max(1, s.stage - 1)]
+    for (const b of wipe.querySelectorAll('button')) b.disabled = !lead || !!decision
+    if (!wipe.open) wipe.showModal()
+  }
   const enroll = $('joinNight'),
     launch = $('startNight')
   const admin = $('adminPanel')
@@ -76,7 +110,19 @@ export function survival({
   }
   applyTask.onclick = () => {
     if (applyTask.disabled) return
-    horror.story.changeTask(task.value)
+    if (directing) direct('changeTask', task.value)
+    else horror.story.changeTask(task.value)
+    admin.close()
+  }
+  const monsterMenu = $('adminMonster'), spawn = $('spawnMonster')
+  spawn.onclick = () => {
+    if (spawn.disabled) return
+    const kind = Number(monsterMenu.value)
+    if (directing) {
+      const target = watched()
+      if (!target) return
+      direct('spawn', kind, target.id)
+    } else horror.summon(kind)
     admin.close()
   }
   const exposure = [$('outdoorBrightness'), $('indoorBrightness')]
@@ -92,20 +138,45 @@ export function survival({
   for (const slider of exposure) slider.oninput = updateExposure
   $('resetExposure').onclick = resetExposure
   updateExposure()
-  const films=cinema(admin,()=>roster.filter(p=>!round||p.playing&&p.round===round),v=>horror.story.jump(v),()=>{horror.stopMusic();nightScene.release()},nightScene.audio,nightScene.capture)
+  let directing = false, pendingControl, lastControl = 0, lastMove = 0, lastSpawn = 0, state
+  const watched = () => ghost && alive[watch % alive.length]
+  const grant = (p) => {
+    const c = state?.supervision?.[p.seat]
+    return c?.id === p.id ? c : undefined
+  }
+  function direct(op, value, target) {
+    if (!directing || paused || !round) return
+    if (pendingControl) return toast('上一条指令正在同步')
+    if (target && (watched()?.id !== target || watched().down)) return toast('观战对象已变化或倒地，请重新选择')
+    lastControl = Math.max(Date.now(), lastControl+1, (state.directAck?.[mySeat.id] || 0)+1)
+    pendingControl = {round, seq:lastControl, op, value, target, stage:state.stage, taskVersion:state.taskVersion}
+    wake()
+  }
+  function jumpStage(value) {
+    if (directing) direct('jump', value)
+    else horror.advanceStage(value === 4, value)
+  }
+  const films=cinema(admin,()=>roster.filter(p=>!round||p.playing&&p.round===round),jumpStage,()=>{horror.stopMusic();nightScene.release()},nightScene.audio,nightScene.capture)
   let playingScene = null
   let unrestricted = false
   let restrictedRound = null
   function setFree(on) {
+    if (!directing) {
+      free.setAttribute('aria-pressed', String(on))
+      free.textContent = on ? '恢复限制 · 当前无敌' : '解除限制'
+    }
     if (on === unrestricted) return
     unrestricted = on
-    free.setAttribute('aria-pressed', String(on))
-    free.textContent = on ? '恢复限制 · 当前无敌' : '解除限制'
     document.body.classList.toggle('nightAdmin', on)
     if (!on) nightScene.releaseVehicle()
   }
   free.onclick = () => {
     if (free.disabled) return
+    if (directing) {
+      const target = watched()
+      if (target) direct('free', free.getAttribute('aria-pressed') !== 'true', target.id)
+      return
+    }
     restrictedRound = unrestricted ? round : null
     setFree(!unrestricted)
     wake()
@@ -117,7 +188,7 @@ export function survival({
   for (const button of [skip, exitSkip])
     button.onclick = () => {
       if (button.disabled) return
-      horror.advanceStage(button === exitSkip)
+      jumpStage(button === exitSkip ? 4 : 2)
       admin.close()
     }
   const shift = nightScene.shift
@@ -297,6 +368,13 @@ export function survival({
     if (ghost) watch++
   }
   function reset() {
+    wipe.close()
+    attempt = 0
+    decision = undefined
+    directing = false
+    pendingControl = state = undefined
+    lastMove = lastSpawn = 0
+    document.body.classList.remove('nightDirector')
     restrictedRound = null
     setFree(false)
     admin.close()
@@ -332,7 +410,7 @@ export function survival({
     horror,
     roomRendered: films.roomRendered,
     get ending() {
-      return ending.open||films.open
+      return ending.open||films.open||wipe.open
     },
     get unrestricted() {
       return unrestricted
@@ -355,11 +433,19 @@ export function survival({
       return signed
     },
     get watching() {
-      return ghost && alive[watch % alive.length]
+      return watched()
+    },
+    get directing() {
+      return directing
+    },
+    moveWatched(target, point) {
+      direct('move', point, target)
     },
     reset,
     message() {
-      if (observing) return { view: variant(), watch: true }
+      if (observing) return { view: variant(), watch: true, direct: pendingControl }
+      if (wipe.open) return { round, night, attempt, decision }
+      if (pendingControl && ghost) return {round, night, direct:pendingControl}
       if (ending.open) return { round, night }
       const pause = command
       command = undefined
@@ -368,6 +454,7 @@ export function survival({
       if (round && !night && hero.hp <= 0) out = true
       return {
         round,
+        attempt: attempt || undefined,
         view: !round && !signed ? picker.value : undefined,
         night,
         shift: shifted || undefined,
@@ -406,27 +493,53 @@ export function survival({
       }
       if (me.name !== 'administer' && exposure.some((slider) => slider.value !== slider.defaultValue))
         resetExposure()
-      const eligible =
-        me.name === 'administer' &&
-        m.night &&
-        !m.night.shift &&
-        m.round &&
-        me.playing &&
-        !me.down &&
-        !me.ghost &&
-        !observing
-      setFree(!!eligible && restrictedRound !== m.round)
-      films.enable(eligible&&m.night.story&&!m.night.boarded.length&&!m.paused)
-      updateTaskMenu(eligible && !m.paused && !currentMemory(m.night, me.seat, m.elapsed) ? m.night : null, m.round)
-      free.disabled = !eligible || m.paused
+      state = m.night
+      if (round && round === m.round && !observing && !out && me.playing && state?.wipeLeader != null) {
+        showWipe(state, me, players)
+        return
+      }
+      if (wipe.open) {
+        wipe.close()
+        decision = undefined
+      }
+      const eligible = me.name === 'administer' && state && !state.shift && m.round &&
+        me.playing && !me.down && !me.ghost && !observing
+      directing = !!(me.name === 'administer' && state?.story && m.round &&
+        (observing || (me.playing && me.ghost)) && !declined)
+      document.body.classList.toggle('nightDirector', directing)
+      if (pendingControl) {
+        if (!directing || pendingControl.round !== m.round || m.paused) pendingControl = undefined
+        else if (state.directAck?.[me.id] >= pendingControl.seq) {
+          toast(pendingControl.op === 'move' ? '已发送转移指令' : '管理操作已同步')
+          pendingControl = undefined
+        } else if (Date.now() - pendingControl.seq > 6000) {
+          pendingControl = undefined
+          toast('指令未确认，请检查观战对象和游戏状态')
+        }
+      }
+      const mine = me.playing && !me.ghost && !me.down && state?.story && grant(me)
+      const wasFree = unrestricted
+      setFree(mine?.free ?? (!!eligible && restrictedRound !== m.round))
+      if (!eligible && !directing && wasFree !== unrestricted && me.playing && !me.ghost)
+        toast(unrestricted ? '管理员已解除你的限制 · 无敌 · M 转移 · V 载具' : '已恢复游戏限制')
+      const manage = (eligible || directing) && !m.paused && !pendingControl
+      films.enable(manage && state.story && !state.boarded.length)
+      updateTaskMenu(manage && (directing || !currentMemory(state, me.seat, m.elapsed)) ? state : null, m.round)
+      spawn.disabled = monsterMenu.disabled = true
+      free.disabled = !manage
+      const locked = !!state?.story && state.boarded.length > 0
       const reason =
         !m.night || !m.round
-          ? '请先报名并开始异闻录。'
+          ? '请先开始或进入异闻录观战。'
           : m.night.shift
             ? '错层中不可跳关或解除限制。'
             : m.paused
               ? '请先恢复游戏。'
-              : !me.playing || me.down || me.ghost
+              : pendingControl
+                ? '管理指令同步中…'
+              : locked
+                ? '已有玩家上车，不能切换阶段。'
+              : !directing && (!me.playing || me.down || me.ghost)
                 ? '仅限本局存活玩家使用。'
                 : m.night.done === 15
                   ? '撤离通道已开放。'
@@ -496,6 +609,17 @@ export function survival({
         wake()
       }
       if (round && !observing && !out && m.night?.story) {
+        if (state.attempt && state.attempt !== attempt && !me.ghost) {
+          attempt = state.attempt
+          ghost = false
+          spectral(false)
+          hero.wounds = m.wounds
+          hero.hp = m.health
+          horror.reset()
+          horror.begin(round, me, true)
+          nightScene.restartAt(state.restart?.[me.seat] ?? Object.values(state.restart || {})[0], me.seat)
+          toast('重新出发 · ' + phaseName[state.stage])
+        }
         const clip = m.night.film || currentMemory(m.night, me.seat, m.elapsed)
         if (clip) {
           const time = Math.max(0, (m.elapsed - clip.start) / 1000)
@@ -532,6 +656,25 @@ export function survival({
       // only use the selected round, including when spectating.
       players = players.filter((p) => p.playing && p.round === m.round)
       alive = players.filter((p) => !p.ghost)
+      const target = directing && alive[watch % alive.length]
+      const subject = directing ? target : me
+      const available = manage && subject && !subject.down && canSummon(state, subject.seat, m.elapsed)
+      spawn.disabled = monsterMenu.disabled = !available
+      const note = available ? '替换该玩家当前的一波怪物，其他玩家可见' : '请在玩家恢复自由行动后刷新'
+      if ($('spawnNote').textContent !== note) $('spawnNote').textContent = note
+      $('adminSubject').textContent = directing
+        ? target ? '当前观战 · ' + target.name + '（' + (target.seat + 1) + ' 号位）' : '没有可观战的玩家'
+        : '当前操作 · 自己'
+      if (directing) {
+        const on = target && (grant(target)?.free ?? (target.name === 'administer'))
+        free.disabled = !target || !!target.down || !!pendingControl || !!m.paused
+        free.setAttribute('aria-pressed', String(!!on))
+        free.textContent = target?.down ? '倒地中，暂不可操作' : on ? '恢复该玩家限制' : '解除该玩家限制'
+      }
+      if (mine?.move && mine.move.rev > lastMove && round === m.round && !m.paused && !out) {
+        lastMove = mine.move.rev
+        if (m.elapsed - mine.move.at < 10000) nightScene.transfer(...mine.move.point)
+      }
       if (round) {
         info.textContent = (m.night ? '逃亡中 · 存活 ' : '大逃杀进行中 · 存活 ') + alive.length
         if (m.night)
@@ -583,6 +726,11 @@ export function survival({
       }
       if (night) {
         horror.update(m, me, players)
+        const order = mine?.spawn
+        if (order && order.rev > lastSpawn && !m.paused && !out) {
+          lastSpawn = order.rev
+          if (order.stage === state.stage && m.elapsed - order.at < 5000) horror.summon(order.kind)
+        }
         hud.hidden = false
         hud.disabled = !ghost
         if (ghost) hud.textContent = watchLabel

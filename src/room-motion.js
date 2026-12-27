@@ -98,7 +98,8 @@ export function movement(player, match) {
   const adminTravel =
     player.playing &&
     match.night &&
-    player.name === 'administer' &&
+    (player.name === 'administer' ||
+      (match.night.supervision?.[player.seat]?.id === player.id && match.night.supervision?.[player.seat]?.free)) &&
     (player.pose[4] || isDrop(player.pose))
   return {
     adminTravel: !!adminTravel,

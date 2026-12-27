@@ -1,4 +1,5 @@
 import { third, thirdOutline, west, outline, frame as transform } from './diningPlan.js'
+import { poi } from './destinations.js'
 import { wings } from './xiaoyuanPlan.js'
 
 function footprint(name, base, points, x, z) {
@@ -58,7 +59,13 @@ export function buildingLabels(canvas, blocks) {
     tip.style.left = Math.max(5, Math.min(innerWidth - tip.offsetWidth - 8, e.clientX + 14)) + 'px'
     tip.style.top = Math.max(5, e.clientY - tip.offsetHeight - 12) + 'px'
   })
-  return (ctx, view, s, occupied) => {
+  // Static landmarks only. Discovering a diary never changes this layer.
+  const nightLandmarks = [
+    { ...special[3], name: '筱园 2 号' },
+    ...poi.filter(p => !['行政楼', '真草体育场', '信息管理学院'].includes(p.name)),
+    special[0],
+  ]
+  return (ctx, view, s, occupied, night = false) => {
     frame = view
     scale = s
     list ??= special.concat(
@@ -86,7 +93,11 @@ export function buildingLabels(canvas, blocks) {
       '公教楼A栋',
       '过街灯杆',
     ])
-    for (const b of list) {
+    const labels = night
+      ? nightLandmarks.concat(list.filter(b => /^(樱园\s*[23]|筱园\s*4|东校园门诊部|法学院|心理学系|超算中心)/.test(b.name)))
+      : list
+    if (night) seen.clear()
+    for (const b of labels) {
       const name = b.name.replace(/\s/g, '')
       if (
         seen.has(name) ||
@@ -94,7 +105,8 @@ export function buildingLabels(canvas, blocks) {
         /^(至善园|慎思园|明德园)\d+号/.test(name)
       )
         continue
-      const size = Math.max(17, Math.min(22, 138 / name.length))
+      const primary = night && nightLandmarks.includes(b)
+      const size = primary ? 28 : Math.max(17, Math.min(22, 138 / name.length))
       ctx.font = 'bold ' + size / s + 'px sans-serif'
       const w = (ctx.measureText(name).width * s) / 2 + 6,
         x = b.x * s,
@@ -108,6 +120,7 @@ export function buildingLabels(canvas, blocks) {
         [0, 0],
         [0, -19],
         [0, 19],
+        ...(night ? [[0, -39], [0, 39], [0, -58], [0, 58]] : []),
         ...(b.path
           ? [
               [-w - 14, 0],
@@ -118,6 +131,11 @@ export function buildingLabels(canvas, blocks) {
         if (Math.abs(x + dx - view.x * s) + w > canvas.width / 2) continue
         if (occupied.some((r) => Math.abs(r.x - x - dx) < r.w + w && Math.abs(r.z - z - dy) < r.h + 15))
           continue
+        if (night) {
+          ctx.strokeStyle = primary ? '#142d31' : '#1b3438dc'
+          ctx.fillStyle = primary ? '#fff4ce' : '#cbdcd8'
+          ctx.lineWidth = (primary ? 8 : 5) / s
+        }
         ctx.strokeText(name, b.x + dx / s, b.z + dy / s)
         ctx.fillText(name, b.x + dx / s, b.z + dy / s)
         occupied.push({ x: x + dx, z: z + dy, w, h: 15 })

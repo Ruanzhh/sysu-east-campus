@@ -1,18 +1,23 @@
 import { dangerCue } from '../src/nightDanger.js'
 import {
-  firstInspection,
+  inspectionState, watchedAway, violates, nextTarget, farthestCopy, spawnClear, encounterSites,
   preferUnseen,
   trackPlayer,
   indoorPace,
   corridorClear,
+  chaseContact,
+  summonSite,
   onNightStairs,
   escapeBatch,
   reduceEncounter,
   watcherThreat,
   watcherAttack,
   impostorReveal,
+  teammateFlash,
+  inFlashRadius,
 } from '../src/nightRules.js'
 import { cueAt, whisperLocation } from '../src/absence/guidance.js'
+import { createVoice, replies, pools, farewell } from '../src/absence/voices.js'
 import { durations } from '../src/absence/chapters.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -30,7 +35,7 @@ import {
   storyRoute,
   taskProtected,
 } from '../src/absence/story.js'
-import { broadcast, inventory, password, switches, beatMs, lit } from '../src/absence/tasks.js'
+import { broadcast, broadcastDuration, inventory, password, switches, beatMs, lit } from '../src/absence/tasks.js'
 test('红字保留建筑、楼层和房号，隐藏任务和设备名称', () => {
   assert.equal(whisperLocation('公教楼 A 栋 1F · 合上电闸'), '公教楼 A 栋 1F')
   assert.equal(whisperLocation('图书馆外 · 借书证'), '图书馆外')
@@ -83,17 +88,17 @@ function team(n, seed) {
   }
   return { s, people, act, move, finish, watched }
 }
-test('三张车票与五篇日记及实物线索按顺序开放，独自调查、拒绝跳关、回程', () => {
+test('四张车票与四篇日记及实物线索按顺序开放，独自调查、拒绝跳关、回程', () => {
   const seed = 1003
   const { s, move, act, finish, watched } = team(1, seed)
-  let t = 22001
+  let t = s.until + 1
   act(t)
   act(t, 0, 'jump', 11)
   assert.equal(s.stage, 0)
   move(0, sidePoint(seed, 2))
   act(t, 0, 'side', 2)
   assert.equal(s.pages.length, 0)
-  for (let n = 0; n < 6; n++) {
+  function collectGroup(n) {
     move(0, sidePoint(seed, n))
     act(++t, 0, 'side', n)
     const len = s.pages.length
@@ -114,10 +119,9 @@ test('三张车票与五篇日记及实物线索按顺序开放，独自调查�
     }
     assert.equal(s.side, n + 1)
   }
-  assert.deepEqual(
-    new Set(s.pages),
-    new Set(['water', 1, 'library', 2, 'card', 3, 'meal', 5, 'tile', 6]),
-  )
+  for (let n = 0; n < 4; n++) collectGroup(n)
+  assert.deepEqual(new Set(s.pages), new Set(['water', 1, 'library', 2, 'card', 3, 'meal']))
+  assert.ok(!clueSpots(s, seed).some(p => p.side))
   for (let i = 0; i < 4; i++) {
     const [p] = sites(s, seed)
     move(0, p)
@@ -143,23 +147,57 @@ test('三张车票与五篇日记及实物线索按顺序开放，独自调查�
     }
     act(++t, 0, 'take')
     assert.equal(s.until, undefined)
-    if (i) {
-      t = finish(t)
-      assert.equal(s.stage, i)
-      act(++t, 0, 'take', undefined, 'rumor' + (i + 1))
-    }
+    assert.equal(s.queue[0], 'ticket' + (i + 1))
     t = finish(t)
     assert.equal(s.stage, i + 1)
   }
-  assert.deepEqual(watched, [8, 9, 10, 11, 12, 5, 6, 7])
+  assert.deepEqual(watched, [8, 9, 10, 5, 6, 7])
   assert.equal(s.mode, 'vote')
   act(t + 3600, 0, 'vote', 1)
   move(0, sites(s, seed)[0])
   act(t + 4100, 0, 'exit')
   assert.ok(!s.hidden)
-  act(t + 13600, 0, 'exit')
+  t += 13600
+  act(t, 0, 'exit')
+  assert.ok(!s.hidden)
+  assert.match(sites(s, seed)[0].name, /三饭二楼/)
+  collectGroup(4)
+  assert.equal(sites(s, seed)[0].level, 9.45)
+  move(0, sites(s, seed)[0])
+  t += 5500
+  assert.deepEqual(watched, [8, 9, 10, 5, 6, 7, 11])
+  act(++t, 0, 'exit')
   assert.equal(s.hidden, 1)
 })
+test('多人首个任务只抽取广播或清点', () => {
+  for (let n = 2; n <= 6; n++) {
+    const seats = Array.from({ length: n }, (_, i) => i)
+    const choices = new Set()
+    for (let seed = 1; seed <= 100; seed++) {
+      const s = introState()
+      step(s, seed, 1, seats, 100)
+      choices.add(s.team.kind)
+    }
+    assert.deepEqual(choices, new Set(['radio', 'count']))
+  }
+})
+
+test('电报按准备顺序交接主控，不必等所有人加入', () => {
+  const { s, move, act } = team(4, 1003)
+  step(s, 1003, 1, [0, 1, 2, 3], 100)
+  setTeamTask(s, 'radio', [0, 1, 2, 3], 100, 1003)
+  for (const seat of [1, 3, 3, 0]) {
+    move(seat, s.spots[0])
+    act(200, seat, 'join')
+  }
+  assert.deepEqual(s.team.order, [1, 3, 0])
+  act(300, 1, 'leave')
+  assert.equal(s.team.host, 3)
+  act(400, 3, 'start')
+  assert.equal(s.team.start, 1900)
+  assert.equal(broadcast(s.team).length, 20)
+})
+
 for (const n of [2, 4, 6]) {
   test(n + ' 人广播由首位参与者控制，共享五位分组与进度', () => {
     const { s, move, act } = team(n, 1003)
@@ -178,7 +216,8 @@ for (const n of [2, 4, 6]) {
     const answer = broadcast(c)
     assert.equal(answer.length, n * 5)
     assert.match(answer, /^[1-5]+$/)
-    const end = c.start + beatMs * answer.length
+    const end = c.start + broadcastDuration(c)
+    assert.equal(end, c.start + beatMs * answer.length + 1200 * (n - 1))
     act(end - 1, host, 'answer', answer)
     act(end, 0, 'answer', answer)
     assert.equal(s.mode, 'task')
@@ -239,10 +278,8 @@ test('密钥每30秒轮换，过期和发送端离线均不能通过', () => {
   assert.equal(s.mode, 'loot')
   assert.equal(s.spots[0].room, c.destination.room)
   assert.equal(s.protectedUntil, 40400)
-  act(40399,0,'inspect')
-  assert.equal(s.call,undefined)
-  act(40400,1,'inspect')
-  assert.equal(s.call.seat,1)
+  assert.equal(taskProtected(s, 40399), true)
+  assert.equal(taskProtected(s, 40400), false)
 })
 test('协作掉线后切回清点，未达成一致不开始追逐', () => {
   const { s, people, act, move } = team(2, 1001)
@@ -278,7 +315,7 @@ test('开场跳过需每位在场玩家同意，重复点击不能代替队友',
 test('热水卡靠近花瓶即可拾取，无需对准朝向', () => {
   const { s, people, act } = team(1, 1003)
   const { x, z, level } = sidePoint(1003, 0)
-  act(23000)
+  act(1000, 0, 'skip')
   people[0].pose = [x, z - 1.6, 0, 0, 0, level]
   act(23100, 0, 'side', 0)
   people[0].pose = [x, z - 1, Math.PI, 0, 0, level]
@@ -290,7 +327,7 @@ test('热水卡靠近花瓶即可拾取，无需对准朝向', () => {
 test('日记覆盖同楼不同层，远处队友可独立补看一次，校园卡不重播', () => {
   const seed = 1003
   const { s, act, move } = team(4, seed)
-  act(22001)
+  s.cast.forEach((p) => act(1000, p.seat, 'skip'))
   s.side = 2
   const point = sidePoint(seed, 2)
   move(0, point)
@@ -327,7 +364,7 @@ test('日记覆盖同楼不同层，远处队友可独立补看一次，校园�
 
 test('手电按席位单独领取，远处、重复操作和阶段切换不能代领', () => {
   const { s, act, move } = team(2, 1003)
-  act(22001)
+  s.cast.forEach((p) => act(1000, p.seat, 'skip'))
   move(0, lampRack)
   act(22500, 1, 'lamp')
   assert.equal(s.lamps, undefined)
@@ -342,12 +379,16 @@ test('手电按席位单独领取，远处、重复操作和阶段切换不能�
 })
 
 test('靠近桌上的任一张日记或校园卡即可先拿它，服务端拒绝误拿邻近物品', () => {
-  for (const n of [1, 2, 3, 4, 5]) {
+  for (const n of [1, 2, 3, 4]) {
     const seed = 1003
-    const items = clueSpots({ side: n, stage: 1, mode: 'task' }, seed)
+    const back = n >= 4
+    const stage = back ? 4 : 1
+    const items = clueSpots({ side: n, stage, back, mode: 'task' }, seed)
+    assert.ok(items.length)
     for (const item of items) {
       const { s, move, act } = team(1, seed)
-      step(s, seed, 1, [0], 1)
+      step(s, seed, stage, [0], -20000)
+      s.back = back
       s.side = n
       move(0, item)
       act(100, 0, 'side', n, items.find((p) => p !== item)?.id ?? 'card')
@@ -365,14 +406,14 @@ test('靠近桌上的任一张日记或校园卡即可先拿它，服务端拒�
   }
 })
 
-test('开场结束后 25 秒浮字，不依赖传闻的拾取或合上时间', () => {
+test('开场结束后 25 秒浮字，不依赖车票的拾取或合上时间', () => {
   for (const skip of [false, true]) {
     const { s, act } = team(2, 1003)
     if (skip) {
       act(1000, 0, 'skip')
       act(3000, 1, 'skip')
-    } else act(22200)
-    const end = skip ? 3000 : 22000
+    } else act(s.until + 200)
+    const end = skip ? 3000 : durations[0] * 1000
     assert.equal(s.introEnd, end)
     assert.equal(cueAt(s, end + 24999), '')
     assert.equal(cueAt(s, end + 25000), 'awake')
@@ -382,12 +423,12 @@ test('开场结束后 25 秒浮字，不依赖传闻的拾取或合上时间', (
   }
 })
 
-test('拾取者合上传闻后进入缓冲，仍可独立领取两件装备', () => {
+test('拾取者合上车票后进入缓冲，仍可独立领取两件装备', () => {
   const { s, act, move } = team(2, 1003)
-  act(22001)
+  s.cast.forEach((p) => act(1000, p.seat, 'skip'))
   move(0, storyRoute(1003)[0])
   act(23000, 0, 'take')
-  act(24000, 0, 'read', s.readAt, 'rumor1')
+  act(24000, 0, 'read', s.readAt, 'ticket1')
   move(0, lampRack)
   act(25000, 0, 'lamp')
   act(26000, 0, 'camera')
@@ -395,8 +436,8 @@ test('拾取者合上传闻后进入缓冲，仍可独立领取两件装备', ()
   act(28000, 1, 'camera')
   assert.deepEqual(s.cameras, [0])
   assert.deepEqual(s.lamps, [0])
-  assert.deepEqual(s.queue, ['rumor1'])
-  act(29000, 1, 'read', s.readAt, 'rumor1')
+  assert.deepEqual(s.queue, ['ticket1'])
+  act(29000, 1, 'read', s.readAt, 'ticket1')
   act(30000)
   move(1, lampRack)
   act(31000, 1, 'camera')
@@ -426,10 +467,10 @@ test('普通路线先显示告别和黑场，再倒数十秒，期间不能上�
   assert.equal(s.escaped, 1)
 })
 
-test('回头客在十米内立即警告，三秒后扑击，退开或遮挡重新计时', () => {
+test('回头客在六米内立即警告，三秒后扑击，退开或遮挡重新计时', () => {
   const m = { windup: 0 }
-  assert.equal(watcherThreat(0, 10), true)
-  assert.equal(watcherThreat(0, 10.01), false)
+  assert.equal(watcherThreat(0, 6), true)
+  assert.equal(watcherThreat(0, 6.01), false)
   assert.equal(watcherThreat(3, 2), false)
   assert.ok(impostorReveal > 2.8 && impostorReveal < 6)
   watcherAttack(m, true, 5)
@@ -445,6 +486,8 @@ test('回头客在十米内立即警告，三秒后扑击，退开或遮挡重�
   assert.equal(m.windup, 0)
   assert.equal(m.leap, 0)
   for (let i = 0; i < 40; i++) assert.equal(watcherAttack(m, true, 0.1, 4 - i * 0.1), false)
+  assert.equal(m.windup, 0)
+  for (let i = 0; i < 30; i++) assert.equal(watcherAttack(m, true, 0.1), false)
   assert.equal(watcherAttack(m, true, 0.1), false)
   assert.equal(watcherAttack(m, true, 0.1), false)
   assert.equal(watcherAttack(m, true, 0.04), true)
@@ -462,30 +505,22 @@ test('同层任务点附近按波减少刷怪，覆盖玩家、怪物落点与�
   assert.equal(skip([p], null, 16, 4, 0), false)
 })
 
-test('先读传闻时拾取者合上即播放，之后仍需拾取车票且不重播', () => {
+test('任务仅掉落一片车票，拾取者合上即播放，放完自动推进', () => {
   const seed = 1003
   const { s, move, act, finish, watched } = team(2, seed)
   step(s, seed, 1, [0, 1], 100)
   s.mode = 'loot'
   move(
     0,
-    clueSpots(s, seed).find((p) => p.id === 'rumor2'),
+    clueSpots(s, seed).find((p) => p.id === 'ticket2'),
   )
-  act(200, 0, 'take', undefined, 'rumor2')
-  act(300, 1, 'read', s.readAt, 'rumor2')
+  act(200, 0, 'take', undefined, 'ticket2')
+  act(300, 1, 'read', s.readAt, 'ticket2')
   assert.ok(!s.film)
-  act(500, 0, 'read', s.readAt, 'rumor2')
+  act(500, 0, 'read', s.readAt, 'ticket2')
   assert.deepEqual(s.film, { id: 5, start: 500 })
   const end = s.until
   act(end)
-  assert.equal(s.stage, 1)
-  move(
-    0,
-    clueSpots(s, seed).find((p) => p.id === 'ticket1'),
-  )
-  act(end + 1, 0, 'take', undefined, 'ticket1')
-  finish(end + 2)
-  assert.deepEqual(watched, [])
   assert.equal(s.stage, 2)
 })
 
@@ -622,7 +657,7 @@ test('管理员换任务保留支线，旧输入失效，新地点能完成解�
   send('answer', inventory(17))
   assert.equal(s.mode, 'loot')
   act(500, 0, 'take')
-  assert.ok(s.pages.includes('ticket3'))
+  assert.ok(s.pages.includes('ticket4'))
 })
 test('只有管理员能切换四种任务，单人路线三关无重复', () => {
   const { s, people, act } = team(2, 17)
@@ -643,32 +678,23 @@ test('只有管理员能切换四种任务，单人路线三关无重复', () =>
   }
 })
 
-test('队友未合上车票不阻塞拾取者，下一张传闻替换旧页并同步过场', () => {
+test('队友未合上车票不阻塞拾取者，过场同步收起所有人的文本', () => {
   const seed = 1003
   const { s, move, act } = team(3, seed)
   step(s, seed, 1, [0, 1, 2], 100)
   s.mode = 'loot'
   s.spots = [{ ...sidePoint(seed, 2), i: 1 }]
-  const [ticket, rumor] = clueSpots(s, seed).filter((item) => !item.side)
+  const tickets = clueSpots(s, seed).filter((item) => !item.side)
+  assert.deepEqual(tickets.map(item => item.id), ['ticket2'])
+  const [ticket] = tickets
   move(0, { ...ticket, x: -53, level: 4.2 })
   move(1, ticket)
   move(2, lampRack)
-  act(200, 1, 'take', undefined, 'ticket1')
-  assert.deepEqual(s.reading, { owner: 1, audience: [0, 1], id: 'ticket1' })
-  act(250, 0, 'read', 200, 'ticket1')
-  assert.deepEqual(s.queue, ['ticket1'])
-  act(300, 1, 'read', 200, 'ticket1')
-  assert.equal(s.queue.length, 0)
-  assert.equal(s.reading.id, 'ticket1')
-  move(1, rumor)
-  act(400, 1, 'take', undefined, 'rumor2')
-  assert.equal(s.reading.id, 'rumor2')
-  assert.deepEqual(s.pages, ['ticket1', 'rumor2'])
-  act(410, 1, 'read', 200, 'ticket1')
-  assert.ok(!s.film)
-  act(450, 1, 'read', 400, 'rumor2')
+  act(200, 1, 'take', undefined, 'ticket2')
+  assert.deepEqual(s.reading, { owner: 1, audience: [0, 1], id: 'ticket2' })
+  act(300, 1, 'read', 200, 'ticket2')
   assert.equal(s.reading, undefined)
-  assert.deepEqual(s.film, { id: 5, start: 450 })
+  assert.deepEqual(s.film, { id: 5, start: 300 })
   act(s.until)
   assert.equal(s.stage, 2)
 })
@@ -676,7 +702,7 @@ test('队友未合上车票不阻塞拾取者，下一张传闻替换旧页并�
 test('拾取者掉线或倒地后，其他队友不必代为确认', () => {
   for (const lost of [{ present: false }, { health: 0 }]) {
     const { s, people, move, act } = team(2, 1003)
-    act(22001)
+    s.cast.forEach((p) => act(1000, p.seat, 'skip'))
     move(0, storyRoute(1003)[0])
     act(23000, 0, 'take')
     Object.assign(people[0], lost)
@@ -687,20 +713,88 @@ test('拾取者掉线或倒地后，其他队友不必代为确认', () => {
   }
 })
 
-test('查寝人第一次照到才倒计时，同波光束不重置，按玩家独立判定', () => {
-  const a = {},
-    b = {}
-  assert.equal(firstInspection(a, 1, false, true, true), undefined)
-  assert.equal(firstInspection(a, 4, true, true, true), 'waiting')
-  assert.equal(firstInspection(a, 6.99, true, true, true), 'waiting')
-  assert.equal(firstInspection(b, 6, true, false, true), 'waiting')
-  assert.equal(firstInspection(a, 7, false, false, false), 'pass')
-  assert.equal(firstInspection(a, 10, true, true, true), undefined)
-  assert.equal(firstInspection(b, 9, false, false, true), 'alarm')
-  assert.equal(firstInspection(b, 11, true, false, false), undefined)
-  const c = {}
-  firstInspection(c, 0, true)
-  assert.equal(firstInspection(c, 3, false, true, false), 'alarm')
+test('查寝人每次锁定预警三秒，守规即停，连续五秒无人违规离开', () => {
+  const m = { start: 1 }
+  assert.equal(inspectionState(m, 3.99, true), 'warning')
+  assert.equal(inspectionState(m, 4, true), 'chase')
+  assert.equal(inspectionState(m, 5, false), 'wait')
+  assert.equal(inspectionState(m, 9, true), 'chase')
+  assert.equal(inspectionState(m, 10, false), 'wait')
+  assert.equal(inspectionState(m, 14.9, false), 'wait')
+  assert.equal(inspectionState(m, 15, false), 'leave')
+  assert.equal(violates(2, 0, 0, true), true)
+  assert.equal(violates(2, 0, 0, false), false)
+  assert.equal(violates(1, 5, 0, true), false)
+})
+
+test('回头客需连续注视八秒，伪人优先复制最远的存活队友，两者不换目标', () => {
+  const m = { x: 0, z: 0 }
+  for(let i=0;i<70;i++) assert.ok(!watchedAway(m, true, 0.1))
+  assert.ok(!watchedAway(m, false, 0.1))
+  for(let i=0;i<79;i++) assert.ok(!watchedAway(m, true, 0.1))
+  assert.ok(watchedAway(m, true, 0.1))
+  const ps = [0, 14, 4, 22].map((x,seat)=>({seat,pose:[x,0,0,8,0]}))
+  ps[3].down = true
+  assert.equal(farthestCopy(ps[0],ps,0,0),ps[1])
+  for(const kind of [0,3]) assert.equal(nextTarget({...m,kind},ps,0,0,()=>true),undefined)
+  assert.equal(nextTarget({...m,kind:1},ps,0,0,()=>true),ps[2])
+  ps[2].pose[5] = 4
+  assert.equal(nextTarget({...m,kind:2},ps,0,0,()=>true),ps[1])
+})
+
+test('普通、管理员和最终追逐均为回头客留下近身范围外的缓冲，刷新避开同层队友', () => {
+  const ps = [{pose:[0,0,0,0,0]}, {pose:[14,0,0,0,0]}]
+  const blocked = (x,z,k) => !spawnClear(k,x,z,0,ps,6)
+  assert.ok(blocked(14,0,1))
+  assert.ok(blocked(5,0,0))
+  assert.ok(!blocked(7,0,1))
+  assert.ok(!blocked(14,14,0))
+  const site = summonSite(0,0,0,(x,z)=>blocked(x,z,0),0)
+  assert.ok(Math.hypot(site.x,site.z)>=13)
+  for (const indoors of [true,false]) {
+    const wave = encounterSites(0,0,0,0,3,indoors,blocked)
+    assert.ok(wave.length)
+    for (const m of wave) assert.ok(!blocked(m.x,m.z,0))
+    for (const m of escapeBatch([],0,0,1,()=>0.5,blocked,0,indoors))
+      assert.ok(!blocked(m.x,m.z,m.kind))
+  }
+})
+
+test('管理刷怪优先前方，受阻时换方向或缩短距离，无空地时放弃', () => {
+  assert.deepEqual(summonSite(2, 4, 0, () => false), { x: 2, z: 13 })
+  const site = summonSite(0, 0, 0, (x, z) => z >= 0 || Math.hypot(x, z) > 6.2)
+  assert.ok(site.z < 0 && Math.abs(Math.hypot(site.x, site.z) - 6.1) < 0.01)
+  assert.equal(summonSite(0, 0, 0, () => true), undefined)
+})
+
+test('队友相机同层六米全向驱散，重复快照和过期闪光不再生效', () => {
+  const shots = new Map()
+  const player = { seat: 1, nightGear: [0, 60001], pose: [10, 20, 0, 0, 0, 4] }
+  const night = { stage: 2, cameras: [] }
+  assert.equal(teammateFlash(shots, player, night, 60200), false)
+  night.cameras.push(1)
+  assert.equal(teammateFlash(shots, player, night, 60200), true)
+  assert.equal(teammateFlash(shots, player, night, 60300), false)
+  for (const [x, z] of [[10, 14], [10, 26], [4, 20], [16, 20]])
+    assert.ok(inFlashRadius(player.pose, { x, y: 4, z }))
+  assert.ok(!inFlashRadius(player.pose, { x: 10, y: 4, z: 26.1 }))
+  assert.ok(!inFlashRadius(player.pose, { x: 10, y: 8, z: 20 }))
+  player.nightGear[1] = 61001
+  assert.equal(teammateFlash(shots, player, night, 61100), false)
+  player.nightGear[1] = 115001
+  assert.equal(teammateFlash(shots, player, night, 118000), false)
+  night.stage = 4
+  player.nightGear[1] = 120001
+  assert.equal(teammateFlash(shots, player, night, 120100), true)
+})
+
+test('模仿者在伪装期间提前触发方向红边，保持原现形距离', () => {
+  const cue = z => dangerCue({ x: 0, z, kind: 3, disguise: 0 }, 0, 0, { x: 0, z: -1 }, false)
+  assert.equal(impostorReveal, 3.5)
+  assert.equal(cue(6.1), undefined)
+  assert.equal(cue(6).front, -1)
+  assert.ok(cue(6).intensity > 0.5)
+  assert.ok(cue(4).intensity > cue(6).intensity)
 })
 
 test('危险暗角跟随镜头，隐藏伪人和远处怪物，扑击时增强', () => {
@@ -713,9 +807,295 @@ test('危险暗角跟随镜头，隐藏伪人和远处怪物，扑击时增强',
   assert.equal(cue({ x: 0, z: -9 }).front, 1)
   assert.equal(cue({ disguise: 0 }), undefined)
   assert.equal(cue({ x: 20 }), undefined)
+  assert.ok(cue({ x: 22, alerting: true }).intensity >= 0.4)
+  assert.equal(cue({ x: 22, alerting: true, disguise: 1 }), undefined)
+  assert.equal(dangerCue({ ...m, x: 22, alerting: true }, 0, 0, front, true), undefined)
   assert.ok(cue({ x: -15 }).intensity < cue().intensity)
   assert.ok(cue({ violating: true }).intensity > cue().intensity)
   assert.ok(cue({ windup: 1 }).intensity > cue().intensity)
-  assert.equal(cue({ kind: 2, exposure: 0.75 }).amber, 0.75)
-  assert.equal(dangerCue({ ...m, kind: 2, exposure: 0.75 }, 0, 0, front, true).amber, 0)
+  assert.ok(cue({ kind: 2, violating: true }).intensity > cue({ kind: 2 }).intensity)
+})
+
+import {
+  chasePool,
+  chaseTarget,
+  canReceive,
+  reserveEncounter,
+  regions,
+  regionLimit,
+  personalLimit,
+} from '../src/absence/chasePool.js'
+
+test('最终追逐在四十米内共享，离队后归还追兵，失效快照不再占位', () => {
+  const players = Array.from({ length: 6 }, (_, seat) => ({ seat, pose: [seat, 0] }))
+  for (let n = 1; n <= 6; n++) {
+    const party = players.slice(0, n)
+    const owners = chasePool(party)
+    assert.equal(Object.keys(owners).length, Math.min(12, 6 * n))
+    assert.deepEqual(chasePool(party.reverse()), owners)
+  }
+  const transfers = { 0: { target: 1, at: 0 } }
+  assert.equal(chasePool(players, transfers, 100)[0], 1)
+  assert.equal(chasePool(players, transfers, 3000)[0], 0)
+  players[1].pose[0] = 100
+  const split = chasePool(players, transfers, 200)
+  assert.equal(split[0], 0)
+  assert.equal(Object.values(split).filter((id) => id === 1).length, 6)
+  assert.equal(Object.keys(chasePool(players.slice(1), transfers, 300)).length, 18)
+})
+
+test('最终追逐仅在同层可达且连续一秒近至少三米时换人', () => {
+  const m = { x: 0, z: 0 }
+  const p = { seat: 1, pose: [5, 0] }
+  const check = (t, d = 8, clear = true) => chaseTarget(m, [p], 0, 0, d, t, () => clear)
+  assert.equal(check(0), undefined)
+  assert.equal(check(0.9), undefined)
+  assert.equal(check(1, 7.9), undefined)
+  assert.equal(check(2), undefined)
+  assert.equal(check(3, 8, false), undefined)
+  assert.equal(check(4), undefined)
+  assert.equal(check(5), 1)
+  p.pose[5] = 4
+  assert.equal(check(6), undefined)
+})
+
+test('区域名额按阶段分配，六人分散可有三十六只，不受全队上限限制', () => {
+  for (let n = 1; n <= 6; n++) {
+    const stages = [1, 2, 3, 4]
+    assert.deepEqual(
+      stages.map((i) => personalLimit(i, false)),
+      [0, 1, 2, 6],
+    )
+    assert.deepEqual(
+      stages.map((i) => personalLimit(i, true)),
+      [0, 1, 1, 2],
+    )
+    assert.deepEqual(
+      stages.map((i) => regionLimit(i, true, n)),
+      [0, Math.ceil(n / 2), n, 2 * n],
+    )
+    assert.deepEqual(
+      stages.map((i) => regionLimit(i, false, n)),
+      [0, n, 2 * n, Math.min(6 * n, 12)],
+    )
+  }
+  const runners = Array.from({ length: 6 }, (_, seat) => ({ seat, pose: [seat * 41, 0] }))
+  const count = (ps) => Object.keys(chasePool(ps, {}, 0)).length
+  assert.equal(count(runners), 36)
+  assert.equal(chasePool(runners, {}, 0)[35], 5)
+  const four = runners.slice(0, 4)
+  four[0].pose[0] = 1
+  four[3].pose[0] = 122
+  assert.deepEqual(
+    regions(four).map((g) => g.length),
+    [2, 2],
+  )
+  assert.equal(count(four), 24)
+  four[2].pose[0] = 81
+  four[3].pose[0] = 121
+  assert.equal(count(four), 12)
+  for (const p of four.slice(0, 3)) p.nightGear = [0, 0, 101]
+  assert.equal(count(four), 12)
+  assert.deepEqual(
+    regions(four).map((g) => g.length),
+    [3, 1],
+  )
+  four[3].nightGear = [0, 0, 102]
+  assert.equal(count(four), 8)
+})
+
+test('附近共享冷却、同楼层限额与转移类型独立校验', () => {
+  const ps = [0, 1, 2, 3].map((seat) => ({ seat, pose: [seat, 0], nightGear: [0, 0, 101] }))
+  const s = { stage: 2 }
+  const grant = (seat, now, count = 1) =>
+    reserveEncounter(s, ps, ps[seat], { seq: now, value: { kind: 0, count } }, now)
+  grant(0, 100)
+  ps[0].entities = [[0]]
+  grant(1, 4099)
+  assert.equal(s.encounters[1], undefined)
+  grant(1, 4100)
+  ps[1].entities = [[0]]
+  grant(2, 8200)
+  assert.equal(s.encounters[2], undefined)
+  ps[2].nightGear[2] = 102
+  grant(2, 8201)
+  assert.equal(s.encounters[2].at, 8201)
+  s.stage = 3
+  for (const p of ps) p.nightGear = undefined
+  grant(3, 10700, 2)
+  assert.equal(s.encounters[3], undefined)
+  grant(3, 10701, 2)
+  assert.equal(s.encounters[3].count, 2)
+  assert.equal(canReceive(s, ps, ps[0], ps[3], 1, 10800), false)
+  ps[3].entities = [[1]]
+  assert.equal(canReceive(s, ps, ps[0], ps[3], 2, 14000), false)
+  assert.equal(canReceive(s, ps, ps[0], ps[3], 1, 14000), true)
+  ps[3].nightGear = [0, 0, 101]
+  assert.equal(canReceive(s, ps, ps[0], ps[3], 1, 14000), false)
+})
+
+test('回三饭只保护已经进门的玩家，其他人仍被追逐', () => {
+  const players = [0, 100, 101, 102, 200].map((zone, seat) => ({
+    seat, pose: [0, 0], nightGear: [0, 0, zone],
+  }))
+  assert.deepEqual(new Set(Object.values(chasePool(players, {}, 0, true))), new Set([0, 4]))
+  assert.equal(new Set(Object.values(chasePool(players, {}, 0, false))).size, 5)
+})
+
+test('小炒窗口的回忆结束后全队收到邀请，门口直接进入隐藏结局', () => {
+  const { s, move, act } = team(2, 1003)
+  step(s, 1003, 4, [0, 1], 0)
+  s.back = true
+  s.side = 4
+  s.pages.push('tile')
+  for (const seat of [0, 1]) move(seat, sidePoint(1003, 4))
+  act(10000, 0, 'side', 4, 5)
+  assert.equal(s.side, 5)
+  assert.deepEqual(clueSpots(s,1003), [])
+  move(0, sites(s,1003)[0])
+  act(10001, 0, 'skip', 10000)
+  act(10002, 0, 'exit')
+  assert.ok(!s.hidden)
+  assert.equal(cueAt(s,10002), '')
+  assert.equal(cueAt(s,34000), 'invite')
+  act(10003, 1, 'skip', 10000)
+  assert.equal(cueAt(s,10004), 'invite')
+  act(10004, 0, 'exit')
+  assert.ok(!s.hidden)
+  act(15503, 0, 'exit')
+  assert.equal(s.hidden, 1)
+})
+
+test('主线转向西侧，调查筱园 2 号实验室后再看密钥，车票固定指向北门', () => {
+  for (const n of [1, 2, 4]) {
+    for (let seed = 1; seed <= 100; seed++) {
+      const { s, act, move, finish } = team(n, seed)
+      const seats = s.cast.map(p => p.seat)
+      const path = []
+      for (let i = 1; i <= 3; i++) {
+        step(s, seed, i, seats, i)
+        path.push(s.spots[0])
+      }
+      const lab = sidePoint(seed, 3)
+      assert.ok(path[0].z > path[1].z && path[1].x > lab.x)
+      assert.ok(path[2].x < lab.x && s.team.destination.x < lab.x)
+      assert.deepEqual(path, storyRoute(seed, n).slice(1, 4))
+      assert.match(storyRoute(seed, n)[4].name, /^北门/)
+      s.side = 3
+      let t = 20
+      for (const item of clueSpots(s, seed)) {
+        move(0, item)
+        act(++t, 0, 'side', 3, item.id)
+        t = finish(t)
+      }
+      assert.equal(s.side, 4)
+      assert.equal(s.team.kind, 'code')
+      assert.equal(s.mode, 'task')
+      assert.deepEqual(clueSpots(s, seed), [])
+    }
+  }
+})
+
+test('隔楼密语两组楼各有两个方向、四种楼层搭配', () => {
+  const layouts = new Set()
+  for (let seed = 1; seed <= 256; seed++) {
+    const s = introState()
+    step(s, seed, 3, [0, 1], 0)
+    const [a, b] = [s.spots[0].name, s.team.destination.name]
+    const buildings = [a, b].map(name => name.replace(/ [12]F$/, '')).sort()
+    assert.deepEqual(buildings, a.startsWith('筱')
+      ? ['筱园 4 号东楼', '筱园 4 号西楼']
+      : ['樱园 2 号', '樱园 3 号北楼'])
+    layouts.add(a + b)
+  }
+  assert.equal(layouts.size, 16)
+})
+
+test('日常红字按章节轮换，轮内不重复，跨轮不连读同一句', () => {
+  for (const stage of [1, 2, 3]) {
+    const voice = createVoice(() => 0)
+    const gap = [0, 22000, 18000, 14000][stage]
+    const count = pools[stage].length + Number(stage === 1)
+    voice.tick(stage, 0, true)
+    voice.tick(stage, 8000, false)
+    const lines = []
+    for (let i = 0; i < count * 2; i++) {
+      const t = 18000 + i * gap
+      assert.equal(voice.tick(stage, t - 1, false), undefined)
+      lines.push(voice.tick(stage, t, false))
+    }
+    assert.ok(lines.every(Boolean))
+    assert.deepEqual(new Set(lines.slice(0, count)), new Set(lines.slice(count)))
+    assert.equal(new Set(lines).size, count)
+    assert.notEqual(lines[count - 1], lines[count])
+  }
+  const v = createVoice(() => 0.9999)
+  v.tick(1, 0, false, 4)
+  assert.equal(v.tick(1, 15000, false, 4), '你们是什么时候认识的')
+  for (let i = 1; i < 6; i++) v.tick(1, 15000 + i * 32000, false, 4)
+  assert.notEqual(v.tick(1, 207000, false, 4), pools[1][0])
+})
+
+test('阅读冻结闲话，回忆优先，怪物台词在安全后出现且不参与循环', () => {
+  const v = createVoice(() => 0)
+  v.tick(2, 0, false)
+  v.tick(2, 9000, true)
+  assert.equal(v.tick(2, 30000, false), undefined)
+  assert.equal(v.tick(2, 32999, false), undefined)
+  assert.equal(v.tick(2, 33000, false), pools[2][0])
+  v.event('alone', 40000)
+  v.event('memory1', 40000, 'memory', 4000)
+  assert.equal(v.tick(2, 43999, false), undefined)
+  assert.equal(v.tick(2, 44000, false), replies.memory1)
+  v.threat(1, 51000, [2])
+  v.threat(null, 52000, [2])
+  assert.equal(v.tick(2, 54999, false), undefined)
+  assert.equal(v.tick(2, 55000, false), replies.gone1)
+  v.threat(1, 65000, [2])
+  v.threat(null, 66000, [2])
+  assert.equal(v.tick(2, 69000, false), undefined)
+})
+
+test('暗影随行先说完新解锁的台词，再进入下一轮', () => {
+  const v = createVoice(() => 0)
+  v.tick(2, 0, false)
+  for (let i = 0; i < 4; i++) v.tick(2, 10000 + 18000 * i, false)
+  v.threat(1, 65000, [])
+  const lines = Array.from({length: 4}, (_, i) => v.tick(2, 82000 + 18000 * i, false))
+  assert.equal(new Set(lines).size, 4)
+  assert.ok(lines.every(line => line && !pools[2].includes(line)))
+})
+
+test('倒计时后才开始追逐独白，折返与北门各播一遍，事件不插话', () => {
+  for (const back of [false, true]) {
+    const v = createVoice(() => 0)
+    v.tick(4, 0, true)
+    v.observe(10000, [], [], back)
+    const lines = []
+    let earliest = 18000
+    for (let t = 10000; t <= 120000; t += 100) {
+      v.event('hurt', t)
+      const line = v.tick(4, t, false)
+      if (!line) continue
+      assert.ok(t >= earliest)
+      earliest = t + v.duration + 5000
+      lines.push(line)
+    }
+    assert.deepEqual(lines, [back ? replies.back : pools[4][0], ...farewell])
+  }
+})
+
+test('最终追逐 · 擦身不受伤，同一追兵连续近身才攻击，隔墙或离开重置', () => {
+  const actor = {}
+  const tick = (x, y = 0, clear = true, dt = 0.1) =>
+    chaseContact(actor, { x, y, z: 0 }, { x: 0, y: 0, z: 0 }, () => clear, dt)
+  for (const x of [-4, -1.2, 0, 1.2, 4]) assert.equal(tick(x), false)
+  assert.equal(tick(0, 0, true, 10), false)
+  for (const reset of [() => tick(0, 3), () => tick(4), () => tick(0, 0, false)]) {
+    for (let i = 0; i < 9; i++) assert.equal(tick(1), false)
+    assert.equal(reset(), false)
+    assert.equal(actor.windup, 0)
+  }
+  for (let i = 0; i < 11; i++) assert.equal(tick(2.8), false)
+  assert.equal(tick(2.8), true)
 })

@@ -1,0 +1,46 @@
+#diary-frame {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(100vw, 210vh);
+  aspect-ratio: 2.1;
+  container-type: inline-size;
+  z-index: 2;
+  color: #ffefd4;
+  pointer-events: none;
+}
+#ink {
+  position: absolute;
+  left: 6%;
+  bottom: 10%;
+  font:
+    2.38cqw/1.55 'Kaiti SC',
+    'STKaiti',
+    KaiTi,
+    'Songti SC',
+    serif;
+  letter-spacing: 0.055em;
+  z-index: 2;
+  text-shadow:
+    0 1px 3px #000,
+    0 0 10px #080912;
+  pointer-events: none;
+}
+#ink:before {
+  content: '';
+  position: absolute;
+  inset: -1em -1.4em;
+  z-index: -1;
+  background: #02070c99;
+  filter: blur(1.05em);
+  border-radius: 25%;
+}
+#ink:empty {
+  display: none;
+}
+#ink span {
+  display: block;
+}
+#ink.phone {
+  bottom: 32%;
+}

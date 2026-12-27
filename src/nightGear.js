@@ -44,6 +44,8 @@ const reach = new T.Vector3(),
   elbow = new T.Vector3(),
   wrist = new T.Vector3()
 const inverse = new T.Quaternion()
+const lampDirection = new T.Vector3()
+const lampAxis = new T.Vector3(0, 1, 0)
 function grip({ arm, fore }, x, y, z) {
   reach.set(x, y, z).sub(arm.position)
   const length = reach.length()
@@ -80,7 +82,7 @@ function attach(rig) {
   return { lamp, camera, flare }
 }
 export const shutter = 0.28
-export function holdGear(rig, light, age = Infinity, source) {
+export function holdGear(rig, light, age = Infinity, source, turn = 0) {
   const shooting = age >= 0 && age < 0.93
   if (!light && !shooting && !rig.nightGear) return
   const { lamp, camera, flare } = (rig.nightGear ??= attach(rig))
@@ -96,11 +98,23 @@ export function holdGear(rig, light, age = Infinity, source) {
     for (let i = 0; i < 2; i++) grip(rig.sides[i], i ? 0.135 : -0.135, y - 0.02, z)
     if (source) flare.getWorldPosition(source)
   } else if (light) {
-    const x = 0.305,
-      y = 0.375,
-      z = 0.46
-    grip(rig.sides[1], x, y, z)
-    lamp.rotation.x = Math.PI / 2 + 0.13 - rig.body.rotation.x
+    // The feet keep travelling forward. Split the glance between torso, head
+    // and wrist, reaching out over the shoulder on the side of the turn.
+    const angle = Math.atan2(Math.sin(turn), Math.cos(turn))
+    const twist = angle * 0.36
+    const side = Math.sign(angle)
+    const sweep = T.MathUtils.smoothstep(Math.abs(angle), 0, Math.PI)
+    const transfer = T.MathUtils.smoothstep(-angle, 0, 1.15)
+    const x = 0.305 * (1 - 2 * transfer) + side * 0.22 * sweep
+    const y = 0.375 + 0.16 * sweep
+    const z = 0.46 - 0.55 * sweep
+    rig.body.rotation.y = twist
+    rig.head.rotation.y = angle * 0.27
+    grip(rig.sides[x < 0 ? 0 : 1], x, y, z)
+    // Compensate for the running pose so the lens keeps pointing along the beam.
+    lampDirection.set(Math.sin(angle), -1.6 / 12, Math.cos(angle)).normalize()
+    lampDirection.applyQuaternion(inverse.copy(rig.body.quaternion).invert())
+    lamp.quaternion.setFromUnitVectors(lampAxis, lampDirection)
     lamp.position
       .set(x, y, z)
       .addScaledVector(wrist.set(0, 1, 0).applyQuaternion(lamp.quaternion), -0.11)
@@ -147,4 +161,30 @@ export function aimTorch(beam, ground, x, z, floor, yaw, indoor, lit, flashing, 
   const open = T.MathUtils.lerp(8.4, 3.9, indoor)
   const strength = T.MathUtils.lerp(near, open, T.MathUtils.smoothstep(clear, 5.5, 10))
   beam.intensity = flashing ? 6 : strength * (flicker ? 0.25 : 1)
+}
+
+// One shared soft-edged decal. Depth testing keeps it behind walls and under shoes.
+let inspectionDecal
+export function inspectionGlow() {
+  if (!inspectionDecal) {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 256
+    const ctx = canvas.getContext('2d')
+    const glow = ctx.createRadialGradient(128, 128, 0, 128, 128, 128)
+    for (const [stop, color] of [
+      [0, '#ff5335e0'], [0.2, '#ff3421cc'], [0.45, '#ff160d99'],
+      [0.68, '#ff0c064c'], [0.86, '#ff080014'], [1, '#ff080000'],
+    ]) glow.addColorStop(stop, color)
+    ctx.fillStyle = glow
+    ctx.fillRect(0, 0, 256, 256)
+    const map = new T.CanvasTexture(canvas)
+    map.colorSpace = T.SRGBColorSpace
+    inspectionDecal = new T.Mesh(new T.PlaneGeometry(3.6, 3.6),
+      new T.MeshBasicMaterial({ map, blending: T.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false }))
+    inspectionDecal.rotation.x = -Math.PI / 2
+    inspectionDecal.position.y = 0.045
+    inspectionDecal.name = 'inspectionGlow'
+    inspectionDecal.visible = false
+  }
+  return inspectionDecal.clone()
 }

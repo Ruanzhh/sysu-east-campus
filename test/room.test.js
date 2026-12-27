@@ -1,3 +1,4 @@
+import { durations, replaySeconds } from '../src/absence/chapters.js'
 import { outageLeft, relayLine } from '../src/nightPower.js'
 import { shortRoute, fullRoute, tour, orderedClocks } from './shiftRoute.js'
 import {
@@ -1415,7 +1416,7 @@ test('倒地后只允许同层近距离救援一次，保留已结算伤害', as
   )
 })
 
-import { clearLine, attackReady, pursuitSpeed, encounterGrace } from '../src/nightRules.js'
+import { clearLine, attackReady, encounterExpired, pursuitSpeed, encounterGrace, impostorReach, impostorReveal, indoorPace } from '../src/nightRules.js'
 test('鬼怪需要先现身，扑击中断和掉帧都不能跳过预警', () => {
   const m = { seen: 0, windup: 0 }
   for (let i = 0; i < 200; i++) assert.equal(attackReady(m, false, true, 0.1), false)
@@ -1987,10 +1988,12 @@ import { teamSize } from '../src/clubRules.js'
 test('异闻录按已完成的线索数进入群影阶段，查寝独立', () => {
   for (const mask of [0, 1, 3, 5, 9]) assert.equal(pursuit(mask).size, 1)
   for (const mask of [7, 11, 13]) {
-    assert.equal(pursuit(mask).size, 3)
-    assert.equal(pursuit(mask).delay, pursuit(1).delay)
-    assert.equal(pursuit(mask).jitter, pursuit(1).jitter)
+    assert.equal(pursuit(mask).size, 2)
+    assert.equal(pursuit(mask).delay, 15)
+    assert.equal(pursuit(mask).jitter, 10)
   }
+  assert.equal(pursuit(3).delay, 25)
+  assert.equal(pursuit(3).jitter, 15)
   assert.equal(pursuit(15).size, 6)
   assert.equal(pursuit(15, true).size, 1)
 })
@@ -2484,6 +2487,12 @@ test('中途入房可见房主 superfish 及异闻录追逐者', async (t) => {
   const equipped = (await send(b)).players[0]
   assert.deepEqual(equipped.nightGear, [1, 310002])
   assert.deepEqual(equipped.entities, ghosts)
+  for (const turn of [-314, 314]) {
+    await sync([...ghosts, [5, 1, 0, 101, turn]], { night: true, round })
+    const peer = (await send(b)).players[0]
+    assert.deepEqual(peer.nightGear, [1, 0, 101, turn])
+    assert.deepEqual(peer.entities, ghosts)
+  }
   await sync(ghosts, { night: true, round })
   assert.equal((await send(b)).players[0].nightGear, undefined)
   assert.deepEqual((await send(participant(room))).players[0].entities, ghosts)
@@ -2700,14 +2709,15 @@ for (const direct of [true, false])
     },
   )
 
-test('晚归者 · 保护期内持续冲刺仍被追上，保护结束后可扑击，步行可以脱离', () => {
+test('晚归者 · 缓冲期内不因冲刺加速，结束后持续冲刺仍被追上，步行可脱离', () => {
   for (const grace of Object.values(encounterGrace)) {
     const m = { seen: 0, windup: 0 }
     let distance = 19
     let hit = false
-    for (let frame = 1; frame <= 600; frame++) {
+    for (let frame = 1; frame <= 1200; frame++) {
       const t = frame / 60
-      const speed = pursuitSpeed(1, false, false, false, false, t < grace)
+      const speed = pursuitSpeed(1, false, false, false, t < grace)
+      assert.equal(speed, t < grace ? 2.1 : 12)
       distance = Math.max(2.8, distance + (8.5 - speed) / 60)
       const near = distance < 3.4
       hit = attackReady(m, near, near && t > grace, 1 / 60)
@@ -2718,21 +2728,43 @@ test('晚归者 · 保护期内持续冲刺仍被追上，保护结束后可扑�
     }
     assert.ok(hit)
     assert.ok(pursuitSpeed(1, false, true, false) < 5)
-    assert.equal(pursuitSpeed(1, false, true, false, false, true), 0)
+    assert.equal(pursuitSpeed(1, false, true, false, true), 2.1)
   }
 })
 
-test('异闻录违规追击快于冲刺，守规时晚归者和查寝人仍会逼近', () => {
+test('普通阶段伪人从现形开始计时，追满八秒或拉开十五米即停止', () => {
+  const m = {kind:3, start:0, disguise:0}
+  assert.equal(encounterExpired(m, 10, 16), false)
+  m.disguise = null
+  m.revealed = 10
+  assert.equal(encounterExpired(m, 17.99, 14.99), false)
+  assert.equal(encounterExpired(m, 18, 4), true)
+  assert.equal(encounterExpired(m, 12, 15), true)
+  assert.equal(encounterExpired({kind:1,start:0}, 18, 20), false)
+})
+
+test('模仿者现形后追速为每秒 5.5 米', () => {
+  assert.ok(impostorReach > 2.8 && impostorReach < 3.4 && impostorReach < impostorReveal)
+  assert.equal(pursuitSpeed(3, false, false, true), 5)
+  for (const obeying of [true, false]) {
+    const speed = pursuitSpeed(3, false, obeying, false)
+    assert.equal(speed, 5.5)
+    assert.equal(pursuitSpeed(3, false, obeying, false, true), speed)
+    assert.equal(indoorPace(speed, false), 4.125)
+    assert.equal(pursuitSpeed(3, true, obeying, false), 5.5)
+  }
+})
+
+test('异闻录违规追击快于冲刺，守规时晚归者仍会逼近、查寝人停步', () => {
   for (let kind = 0; kind < 4; kind++) {
-    assert.ok(pursuitSpeed(kind, false, false, false) > 8.5)
+    if (kind !== 3) assert.ok(pursuitSpeed(kind, false, false, false) > 8.5)
     const finalSpeed = pursuitSpeed(kind, true, false, false)
-    assert.ok(finalSpeed > [5.2, 6.2, 5.5, 5.9][kind] && finalSpeed < 8.5)
+    assert.ok(finalSpeed > [5.2, 6.2, 5.5, 5.4][kind] && finalSpeed < 8.5)
+    if (kind === 3) continue
     const slow = pursuitSpeed(kind, false, true, false)
-    if (kind === 1 || kind === 2) assert.ok(slow > 0 && slow < 2.9)
+    if (kind === 1) assert.ok(slow > 0 && slow < 2.9)
     else assert.equal(slow, 0)
   }
-  assert.equal(pursuitSpeed(3, false, false, true), 5)
-  assert.ok(pursuitSpeed(3, false, true, false, true) < 2.9)
   for (let kind = 0; kind < 4; kind++) {
     assert.equal(pursuitSpeed(kind, true, false, false), pursuitSpeed(kind, true, true, false))
   }
@@ -3109,28 +3141,29 @@ test('凌晨两点 · 开局快照、确认阅读、管理员回程与隐藏结�
   assert.equal(night.cast.length, 1)
   assert.equal(night.mode, 'intro')
   const tick = { round, night: true, storyTick: true }
-  for (let i = 1; i <= 5; i++) await play(round + 4000 * i, tick)
+  for (let i = 1; i * 4000 < night.until; i++) await play(round + 4000 * i, tick)
+  const timeline = round + (durations[0] - 22) * 1000
   const act = (seq, stage, op, value) => ({ ...tick, storyAction: { seq, stage, op, value } })
-  const r = await play(round + 22500, act(1, 0, 'take'), [-85.3, 891, 0, 0, 0, 9.45])
-  assert.deepEqual(r.night.queue, ['rumor1'])
+  const r = await play(timeline + 22500, act(1, 0, 'take'), [-85.3, 891, 0, 0, 0, 9.45])
+  assert.deepEqual(r.night.queue, ['ticket1'])
   const read = act(2, 0, 'read', r.night.readAt)
-  read.storyAction.item = 'rumor1'
-  await play(round + 26500, read)
-  assert.equal((await play(round + 27499, tick)).night.stage, 0)
-  assert.equal((await play(round + 27500, tick)).night.stage, 1)
-  assert.equal((await play(round + 30000, act(3, 1, 'jump', 11))).night.mode, 'vote')
-  assert.equal((await play(round + 34000, act(4, 4, 'vote', 1))).night.back, true)
-  await play(round + 39000, tick)
-  const end = await play(round + 44000, act(5, 4, 'exit'), [-83.2, 892.55, 0, 0, 0, 9.45])
+  read.storyAction.item = 'ticket1'
+  await play(timeline + 26500, read)
+  assert.equal((await play(timeline + 27499, tick)).night.stage, 0)
+  assert.equal((await play(timeline + 27500, tick)).night.stage, 1)
+  assert.equal((await play(timeline + 30000, act(3, 1, 'jump', 11))).night.mode, 'vote')
+  assert.equal((await play(timeline + 34000, act(4, 4, 'vote', 1))).night.back, true)
+  await play(timeline + 39000, tick)
+  const end = await play(timeline + 44000, act(5, 4, 'exit'), [-83.2, 892.55, 0, 0, 0, 9.45])
   assert.equal(end.round, 0)
   assert.equal(end.night.hidden, 1)
-  await play(round + 45000, cmd)
-  const again = await play(round + 45500, { ...cmd, start: true })
+  await play(timeline + 45000, cmd)
+  const again = await play(timeline + 45500, { ...cmd, start: true })
   assert.equal(again.night.cleared, 1)
-  assert.equal(again.night.until, 26000)
+  assert.equal(again.night.until, replaySeconds * 1000)
   const retry = { night: true, round: again.round, storyTick:true }
-  for (let i = 1; i <= 6; i++) assert.equal((await play(again.round + i * 4000, retry)).night.mode, 'intro')
-  assert.equal((await play(again.round + 26000, retry)).night.mode,'task')
+  for (let i = 1; i * 4000 < again.night.until; i++) assert.equal((await play(again.round + i * 4000, retry)).night.mode, 'intro')
+  assert.equal((await play(again.round + again.night.until, retry)).night.mode,'task')
 })
 
 test('凌晨两点 · 同游玩家先上车后观战，分开结算并保留装扮', async (t) => {
@@ -3174,22 +3207,284 @@ test('凌晨两点 · 同游玩家先上车后观战，分开结算并保留装�
   assert.deepEqual(end.night.boarded, [0])
   assert.equal(end.night.cast[1].outfit, 1)
   const retry = await play(1, 13100, { ...ready, start: true })
-  assert.equal(retry.night.until, 26000)
+  assert.equal(retry.night.until, replaySeconds * 1000)
   const lost = await play(1, 13900, { night: true, round: retry.round, wounds: 100 })
   assert.equal(lost.round, 0)
   const next = await play(1, 15000, { ...ready, start: true })
   assert.equal(next.night.cleared, 1)
-  assert.equal(next.night.until, 26000)
+  assert.equal(next.night.until, replaySeconds * 1000)
 })
 
 test('凌晨两点 · 首局全员失败不解锁花盆镜头', async (t) => {
   const { play } = await partyFixture(t, [[0, -90, 0, 0, 0]])
   const start = { night: true, story: true, ready: true, start: true }
   const { round, night } = (await play(0, start, 2000)).match
-  assert.equal(night.until, 22000)
+  assert.equal(night.until, durations[0] * 1000)
   const end = await play(0, { night: true, round, wounds: 100 }, 2900)
   assert.equal(end.match.round, 0)
   const retry = (await play(0, start, 3900)).match
   assert.equal(retry.night.cleared, undefined)
-  assert.equal(retry.night.until, 22000)
+  assert.equal(retry.night.until, durations[0] * 1000)
+})
+
+test('凌晨两点 · 旁观管理按局和玩家授权，不占任务席位，恢复限制立即生效', async (t) => {
+  const { ids, sync, play } = await partyFixture(t)
+  const ready = { night: true, story: true, ready: true }
+  await play(0, ready, 2000)
+  await play(1, ready, 2010)
+  const { round } = (await play(0, { ...ready, start: true }, 2200)).match
+  const view = { view: 'night', watch: true }
+  const tick = { round, night: true, unrestricted: true }
+  let time = 2300
+  const manage = async (op, value, target = ids[1], cmd = {}) =>
+    (
+      await sync(
+        2,
+        {
+          nickname: 'administer',
+          match: { ...view, direct: { round, seq: time, op, value, target, ...cmd } },
+        },
+        ++time,
+      )
+    ).match.night
+  await sync(2, { nickname: 'administer', match: view }, ++time)
+  const forged = await play(3, { ...view, direct: { round, seq: 1, op: 'jump', value: 3 } }, ++time)
+  assert.equal(forged.match.night.stage, 0)
+  assert.equal((await manage('jump', 3, undefined, { round: round - 1 })).stage, 0)
+  const s = await manage('jump', 2)
+  assert.equal(s.stage, 2)
+  assert.deepEqual(s.team.seats, [0, 1])
+  assert.equal((await manage('free', true, ids[2])).supervision, undefined)
+  const granted = await manage('free', true)
+  assert.deepEqual(granted.supervision[1], { id: ids[1], free: true })
+  const point = [20, -110, 0, 1, 0.115]
+  const moved = await manage('move', point)
+  assert.deepEqual(moved.supervision[1].move.point, point)
+  assert.equal(moved.supervision[0], undefined)
+  assert.equal((await manage('move', [2000, 0, 0, 0, 0])).rev, moved.rev)
+  assert.equal((await manage('move', point, ids[1], { seq: 1 })).rev, moved.rev)
+  assert.equal((await manage('spawn', 4, ids[1], { stage: 2 })).rev, moved.rev)
+  assert.equal((await manage('spawn', 0, ids[1], { stage: 1 })).rev, moved.rev)
+  const order = await manage('spawn', 0, ids[1], { stage: 2 })
+  assert.equal(order.supervision[1].spawn.kind, 0)
+  assert.equal(order.supervision[1].spawn.rev, order.rev)
+  assert.equal(order.supervision[1].free, true)
+  assert.equal(order.supervision[0], undefined)
+  const ride = [20, -110, 0, 1, 1]
+  const allowed = await sync(1, { match: { ...tick, wounds: 1 }, pose: ride }, ++time)
+  assert.equal(allowed.players.find((p) => p.id === ids[1]).pose[4], 1)
+  const denied = await sync(0, { match: { ...tick, wounds: 1 }, pose: ride }, ++time)
+  assert.equal(denied.players.find((p) => p.id === ids[0]).pose[4], 0)
+  assert.equal(denied.match.health, allowed.match.health - 1)
+  await manage('free', false)
+  const restored = await play(1, { ...tick, wounds: 2 }, ++time)
+  assert.equal(restored.match.health, allowed.match.health - 1)
+  await play(0, { round, night: true, pause: true }, ++time)
+  assert.equal((await manage('jump', 4)).stage, 2)
+})
+
+test('凌晨两点 · 淘汰后的管理员能观战管理，不能转移已淘汰玩家', async (t) => {
+  const { sync, play, ids } = await partyFixture(t)
+  const ready = { night: true, story: true, ready: true }
+  await play(0, ready, 2000)
+  await sync(1, { nickname: 'administer', match: ready }, 2020)
+  const { round } = (await play(0, { ...ready, start: true }, 2100)).match
+  const act = async (time, op, value, target) =>
+    (
+      await sync(
+        1,
+        {
+          nickname: 'administer',
+          match: { night: true, round, direct: { round, seq: time, op, value, target } },
+        },
+        time,
+      )
+    ).match.night
+  assert.equal((await act(2150, 'free', true, ids[0])).supervision, undefined)
+  await sync(1, { nickname: 'administer', match: { night: true, round, out: true } }, 2200)
+  assert.equal((await act(2300, 'jump', 3)).stage, 3)
+  assert.equal((await act(2350, 'move', [0, -90, 0, 0, 0], ids[1])).supervision, undefined)
+  assert.equal((await act(2400, 'free', true, ids[0])).supervision[0].id, ids[0])
+})
+
+test('异闻录 · 晚归者和查寝人只转给同层违规玩家，重复请求不再次转移', async (t) => {
+  const { sync, play } = await partyFixture(t)
+  const ready = { night: true, story: true, ready: true }
+  await play(0, ready, 2000)
+  await play(1, ready, 2010)
+  const { round } = (await play(0, { ...ready, start: true }, 2200)).match
+  const match = { night: true, round }
+  await sync(2, { nickname:'administer', match:{ view:'night',watch:true } }, 2250)
+  await sync(2, { nickname:'administer', match:{ view:'night',watch:true,direct:{round,seq:1,op:'jump',value:2} } },2300)
+  const pass = async (seq,kind,now,speed=0) => (await sync(0, {
+    pose:[0,-90,0,speed,0], entities:[[kind,0,0,-8200,0]],
+    match:{...match,storyAction:{seq,stage:2,op:'handoff', value:{target:1,kind,x:0,z:-82}}}
+  },now)).match.night
+  await sync(1,{match,pose:[3,-90,0,8,0]},2400)
+  assert.equal((await pass(1,1,2450,8)).handoffs,undefined)
+  assert.equal((await pass(2,0,2500)).handoffs,undefined)
+  assert.equal((await pass(3,1,2550)).handoffs[0].target,1)
+  assert.equal((await pass(3,1,2600)).handoffs[0].at,2550-round)
+  await sync(1,{match,pose:[3,-90,0,0,0]},3700)
+  assert.equal((await pass(4,2,3750)).handoffs[0].kind,1)
+  await sync(1,{match,pose:[3,-90,0,0,0],entities:[[5,1,0]]},3800)
+  assert.equal((await pass(5,2,3850)).handoffs[0].kind,2)
+})
+
+test('最终追逐 · 室外双人共享十二只，换人后过滤原主残留快照，分开后归还名额', async (t) => {
+  const { sync, play } = await partyFixture(t)
+  const ready = { night: true, story: true, ready: true }
+  await play(0, ready, 2000)
+  await play(1, ready, 2010)
+  const { round } = (await play(0, { ...ready, start: true }, 2200)).match
+  const match = { night: true, round }
+  await sync(2, { nickname: 'administer', match: { view: 'night', watch: true } }, 2250)
+  const jump = await sync(
+    2,
+    {
+      nickname: 'administer',
+      match: { view: 'night', watch: true, direct: { round, seq: 1, op: 'jump', value: 4 } },
+    },
+    2300,
+  )
+  assert.equal(Object.keys(jump.match.night.chasePool).length, 12)
+  const row = [3, 1200, 0, -9000, 0, -1, 2, 0, 100, 0, 0, 0]
+  const pass = (seq, at, slot = 0) =>
+    sync(
+      0,
+      {
+        pose: [0, -90, 0, 0, 0],
+        entities: [row],
+        match: {
+          ...match,
+          storyAction: {
+            seq,
+            stage: 4,
+            op: 'handoff',
+            value: { target: 1, kind: 3, x: 12, z: -90, slot },
+          },
+        },
+      },
+      at,
+    )
+  await sync(1, { match, pose: [8, -90, 0, 0, 0] }, 2400)
+  assert.equal((await pass(1, 2500)).match.night.chasePool[0], 0)
+  assert.equal((await pass(2, 15000, 2)).match.night.chaseTransfers, undefined)
+  const moved = await pass(3, 15100)
+  assert.equal(moved.match.night.chasePool[0], 1)
+  assert.equal(moved.players[0].entities.length, 0)
+  const joined = await sync(1, { match, pose: [8, -90, 0, 0, 0], entities: [row] }, 15200)
+  assert.deepEqual(joined.players[1].entities, [row])
+  const split = await sync(1, { match, pose: [80, -90, 0, 0, 0], entities: [row] }, 15300)
+  assert.equal(split.match.night.chasePool[0], 0)
+  assert.equal(split.players[1].entities.length, 0)
+})
+
+test('异闻录 · 房间裁定调查刷新，同层共享、异层独立，切换阶段清空旧名额', async (t) => {
+  const { sync, play } = await partyFixture(t)
+  const ready = { night: true, story: true, ready: true }
+  await play(0, ready, 2000)
+  await play(1, ready, 2010)
+  const { round } = (await play(0, { ...ready, start: true }, 2200)).match
+  const match = { night: true, round }
+  const watch = { view: 'night', watch: true }
+  await sync(2, { nickname: 'administer', match: watch }, 2250)
+  const jump = (stage, now) =>
+    sync(
+      2,
+      {
+        nickname: 'administer',
+        match: { ...watch, direct: { round, seq: stage, op: 'jump', value: stage } },
+      },
+      now,
+    )
+  const request = async (seat, stage, zone, now, count = 1) => {
+    const storyAction = { stage, seq: now, op: 'encounter', value: { kind: 1, count } }
+    const r = await sync(seat, { entities: [[5, 0, 0, zone]], match: { ...match, storyAction } }, now)
+    return r.match.night.encounters?.[seat]?.seq === now
+  }
+  await jump(2, 2300)
+  await sync(1, { match, entities: [[5, 0, 0, 102]] }, 2400)
+  assert.equal(await request(0, 2, 102, 2500), true)
+  assert.equal(await request(1, 2, 102, 2501), false)
+  await sync(
+    0,
+    {
+      match,
+      entities: [
+        [1, 0, 0, -8500, 0],
+        [5, 0, 0, 102],
+      ],
+    },
+    6400,
+  )
+  assert.equal(await request(1, 2, 102, 6600), false)
+  assert.equal(await request(1, 2, 101, 6700), true)
+  await jump(3, 6800)
+  assert.equal(await request(0, 3, 102, 6900, 2), false)
+  assert.equal(await request(0, 3, 0, 7000, 2), true)
+  assert.equal(await request(1, 3, 0, 9499), false)
+  assert.equal(await request(1, 3, 0, 9500), true)
+})
+
+test('六人分散时房间下发三十六个名额，最后一席的怪物和手电可同时同步', async (t) => {
+  const poses = Array.from({ length: 6 }, (_, i) => [i * 50, -90, 0, 0, 0])
+  const { sync, play } = await partyFixture(t, poses)
+  const ready = { night: true, story: true, ready: true }
+  for (let i = 0; i < 6; i++) await play(i, ready, 2000 + i)
+  const { round } = (await play(0, { ...ready, start: true }, 2200)).match
+  const match = { night: true, round }
+  await sync(0, { nickname: 'administer', match }, 2300)
+  await sync(
+    0,
+    { nickname: 'administer', match: { ...match, storyAction: { seq: 1, op: 'jump', value: 4 } } },
+    2400,
+  )
+  for (let i = 0; i < 5; i++) await sync(i, { match, pose: poses[i] }, 12500 + i)
+  const rows = Array.from({ length: 6 }, (_, i) => [1, 25000, 0, -8500, 0, -1, 2, 0, 100, 0, 0, 30 + i])
+  const result = await sync(5, { match, pose: poses[5], entities: [...rows, [5, 1, 0]] }, 12600)
+  assert.equal(Object.keys(result.match.night.chasePool).length, 36)
+  assert.deepEqual(result.players[5].entities, rows)
+  assert.deepEqual(result.players[5].nightGear, [1, 0])
+  for (let i = 0; i < 6; i++) {
+    const together = await sync(i, { match, pose: [i, -90, 0, 0, 0] }, 13000 + i)
+    if (i === 5) assert.equal(Object.keys(together.match.night.chasePool).length, 12)
+  }
+})
+
+test('凌晨两点 · 团灭由首位报名者决定，回退一章保留支线并隔离旧伤害', async t => {
+  const { sync } = await partyFixture(t, [[0,-90,0,0,0], [0,-88,0,0,0]])
+  const play = async (seat, match, time) => (await sync(seat, { nickname: seat ? '伙伴' : 'administer', match }, time)).match
+  const ready = {night:true,story:true,ready:true}
+  await play(0, ready, 2000)
+  await play(1, ready, 2010)
+  const { round } = await play(0, {...ready,start:true}, 2100)
+  const tick = {round,night:true}
+  const jump = async (seq, value) => play(0, {...tick,storyAction:{op:'jump',seq,value}},seq)
+  assert.equal((await jump(2200,11)).night.stage,4)
+  const death = {...tick,wounds:105}
+  assert.equal((await play(0,death,2400)).night.wipeLeader,undefined)
+  const wipe = await play(1,death,2500)
+  assert.equal(wipe.round,round)
+  assert.equal(wipe.night.wipeLeader,0)
+  assert.equal((await play(1,{...tick,decision:'ending'},2600)).night.wipeLeader,0)
+  const retry = await play(0,{...tick,decision:'retry'},2700)
+  assert.equal(retry.round,round)
+  assert.equal(retry.night.stage,3)
+  assert.equal(retry.night.attempt,1)
+  assert.equal(retry.night.wipeLeader,undefined)
+  assert.equal(retry.health,100)
+  assert.equal(retry.wounds,0)
+  assert.equal(retry.kits,1)
+  assert.ok(retry.night.pages.includes('water'))
+  assert.ok(retry.night.pages.includes('ticket3'))
+  assert.ok(!retry.night.pages.includes('ticket4'))
+  assert.deepEqual(retry.night.team.seats,[0,1])
+  assert.equal((await play(1,death,2800)).health,100)
+  await play(1,{...death,attempt:1},2900)
+  assert.equal((await play(0,{...death,attempt:1},3000)).night.wipeLeader,0)
+  const end = await play(0,{...tick,attempt:1,decision:'ending'},3100)
+  assert.equal(end.round,0)
+  assert.equal(end.night.escaped,0)
+  assert.equal((await play(1,tick,3200)).round,0)
 })

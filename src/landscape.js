@@ -781,17 +781,13 @@ export function plantCampus() {
     const u = rnd(102, 1010),
       w = rnd(100, 1490)
     if (terrain(u, w) === 85 && !hillHeight(U(u), W(w)))
-      for (let j = 0; j < 3; j++)
-        mesh(
-          cone,
-          pick([0xffdd89, 0xfeefca, 0x7aa44d]),
-          U(u) + rnd(-1, 1),
-          0.16,
-          W(w) + rnd(-1, 1),
-          0.15,
-          0.32,
-          0.15,
-        )
+      for (let j = 0; j < 3; j++) {
+        // Consume the same draws so other seeded scenery stays in place.
+        const color = pick([0xffdd89, 0xfeefca, 0x7aa44d])
+        const x = U(u) + rnd(-1, 1), z = W(w) + rnd(-1, 1)
+        if (u >= 708 && u <= 753 && w >= 359 && w <= 541) continue
+        mesh(cone, color, x, 0.16, z, 0.15, 0.32, 0.15)
+      }
   }
 
   // Shallow grass clumps on the approach. Keep the two paved lanes clear.

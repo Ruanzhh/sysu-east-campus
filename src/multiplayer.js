@@ -551,6 +551,7 @@ export function multiplayer({
           roster,
           myId,
           match.paused ? 0 : timing?.oneWay,
+          reply.match,
         )
         if (dialog.open) updateList()
         flight.sync(reply, timing?.oneWay ?? 0, sentRace)

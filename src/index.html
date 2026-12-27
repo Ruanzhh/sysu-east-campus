@@ -414,7 +414,7 @@
     #visitQuery::placeholder {color:#bed4cc}
     #visitResults:not(:empty) {display:grid;gap:5px;color:#ffe18b;font-size:13px}
     #visitResults button {font-size:14px;text-align:left;padding:8px}
-    .nightMap:not(.nightAdmin) #visitQuery,.nightMap:not(.nightAdmin) #visitResults {display:none}
+    .nightMap:not(.nightAdmin):not(.nightDirector) #visitQuery,.nightMap:not(.nightAdmin):not(.nightDirector) #visitResults {display:none}
     #scenery {
       width: 100%;
       min-width: 0;
@@ -703,7 +703,7 @@
     #nightExposure small {align-self:center;color:#bad2d1}
     #adminPanel #resetExposure {width:auto;margin:0;padding:6px 10px;font-size:13px}
     #adminPanel #adminClose {background:transparent}
-    #adminTask {width:100%;padding:8px;margin-top:6px;border:1px solid #688986;border-radius:8px;background:#10202b;color:white}
+    #adminTask, #adminMonster {width:100%;padding:8px;margin-top:6px;border:1px solid #688986;border-radius:8px;background:#10202b;color:white}
     #partyHeader {position:sticky;top:0;z-index:3;background:#113d39;box-shadow:0 -24px #113d39}
     #party #adminOpen {margin-left:auto;padding:0 10px;min-height:36px;font-weight:700}
     #party #adminHint {color:var(--gold);margin:8px 0}
@@ -763,7 +763,7 @@
     }
     .walking:not(.inMatch) #mobile [data-key="KeyR"] {left:16px;right:auto}
     #mobile #jump {right:calc(18px + 2 * var(--step));bottom:var(--bottom);background:#167366ed}
-    .nightAdmin #aside #scenery {display:block}
+    :is(.nightAdmin,.nightDirector) #aside #scenery {display:block}
     .nightWalk .jumpKey {display:none}
     #mobile [data-key="KeyX"] {left:calc(16px + var(--step));background:#1b596be8}
     .walking:not(.inMatch) #mobile #dodge {right:calc(18px + 3 * var(--step))}
@@ -956,6 +956,12 @@
     #controlPanel h3 {font-size:15px;margin:16px 0 6px}
     #controlPanel label {display:grid;grid-template-columns:6em 1fr 4em;align-items:center;gap:6px;min-height:42px;font-size:14px}
     #controlPanel input {accent-color:#147063;margin:0;width:100%;min-width:0;height:32px}
+    #controlPanel .qualityOptions {display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+    #controlPanel .qualityOptions label {display:block;position:relative;cursor:pointer}
+    #controlPanel .qualityOptions input {position:absolute;opacity:0;inset:0;height:100%;cursor:pointer}
+    #controlPanel .qualityOptions span {display:block;text-align:center;padding:11px 0;border:1px solid #bbc9b9;border-radius:10px;background:#fffdf6}
+    #controlPanel .qualityOptions input:checked+span {background:#116559;border-color:#116559;color:white;font-weight:bold}
+    #controlPanel .qualityOptions input:focus-visible+span {outline:2px solid #975319;outline-offset:1px}
     #controlPanel .reverse {display:flex;gap:9px}
     #controlPanel input[type=checkbox] {width:18px}
     #controlPanel output {text-align:right;color:#126657;font-variant-numeric:tabular-nums}
@@ -1184,7 +1190,7 @@
           <button id="sound">音效</button>
         </div>
         <p>
-          WASD / 方向键移动，拖动环顾、仰视<br />按住 Q / E 从左、右绕到正面，松开回正<br />V 选载具或下车，Shift 加速<br />步行按空格跳跃、X 格挡，驾车按空格刹车<br />U 车库与直升机，M 地图，P
+          W / S 或 ↑ / ↓ 前后移动，A / D 或 ← / → 转向<br />拖动鼠标环视，可在操作设置开启鼠标自由视角<br />按住 Q / E 从左、右绕到正面，松开回正<br />V 选载具或下车，Shift 加速<br />步行按空格跳跃、X 格挡，驾车按空格刹车<br />U 车库与直升机，M 地图，P
           暂停，到球场按 T 开赛。进度保存在本机。
         </p>
         <p>2024 校图 · 生活区按 2026 年施工公告绕行<br />非官方游戏 · 请勿用于现实导航</p>
@@ -1206,7 +1212,11 @@
       <button type="button" aria-label="关闭操作设置">×</button>
     </header>
     <section>
-      <h3>方向灵敏度 · A / D 或 ← / →</h3>
+      <h3>步行视角</h3>
+      <label class="reverse"><input type="checkbox" id="mouseWalk">鼠标自由视角（步行）</label>
+      <label>鼠标灵敏度<input type="range" name="mouse" min="10" max="300" step="5" value="100"><output></output></label>
+      <p>默认用 A / D 或 ← / → 转向，鼠标拖动环视。勾选后，在游戏画面按右键进入或退出自由视角。按 Esc 也可退出。</p>
+      <h3>键盘方向灵敏度</h3>
       <label>步行转向<input type="range" name="walk" min="25" max="150" step="5" value="75"><output></output></label>
       <label>电动车转向<input type="range" name="bike" min="25" max="150" step="5" value="85"><output></output></label>
       <p>100% 为原版速度。数值越小，转弯越慢。</p>
@@ -1214,11 +1224,18 @@
       <label>Q / E 环视<input type="range" name="glance" min="25" max="175" step="5" value="100"><output></output></label>
       <label>拖动灵敏度<input type="range" name="drag" min="25" max="175" step="5" value="100"><output></output></label>
       <label>拖动后回正<input type="range" name="delay" min="0" max="50" value="17"><output></output></label>
-      <label class="reverse"><input type="checkbox" id="invertLook">反转上下拖动方向</label>
+      <label class="reverse"><input type="checkbox" id="invertLook">反转鼠标和拖动的上下方向</label>
       <p>大逃杀持枪时，按 M 在「持枪视角与灵敏度」中单独调整。</p>
-      <h3>校园画面</h3>
+      <h3 id="qualityTitle">画质档位</h3>
+      <div class="qualityOptions" role="radiogroup" aria-labelledby="qualityTitle" aria-describedby="qualityInfo">
+        <label><input type="radio" name="quality" value="auto" checked><span>自动</span></label>
+        <label><input type="radio" name="quality" value="low"><span>流畅</span></label>
+        <label><input type="radio" name="quality" value="medium"><span>均衡</span></label>
+        <label><input type="radio" name="quality" value="high"><span>高清</span></label>
+      </div>
+      <p id="qualityInfo"></p>
       <label class="reverse"><input type="checkbox" id="daylightShading">增强光影</label>
-      <p>加强白天漫游时的环境阴影和明暗层次。卡顿时可以关闭。</p>
+      <p>仅高清档的白天漫游启用。画质只影响自己，同房间的玩家可以各自选择。</p>
       <p role="status">调整立即生效，自动保存在此浏览器</p>
     </section>
     <footer><button id="resetControls">恢复默认</button><button id="doneControls">完成</button></footer>
@@ -1251,10 +1268,20 @@
   <div id="pause" hidden><button id="unpause">▶　继续漫游</button></div>
   <dialog id="adminPanel" aria-labelledby="adminTitle" style="max-width:min(360px,90vw);background:#15212c;color:white;border:1px solid #688986;border-radius:16px;padding:22px">
     <h3 id="adminTitle">系统管理 · 异闻录</h3>
-    <p>跳阶段对全房间生效。第二阶段保留一条调查任务，撤离阶段直接开放出口，每人仍需到出口按 R。</p>
+    <p>切换阶段和修改任务影响本局全队。转移、限制和刷怪作用于下方玩家。</p>
     <p id="adminReason" role="status"></p>
+    <strong id="adminSubject"></strong>
     <button id="adminFree" aria-pressed="false" disabled>解除限制</button>
-    <small>仅本人本局有效 · 无敌 · M 地图转移 · V 载具</small>
+    <small>仅本局有效 · 无敌 · M 地图转移 · V 载具。观战时按 M 可直接转移当前观战对象。</small>
+    <label for="adminMonster">选择怪物</label>
+    <select id="adminMonster" disabled>
+      <option value="0">回头客</option>
+      <option value="1">晚归者</option>
+      <option value="2">查寝人</option>
+      <option value="3">模仿者</option>
+    </select>
+    <button id="spawnMonster" disabled>在附近刷新一只</button>
+    <small id="spawnNote">替换该玩家当前的一波怪物</small>
     <div id="nightExposure">
       <label for="outdoorBrightness">室外亮度</label>
       <output for="outdoorBrightness">50%</output>

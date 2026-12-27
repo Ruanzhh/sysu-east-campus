@@ -4,6 +4,7 @@ import { buildingLabels } from './buildingLabels.js'
 import { setupIntro } from './intro/index.js'
 import { illuminate, lightFloor } from './roomLight.js'
 import { daylightPass } from './daylight.js'
+import { walkLook } from './walkLook.js'
 import { setupControls } from './controlSettings.js'
 import { shiftGame } from './shift/index.js'
 import { rooftop } from './rooftops.js'
@@ -50,6 +51,7 @@ import {
   V,
   random,
   updateTiles,
+  setGraphics,
   scene,
   cam,
   gl,
@@ -228,6 +230,18 @@ function inRoom(x, z, hint, shadeStairs = false) {
   if (z > W(840)) return inDiningRoom(x, z, shadeStairs)
   const place = locateSchool(x, z, hint)
   return !!place && !place.door && (shadeStairs || !place.well)
+}
+// Stable across clients. Use the actual room floor, including stepped lecture halls.
+function nightZone(x, z, hint) {
+  const inside = interiorAt(x, z, hint)
+  if (inside) return inside.outside ? 0 : 10000 + 100 * inside.p.planId + inside.f.i
+  if (z > W(840)) {
+    if (!inDiningRoom(x, z, true)) return 0
+    return (z > W(1243) ? 100 : 200) + Math.round((hint - storey(0)) / levelHeight)
+  }
+  const school = locateSchool(x, z, hint)
+  if (!school || school.door) return 0
+  return 300 + 100 * school.w.id.charCodeAt(0) + school.floor
 }
 function isEntry(x, z, margin = 0) {
   return (
@@ -980,7 +994,7 @@ let tilt = 0,
   turnTime = 0
 const cruise = 17
 function steering() {
-  if (armedFoot()) return Number(!!keys.ArrowLeft) - Number(!!keys.ArrowRight)
+  if (armedFoot() || walking.enabled()) return Number(!!keys.ArrowLeft) - Number(!!keys.ArrowRight)
   return Number(!!(keys.KeyA || keys.ArrowLeft)) - Number(!!(keys.KeyD || keys.ArrowRight))
 }
 // The floor hint is a route through stacked stairs and slabs. It must never
@@ -1056,6 +1070,7 @@ function moveJump(dt, dx, dz, me) {
     const { level, y } = surface(a, b)
     const feet = max(y, jump.y)
     if (
+      (team?.match.night && team.match.horror.blockedExit(x, z, a, b, indoorY)) ||
       y > high + 0.04 ||
       feet + 1.45 > jumpCeiling(a, b, level) + 0.01 ||
       collision(a, b, 0, 0, level, feet) ||
@@ -1094,25 +1109,41 @@ function carefulWalking() {
     !(indoorY && inRoom(x, z, indoorY))
   )
 }
+// Keep the orbit independent of the direction of travel. Q/E is a temporary
+// glance, so looking back while running must not reverse the controls.
+function freeWalk() {
+  return walking.enabled() && !riding && !gt.active && !team?.car.busy && !armedFoot()
+}
 function drive(dt) {
   const unlimited = team?.match.night && team.match.horror.evacuating
+  const drain = team?.match.night && team.match.horror.exploring && !riding && !inRoom(x, z, indoorY, true)
+    ? 0.045 : 0.15
   if (unlimited) fuel = 1
   // A touch boost button includes forward motion, so the other thumb
   // can steer. Keyboard Shift remains a modifier for W or Up.
-  const forward = keys.KeyW || keys.ArrowUp || keys.TouchBoost
-  const reverse = keys.KeyS || keys.ArrowDown
-  const braking = keys.Space || (forward && reverse)
+  const along = keys.KeyW || keys.ArrowUp || keys.TouchBoost
+  const back = keys.KeyS || keys.ArrowDown
   const steer = steering()
+  const free = freeWalk()
+  const across = free ? lateral(keys) : 0
+  const axis = Number(!!along) - Number(!!back)
+  const forward = free ? !!(axis || across) : along
+  const reverse = !free && back
+  const braking = keys.Space || (!free && along && back)
+  if (free) {
+    view = wrap(view - lookOffset + steer * 3.65 * controls.walk * dt) + lookOffset
+    if (forward) yaw = wrap(view - lookOffset + atan2(across, axis))
+  }
   if (jump) {
     // A rail cancels walking speed. Give either order of W + X a brief
     // launch window, then preserve momentum with limited steering.
     const boost = forward && fuel > 0.01 && (keys.ShiftLeft || keys.ShiftRight || keys.TouchBoost)
     const target = braking ? 0 : forward ? (boost ? 8.5 : 5) : reverse ? -3.3 : 0
-    if (boost && !unlimited) fuel = max(0, fuel - 0.15 * dt)
+    if (boost && !unlimited) fuel = max(0, fuel - drain * dt)
     const accel = (target ? 10 : 1.6) * dt
     if (target && t - jump.start < 0.12) v = target
     else v += clamp(target - v, -accel, accel)
-    yaw += steer * 1.95 * dt * (armedFoot() ? 1 : controls.walk)
+    if (!free) yaw += steer * 1.95 * dt * (armedFoot() ? 1 : controls.walk)
     return steer
   }
   const careful = carefulWalking()
@@ -1125,7 +1156,7 @@ function drive(dt) {
   const wantsBoost =
     forward && !braking && !careful && (keys.ShiftLeft || keys.ShiftRight || keys.TouchBoost)
   const boost = wantsBoost && fuel > 0.01
-  if (!unlimited) fuel = clamp(fuel + dt * (boost ? -0.15 : wantsBoost ? 0 : 0.19), 0, 1)
+  if (!unlimited) fuel = clamp(fuel + dt * (boost ? -drain : wantsBoost ? 0 : 0.19), 0, 1)
   let goal = 0
   if (!braking && forward) {
     if (!riding) goal = careful ? 2.9 : boost ? 8.5 : 5
@@ -1157,14 +1188,14 @@ function drive(dt) {
   if (riding && team?.match.active && !team.match.unrestricted) v = min(v, speedLimit.bike)
   if (careful) v = clamp(v, -2.1, 2.9)
   const turnRate = riding ? lerp(2.66, 1.61, clamp(abs(v) / 24, 0, 1)) : 3.65
-  yaw += steer * turnRate * dt * (riding ? controls.bike : controls.walk)
+  if (!free) yaw += steer * turnRate * dt * (riding ? controls.bike : controls.walk)
   return steer
 }
 function followHeading(heading, dt) {
   const base = view - lookOffset
   lookOffset =
     !riding && gun(team?.match.loot.gear) ? 0 : sideView(keys, lookOffset, dt * controls.glance)
-  const target = heading + (lookOffset ? 0 : orbit)
+  const target = freeWalk() && !team?.match.ghost ? base : heading + (lookOffset ? 0 : orbit)
   view = base + wrap(target - base) * (1 - Math.exp(-9 * dt)) + lookOffset
 }
 function simulate(dt) {
@@ -1213,6 +1244,7 @@ function simulate(dt) {
     prevZ = z
   function pass(a, b) {
     if (
+      (team?.match.night && team.match.horror.blockedExit(x, z, a, b, indoorY)) ||
       (!riding &&
         (street.blocked(me, a, b) ||
           (!indoorY && (gt.occupied(a, b) || team?.car.blocked(x, z, a, b))))) ||
@@ -1295,7 +1327,11 @@ function simulate(dt) {
   walker.shadow.position.y = 0.066 - clearance
   walker.shadow.material.opacity = max(0, 1 - clearance * 0.24)
   walker.shadow.visible = walker.shadow.material.opacity > 0
-  walker.p.rotation.y = yaw
+  // Move immediately for responsive dodging, but let the rig finish the turn.
+  const turn = wrap(yaw - walker.p.rotation.y)
+  walker.p.rotation.y = freeWalk() && !locked
+    ? yaw - turn * Math.exp(-18 * dt)
+    : yaw
   if (gt.active && !gt.flight) street.runOver(me, { x, z, y: roadHeight(x, z), yaw })
   me.x = x
   me.z = z
@@ -1340,14 +1376,15 @@ let rideFrame
 gl.domElement.addEventListener('webglcontextlost', () => {
   rideFrame = null
 })
-function drawCampus(ride) {
+function drawCampus(ride, now) {
   const ctx = gl.getContext()
   if (rideFrame) {
     if (ride && ctx.clientWaitSync(rideFrame, 0, 0) === ctx.TIMEOUT_EXPIRED) return
     ctx.deleteSync(rideFrame)
     rideFrame = null
   }
-  if (controls.daylight && sky.visible && !team?.match.active) renderDaylight(scene, cam)
+  controls.rendered(now)
+  if (controls.graphics.shading && controls.daylight && sky.visible && !team?.match.active) renderDaylight(scene, cam)
   else gl.render(scene, cam)
   team?.match.roomRendered()
   if (ride) rideFrame = ctx.fenceSync(ctx.SYNC_GPU_COMMANDS_COMPLETE, 0)
@@ -1634,7 +1671,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
     x,
     z,
     flight?.air && flight.y - flight.ground > 42,
-    flight?.air ? 190 + min(135, (flight.y - flight.ground) * 2.5) : 190,
+    flight?.air ? 190 + min(135, (flight.y - flight.ground) * 2.5) : team?.match.active ? 190 : controls.graphics.range,
   )
   equipGloves(walker, team?.match.loot.gear === 'glove' && !throwing)
   equipThrowable(walker, throwing)
@@ -1695,7 +1732,7 @@ function draw(now = performance.now(), dt = 1 / 60) {
   }
   if (flight?.air && density)
     scene.fog.density = density * clamp(1 - (flight.y - flight.ground) * 0.006, 0.6, 1)
-  drawCampus(inCar && team?.connected)
+  drawCampus(inCar && team?.connected, now)
   if ((airborne || flight?.air) && density) scene.fog.density = density
   // The library's south lobby is a second check-in for the same landmark.
   const nearSouth = !flight && aim === poi[0] && abs(x) < 11 && z >= southRear && z < 110
@@ -1884,8 +1921,9 @@ function renderChart(full, x, z, view, yaw, airborne) {
     c.lineWidth = 5 / s
     c.stroke()
   }
+  const nightMap = !!team?.match.night
   const reserved=[]
-  if (full) {
+  if (full && !nightMap) {
     c.font = 'bold ' + 20 / s + 'px sans-serif'
     for (let [name, u, v, a] of [
       ['大学城中环东路', 470, 1015, -0.64],
@@ -1912,7 +1950,7 @@ function renderChart(full, x, z, view, yaw, airborne) {
     }
   }
   for (let p of poi)
-    if (full || p !== aim) {
+    if (!nightMap && (full || p !== aim)) {
       dot(
         p.x,
         p.z,
@@ -1935,7 +1973,15 @@ function renderChart(full, x, z, view, yaw, airborne) {
         c.restore()
       }
     }
-  if (full) labelBuildings(c, chartFrame, s, reserved)
+  if (full) {
+    if (nightMap) {
+      reserved.push({ x: x * s, z: z * s, w: 18, h: 18 })
+      for (const p of team.match.horror.storyTargets) {
+        reserved.push({ x: p.x * s, z: p.z * s, w: 22 + p.name.length * 12, h: 17 })
+      }
+    }
+    labelBuildings(c, chartFrame, s, reserved, nightMap)
+  }
   if (aim && !team?.match.active && !schoolDetail && !detail) {
     let k = full ? 1 : min(1, 124 / max(0.01, dist(aim)))
     dot(x + (aim.x - x) * k, z + (aim.z - z) * k, 12, '#ffc529')
@@ -2001,6 +2047,8 @@ function renderChart(full, x, z, view, yaw, airborne) {
   }
 }
 
+let mapSubject
+const canTransfer = () => team?.match.unrestricted || (team?.match.directing && team.match.watching && !team.match.watching.down)
 function showMap(on) {
   $('buildingHint').hidden=true
   if (on) {
@@ -2019,18 +2067,21 @@ function showMap(on) {
   drag = null
   $('shade').hidden = !on
   if (!on) return
-  const admin = team?.match.unrestricted
+  mapSubject = team?.match.directing ? team.match.watching?.id : null
+  const admin = canTransfer()
   const links = $('adminDestinations')
   if (links) {
     links.replaceChildren()
     links.hidden = !admin
-    if (admin) links.textContent = '管理模式 · 点击地图空地或选择目标转移'
+    if (admin) links.textContent = mapSubject
+      ? '转移观战对象 · ' + team.match.watching.name + '（' + (team.match.watching.seat + 1) + ' 号位）'
+      : '管理模式 · 点击地图空地或选择目标转移'
     if (admin)
       for (const point of team.match.horror.destinations) {
         const button = document.createElement('button')
         button.textContent = '直达 · ' + point.name
         button.onclick = () => {
-          if (!team?.match.unrestricted || team.match.paused || !map) return
+          if (!canTransfer() || team.match.paused || !map) return
           nightDestination(point)
         }
         links.append(button)
@@ -2102,7 +2153,7 @@ $('chart').onclick = (e) => {
     b = (e.offsetY - el.clientHeight / 2) / s + chartFrame.z
   if (map && team?.match.active && !team.match.night && !team.match.paused)
     return team.match.field.pin(a, b, s)
-  if (team?.match.unrestricted && !team.match.paused && map) {
+  if (canTransfer() && !team.match.paused && map) {
     const target = team.match.horror.destinations.find((p) => hypot(p.x - a, p.z - b) * s < 12)
     if (target) return nightDestination(target)
     for (let r = 0; r <= 24; r += 2) {
@@ -2111,7 +2162,7 @@ $('chart').onclick = (e) => {
           tz = b + r * sin((i * pi) / 8)
         if (tx < U(0) || tx > U(mwid) || tz < W(0) || tz > W(mhei)) continue
         if (!isEntry(tx, tz, 1) && !collision(tx, tz, 0, 0.3, 0))
-          return nightTeleport(tx, tz, 0, yaw, 0.115)
+          return transferTo(tx, tz, 0, yaw, 0.115)
       }
     }
     return toast('附近没有可落脚的空地，请选择道路或取景点')
@@ -2306,9 +2357,16 @@ function nightLanding(point) {
 function nightDestination(point) {
   const landing = nightLanding(point)
   if (!landing) return toast('线索旁没有安全落脚点')
-  nightTeleport(landing.x, landing.z, point.level, landing.heading, 0.115)
+  transferTo(landing.x, landing.z, point.level, landing.heading, 0.115)
 }
-function nightTeleport(a, b, level, h, angle) {
+function transferTo(a, b, level, h, angle) {
+  if (team?.match.directing) {
+    if (!mapSubject || !map || mapSubject !== team.match.watching?.id) return toast('观战对象已变化，请重新打开地图')
+    team.match.moveWatched(mapSubject,[a,b,level,Math.atan2(sin(h),cos(h)),angle])
+    showMap(false)
+  } else if (team?.match.unrestricted) nightTeleport(a,b,level,h,angle)
+}
+function nightTeleport(a, b, level, h, angle, retry = false) {
   mount(false, true, null, false)
   x = a
   z = b
@@ -2320,17 +2378,17 @@ function nightTeleport(a, b, level, h, angle) {
   keys = {}
   showMap(false)
   team.syncPosition()
-  toast('管理模式 · 已转移')
+  if (!retry) toast('管理模式 · 已转移')
 }
 function visit() {
-  if (team?.match.unrestricted) {
+  if (canTransfer()) {
     if (team.match.paused) return
     const [, a, b, h, angle, , floor = 1, height] = visits[angleIndex]
     const school = locateSchool(a, b)
     const level =
       interiorAt(a, b, height)?.y ??
       (school ? school.y + (floor - 1) * pitchY : diningHeight(a, b, 0, storey(floor - 1)))
-    return nightTeleport(a, b, level || 0, h, angle)
+    return transferTo(a, b, level || 0, h, angle)
   }
   if (gt.flight?.air || team?.match.active || team?.car.busy) return
   if (race >= 0) {
@@ -2612,7 +2670,7 @@ flight = createSkyRace({
   },
 })
 function goVenue(name) {
-  if (team?.match.unrestricted) {
+  if (canTransfer()) {
     angleIndex = visits.findIndex(([label]) => label === name)
     if (angleIndex >= 0) visit()
     return
@@ -2686,6 +2744,7 @@ function chooseVehicle(battle = false) {
 $('vehicleCancel').onclick = () => picker.close()
 function press(k) {
   if (arena.active || shift.active) return
+  if (k === 'Escape' && walking.enabled()) return walking.suspend('manual')
   if (k === 'Escape' && mouseLook()) return unlockAim()
   if (k === 'KeyN' && !gt.active && !team?.match.active) return openShift()
   if (team?.match.active) {
@@ -2898,10 +2957,32 @@ function releaseForDialog() {
   keys = {}
   drag = mouseTap = null
 }
-const controls = setupControls(releaseForDialog)
+const controls = setupControls(releaseForDialog, setGraphics)
+function canWalkLook() {
+  if (!controls.mouseWalk || riding || gt.active || team?.car.busy || map || pause ||
+      bench.showing || hangar.open || picker.open || liftPanel.open || closet.open ||
+      flight.active || arena.active || theatre.active || shift.active || tableGame?.active ||
+      team?.showing || document.hidden || !document.hasFocus() || document.querySelector('dialog[open]')) return false
+  const match = team?.match
+  if (match?.active && (match.ending || match.paused || match.ghost || match.field.airborne ||
+      match.throws.aiming || isRanged(match.loot.gear))) return false
+  if (match?.night && (match.horror.guide.open || match.horror.desk.active || match.horror.story.busy))
+    return false
+  return !armedFoot() && !mouseLook()
+}
+const walking = walkLook(gl.domElement, canWalkLook, (dx, dy) => {
+  const rate = 0.0025 * controls.mouse
+  view = wrap(view - lookOffset - dx * rate) + lookOffset
+  orbit = 0
+  tilt = clamp(tilt - dy * rate * controls.vertical, -0.46, 1.02)
+}, toast)
+$('controlPanel').addEventListener('close', () => {
+  if (!controls.mouseWalk) walking.reset()
+})
 setupBulletin(releaseForDialog)
 if (__ROOMS__) setupFeedback(releaseForDialog)
 addEventListener('blur', () => {
+  walking.suspend('idle')
   unlockAim()
   footwork.reset()
   trigger = null
@@ -2954,6 +3035,7 @@ function setMouseLook(active) {
   shootingPointer = scopePointer = null
 }
 function unlockAim() {
+  walking.suspend()
   setMouseLook(false)
   if (document.pointerLockElement === gl.domElement) document.exitPointerLock()
 }
@@ -2973,7 +3055,7 @@ function toggleAim() {
 }
 document.addEventListener('pointerlockchange', () => {
   if (document.pointerLockElement === gl.domElement) {
-    if (!mouseLook()) document.exitPointerLock()
+    if (!mouseLook() && !walking.locked()) document.exitPointerLock()
   } else setMouseLook(false)
 })
 function turnGun(dx, dy, touch = false) {
@@ -3036,11 +3118,19 @@ function moveCursor(e) {
 window.addEventListener('pointermove', moveCursor)
 
 gl.domElement.oncontextmenu = (e) => {
-  if (gun(team?.match.loot.gear)) e.preventDefault()
+  if (gun(team?.match.loot.gear) || canWalkLook()) e.preventDefault()
 }
 gl.domElement.onpointerdown = (e) => {
   if (team?.match.paused) return
   if (theatre.active) return theatre.pointer(e)
+  if (e.pointerType === 'mouse' && e.button === 2 && canWalkLook()) return walking.toggle()
+  if (walking.enabled()) {
+    if (e.button === 0 && !jump && canWalkLook()) {
+      press('KeyF')
+      keys.KeyF = false
+    }
+    return
+  }
   if (e.button === 1 && armedFoot()) {
     e.preventDefault()
     return swapShoulder()
@@ -3446,6 +3536,7 @@ if (__ROOMS__) {
       race < 0,
     nightScene: {
       walker,
+      cameraYaw: () => freeWalk() ? view : yaw + lookOffset,
       // Render just the scenery once. Never move the player or reuse the gameplay camera.
       capture(stop) {
         const eye = new T.PerspectiveCamera(51, 2.1, .08, 210)
@@ -3483,9 +3574,20 @@ if (__ROOMS__) {
         tilt=-.055
       },
       inRoom,
+      nightZone,
       shift,
       carefulWalking,
       superfish,
+      restartAt(point, seat) {
+        jump = null
+        if (point) nightTeleport(...point, 0.115, true)
+        else this.reunion(seat)
+      },
+      transfer(a,b,level,h,angle) {
+        jump = null
+        nightTeleport(a,b,level,h,angle)
+        toast('管理员已将你转移到新位置')
+      },
       releaseVehicle() {
         if (gt.flight?.air || jump?.drop) nightTeleport(0, -90, 0, 0, 0.115)
         else if (riding) mount(false, true, null, false)
@@ -3685,6 +3787,7 @@ function start() {
     const frameTime = clamp((now - last) / 1000, 0, 0.25)
     last = now
     team?.step(now)
+    walking.sync()
     if (shift.active) {
       if (!gl.getContext().isContextLost()) shift.frame(frameTime)
       requestAnimationFrame(frame)

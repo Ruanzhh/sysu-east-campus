@@ -36,6 +36,7 @@ export function buildingPlan(x, z, width, depth, name, levels, roof) {
     zones: [],
   }))
   p.entries = []
+  p.planId = plans.length + 1
   plans.push(p)
   nearbyPlans = null
   return p

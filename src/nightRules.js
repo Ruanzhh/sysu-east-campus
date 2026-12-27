@@ -1,5 +1,5 @@
 // World coordinates, in metres. The first clue is upstairs in the tile room.
-export const encounterGrace = { first: 4, repeat: 1.5 }
+export const encounterGrace = { first: 4, repeat: 3 }
 export const deadline = 20 * 60 * 1000
 const start = { name: '麻将桌 · 拿手电和纸条', x: -85.3, z: 891, level: 9.45 }
 export const clues = [
@@ -58,8 +58,9 @@ export const clues = [
   ['体育馆外 · 修复电台', 3.6, 160.4, 0, 'radio', '散场后，巡夜人的电台还在呼叫末班车。'],
   ['北门外 · 修复电台', 0, -436.8, 0, 'radio', '门卫室无人应答，只有对讲机里传来末班车的报站声。'],
 ].map(([name, x, z, level, game, story]) => ({ name, x, z, level, game, story }))
+export const northGate = { name: '北门 · 刷卡离校', x: 0, z: -436.8, level: 0 }
 const gates = [
-  ['北门 · 刷卡离校', 0, -436.8],
+  [northGate.name, northGate.x, northGate.z],
   ['格致园 · 接驳车', -306, 738.7],
   ['真草体育场 · 救援点', 150.4, 143.8],
 ].map(([name, x, z]) => ({ name, x, z, level: 0 }))
@@ -100,8 +101,37 @@ export function inReach(p, [x, z, , , ride, h = 0]) {
   )
 }
 
+export function encounterExpired(m, clock, distance) {
+  if (m.kind === 2) return false
+  if (clock - m.start >= 26) return true
+  if (m.kind !== 3 || m.disguise != null) return false
+  return clock - (m.revealed ?? m.start) >= 8 || distance >= 15
+}
+
+export const impostorReach = 3
 export const impostorReveal = 3.5
-const watcherReach = 10
+export const impostorWarning = 6
+
+// The photographer already clears their own wave. Apply the same flash to
+// nearby pursuers simulated by other players, once per shutter, on their owner.
+export function teammateFlash(shots, player, night, elapsed) {
+  const shot = player.nightGear?.[1]
+  if (!shot || player.down || player.ghost || !night.cameras?.includes(player.seat)) return false
+  const at = shot - 1
+  const last = shots.get(player.seat)
+  if (at > elapsed + 500 || elapsed - at > 2000) return false
+  if (last && at <= last.at) return false
+  const cooldown = night.stage === 4 ? 32000 : 55000
+  if (last?.stage === night.stage && at - last.at < cooldown - 1) return false
+  shots.set(player.seat, { at, stage: night.stage })
+  return true
+}
+
+export function inFlashRadius([x, z, , , , floor = 0], position) {
+  return Math.abs(position.y - floor) < 2 && Math.hypot(position.x - x, position.z - z) <= 6
+}
+
+const watcherReach = 6
 export const watcherWarning = 3
 export const watcherLeap = 0.24
 
@@ -119,15 +149,15 @@ export function watcherThreat(kind, distance) {
   return kind === 0 && distance <= watcherReach
 }
 
-// The warning starts immediately, overlapping spawn protection rather than extending it.
+// The proximity countdown starts only after the player has had time to orient.
 export function watcherAttack(m, clear, dt, graceLeft = 0) {
-  if (!clear) {
+  if (!clear || graceLeft > 0) {
     m.windup = 0
     m.leap = 0
     return false
   }
   const step = Math.min(dt, 0.1)
-  if (m.windup < watcherWarning || graceLeft > 0) {
+  if (m.windup < watcherWarning) {
     m.windup = Math.min(watcherWarning, m.windup + step)
     m.leap = 0
     return false
@@ -136,28 +166,69 @@ export function watcherAttack(m, clear, dt, graceLeft = 0) {
   return m.leap >= watcherLeap
 }
 
-// One check per local player per round, shared by all inspectors in a wave.
-export function firstInspection(state, now, illuminated, light, moving) {
-  if (!state.used && illuminated) {
-    state.used = true
-    state.until = now + 3
+export function watchedAway(m, watching, dt) {
+  m.gazeTime = watching ? (m.gazeTime || 0) + Math.min(dt, 0.1) : 0
+  return m.gazeTime >= 8 - 1e-6
+}
+
+export const redLightSeconds = 3
+export function inspectionState(m, now, violation) {
+  if (now < m.start + redLightSeconds) return 'warning'
+  if (violation) {
+    delete m.clearSince
+    return 'chase'
   }
-  if (state.until == null) return
-  if (now < state.until) return 'waiting'
-  delete state.until
-  return light || moving ? 'alarm' : 'pass'
+  m.clearSince ??= now
+  return now - m.clearSince >= 5 ? 'leave' : 'wait'
+}
+
+export function violates(kind, speed, ride, lamp) {
+  if (kind === 1) return !!ride || Math.abs(speed) >= 5.5
+  if (kind === 2) return !!ride || !!lamp || Math.abs(speed) > 0.2
+  return false
+}
+
+export function farthestCopy(me, players, x, z) {
+  let copy = me, far = -1
+  for (const p of players) {
+    if (p.seat === me.seat || p.down || p.ghost) continue
+    const d = Math.hypot(p.pose[0] - x, p.pose[1] - z)
+    if (d > far) {
+      far = d
+      copy = p
+    }
+  }
+  return copy
+}
+
+// Only the runner and inspector may switch. Prefer the closest offender on the same floor.
+export function nextTarget(m, players, seat, floor, eligible) {
+  if (m.kind !== 1 && m.kind !== 2) return
+  let best, range = 20
+  for (const p of players) {
+    if (p.seat === seat || p.down || p.ghost || Math.abs((p.pose[5] || 0) - floor) >= 2) continue
+    const d = Math.hypot(p.pose[0] - m.x, p.pose[1] - m.z)
+    if (d >= range || !violates(m.kind, p.pose[3], p.pose[4], p.nightGear?.[0]) || !eligible(p)) continue
+    best = p
+    range = d
+  }
+  return best
+}
+
+export function spawnClear(kind, x, z, floor, players, minimum) {
+  const radius = kind === 0 ? 13 : minimum
+  return players.every(p => p.ghost || Math.abs((p.pose[5] || 0) - floor) >= 2 ||
+    Math.hypot(p.pose[0] - x, p.pose[1] - z) >= radius)
 }
 
 // Kinds follow the field guide: watcher, runner, inspector, impostor.
-export function pursuitSpeed(kind, evacuating, obeying, disguised, solo = false, grace = false) {
-  // The runner can close in during protection, but attacks still wait for it to end.
-  if (grace && !disguised && (evacuating || kind !== 1 || obeying)) return 0
-  if (evacuating) return [5.6, 6.6, 5.9, 6.3][kind]
-  if (disguised) return 5
+export function pursuitSpeed(kind, evacuating, obeying, disguised, grace = false) {
+  // Revealing starts pursuit immediately. Grace still delays contact damage.
+  if (kind === 3 && !evacuating) return disguised ? 5 : 5.5
+  if (evacuating) return [5.6, 6.6, 5.9, 5.5][kind]
   // Even a player on stairs (2.9 m/s) can gain ground while following the rules.
-  const walk = kind === 1 || kind === 2 || (kind === 3 && solo) ? 2.1 : 0
-  if (obeying) return walk
-  return [9.1, 12, 9.3, 9.2][kind]
+  if (grace || obeying) return kind === 1 ? 2.1 : 0
+  return [9.1, 12, 9.3][kind]
 }
 
 // A clear close-range warning also counts when the attacker is behind the player.
@@ -167,6 +238,15 @@ export function attackReady(m, warned, danger, dt) {
   if (warned) m.seen += step
   m.windup = warned && danger && m.seen >= 1.5 ? m.windup + step : 0
   return m.windup >= 1.2
+}
+
+// A remote pursuer has no local AI. Require uninterrupted proximity
+// to that same body, just as the local attacker needs a full wind-up.
+export function chaseContact(track, player, body, clear, dt) {
+  const near = Math.abs(player.y - body.y) < 1.25 &&
+    Math.hypot(player.x - body.x, player.z - body.z) < (body.kind === 3 ? impostorReach : 3.4)
+  track.windup = near && clear(player, body) ? (track.windup || 0) + Math.min(dt, 0.1) : 0
+  return track.windup >= 1.2
 }
 
 // Clip the sight segment against the campus's rotated collision boxes.
@@ -206,9 +286,9 @@ export function pursuit(done, inspection = false) {
   const second = count >= 2
   return {
     second,
-    size: inspection || !second ? 1 : count === 3 ? 6 : 3,
-    delay: count === 3 ? 3 : 22,
-    jitter: count === 3 ? 1 : 16,
+    size: inspection || !second ? 1 : count === 3 ? 6 : 2,
+    delay: count === 3 ? 3 : second ? 15 : 25,
+    jitter: count === 3 ? 1 : second ? 10 : 15,
   }
 }
 
@@ -225,17 +305,29 @@ export function encounterSites(x, z, angle, kind, size, indoors, blocked) {
     const aim = angle + (i - (size - 1) / 2) * 0.48
     for (let n = 0; n < 48; n++) {
       const bearing = aim + n * 2.399963
-      const radius = indoors
-        ? [14, 10, 7, 5.5][Math.floor(n / 12)]
+      const radius = kind === 0 ? [16, 15, 14, 13.1][Math.floor(n / 12)] : indoors
+        ? [14, 10, 8, 6.1][Math.floor(n / 12)]
         : (kind === 3 ? 23 : 16) + (i % 2) * 3 - Math.floor(n / 12) * 2
       const a = x + Math.sin(bearing) * radius,
         b = z + Math.cos(bearing) * radius
-      if (sites.some((p) => Math.hypot(p.x - a, p.z - b) < 3) || blocked(a, b)) continue
+      if (sites.some((p) => Math.hypot(p.x - a, p.z - b) < 3) || blocked(a, b, kind)) continue
       sites.push({ x: a, z: b })
       break
     }
   }
   return sites
+}
+
+// Test spawns prefer the front of the player, then try shorter clear paths.
+export function summonSite(x, z, yaw, blocked, kind) {
+  for (const radius of kind === 0 ? [14, 13.1, 16] : [9, 8, 7, 6.1]) {
+    for (let i = 0; i < 24; i++) {
+      const angle = yaw + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 12
+      const a = x + Math.sin(angle) * radius
+      const b = z + Math.cos(angle) * radius
+      if (!blocked(a, b)) return { x: a, z: b }
+    }
+  }
 }
 
 export const escapeRadius = 40
@@ -291,8 +383,8 @@ export function preferUnseen(preferred, spawned, random) {
   return unseen[Math.floor(random() * unseen.length)]
 }
 
-export function escapeBatch(active, x, z, last, random, blocked, yaw = 0, indoors = false, spawned = new Set()) {
-  const missing = indoors ? Math.min(1, indoorLimit - active.length) : pursuit(15).size - active.length
+export function escapeBatch(active, x, z, last, random, blocked, yaw = 0, indoors = false, spawned = new Set(), vacancies = 6) {
+  const missing = Math.min(vacancies, indoors ? Math.min(1, indoorLimit - active.length) : pursuit(15).size - active.length)
   if (missing <= 0) return []
   const nearby = active.slice()
   const angles = active.map((m) => Math.atan2(m.x - x, m.z - z))
@@ -311,13 +403,17 @@ export function escapeBatch(active, x, z, last, random, blocked, yaw = 0, indoor
       ? rotation + (i ? i * 2.399963 : 0)
       : rotation + offset + (random() - 0.5) * 0.22
     if (indoors && Math.cos(angle - yaw) * Math.cos(rotation - yaw) < 0) continue
-    const radius = indoors && i >= 16 ? 6 + random() * 6 : 12 + random() * 8
+    let kind = order[batch.length % order.length]
+    // Narrow corridors may have no safe watcher site. Other kinds can still fill the gap.
+    if (kind === 0 && indoors && i >= 16) kind = 1
+    const radius = kind === 0 ? 13.1 + random() * 6.9 :
+      indoors && i >= 16 ? 6 + random() * 6 : 12 + random() * 8
     const a = x + Math.sin(angle) * radius,
       b = z + Math.cos(angle) * radius
     if (nearby.some((m) => Math.hypot(m.x - a, m.z - b) < 3)) continue
     const bearing = Math.atan2(a - x, b - z)
-    if (escapeGap([...angles, bearing]) < Math.PI / 2 || blocked(a, b)) continue
-    const entry = { kind: order[batch.length % order.length], x: a, z: b }
+    if (escapeGap([...angles, bearing]) < Math.PI / 2 || blocked(a, b, kind)) continue
+    const entry = { kind, x: a, z: b }
     nearby.push(entry)
     angles.push(bearing)
     batch.push(entry)

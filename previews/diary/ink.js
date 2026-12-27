@@ -1,5 +1,6 @@
 import { pages as diary } from '../../src/absence/pages.js'
 
+const last = '我挺喜欢打麻将的。\n哪怕是几个素不相识的人，坐下来打上几圈，也能有说有笑。\n有时候一个晚上说不了几句话，也不会有人觉得奇怪。\n就是凑齐四个人，有点难。\n不过，一个人好像也能打。\n两点了。再不走，就赶不上末班车了……'.split('\n')
 const lab = diary[3].split('\n')
 // Seconds on the original soundtrack. The second line trails the first.
 export const pages = {
@@ -24,10 +25,12 @@ export const pages = {
     [15.28, 19.65, '甚至……\n上次打电话，\n是什么时候来着？', 'phone'],
   ],
   12: [
-    [0.65, 6.9, '好奇怪，这几天都过了打烊的点了，\n也没人来赶我走。'],
-    [7.15, 12.65, '倒也不是坏事，\n至少今晚没人会打扰我。'],
-    [13.1, 15.9, '两点了。'],
-    [16.35, 20.15, '再不走，就赶不上末班车了……'],
+    [0.25, 3.25, last[0]],
+    [3.3, 8.6, last[1].replace('人，', '人，\n')],
+    [8.65, 13.6, last[2].replace('话，', '话，\n')],
+    [13.65, 16.95, last[3]],
+    [17.35, 20.45, last[4]],
+    [20.65, 25.9, last[5].replace('。', '。\n')],
   ],
 }
 const frame = document.createElement('div')

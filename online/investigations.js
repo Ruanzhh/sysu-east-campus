@@ -3,7 +3,7 @@ import {
   password,
   inventory,
   deviceAt,
-  beatMs,
+  broadcastDuration,
   lit,
   switches,
   taskKind,
@@ -15,18 +15,18 @@ function leave(c, seat, now) {
   delete c.ready[seat]
   if (c.kind === 'circuit' && c.lights[room]?.seat === seat)
     c.lights[room].until = Math.min(c.lights[room].until, now + 2000)
-  if (c.host === seat) {
-    c.host = Object.keys(c.ready).length ? Number(Object.keys(c.ready)[0]) : undefined
-    if (c.host == null) {
-      delete c.start
-      c.progress = 0
-    }
+  if (c.kind === 'radio') {
+    c.order = (c.order || Object.keys(c.ready).map(Number)).filter((id) => id !== seat)
+    if (c.host !== seat) return
+    c.host = c.order[0]
+    c.progress = 0
+    if (c.host == null) delete c.start
   }
 }
 export function resizeTask(s, seats, now) {
   const c = s.team
   if (!c || (c.seats.length === seats.length && seats.every((k) => c.seats.includes(k)))) return
-  const kind = c.kind === 'circuit' && seats.length === 1 ? taskKind(c.seed, 2, 1) : c.kind
+  const kind = c.kind === 'circuit' && seats.length === 1 ? taskKind(c.seed, 2, 1, s.firstKind) : c.kind
   setTeamTask(s, kind, seats, now, c.seed)
   s.taskVersion = (s.taskVersion || 0) + 1
 }
@@ -44,7 +44,11 @@ export function playTask(s, active, me, now, { op, value }) {
   const room = at.room || 'desk'
   if (op === 'join') {
     c.ready[seat] = room
-    if (c.kind === 'radio') c.host ??= seat
+    if (c.kind === 'radio') {
+      c.order ??= Object.keys(c.ready).map(Number)
+      if (!c.order.includes(seat)) c.order.push(seat)
+      c.host ??= seat
+    }
     if (c.kind === 'code' && room === s.spots[0].room && !c.revealed) {
       c.at = now
       c.revealed = true
@@ -71,7 +75,7 @@ export function playTask(s, active, me, now, { op, value }) {
       return
     }
     const answer = broadcast(c)
-    if (c.start == null || now < c.start + beatMs * answer.length) return
+    if (c.start == null || now < c.start + broadcastDuration(c)) return
     if (op === 'progress' && Number.isInteger(value) && value >= 0 && value <= answer.length) {
       c.progress = value
       return

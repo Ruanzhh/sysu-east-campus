@@ -129,3 +129,96 @@
     }
   }
 }
+
+#nightWipe {
+  box-sizing: border-box;
+  width: min(440px, 92vw);
+  padding: clamp(20px, 5vw, 36px);
+  color: #e6dbcc;
+  background: linear-gradient(145deg, #232022, #101417 75%);
+  border: 1px solid #766053;
+  border-radius: 12px;
+  box-shadow: 0 20px 80px #0009;
+  font: 15px/1.65 system-ui;
+}
+#nightWipe::backdrop { background: #05080be8; }
+#nightWipe small { color: #ce9b81; letter-spacing: .13em; }
+#nightWipe h2 { margin: 12px 0; font: 600 24px/1.4 'Songti SC', serif; }
+#nightWipe p { color: #c6bdb6; }
+#nightWipe footer:not([hidden]) { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
+#nightWipe button { flex: 1 0 130px; padding: 12px; background: transparent; border: 1px solid #846f62; border-radius: 6px; color: inherit; }
+#nightWipe button:first-child { background: #e7c6a2; color: #251913; }
+#nightWipe button:hover { border-color: #fff0d0; }
+
+#nightEnding.ticket {
+  --accent: #e4c297;
+  --glow: #754438;
+  width: min(636px, 94vw);
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  color: #fff4de;
+}
+#nightEnding.ticket[data-ending="2"] { --glow: #353e59; --accent: #bfd0da; }
+#nightEnding.ticket[data-ending="3"] { --glow: #59292e; --accent: #ebaaa0; }
+#nightEnding.ticket[data-ending="4"] { --glow: #985932; --accent: #ffda97; }
+#nightEnding.ticket::backdrop {
+  background: radial-gradient(ellipse at 50% 40%, #1a1e24dc, #040508fa);
+  backdrop-filter: blur(8px);
+}
+#nightEnding.ticket section { padding: 10px; }
+#nightEnding.ticket[open] section { animation-duration: .65s; }
+#nightEnding.ticket .stub {
+  display: grid;
+  grid-template-columns: 1fr 26%;
+  text-align: left;
+  background: radial-gradient(ellipse at 95% 110%, var(--glow), transparent 75%), #141b25;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px #eedab74d;
+  mask: radial-gradient(circle at 74% 0, transparent 8px, black 9px) top / 100% 51% no-repeat,
+        radial-gradient(circle at 74% 100%, transparent 8px, black 9px) bottom / 100% 51% no-repeat;
+}
+#nightEnding.ticket .stub > div:first-child { padding: clamp(16px, 4vw, 36px); }
+#nightEnding.ticket small { color: var(--accent); font-size: clamp(12px, 2.2vw, 15px); }
+#nightEnding.ticket h2 {
+  font: 600 clamp(23px, 5vw, 36px)/1.4 'Songti SC', SimSun, serif;
+  letter-spacing: .05em;
+  margin: 24px 0 12px;
+  text-wrap: balance;
+}
+#nightEnding.ticket p { margin: 0; font-size: 14px; color: #dfdad1; }
+#nightEnding.ticket .passengers {
+  margin: 15px 0;
+  border-left: 1px dashed #ffe7ca66;
+  display: grid;
+  place-content: center;
+  color: var(--accent);
+  text-align: center;
+  font-size: 12px;
+  letter-spacing: .13em;
+}
+#nightEnding.ticket strong {
+  font: 500 clamp(36px, 8vw, 58px)/1.25 Georgia, serif;
+  font-variant-numeric: tabular-nums;
+}
+#nightEnding.ticket .passengers span::before {
+  content: '';
+  display: block;
+  height: 20px;
+  margin: 18px 0 7px;
+  background: repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 3px,currentColor 3px 6px,transparent 6px 9px,currentColor 9px 11px,transparent 11px 12px);
+}
+#nightEnding.ticket footer { margin-top: 22px; gap: 12px; }
+#nightEnding.ticket button {
+  flex: 1;
+  background: #161c24;
+  color: #f1e6d8;
+  border: 1px solid #ffffff40;
+  padding: 12px 4px;
+  font-size: 15px;
+}
+#nightEnding.ticket button:last-child { background: var(--accent); color: #1b1719; }
+#nightEnding.ticket button:is(:hover,:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+#nightEnding.ticket h2:focus { outline: none; }
+#nightEnding.ticket h2 span { white-space: nowrap; }

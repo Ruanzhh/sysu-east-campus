@@ -1,4 +1,4 @@
-import { titles, categories, broadcast, beatMs, password, lit } from './tasks.js'
+import { titles, categories, broadcast, broadcastFrame, groupSize, password, lit } from './tasks.js'
 
 function element(tag, parent, text = '', cls = '') {
   const el = document.createElement(tag)
@@ -47,11 +47,37 @@ function progress(parent, n) {
   const circles = []
   let group
   for (let i = 0; i < n; i++) {
-    if (i % 5 === 0) group = element('span', line)
+    if (i % groupSize === 0) group = element('span', line)
     circles.push(element('i', group))
   }
   return (amount) => circles.forEach((el, i) => el.classList.toggle('filled', i < amount))
 }
+function radioSeats(parent, cast, seat) {
+  const label = element('div', parent, '', 'radioStatus')
+  const slots = element('div', parent, '', 'radioSeats')
+  let previous
+  return (team) => {
+    const order = team.order || Object.keys(team.ready).map(Number)
+    const key = order.join(',')
+    if (key === previous) return
+    previous = key
+    label.textContent = '在电报机旁按 R 加入　·　已准备 ' + order.length + '/' + team.seats.length
+    slots.replaceChildren()
+    team.seats.forEach((_, i) => {
+      const id = order[i]
+      const slot = element('div', slots)
+      if (id == null) {
+        slot.textContent = '空位'
+        return
+      }
+      slot.className = id === team.host ? 'controller' : 'ready'
+      const name = id === seat ? '你' : cast.find((p) => p.seat === id)?.name || '同学'
+      element('small', slot, id === team.host ? '主控' : '就绪')
+      element('span', slot, name)
+    })
+  }
+}
+
 export function taskPanel(box, send, tone, release) {
   const remote = element('div', document.body, '', 'radioMonitor')
   remote.hidden = true
@@ -60,9 +86,9 @@ export function taskPanel(box, send, tone, release) {
     update,
     held = false,
     renewed = 0,
-    cue
+    playback
   function reset() {
-    key = update = cue = null
+    key = update = null
     held = false
     remote.hidden = true
   }
@@ -76,13 +102,14 @@ export function taskPanel(box, send, tone, release) {
   function show(s, seat, now, paused, hidden) {
     const c = s.team,
       station = c?.ready[seat]
+    if (c?.kind !== 'radio') playback = null
     const relay = c?.kind === 'radio' && c.start && !station && !hidden
     if (!c || hidden || (!station && !relay)) {
       if (key && s.mode === 'loot') tone(680, 0.24, 0.07)
       reset()
       return
     }
-    const id = [s.taskVersion, s.stage, c.kind, station, c.host, c.start, c.attempt].join(':')
+    const id = [s.taskVersion, s.stage, c.seed, c.kind, station, c.host, c.start, c.attempt].join(':')
     if (id !== key) {
       reset()
       key = id
@@ -123,24 +150,45 @@ export function taskPanel(box, send, tone, release) {
             else send('progress', input.length)
           }),
         )
-        if (!c.start && host) button(content, '启动', () => send('start'))
+        const seats = !relay && c.seats.length > 1 ? radioSeats(content, s.cast, seat) : null
+        if (!c.start && host) button(content, '开始报数', () => send('start'))
+        // A room snapshot may lag the interpolated frame. Never replay a flash or
+        // its tone, even if a listener opens the console during the broadcast.
+        const run = [c.seed, c.start, c.attempt, s.taskVersion].join(':')
+        if (playback?.run !== run) playback = { run, time: -Infinity, cue: 0 }
         update = (team, t) => {
-          const beat = team.start == null ? -1 : Math.floor((t - team.start) / beatMs)
-          const done = beat >= digits.length
-          const flash = beat >= 0 && !done && (t - team.start) % beatMs < beatMs * 0.73
-          const digit = flash ? Number(digits[beat]) : 0
-          if (digit && cue !== beat) {
-            cue = beat
+          playback.time = Math.max(playback.time, t)
+          const { count, flash, gap, done } = broadcastFrame(team, playback.time)
+          const digit = flash ? Number(digits[count - 1]) : 0
+          if (digit && playback.cue < count) {
+            playback.cue = count
             tone(310 + digit * 68, 0.16)
           }
-          heading.textContent = flash ? String(digit) : done ? '回传' : team.start ? '· · ·' : '无人应答'
+          heading.textContent = digit
+            ? String(digit)
+            : done
+              ? '回传'
+              : gap
+                ? '下一组'
+                : count
+                  ? '· · ·'
+                  : team.start
+                    ? '准备接收'
+                    : titles.radio
           note.textContent =
-            (team.error || '') +
-            '　' +
-            (s.cast.find((p) => p.seat === team.host)?.name || '同学') +
-            (host ? ' · 主控（你）' : ' · 主控')
-          row.dataset.active = String(host && done)
-          lamps(done ? (host ? input.length : team.progress || 0) : 0)
+            team.error ||
+            (done
+              ? host
+                ? '按顺序回传'
+                : '主控正在回传'
+              : team.start
+                ? '每五位一组'
+                : host
+                  ? '你是主控，可以开始报数'
+                  : '等待主控开始报数')
+          seats?.(team)
+          row.dataset.active = String(!!(host && done))
+          lamps(done ? (host ? input.length : team.progress || 0) : count)
           buttons.forEach((b, i) => {
             b.disabled = !host || !done || input.length === digits.length
             b.classList.toggle('lit', digit === i + 1)

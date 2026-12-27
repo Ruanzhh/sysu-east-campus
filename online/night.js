@@ -2,6 +2,12 @@ import { outageMs, relayLine } from '../src/nightPower.js'
 import { puzzleFor, replay } from '../src/nightPuzzles.js'
 import { deadline, routeFor, inReach } from '../src/nightRules.js'
 
+// A grant belongs to the member in this seat and expires with the match.
+export const freePlayer = `(nickname='administer' OR EXISTS (
+  SELECT 1 FROM matches g WHERE g.room=players.room AND g.started=players.entered AND g.mode=2 AND g.finished=0
+    AND json_extract(g.loot,'$.supervision.'||players.seat||'.id')=substr(players.member,1,16)
+    AND json_extract(g.loot,'$.supervision.'||players.seat||'.free')=1))`
+
 // The room's round-specific loot document also holds the shared case progress.
 // Claim bits and the escape count change in the same D1 batch as the player's pose.
 export function nightMove(batch, sql, id, match, pose, now, fresh, binding, wounds, unrestricted) {
@@ -9,12 +15,13 @@ export function nightMove(batch, sql, id, match, pose, now, fresh, binding, woun
   const clock =
     "started=? AND finished=0 AND paused_at=0 AND json_extract(loot,'$.night')=1 AND json_extract(loot,'$.shift') IS NULL AND (json_extract(loot,'$.story')=1 OR ?-started-paused_ms<?)"
   const args = [match.round, now, deadline]
-  const immune = "nickname='administer' AND ?=1"
+  const immune = `?=1 AND ${freePlayer}`
   batch.push(
     sql(
       `UPDATE players SET health=CASE WHEN ${immune} THEN health ELSE max(0,health-max(0,?-wounds)) END,wounds=max(wounds,?),
  exposure=CASE WHEN ${immune} THEN exposure WHEN health<=max(0,?-wounds) THEN ?-(SELECT paused_ms FROM matches WHERE room=players.room AND mode=2) ELSE exposure END
- WHERE ${live} AND EXISTS(SELECT 1 FROM matches WHERE room=? AND mode=2 AND ${clock})`,
+ WHERE ${live} AND EXISTS(SELECT 1 FROM matches WHERE room=? AND mode=2 AND ${clock}
+ AND coalesce(json_extract(loot,'$.attempt'),0)=?)`,
       Number(unrestricted),
       wounds,
       wounds,
@@ -24,6 +31,7 @@ export function nightMove(batch, sql, id, match, pose, now, fresh, binding, woun
       ...binding,
       id,
       ...args,
+      Number.isSafeInteger(match.attempt) ? match.attempt : 0,
     ),
   )
   const legacy=clock+" AND json_extract(loot,'$.story') IS NULL"

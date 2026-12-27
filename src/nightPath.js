@@ -5,9 +5,10 @@ import { interiorAt } from './indoorPlan.js'
 import { wings, stair as schoolStair } from './xiaoyuanPlan.js'
 
 // World-space thresholds for buildings that don't use the standard floor plans.
+export const hallExits = porches.flatMap(p => p.doors.map(x => thirdFrame(frame(p.side, x, p.setback))))
 const passages = [
   ...stairs3.map(s => [thirdFrame(s), well.width]),
-  ...porches.flatMap(p => p.doors.map(x => [thirdFrame(frame(p.side, x, p.setback)), 0])),
+  ...hallExits.map(p => [p, 0]),
   [frame(west, stair.right, 0, -Math.PI / 2), stair.right - stair.left],
   [frame(west, stair.right, cz, -Math.PI / 2), stair.right - stair.left],
   [frame(west, 0, 0), 0],

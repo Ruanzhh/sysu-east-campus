@@ -32,15 +32,18 @@ export function encodeEntities(value) {
   // A single equipment row can accompany the full group of six pursuers.
   const gear = value.at(-1)
   const held = gear[0] === 5
-  if (held && (gear.length !== 3 || ![0, 1].includes(gear[1]) || gear[2] < 0)) return null
+  if (held && (![3, 4, 5].includes(gear.length) || Math.abs(gear[4] ?? 0) > 314 || gear[3] < 0 || ![0, 1].includes(gear[1]) || gear[2] < 0))
+    return null
   const actors = held ? value.slice(0, -1) : value
   if (actors.length > 6) return null
+  const slots = actors.filter((r) => r[0] !== 4 && r.length === 12).map((r) => r[11])
+  if (slots.some((id) => id < 0 || id >= 36) || new Set(slots).size !== slots.length) return null
   if (value[0][0] === 4) {
     if (value.length !== 1 || value[0].length !== 12) return null
   } else if (
     !actors.every(
       (row) =>
-        (row.length === 11 && animated(row)) ||
+        ((row.length === 11 || row.length === 12) && animated(row)) ||
         (row.length === 5 && row[0] >= 0 && row[0] < 4) ||
         (row.length === 6 && row[0] === 3 && row[5] >= 0 && row[5] < 6),
     )

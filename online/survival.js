@@ -218,7 +218,7 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
           fresh,
           binding,
           wounds,
-          msg.nickname === 'administer' && match.unrestricted === true,
+          match.unrestricted === true,
         )
     } else {
       const plan = routeForBattle(match.round)
@@ -456,11 +456,17 @@ export function survival(batch, sql, id, member, msg, now, expiry) {
     sql(
       `UPDATE matches SET finished=?,winner=CASE WHEN json_extract(loot,'$.night') THEN NULL ELSE (SELECT substr(member,1,16) FROM players
    WHERE room=matches.room AND entered=matches.started AND eliminated=0 LIMIT 1) END
-   WHERE room=? AND finished=0 AND (
+   WHERE room=? AND finished=0
+   AND NOT (mode=2 AND coalesce(json_extract(loot,'$.story'),0)=1
+     AND coalesce(json_extract(loot,'$.stage'),0)>=1 AND json_extract(loot,'$.escaped')=0
+     AND EXISTS(SELECT 1 FROM players p WHERE p.room=matches.room AND p.entered=matches.started
+       AND p.updated>? AND p.health=0 AND p.eliminated=1))
+   AND (
    (SELECT count(*) FROM players WHERE room=matches.room AND entered=matches.started AND eliminated=0)<= CASE WHEN json_extract(loot,'$.night') THEN 0 ELSE 1 END
    OR (json_extract(loot,'$.night') AND json_extract(loot,'$.story') IS NULL AND (CASE WHEN paused_at>0 THEN paused_at ELSE ? END)-paused_ms-started>=${deadline}))`,
       now,
       id,
+      expiry,
       now,
     ),
   )

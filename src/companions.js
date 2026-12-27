@@ -1,4 +1,4 @@
-import { holdGear } from './nightGear.js'
+import { holdGear, inspectionGlow } from './nightGear.js'
 import { decorate, follower } from './accessories.js'
 import { snapshotLag } from './roomTiming.js'
 import { motionTrack } from './motionTrack.js'
@@ -79,7 +79,7 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
   function previewed(u, hit = u.strike) {
     return hit?.seq != null && hit.seq <= peers.get(u.id)?.preview
   }
-  function update(users, now, roster = users, self, oneWay = 0) {
+  function update(users, now, roster = users, self, oneWay = 0, match) {
     const tick = roster.find((u) => u.id === self)?.tick
     for (const [id, p] of peers)
       if (!users.some((u) => u.id === id)) {
@@ -104,6 +104,18 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
       }
       if (!shot) p.shot = undefined
       p.lampOn = !!u.nightGear?.[0]
+      p.lampTurn = (u.nightGear?.[3] ?? 0) / 100
+      // Attach to the interpolated avatar so the marker doesn't trail behind the feet.
+      const night = match?.night
+      const sent = night?.handoffs?.[u.seat]
+      const marked = night && night.done !== 15 && !u.down && u.entities?.some(([kind,x,,z]) =>
+        kind === 2 && !(sent?.kind === 2 && match.elapsed - sent.at < 2000 &&
+          Math.hypot(sent.x - x/100, sent.z - z/100) < 0.1))
+      if (marked && !p.footLight) {
+        p.footLight = inspectionGlow()
+        p.walking.add(p.footLight)
+      }
+      if (p.footLight) p.footLight.visible = !!marked
       if (!u.playing || u.down) p.shutterAt = undefined
       const guest = u.passenger && roster.find((g) => g.id === u.passenger)
       // Boarding and leaving may arrive between two driver heartbeats.
@@ -279,7 +291,7 @@ export function companions(models, { roadHeight, floorAt, pitch }) {
           (now - (p.landedAt ?? -1000)) / 1000,
           p.side,
         )
-        holdGear(p.walkRig, p.lampOn, (now - (p.shutterAt ?? -Infinity)) / 1000)
+        holdGear(p.walkRig, p.lampOn, (now - (p.shutterAt ?? -Infinity)) / 1000, null, p.lampTurn)
       }
       const labelY = heli ? 3.4 : p.user.fight?.action === 'down' ? 0.98 : 1.98
       projected

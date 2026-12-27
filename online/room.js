@@ -1,3 +1,5 @@
+import { chasePool } from '../src/absence/chasePool.js'
+import { freePlayer } from './night.js'
 import { readMessage } from './message.js'
 import { shiftMove } from './shift.js'
 import { encodeEntities, sharedEntities } from './entities.js'
@@ -11,7 +13,7 @@ import { places as yellowPlaces } from '../src/yellow/dossier.js'
 import { duelRequest, duelList } from './duel.js'
 import { tableRequest, tableOps } from './mahjong.js'
 import { handover, partyView } from './teams.js'
-import {storyMove} from './absence.js'
+import {storyMove, wipeLeader} from './absence.js'
 import { survival, zoneAt, weaponSQL } from './survival.js'
 import { guns, roundHealth } from '../src/arsenal.js'
 import { stationStatus } from './stations.js'
@@ -216,7 +218,6 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
     return r.meta.changes ? response({ ok: true }) : response({ error: 'denied' }, 403)
   }
   const adminTravel =
-    nickname === 'administer' &&
     msg.match?.night === true &&
     msg.match.unrestricted === true &&
     Number.isSafeInteger(msg.match.round) &&
@@ -369,7 +370,7 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
       sql(
         `UPDATE players SET pose=${
           adminTravel && (pose[4] || isDrop(pose))
-            ? `CASE WHEN nickname='administer' AND eliminated=0 AND health>0 AND entered=? AND EXISTS
+            ? `CASE WHEN ${freePlayer} AND eliminated=0 AND health>0 AND entered=? AND EXISTS
             (SELECT 1 FROM matches WHERE room=players.room AND started=players.entered AND finished=0
             AND paused_at=0 AND json_extract(loot,'$.night')=1 AND json_extract(loot,'$.shift') IS NULL) THEN ? ELSE pose END`
             : pose[4]
@@ -478,6 +479,10 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
   const match = partyView(results.at(-2).results, rows, self, msg.match)
   const loot = match ? JSON.parse(match.loot) : {}
   const round = match && !match.finished ? match.started : 0
+  if (loot.story) {
+    delete loot.checkpoints
+    if (round) loot.wipeLeader = wipeLeader(loot, rows.filter(p => p.entered === round))
+  }
   const clock = (match?.paused_at || now) - (match?.paused_ms || 0)
   const participating = (p) => round && p.round === round
   const visible = (p) => self.round === p.round && (!p.round || (!self.eliminated && !p.eliminated))
@@ -533,6 +538,13 @@ export async function roomCommand(msg, db, { id, member }, now = Date.now(), beg
     seq: p.sequence,
     host: !!p.host,
   }))
+  if (round && loot.story && loot.stage === 4) {
+    const runners = players.filter(p => participating(p) && !p.ghost && !p.down && p.tick > now - silence)
+    loot.chasePool = chasePool(runners, loot.chaseTransfers, elapsed, loot.back)
+    for (const p of players) {
+      if (participating(p) && p.entities) p.entities = p.entities.filter(r => loot.chasePool[r[11]] === p.seat)
+    }
+  }
   for (const p of players) {
     const receipt = p.fight?.receipt
     if (receipt && p.id !== self.uid && receipt.to !== self.uid) delete p.fight.receipt

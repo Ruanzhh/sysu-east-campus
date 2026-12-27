@@ -2,7 +2,7 @@ import { terminals } from './terminals.js'
 import { inventory } from './tasks.js'
 import { T, emptyRoom, scene } from '../engine.js'
 import { artifact } from './evidence.js'
-import { sidePoint, clueSpots, sites } from './story.js'
+import { sideAvailable, sidePoint, clueSpots, sites } from './story.js'
 export function memoryRoom(ground) {
   const terminalsFrame = terminals()
   const desk = new T.Group()
@@ -54,7 +54,7 @@ export function memoryRoom(ground) {
   }
   return (round, state, now) => {
     terminalsFrame(state, now)
-    const n = state?.stage < 4 && !state.pendingSide ? state.side : -1
+    const n = sideAvailable(state) ? state.side : -1
     const main = state && !state.pendingMain && (state.mode === 'loot' || state.stage === 0)
     const key = JSON.stringify([
       round,
@@ -82,7 +82,7 @@ export function memoryRoom(ground) {
         drop(id, round, x, ground.floorAt(x, z, level) + height, z, angle)
       }
     // The clue disappears when taken, but its room stays changed through the chase.
-    const chapter = Math.min(4, state?.side || 0)
+    const chapter = Math.min(state?.back ? 4 : 3, state?.side || 0)
     emptyRoom(chapter, state?.team?.kind === 'count' ? inventory(state.team.seed) : undefined)
     furniture.forEach((model, i) => {
       if (chapter < i + 2) return model.removeFromParent()

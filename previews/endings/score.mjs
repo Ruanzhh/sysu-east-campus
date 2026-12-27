@@ -1,6 +1,6 @@
 // Recut the supplied Kevin MacLeod recordings with FFMPEG=/path/to/ffmpeg node previews/endings/build.mjs
 import { execFileSync } from 'node:child_process'
-import { durations } from '../../src/absence/chapters.js'
+import { sceneSeconds as durations } from '../../src/absence/chapters.js'
 
 const alone = 'Heartbreaking', rest = 'At Rest'
 const fog = 'Long Note Two', dread = 'Unseen Horrors', pressure = 'Oppressive Gloom'

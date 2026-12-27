@@ -153,6 +153,47 @@ function readingHall(room, vanishing, person) {
       }
     }
 }
+// D301 looks towards the open gallery. The board and the empty doorway
+// remain in the same shot after the neighbouring desks have gone.
+function workstationRoom(room, glazing) {
+  const plaster = 0xe3d6bd
+  for (const s of [-1, 1]) {
+    box(room, plaster, 6.3 * s, 1.92, 0, 0.16, 3.84, 8)
+    box(room, wood, 6.19 * s, 0.1, 0, 0.06, 0.2, 8)
+  }
+  box(room, 0xbab7a8, -6.14, 1.85, 0, 0.12, 1.86, 5.3)
+  box(room, 0x224741, -6.06, 1.85, 0, 0.05, 1.72, 5.12)
+  box(room, metal, -6, 0.95, 0, 0.2, 0.08, 5.4)
+  for (const x of [-3.65, 0, 3.65]) box(room, glazing, x, 3.43, 0, 0.31, 0.06, 2.87)
+  // Project the evening light through a single bank of windows.
+  box(room, plaster, 0, 0.57, 4, 12.6, 1.14, 0.13)
+  for (let j = -2; j <= 2; j++) {
+    box(room, metal, 2.5 * j, 2.42, 4, 2.5, 2.68, 0.15)
+    box(room, glazing, 2.5 * j, 2.42, 3.91, 2.32, 2.51, 0.04)
+    box(room, metal, 2.5 * j, 2.86, 3.86, 2.34, 0.06, 0.05)
+  }
+  for (const [left, right] of [[-6.3, 2.68], [5.06, 6.3]]) {
+    const x = (left + right) / 2
+    box(room, plaster, x, 1.92, -4, right - left, 3.84, 0.18)
+    box(room, wood, x, 0.1, -3.88, right - left, 0.2, 0.06)
+  }
+  box(room, 0x334e54, 3.87, 3.1, -4, 2.4, 1.5, 0.2)
+  for (const x of [2.73, 5.01]) box(room, 0x523938, x, 1.2, -4, 0.12, 2.4, 0.26)
+  box(room, 0x78503a, 4.88, 1.18, -3.3, 0.1, 2.36, 1.31)
+  box(room, 0x425664, 3.87, 0.55, -7.6, 5.6, 1.1, 0.16)
+  box(room, 0x204b64, 3.87, 2.78, -3.86, 1.32, 0.52, 0.06)
+  const plate = paint(g => {
+    g.fillStyle = '#204b64'
+    g.fillRect(0, 0, 512, 512)
+    g.scale(1, 2.6)
+    g.fillStyle = '#e6e0c5'
+    g.font = 'bold 142px sans-serif'
+    g.textAlign = 'center'
+    g.fillText('D301', 256, 149)
+  })
+  box(room, plate, 3.87, 2.78, -3.82, 1.22, 0.45, 0.02)
+}
+
 export function memory(id, view) {
   const dorm = id === 8,
     library = id === 9,
@@ -180,7 +221,8 @@ export function memory(id, view) {
     }
   }
   const glazing = glow(0xffc281)
-  if (!dorm)
+  if (lab) workstationRoom(room, glazing)
+  else if (!dorm)
     for (const s of [-1, 1]) {
       const wall = s * (library ? 15 : 5.7)
       box(room, 0x97877a, 0, 2.2, wall, 50, 4.4, 0.13)
@@ -251,7 +293,12 @@ export function memory(id, view) {
     if (library) readingHall(room, vanishing, person)
     const seat = put(room, new T.Group(), 0, 0, 0)
     desk(seat, 0, 0, id)
-    if (!library)
+    if (lab) {
+      for (const [i, x] of [-2.53, 2.53, -5.01].entries()) {
+        desk(vanishing, x, 0, id)
+        person(i + 1, x, -0.6, true)
+      }
+    } else if (!library)
       for (const [i, [x, z]] of [
         [-2.8, 0],
         [2.8, 0],
@@ -478,7 +525,11 @@ export function memory(id, view) {
         X.sides[0].fore.rotation.x -= sweep * 0.51
         if (t < 7.7) view(room, -1.37, 1.92, -2.28 + 0.035 * t, -1.36, 1.04, -0.29, 55)
         else if (t < 14.6) view(room, -1.47, 1.27, 0.03, 0, 1.14, -0.51, 33)
-        else view(room, -2.72 - 0.25 * (t - 14.6), 2.02, 2.98 + 0.29 * (t - 14.6), -0.72, 1, -0.47, 42)
+        else {
+          const pull = smooth(t, 14.6, 22)
+          view(room, -2.48 - 2.8 * pull, 1.84 + 0.82 * pull, 2.2 + 0.28 * pull,
+            0.1, 1.14, -0.83, 44 + 12 * pull)
+        }
         cut(7.7)
         cut(14.6)
       } else {

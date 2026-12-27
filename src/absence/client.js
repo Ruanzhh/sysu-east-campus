@@ -1,12 +1,15 @@
 import { taskPanel } from './taskPanel.js'
 import { deviceAt, titles } from './tasks.js'
-import { guidance } from './guidance.js'
+import { createVoice } from './voices.js'
+import { guidance, cueAt } from './guidance.js'
 import { title, artifact } from './evidence.js'
 import {
   near,
   currentMemory,
   sites,
   sidePoint,
+  sideAvailable,
+  returnReady,
   pickups,
   clueSpots,
   nearestClue,
@@ -17,8 +20,35 @@ import {
   taskProtected,
 } from './story.js'
 const $ = (id) => document.getElementById(id)
-export function investigation(wake, release, sample, tone, sound, toast) {
+export function investigation(wake, release, sample, tone, sound, toast, testingMonster = () => false) {
   const whisper = guidance(sound)
+  const murmur = document.createElement('div')
+  murmur.id = 'nightMurmur'
+  murmur.hidden = true
+  document.body.append(murmur)
+  let attackWarning = false
+  let voice = createVoice(), fadeAt = 0, memoryChapter, quietZone = false
+  function listen(m, players, memory, target) {
+    if (s.mode === 'intro' || m.paused || me.down || me.ghost) return
+    const pose = sample()
+    const distance = target ? Math.hypot(target.x-pose[0], target.z-pose[1]) : Infinity
+    quietZone = s.stage === 4 && (distance < 25 || s.boarded.includes(me.seat) || s.side >= 5)
+    if (memory) {
+      memoryChapter = memory.id - 7
+      voice.cancelLocation()
+      return
+    }
+    if (memoryChapter != null) {
+      if (s.stage < 4) voice.event('memory' + memoryChapter, now, 'memory', 4000)
+      memoryChapter = null
+    }
+    const location = [null, 'dorm', 'library', 'lab'][s.side]
+    if (s.stage < 4 && location && spot && near(spot, pose, 4))
+      voice.event(location, now, 'memory')
+    else voice.cancelLocation()
+    if (!chaseCountdown(s,now) && s.mode !== 'vote')
+      voice.observe(now, pose, players.filter(p => p.seat !== me.seat), s.back)
+  }
   const box = document.createElement('dialog')
   box.id = 'nightCooperation'
   const msg = document.createElement('div')
@@ -157,12 +187,26 @@ export function investigation(wake, release, sample, tone, sound, toast) {
       box.showModal()
     }
   }
-  function frame(elapsed) {
+  function frame(elapsed, busy = false) {
     if (!s) return
     whisper.frame(s, elapsed, seed, me.seat, !msg.hidden)
     panel.show(s, me.seat, elapsed, false, hidePanel)
+    const blocked = busy || attackWarning || hidePanel || quietZone || bag.open || box.open || reader.open ||
+      s.mode === 'intro' || s.mode === 'vote' || s.team?.ready[me.seat] || cueAt(s, elapsed) ||
+      (s.stage <= 1 && elapsed - (s.introEnd ?? s.since) < 33400)
+    if (blocked) fadeAt = 0
+    if (s.mode !== 'intro') {
+      const text = voice.tick(s.stage, elapsed, blocked, s.cast.length)
+      if (text) {
+        murmur.textContent = text
+        murmur.dataset.kind = voice.kind
+        fadeAt = elapsed + voice.duration
+      }
+    }
+    murmur.hidden = elapsed >= fadeAt
+    if (!murmur.hidden) murmur.style.opacity = Math.min(1,(fadeAt-elapsed)/900,(elapsed+voice.duration-fadeAt)/550)
   }
-  function sync(m, user) {
+  function sync(m, user, players = [], busy = false) {
     if (s && seed === m.round && s.taskVersion !== m.night.taskVersion) {
       close()
       toast('当前任务已修改 · 按 M 查看新地点')
@@ -183,7 +227,7 @@ export function investigation(wake, release, sample, tone, sound, toast) {
     if (pending && (s.acks[me.seat] >= pending.seq || pending.stage !== s.stage)) pending = null
     const points = sites(s, seed)
     const target = points[0]
-    spot = s.stage < 4 && !s.pendingSide && sidePoint(seed, s.side)
+    spot = sideAvailable(s) && sidePoint(seed, s.side)
     spots = clueSpots(s, seed)
     const read = s.queue?.length > 0
     const pageKey = seed + '-' + s.readAt + '-' + s.reading?.id
@@ -210,10 +254,11 @@ export function investigation(wake, release, sample, tone, sound, toast) {
     if (page && msg.dataset.key !== pageKey) {
       msg.dataset.key = pageKey
       msg.replaceChildren(artifact(page, seed), dismiss)
-      if (String(page).startsWith('rumor')) sound.paper()
+      if (String(page).startsWith('ticket')) sound.paper()
     }
     hidePanel = !!(read || memory || s.film || m.paused || me.down || me.ghost)
-    frame(now)
+    listen(m, players, memory, target)
+    frame(now, busy)
     if (!read && !m.paused && !me.down && !me.ghost && vote)
       display(
         '总觉得……还有谁在麻将房里等我们。' +
@@ -227,11 +272,12 @@ export function investigation(wake, release, sample, tone, sound, toast) {
     const tools = []
     if (s.lamps?.includes(me.seat)) tools.push('手电筒 · F')
     if (s.cameras?.includes(me.seat)) tools.push('照相机 · C')
-    const key = seed + JSON.stringify([s.pages, tools, seen, s.stage < 4])
+    const canRecall = s.stage < 4 || s.back
+    const key = seed + JSON.stringify([s.pages, tools, seen, canRecall])
+    const complete = ['ticket1', 'ticket2', 'ticket3', 'ticket4'].every((id) => s.pages.includes(id))
     if (key !== book) {
       book = key
       const head = document.createElement('h3')
-      const complete = ['ticket1', 'ticket2', 'ticket3'].every((id) => s.pages.includes(id))
       const entries = complete
         ? ['ticketFull', ...s.pages.filter((id) => !String(id).startsWith('ticket'))]
         : s.pages
@@ -246,7 +292,7 @@ export function investigation(wake, release, sample, tone, sound, toast) {
       }
       for (const k of entries) {
         const line = document.createElement('button')
-        const available = typeof k === 'number' && !seen.includes(k) && s.stage < 4
+        const available = typeof k === 'number' && !seen.includes(k) && canRecall
         line.append(artifact(k, seed, true), title(k), available ? ' · 未看回忆' : '')
         line.onclick = () => {
           reader.replaceChildren(artifact(k, seed), back)
@@ -261,12 +307,12 @@ export function investigation(wake, release, sample, tone, sound, toast) {
             reader.prepend(view)
           }
           reader.showModal()
-          if (String(k).startsWith('rumor')) sound.paper()
+          if (String(k).startsWith('ticket')) sound.paper()
         }
         inventory.append(line)
       }
     }
-    if (s.pages.includes('ticket3') && !s.queue?.length)
+    if (complete && !s.queue?.length)
       inventory.querySelector('h3').textContent = '物品栏 · 完整车票　' + storyRoute(seed)[4].name
     const goal = page
       ? '点击或按 Esc 合上'
@@ -279,19 +325,19 @@ export function investigation(wake, release, sample, tone, sound, toast) {
             : s.mode === 'loot'
               ? 'R 拾取 · ' + pickups(s, false).map(title).join(' / ')
               : s.team
-                ? titles[s.team.kind] + ' · R 查看'
+                ? titles[s.team.kind] + (s.team.kind === 'radio' ? ' · R 加入电报' : ' · R 查看')
                 : s.stage === 4
                   ? s.back
-                    ? '回到麻将房'
+                    ? s.side === 4 ? '查看小炒窗口旁的桌子' : '回到麻将房'
                     : 'R 上车'
                   : s.stage
                     ? 'R 调查'
-                    : 'R 拾取传闻 · 桌上有手电筒和照相机'
+                    : 'R 拾取车票 · 桌上有手电筒和照相机'
     $('caseNote').hidden = true
     $('caseList').textContent = phaseName[s.stage] + ' · ' + goal + '\n' + target.name
     $('caseMap').textContent = $('caseFull').textContent =
       goal + '\n' + points.map((p) => p.name).join('\n')
-    if (!countdown && s.back && s.mode === 'task' && near(target, sample(), 5) && !pending) send('exit')
+    if (!countdown && returnReady(s, now) && s.mode === 'task' && near(target, sample(), 5) && !pending) send('exit')
     return points
   }
   function message() {
@@ -301,24 +347,32 @@ export function investigation(wake, release, sample, tone, sound, toast) {
         (s.until && now >= s.until) ||
         (s.queue?.length && !s.until && s.reading?.owner !== me.seat) ||
         s.team ||
-        s.mode === 'vote' ||
-        (s.call && now >= s.call.at + 9000)) &&
+        s.mode === 'vote') &&
       performance.now() - lastTick > 450
     if (tick) lastTick = performance.now()
     return { storyTick: tick || undefined, storyAction: pending }
   }
   return {
     sync,
+    encounter(index, at, warning) {
+      attackWarning = warning
+      if (s && !hidePanel) voice.threat(index, at, s.seenDiaries?.[me.seat] || [])
+    },
+    react: (name, at) => voice.event(name, at),
     frame,
     message,
     skip(start) {
       send('skip', start ?? s?.film?.start)
     },
-    inspect() {
-      if (!pending && s?.stage >= 2 && s.stage < 4 && now >= (s.cooldown || 0)) send('inspect')
+    reserveEncounter(kind, count) {
+      if (pending || me.ghost || me.down) return
+      send('encounter', {kind, count})
+      return pending?.seq
     },
-    cancelCall() {
-      if (!pending) send('break')
+    handoff(value) {
+      if (pending || me.ghost || me.down) return
+      send('handoff', value)
+      return pending?.seq
     },
     toggleBag,
     get busy() {
@@ -346,14 +400,14 @@ export function investigation(wake, release, sample, tone, sound, toast) {
           taskProtected(s, now) ||
           chaseCountdown(s, now) > 0 ||
           s.film ||
-          s.stage < 2 ||
-          s.queue?.length ||
+          (s.stage < 2 && !testingMonster()) ||
+          (s.queue?.length && (!s.back || s.reading?.audience.includes(me.seat))) ||
           s.mode === 'vote' ||
           s.team?.ready[me.seat])
       )
     },
     closest(pose) {
-      if (!s || s.queue?.length || s.mode === 'vote') return
+      if (!s || s.queue?.length || s.mode === 'vote' || chaseCountdown(s, now)) return
       return nearestClue(spots, pose)
     },
     act(p, desk, item) {
@@ -365,11 +419,16 @@ export function investigation(wake, release, sample, tone, sound, toast) {
       }
       if (!p || !near(p, sample(), p.i === 4 ? 5 : 3.5)) return
       if (s.mode === 'loot' || !s.stage) return
-      if (s.stage === 4) return !chaseCountdown(s, now) && send('exit')
+      if (s.stage === 4) return (!s.back || returnReady(s, now)) && !chaseCountdown(s, now) && send('exit')
       desk.open(seed, p)
     },
     reset() {
       whisper.clear()
+      voice = createVoice()
+      memoryChapter = null
+      attackWarning = quietZone = false
+      fadeAt = 0
+      murmur.hidden = true
       close()
       s = spot = pending = null
       spots = []

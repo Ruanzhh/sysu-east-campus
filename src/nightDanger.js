@@ -1,22 +1,23 @@
-import { watcherWarning } from './nightRules.js'
+import { impostorWarning, watcherWarning } from './nightRules.js'
 
 const unit = (x) => Math.max(0, Math.min(1, x))
 
 // Camera space matters when the player looks back with Q/E.
 export function dangerCue(m, x, z, forward, finale) {
-  if (!m || m.disguise != null || m.searchOver) return
+  if (!m || m.searchOver) return
   const dx = m.x - x,
     dz = m.z - z
   const distance = Math.hypot(dx, dz)
-  if (distance >= 20) return
+  const disguised = m.disguise != null
+  const alerting = !finale && !disguised && m.alerting
+  if (distance >= (alerting ? 30 : 20) || (disguised && (m.kind !== 3 || distance > impostorWarning))) return
   const scale = Math.max(0.001, distance * Math.hypot(forward.x, forward.z))
   const side = (dz * forward.x - dx * forward.z) / scale
   const front = (dx * forward.x + dz * forward.z) / scale
   const near = unit((20 - distance) / 16)
-  const strike = unit(m.windup / (m.kind === 0 ? watcherWarning : 1.2))
-  const amber = !finale && m.kind === 2 && !m.violating ? m.exposure || 0 : 0
-  const intensity = unit(near * (m.violating ? 0.75 : 0.43) + strike * 0.57)
-  return { side, front, intensity, strike, amber }
+  const strike = unit((m.windup || 0) / (m.kind === 0 ? watcherWarning : 1.2))
+  const intensity = Math.max(alerting ? 0.42 : 0, unit(near * (m.violating ? 0.98 : 0.68) + strike * 0.6))
+  return { side, front, intensity, strike }
 }
 
 export function nightDanger(game, sound) {
@@ -48,20 +49,20 @@ export function nightDanger(game, sound) {
   function frame(dt, m, x, z, forward, finale, checking) {
     const cue = dangerCue(m, x, z, forward, finale)
     if (!cue && !checking && layer.hidden) return
-    const { side = 0, front = 0, intensity = 0, strike = 0, amber = 0 } = cue || {}
+    const { side = 0, front = 0, intensity = 0, strike = 0 } = cue || {}
     const urgent = Math.max(intensity, strike)
     phase += Math.min(0.1, dt) * (0.72 + urgent * 0.98)
     if (phase >= 1) {
       phase %= 1
       if (urgent > 0.23) sound.heartbeat(0.14 + 0.48 * urgent)
     }
-    const beat = reduced.matches ? 0.82 : 0.78 + 0.22 * Math.cos(phase * 2 * Math.PI)
+    const beat = reduced.matches ? 0.9 : 0.85 + 0.15 * Math.cos(phase * 2 * Math.PI)
     const strength = intensity * beat
     layer.classList.toggle('urgent', !!(strike || m.violating))
     // Keep the centre clear. During mass pursuit only the overall risk is shown.
     const weights = finale ? [0, 0, 0, 0] : [-side, side, front, -front]
     const targets = weights.map((w) => Math.max(0, w) * strength)
-    targets.push(strength * (finale ? 0.92 : strike * 0.42), checking ? 0.52 : amber * 0.65)
+    targets.push(strength * (finale ? 1 : 0.35 + strike * 0.45), checking ? 0.85 : 0)
     const ease = 1 - Math.exp(-dt * 10)
     let visible = false
     edges.forEach((el, i) => {

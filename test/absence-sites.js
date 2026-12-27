@@ -4,15 +4,21 @@ import { readFileSync } from 'node:fs'
 import { launchGameBrowser } from './browser.js'
 import { options } from '../scripts/bundle.js'
 import { sidePoint, step } from '../src/absence/story.js'
-import {inventory, switches, taskPoint} from '../src/absence/tasks.js'
+import {inventory, switches, taskPoint, codeTerminals} from '../src/absence/tasks.js'
 const pts = Array.from({ length: 6 }, (_, i) => sidePoint(1, i))
 pts.push(sidePoint(2, 2))
 for (let seed = 0; seed < 6; seed++) {
   const s = {}
   step(s, seed, seed < 4 ? 2 : 3, [0, 1, 2, 3, 4, 5], 1)
   pts.push(...s.spots)
+  if (s.team.destination) pts.push(s.team.destination)
 }
-pts.push(...switches,taskPoint('radio',0),taskPoint('radio',1),taskPoint('count',0))
+const stations = new Map()
+for (let seed = 1; seed <= 100; seed++)
+  for (const p of codeTerminals(seed)) stations.set(p.name,p)
+assert.equal(stations.size,8)
+pts.push(...stations.values())
+pts.push(...switches,taskPoint('radio',0),taskPoint('radio',1),taskPoint('radio',2),taskPoint('radio',1,2),taskPoint('count',0))
 const result = await build({
   ...options,
   stdin: {
@@ -23,7 +29,7 @@ import {signs as plates} from './engine.js'
 import {memoryRoom as showClues} from './absence/room.js'
 import {artifact as clueCanvas} from './absence/evidence.js'
 import {endingScene as inspectEnding} from './nightEnding.js'
-import { protectedPassage } from './nightPath.js'
+import { hallExits, protectedPassage } from './nightPath.js'
 import { onNightStairs } from './nightRules.js'
 window.checkEndings=()=>{
  const view=inspectEnding(()=>{})
@@ -32,6 +38,8 @@ window.checkEndings=()=>{
  const results=[2,1,0,2].map((escaped,i)=>{
    view.show(escaped>0,escaped,false,{story:true,hidden:i===3,cast:[{},{}],escaped})
    const label=panel.querySelector('small').textContent
+   const count=panel.querySelector('.passengers strong').textContent
+   if (Number(count)!==escaped+Number(i===3)) throw Error('上车人数错误')
    view.close()
    return label
  })
@@ -44,10 +52,11 @@ window.checkTicket=()=>{
  const parts=document.createElement('div')
  const full=clueCanvas('ticketFull',1003)
  full.style.width='400px'
- for(const key of ['ticket1','ticket2','ticket3']){
+ for(const key of ['ticket1','ticket2','ticket3','ticket4']){
    const c=clueCanvas(key,1003)
-   if(c.textContent.includes('上车地点：')!==(key==='ticket2')||c.height>=c.width)throw Error(key)
-   if(c.textContent.includes(full.textContent.split('上车地点：').at(-1))!==(key==='ticket3'))throw Error(key)
+   if(c.textContent.includes('02:00')!==(key==='ticket1'))throw Error(key)
+   if(c.textContent.includes('上车地点：')!==(key==='ticket3')||c.height>=c.width)throw Error(key)
+   if(c.textContent.includes(full.textContent.split('上车地点：').at(-1))!==(key==='ticket4'))throw Error(key)
    c.style.cssText='display:block;width:400px'
    parts.append(c)
  }
@@ -80,10 +89,8 @@ window.checkStock=({point,seeds})=>{
 }
 window.labTest=(point)=>{
  const {x,z,level}=point
- const hit=interiorAt(x,z,level)
- const {p,f}=hit
- const zone=f.zones.find(r=>Math.abs(hit.x-r.x)<r.w&&Math.abs(hit.z-r.z)<r.d)
- const inside=(u,v)=>Math.abs(u-zone.x)<zone.w&&Math.abs(v-zone.z)<zone.d
+ const hit=locateSchool(x,z,level)
+ if(hit?.w.id!=='B'||hit.floor!==2)throw Error("实验室楼层错误")
  const spawn=showClues({floorAt})
  function count(){
    updateTiles(x,z,false,190,false,level+1.4)
@@ -92,24 +99,24 @@ window.labTest=(point)=>{
      if(!mesh.visible || Math.abs(room-level)>.01) continue
      const a=mesh.instanceMatrix.array
      for(let i=0;i<mesh.count*16;i+=16){
-       if(Math.abs(a[i+5]-.083)>.001||Math.abs(a[i+12]-p.x)>p.w||Math.abs(a[i+14]-p.z)>p.d)continue
-       tops.push(inside(a[i+12]-p.x,a[i+14]-p.z))
+       if(Math.abs(a[i+5]-.088)>.001||Math.abs(a[i+14]-z)>4)continue
+       tops.push(Math.abs(a[i+12]-x)<6.3)
      }
    }
-   const walls=f.walls.filter(w=>w.h===1.08&&w.w>0)
+   const walls=blocks.filter(w=>w.base===level&&w.w>0&&Math.abs(w.z-z)<4)
    const lab=scene.getObjectByName('memoryDesk3')
    return {
      tables:tops.filter(Boolean).length,
-     barriers:walls.filter(w=>inside(w.x,w.z)).length,
-     workstation:!!lab&&lab.visible&&inside(lab.position.x-p.x,lab.position.z-p.z),
+     barriers:walls.filter(w=>Math.abs(w.x-x)<6.3&&w.d===.94).length,
+     workstation:!!lab&&lab.visible&&Math.hypot(lab.position.x-x,lab.position.z-z)<.1,
      otherTables:tops.filter(v=>!v).length,
-     otherBarriers:walls.filter(w=>!inside(w.x,w.z)).length
+     otherBarriers:walls.filter(w=>Math.abs(w.x-x)>=6.3).length
    }
  }
  const before=count()
  spawn(1,{side:3,stage:2,mode:'task',pages:[]})
  const during=count()
- spawn(1,{side:5,stage:4,mode:'task',pages:[]})
+ spawn(1,{side:5,stage:4,back:true,mode:'task',pages:[]})
  const after=count()
  spawn()
  return {before,during,after,reset:count()}
@@ -145,7 +152,7 @@ window.checkDesk=(spot)=>{
  const desks=()=>scene.children.filter(o=>o.name?.startsWith('memoryDesk')).length
  spawn(1,{side:3,stage:2,mode:'task',pages:[1,'library',2,'card']})
  const two=desks()===2
- spawn(1,{side:5,stage:4,mode:'task',pages:[]})
+ spawn(1,{side:5,stage:4,back:true,mode:'task',pages:[]})
  const chase=desks()===3
  spawn()
  return !!fits&&reachable&&single&&two&&chase&&desks()===0
@@ -185,6 +192,34 @@ window.checkShading=()=>{
  const [u,w]=thirdPoint(56,-3.53)
  return !inRoom(U(u),W(w),0,true)
 }
+window.checkReturn=spot=>{
+ const spawn=showClues({floorAt})
+ spawn(1,{side:4,stage:4,back:true,mode:'task',pages:[]})
+ const land=nightLanding(spot)
+ spawn()
+ return land && nightZone(land.x,land.z,spot.level)===101 &&
+   hallExits.length===7 && hallExits.every(d=>{
+     const zone=k=>nightZone(d.x+Math.sin(d.a)*k,d.z+Math.cos(d.a)*k,.45)
+     return zone(-1)===0 && zone(.35)===100
+   })
+}
+window.checkStations=stations=>stations.every(({x,z,level})=>
+    [-.82,0,.82].every(dx=>!collision(x+dx,z,0,0,level)&&Math.abs(indoorHeight(x+dx,z,level)-level)<.01)
+  )
+window.nightLabels=()=>{
+ const previous=team
+ const c=$('chart').getContext('2d'), labels=[]
+ const original=c.fillText
+ c.fillText=function(name,...args){
+   labels.push(name)
+   return original.call(this,name,...args)
+ }
+ try{
+   team={car:{},match:{active:true,night:true,horror:{storyTargets:[{name:'筱园 4 号东楼 1F',x:-430,z:250}]},field:{frame:()=>null}},mark(){}}
+   renderChart(true,-221,83,0,0,false)
+ }finally{team=previous;c.fillText=original}
+ return labels
+}
 window.check=pts=>pts.map(({x,z,level,name})=>{
 const hit=interiorAt(x,z,level)
 let valid=false
@@ -222,12 +257,14 @@ try {
   assert.deepEqual(stock.rows,seeds.map(seed=>[inventory(seed),inventory(seed),false]))
   assert.deepEqual(stock.reset,stock.baseline)
   const lab = await p.evaluate((pt) => window.labTest(pt), pts[3])
-  console.log('超算中心三楼', lab)
+  console.log('筱园 2 号 D301', lab)
   assert.ok(lab.before.tables > 0 && lab.before.barriers > 0 && !lab.before.workstation)
   assert.deepEqual(lab.during, { ...lab.before, tables: 0, barriers: 0, workstation: true })
   assert.deepEqual(lab.after, lab.during)
   assert.deepEqual(lab.reset, lab.before)
   assert.ok(await p.evaluate(()=>window.checkShading()), "三饭楼梯与折返平台保持室内光照，门外恢复室外光照")
+  assert.ok(await p.evaluate(pt=>window.checkReturn(pt),pts[4]), '小炒桌旁落脚点和七个出入口')
+  assert.ok(await p.evaluate(args=>window.checkStations(args),[...stations.values()]),'装置和两张主线纸条均可到达')
   const rows = await p.evaluate((pts) => window.check(pts), pts)
   console.table(rows)
   assert.ok(await p.evaluate(pt=>window.checkWater(pt),pts[0]), '热水卡传送点可拾取并能向过道后退一米')
@@ -237,6 +274,11 @@ try {
   console.log(doors, hover)
   await p.screenshot({ path: '/tmp/nightBuildings.jpg' })
   if (!doors || hover !== '至善园 4 号') throw Error('门牌或悬浮标注异常')
+  const labels=await p.evaluate(()=>window.nightLabels())
+  console.log(labels)
+  assert.equal(labels.filter(v=>v==='筱园2号').length,1)
+  assert.ok(!labels.some(v=>/D301|日记|实验室|施工绕行/.test(v)))
+  assert.ok(!labels.includes('体育场看台'))
   if (rows.some((r) => !r.at(-1))) process.exitCode = 1
 } finally {
   await browser.close()

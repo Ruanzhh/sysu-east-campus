@@ -334,14 +334,14 @@ export function figure(kind, style = 7) {
     }
     box(lamp, black, 0, 0, 0.075, 0.153, 0.15, 0.34)
     oval(lamp, brass, 0, 0, 0.24, 0.119, 0.119, 0.069)
-    oval(lamp, -0xffcc80, 0, 0, 0.271, 0.106, 0.106, 0.06)
-    const light = new T.SpotLight(0xffbd71, 13, 8, 0.32, 0.55, 1.4)
+    oval(lamp, -0xff2411, 0, 0, 0.271, 0.106, 0.106, 0.06)
+    const light = new T.SpotLight(0xff1609, 13, 8, 0.32, 0.55, 1.4)
     light.position.z = 0.38
     light.target = joint(lamp, 0, 0, 3)
     lamp.add(light)
     const cone = new T.Mesh(
       new T.ConeGeometry(1, 3.4, 24, 1, true),
-      new T.MeshBasicMaterial({ color: 0xffb96c, transparent: true, opacity: 0.067, depthWrite: false }),
+      new T.MeshBasicMaterial({ color: 0xff1809, transparent: true, opacity: 0.15, depthWrite: false }),
     )
     cone.rotation.x = -PI / 2
     cone.position.z = 1.96
@@ -470,8 +470,7 @@ export function figure(kind, style = 7) {
         const hand = arms[i](shoulder, wrist, V(s * 0.63, 0, -1), girl ? 0.617 : crawl ? 0.59 : 0.572)
         if (kind === 2 && s > 0) {
           lamp.position.copy(hand.position)
-          lamp.rotation.set(0.32 + 0.12 * cos(t * 1.3) - attack * 0.27, 0.58 * sin(t * 1.6), 0, 'YXZ')
-          lamp.lens.color.setHex(speed === 2 || attack > 0.3 ? 0xff1609 : 0xffc786)
+          lamp.rotation.set(0.025, 0, 0)
           lamp.beam.material.color.copy(lamp.lens.color)
         }
       }

@@ -145,7 +145,7 @@ export function nightChase(ground, sound) {
       mat.opacity = fade
     }
     halo.opacity = (motion.matches ? 0.8 : 0.68 + 0.25 * pulse) * fade
-    if (active && !called && meters < 44 && Math.abs(h) < 1) {
+    if (!returning && active && !called && meters < 44 && Math.abs(h) < 1) {
       called = true
       sound.horn()
     }

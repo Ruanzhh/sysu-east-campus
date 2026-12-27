@@ -3,6 +3,26 @@ import { U, W } from '../campusGround.js'
 export const titles = { radio: '无人应答', count: '闭馆清点', circuit: '灯火相连', code: '隔楼密语' }
 export const categories = ['书架', '长桌', '盆栽']
 export const beatMs = 850
+export const groupSize = 5
+const groupPause = 1200
+const stride = groupSize * beatMs + groupPause
+
+export function broadcastDuration(c) {
+  return c.seats.length * stride - groupPause
+}
+
+// The same timetable drives the display, lamps, audio and server input gate.
+export function broadcastFrame(c, now) {
+  if (c.start == null || now < c.start) return { count: 0 }
+  const elapsed = now - c.start
+  if (elapsed >= broadcastDuration(c)) return { count: 0, done: true }
+  const group = Math.floor(elapsed / stride)
+  const offset = elapsed % stride
+  if (offset >= groupSize * beatMs) return { count: (group + 1) * groupSize, gap: true }
+  const index = group * groupSize + Math.floor(offset / beatMs)
+  return { count: index + 1, flash: offset % beatMs < beatMs * 0.73 }
+}
+
 export function randomStream(seed) {
   let x = seed >>> 0 || 1
   return (n) => {
@@ -18,7 +38,7 @@ export function inventory(seed) {
 }
 export function broadcast(c) {
   const draw = randomStream(c.seed + c.attempt)
-  return Array.from({ length: 5 * c.seats.length }, () => 1 + draw(5)).join('')
+  return Array.from({ length: groupSize * c.seats.length }, () => 1 + draw(5)).join('')
 }
 export function password(c, now) {
   const period = c.seats.length === 1 ? 0 : Math.floor((now - c.at) / 30000)
@@ -37,34 +57,56 @@ export const switches = floors.flatMap((level, i) =>
   ),
 )
 for (const i of [1, 2]) switches.push(device('A' + (i + 1) + '06', 83.6, -226.6, floors[i]))
-const source = device('B104', (left + (left + U(875) - 9.42) / 2 - 2.76) / 2, W(407) - 5.5, 5.36)
+// Start in the residential district, then follow the teaching area west.
+const radios = [
+  { name: '明德园 7 号楼西侧', x: -123.3, z: 604.1, level: 0 },
+  { name: '格致园 3 号楼外', x: -306, z: 738.7, level: 0 },
+  { name: '东校园门诊部 1F', x: -223.42, z: 560.36, level: 0.14 },
+]
+// Surveyed central corridors. The north building of 樱园 3 号 faces 樱园 2 号.
+const terminalPairs = [
+  [
+    ['筱园 4 号东楼', -430.06, 250.57, 0.14],
+    ['筱园 4 号西楼', -486.62, 299.15, 0.14],
+  ],
+  [
+    ['樱园 2 号', -529.7, 26.67, 5.299],
+    ['樱园 3 号北楼', -505.45, 80, 1.223],
+  ],
+]
+export function codeTerminals(seed) {
+  // Use a separate stream so the first task doesn't predict the chosen pair.
+  const layout = randomStream(Math.imul(seed ^ 0x78c41b, 0x9e3779b1))(16)
+  const pair = terminalPairs[layout & 1]
+  const first = (layout >> 1) & 1
+  return [first, 1 - first].map((i, index) => {
+    const [building, x, z, base] = pair[i]
+    const floor = (layout >> (2 + index)) & 1
+    const name = building + ' ' + (floor + 1) + 'F'
+    return { room: name, name, x, z, level: base + floor * 3.36 }
+  })
+}
 export function firstTask(seed) {
   return randomStream(seed)(2) ? 'radio' : 'count'
 }
-export function taskKind(seed, stage, size) {
-  const first = firstTask(seed)
-  return stage === 1
-    ? first
-    : stage === 3
-      ? 'code'
-      : size > 1
-        ? 'circuit'
-        : first === 'radio'
-          ? 'count'
-          : 'radio'
+export function taskKind(seed, stage, size, first = size > 1 ? firstTask(seed) : 'radio') {
+  if (stage === 1) return first
+  if (stage === 3) return 'code'
+  if (size > 1) return 'circuit'
+  return first === 'radio' ? 'count' : 'radio'
 }
-export function taskPoint(kind, seed) {
+export function taskPoint(kind, seed, stage = 1) {
   if (kind === 'circuit') return switches[0]
-  if (kind === 'code') return source
+  if (kind === 'code') return codeTerminals(seed)[0]
   if (kind === 'count') return { name: '图书馆 4F', x: -16.9, z: 37.2, level: 19.28 }
-  return seed % 2
-    ? { name: '传设学院 1F', x: -327.39, z: 173.51, level: 0.14 }
-    : { name: '心理学系 2F', x: -250.64, z: 127.64, level: 4.32 }
+  // If only one player remains after a multiplayer count, don't send them back south.
+  if (stage > 1) return { name: '公教楼 E 栋 1F', x: 99.17, z: -58.64, level: 5.36 }
+  return radios[seed % radios.length]
 }
 export function createTask(kind, seats, seed, now) {
   const c = { kind, seats, seed, at: now, ready: {}, attempt: 0 }
   const draw = randomStream(seed)
-  if (kind === 'code') c.destination = switches[draw(10)]
+  if (kind === 'code') c.destination = codeTerminals(seed)[1]
   if (kind === 'circuit') {
     const pool = switches.slice(5, 20)
     c.rooms = ['A101']

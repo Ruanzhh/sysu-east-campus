@@ -39,7 +39,7 @@ export function mistGlimpse(ground, blocks) {
     next = 2 + Math.random() * 2
   }
 
-  function findPath(x, z, h, yaw) {
+  function findPath(x, z, h, yaw, device, chase) {
     const level = ground.floorAt(x, z, h)
     // Follow the actual view, including free-look, rather than placing X off-screen.
     cam.getWorldDirection(point)
@@ -49,11 +49,14 @@ export function mistGlimpse(ground, blocks) {
     // force one into the player's immediate surroundings.
     const distance = T.MathUtils.clamp(0.95 / scene.fog.density, 26, 36)
     for (let i = 0; i < 22; i++) {
-      const spread = i < 10 ? 0.09 + Math.random() * 0.22 : Math.random() * 0.13
+      const spread = chase ? .37 + Math.random()*.18 : i < 10 ? 0.09 + Math.random() * 0.22 : Math.random() * 0.13
       const angle = yaw + side * (i % 2 ? -1 : 1) * spread
       const d = i < 10 ? distance + Math.random() * 4 : i < 16 ? 22 + Math.random() * 4 : 17 + Math.random() * 5
-      const a = x + Math.sin(angle) * d
-      const b = z + Math.cos(angle) * d
+      // In the third chapter, try a clear patch beside the active device first.
+      const waiting = device && i < 6 && Math.abs(device.level-h) < 1
+      const a = waiting ? device.x + 2.4*Math.sin(i*1.047) : x + Math.sin(angle) * d
+      const b = waiting ? device.z + 2.4*Math.cos(i*1.047) : z + Math.cos(angle) * d
+      if (waiting && (Math.hypot(x-a,z-b)<15 || Math.hypot(x-a,z-b)>35)) continue
       const y = ground.floorAt(a, b, h)
       if (Math.abs(y - level) > 2 || ground.collision(a, b, 0, 0, h)) continue
       point.set(a, y + 1.35, b)
@@ -65,15 +68,15 @@ export function mistGlimpse(ground, blocks) {
     }
   }
 
-  function frame(clock, allowed, x, z, h, yaw) {
+  function frame(clock, allowed, x, z, h, yaw, device, chase) {
     if (!allowed) {
       hide()
       next = clock + 1.5
       return
     }
     if (!path && clock >= next) {
-      path = findPath(x, z, h, yaw)
-      next = clock + (path ? 5.5 + Math.random() * 2.5 : 0.5)
+      path = findPath(x, z, h, yaw, device, chase)
+      next = clock + (path ? (chase ? 17 : device ? 5 : 6) + Math.random()*2.5 : 0.5)
       if (!path) return
       path.start = clock
       if (!body) {
@@ -101,7 +104,7 @@ export function mistGlimpse(ground, blocks) {
     const t = clock - path.start
     const distance = Math.hypot(x - path.a, z - path.b)
     if (t >= 4 || distance <= 11) {
-      if (t < 2) next = clock + 1.5
+      if (!chase && t < 2) next = clock + 1.5
       return hide()
     }
 
