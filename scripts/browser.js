@@ -3,7 +3,7 @@ import { chromium } from 'playwright-core'
 
 // On macOS the software renderer can stall WebGL input and room heartbeats.
 // Use a full browser with Metal when available, keeping the normal headless fallback.
-export function launchGameBrowser(extraArgs = []) {
+export function launchGameBrowser(extraArgs = [], gpu = process.env.SYSU_GPU === '1') {
   let channel
   if (process.platform === 'darwin') {
     if (existsSync(chromium.executablePath())) channel = 'chromium'
@@ -17,9 +17,10 @@ export function launchGameBrowser(extraArgs = []) {
       channel = 'msedge'
   }
   return chromium.launch({
-    channel,
+    channel: gpu && !channel ? 'chromium' : channel,
     args: [
       ...extraArgs,
+      ...(gpu && process.platform === 'linux' ? ['--enable-gpu', '--use-angle=gl'] : []),
       ...(channel && process.platform === 'darwin' ? ['--enable-gpu', '--use-angle=metal'] : []),
       '--enable-unsafe-swiftshader',
       '--disable-background-timer-throttling',

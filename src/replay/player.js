@@ -1,3 +1,4 @@
+import { nv12Reader } from './nv12.js'
 import { redLines } from './redLines.js'
 import { cue as types } from './cues.js'
 import { presentation } from './presentation.js'
@@ -211,6 +212,7 @@ export function replayPlayer(models) {
   canvas.height = 1080
   const c = canvas.getContext('2d')
   function capture() {
+    c.setTransform(canvas.width / 1920, 0, 0, canvas.height / 1080, 0, 0)
     const source = gl.domElement
     const scale = Math.min(1920 / source.width, 1080 / source.height)
     const w = source.width * scale,
@@ -338,6 +340,45 @@ export function replayPlayer(models) {
       alert('无法录制，' + err.message)
     }
   }
+  function updateCaption(exporting) {
+    const index = atTime(timeline.events, ms)
+    const lines = []
+    const night = tape.states[atTime(tape.states, ms)]?.[1]?.night
+    const chase = night?.stage === 4 || night?.done === 15
+    if ($('#sub').checked)
+      for (let i = index; i >= 0 && lines.length < 3; i--) {
+        const [t, text, , d] = timeline.events[i]
+        if (ms - t > 3700) break
+        if (exporting && !d?.chat) continue
+        if (d?.line || (chase && !d?.chat && /^(回头客|晚归者|查寝人|模仿者) 出现$/.test(text))) continue
+        lines.unshift(d?.chat ? d.name + '　' + text : text)
+      }
+    caption.textContent = lines.join('\n')
+  }
+  if (window.sysuOffline) {
+    gl.setPixelRatio(1)
+    gl.setSize(innerWidth, innerHeight)
+    canvas.width = innerWidth
+    canvas.height = innerHeight
+    const gpu = gl.getContext()
+    const read = nv12Reader(canvas)
+    window.sysuOffline = {
+      renderer: gpu.getParameter(
+        gpu.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gpu.RENDERER,
+      ),
+      async frame(time, dt) {
+        ms = time
+        if (timeline.pageAsync) tape = await timeline.pageAsync(ms)
+        const id = +who.value
+        draw(tape, ms, dt, id, view.value)
+        if (gpu.isContextLost()) throw Error('WebGL 上下文丢失')
+        updateCaption(true)
+        capture()
+        return read()
+      },
+    }
+    return
+  }
   function frame(now) {
     requestAnimationFrame(frame)
     if (!tape || (!running && !dirty && view.value !== 'free')) {
@@ -382,19 +423,7 @@ export function replayPlayer(models) {
     const focus = film
       ? { name: '剧情动画' }
       : draw(tape, ms, Math.max(0.001, Math.min(delta * 0.001, 0.15)), +who.value, view.value)
-    const index = atTime(timeline.events, ms)
-    const lines = []
-    const night = tape.states[atTime(tape.states, ms)]?.[1]?.night
-    const chase = night?.stage === 4 || night?.done === 15
-    if ($('#sub').checked)
-      for (let i = index; i >= 0 && lines.length < 3; i--) {
-        const [t, text, , d] = timeline.events[i]
-        if (ms - t > 3700) break
-        if (record && !d?.chat) continue
-        if (d?.line || (chase && !d?.chat && /^(回头客|晚归者|查寝人|模仿者) 出现$/.test(text))) continue
-        lines.unshift(d?.chat ? d.name + '　' + text : text)
-      }
-    caption.textContent = lines.join('\n')
+    updateCaption(!!record)
     scrub.value = ms
     $('time').textContent = clock(ms) + ' / ' + clock(end)
     $('#info').textContent =

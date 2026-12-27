@@ -61,6 +61,23 @@ npm run export-video -- "$file" --player "小明" --view above --no-subtitles
 - `--from`、`--to` 以秒为单位，允许小数。`--no-subtitles` 隐藏玩家聊天字幕，保留玩家镜头的剧情红字。上下车、动画开始等事件仅供回放室预览和跳转，不写入视频。
 - 命令行默认以 1920×1080、30 帧/秒、目标码率 16 Mbps 录制。默认写入原文件旁边，支持 `--output "片段.mp4"`，不会覆盖同名文件。优先 MP4，浏览器缺少 MP4 编码时使用 WebM。总耗时大约等于片段时长乘以导出席位数，再加上启动和写盘时间。长片建议先用短片确认视角、画质和音量。
 
+### 离线逐帧渲染
+
+需要 Node.js 20 以上、完整的 Playwright Chromium、WebGL2 和支持 AAC、MP4 的 FFmpeg。新检出的项目先运行 `npm ci` 和 `npx playwright-core install chromium`。FFmpeg 可放在 PATH，或通过环境变量 `FFMPEG` 指定可执行文件。未设置变量时优先检查本机的 `.workflow/video/nvenc` 和 `.workflow/video/ffmpeg`。这些工具和导出结果均无需提交到仓库。
+
+```sh
+file="$HOME/Downloads/东校回放-示例.sysureplay"
+npm run export-video -- "$file" --offline --seat 1 --fps 30 -o "快速预览.mp4"
+npm run export-video -- "$file" --offline --seat 1 --size 1080p --fps 60 --quality 18 -o "高清.mp4"
+npm run export-video -- "$file" --offline --seat 1 --size 2160p --encoder av1_nvenc --from 10 --to 20 -o "4K.mp4"
+```
+
+- 默认 1080p、60 fps、画质 18。可选 720p、1080p、1440p、2160p 和 1～120 的整数帧率。画质范围 1～51，数值越小压缩越少。不同编码器的 CQ 与 CRF 数值不能直接比较。
+- `auto` 先实际试编码一帧 H.264 NVENC，失败后尝试 libx264。可指定 `h264_nvenc`、`hevc_nvenc`、`av1_nvenc` 或 `libx264`。指定硬件编码器后失败会报错。控制台分别显示 WebGL 设备和编码器，出现 SwiftShader 表示三维渲染使用了软件。Linux 需要可用的图形会话和显卡驱动。遇到 NVENC API 版本不匹配时，可用 `FFMPEG` 选择兼容驱动的构建。
+- 保留三维画面、原始或跟随及俯瞰镜头、聊天字幕和玩家语音。语音按回放时间混成单声道 AAC，无语音时省略音轨。需要剧情动画、红字、界面特效、配乐或游戏音效时，请使用上面的实时导出。两种模式均支持席位、裁剪、多玩家分文件和防覆盖。
+- 从起点按帧号推进，到终点前停止。末尾不足一帧时向上取整。读取跨段插值所需的下一帧后再绘制。GPU 输出 BT.709 NV12，独立线程通过本机回环地址把二进制分块传给 FFmpeg，最多六帧等待写入。渲染变慢只影响导出耗时。磁盘需要容纳临时 MP4、最终副本以及每小时最多约 230 MB 的临时语音。
+- 日志中的速度包含渲染、传输和编码，另需计入浏览器启动、读取回放、准备音轨和复制文件的时间。用 `node test/videoFixture.mjs demo.sysureplay` 生成 9.9 秒的五段测试回放。运行 `npm run test:video` 检查帧数计算、跳转和语音裁切。设置 `FFPROBE` 为 ffprobe 可执行文件路径后还会实际导出并验证 MP4。
+
 ## 《凌晨两点》回放
 
 选择「玩家镜头」和玩家名字。可以暂停、拖动进度条，或按事件跳转。解谜和阅读界面仅供观看。

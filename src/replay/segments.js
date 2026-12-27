@@ -42,10 +42,11 @@ export async function packageReplay(parts, start = 0, end = Infinity) {
 
 // Keep only lightweight timeline data, the current section and a prefetched
 // neighbor. Voice packets and high-frequency pose frames dominate long games.
-export async function openTimeline(file, progress) {
+export async function openTimeline(file, progress, onVoice) {
   const motion = monsterMotion()
   if ((await file.slice(0, 8).text()) !== magic) {
     const tape = await decodeTape(file)
+    await onVoice?.(tape.voice)
     motion.scan(tape)
     return motion.apply(tape)
   }
@@ -65,6 +66,7 @@ export async function openTimeline(file, progress) {
     const blob = file.slice(offset, offset + size)
     offset += size
     const data = await decodeTape(blob)
+    await onVoice?.(data.voice)
     motion.scan(data)
     if (!i) {
       index = newTape(data.host)
@@ -105,7 +107,7 @@ export async function openTimeline(file, progress) {
     if (!parts[i] || pending === i) return
     pending = i
     loaded = undefined
-    decodeTape(parts[i][1])
+    return decodeTape(parts[i][1])
       .then((data) => {
         if (pending === i) loaded = motion.apply(data)
       })
@@ -113,19 +115,29 @@ export async function openTimeline(file, progress) {
         if (pending === i) loaded = false
       })
   }
+  let loading
   index.page = (ms) => {
     const i = Math.max(0, atTime(parts, ms))
     if (i !== pos) {
-      prepare(i)
+      loading = prepare(i) ?? loading
       if (loaded === false) throw Error('回放片段读取失败')
       if (!loaded) return null
       current = loaded
       pos = i
       pending = loaded = undefined
     }
-    prepare(i + 1)
+    loading = prepare(i + 1) ?? loading
     current.nextFrame = loaded?.frames?.[0]
     return current
+  }
+  // Offline frames cannot skip a pending seek or interpolate without the next pose.
+  index.pageAsync = async (ms) => {
+    if (!index.page(ms)) {
+      await loading
+      if (!index.page(ms)) throw Error('回放片段读取失败')
+    }
+    await loading
+    return index.page(ms)
   }
   return index
 }

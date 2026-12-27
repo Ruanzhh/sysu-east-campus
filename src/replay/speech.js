@@ -19,11 +19,16 @@ const table = Float32Array.from(
   { length: 256 },
   (_, i) => (Math.sign(i - 128) * (256 ** (Math.abs(i - 128) / 127) - 1)) / 255,
 )
-export function voiceBuffer(ctx, data) {
+export function decodeVoice(data) {
   const raw = atob(data)
-  const buffer = ctx.createBuffer(1, raw.length, raw.length / duration)
-  const samples = buffer.getChannelData(0)
+  const samples = new Float32Array(raw.length)
   for (let i = 0; i < samples.length; i++) samples[i] = table[raw.charCodeAt(i)]
+  return samples
+}
+export function voiceBuffer(ctx, data) {
+  const samples = decodeVoice(data)
+  const buffer = ctx.createBuffer(1, samples.length, samples.length / duration)
+  buffer.getChannelData(0).set(samples)
   return buffer
 }
 export function attenuation(a, b) {

@@ -1,3 +1,4 @@
+import { settings, encoder, renderOffline } from './offline-video.mjs'
 import { parseArgs } from 'node:util'
 import { basename, join, parse, resolve } from 'node:path'
 import { constants } from 'node:fs'
@@ -6,6 +7,11 @@ import { offlineHtml } from './bundle.js'
 import { launchGameBrowser } from './browser.js'
 
 const help = `npm run export-video -- "文件.sysureplay" [选项]
+  --offline              固定帧率离线渲染三维画面、聊天和玩家语音，不含剧情动画、界面、配乐或音效
+  --size 1080p           离线分辨率 720p、1080p、1440p、2160p
+  --fps 60               离线帧率 1～120
+  --quality 18           离线 CQ/CRF 1～51，越小画质越高
+  --encoder auto         自动尝试 h264_nvenc、libx264，另可指定 hevc_nvenc、av1_nvenc
   --list                 查看席位、玩家、房主和时长
   --player 昵称          只导出指定玩家，默认全部席位各一份。重名时使用 --seat
   --seat 1               按列表中的席位编号选择
@@ -19,6 +25,11 @@ async function main() {
     allowPositionals: true,
     options: {
       help: { type: 'boolean', short: 'h' },
+      offline: { type: 'boolean' },
+      size: { type: 'string' },
+      fps: { type: 'string' },
+      quality: { type: 'string' },
+      encoder: { type: 'string' },
       list: { type: 'boolean' },
       player: { type: 'string' },
       seat: { type: 'string' },
@@ -36,19 +47,29 @@ async function main() {
   if (!(await stat(file)).isFile()) throw Error('请选择回放文件')
   if (!Object.hasOwn(views, opts.view)) throw Error('镜头可选 original、follow 或 above')
   if (opts.player != null && opts.seat != null) throw Error('昵称与席位只需指定一个')
+  if (!opts.offline && [opts.size, opts.fps, opts.quality, opts.encoder].some((v) => v != null))
+    throw Error('编码参数需要 --offline')
+  const options = { size: '1080p', fps: '60', quality: '18', encoder: 'auto', ...opts }
+  const { width, height } = settings(options, 0, 1)
   // Use a fresh, isolated browser with one local tab, no external requests or user profile.
-  const browser = await launchGameBrowser(['--auto-accept-this-tab-capture', '--window-size=2080,1320'])
+  const browser = await launchGameBrowser(
+    opts.offline ? [] : ['--auto-accept-this-tab-capture', '--window-size=2080,1320'],
+    opts.offline,
+  )
   let timer
   try {
     const page = await browser.newPage({
-      viewport: { width: 1920, height: 1080 },
+      viewport: { width, height },
       screen: { width: 2080, height: 1320 },
       serviceWorkers: 'block',
     })
     // Chrome captures the physical tab, which can be smaller than the emulated viewport.
-    const cdp = await page.context().newCDPSession(page)
-    const { windowId } = await cdp.send('Browser.getWindowForTarget')
-    await cdp.send('Browser.setContentsSize', { windowId, width: 1920, height: 1080 }).catch(() => {})
+    if (opts.offline) await page.addInitScript(() => (window.sysuOffline = true))
+    else {
+      const cdp = await page.context().newCDPSession(page)
+      const { windowId } = await cdp.send('Browser.getWindowForTarget')
+      await cdp.send('Browser.setContentsSize', { windowId, width: 1920, height: 1080 }).catch(() => {})
+    }
     const url = 'http://127.0.0.1:5190/'
     const html = await offlineHtml({ replay: true })
     await page.route('**/*', (route) =>
@@ -106,7 +127,7 @@ async function main() {
       to = Number(opts.to ?? duration)
     if (!Number.isFinite(from) || !Number.isFinite(to) || from < 0 || from >= to || to > duration)
       throw Error('起止秒数应在 0 至 ' + duration + ' 之间，且结束晚于开始')
-    const ext = mp4 ? 'mp4' : 'webm'
+    const ext = opts.offline || mp4 ? 'mp4' : 'webm'
     const { dir, name } = parse(file)
     const jobs = matches.map((selected) => {
       const seat = '席位' + (+selected.id + 1)
@@ -132,6 +153,19 @@ async function main() {
     }
     await page.selectOption('#view', opts.view)
     if (opts['no-subtitles']) await page.uncheck('#sub')
+    if (opts.offline) {
+      console.log(
+        '离线模式仅导出三维画面、聊天字幕和玩家语音。需要剧情界面、配乐和音效请去掉 --offline。',
+      )
+      const config = settings(options, from, to)
+      const enc = encoder(config, options.encoder)
+      for (const { selected, output } of jobs) {
+        await page.selectOption('#who', selected.id)
+        await Promise.race([failure, renderOffline(page, file, output, config, enc)])
+        console.log('已保存', output)
+      }
+      return
+    }
     await page.click('#options')
     await page.fill('#from', String(from))
     await page.fill('#to', String(to))

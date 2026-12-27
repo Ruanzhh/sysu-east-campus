@@ -15,6 +15,7 @@
     "test:shift": "node --test --test-name-pattern=错层 test/room.test.js test/shift.test.js && node test/shiftSurvey.js && node test/shiftWalk.js && node test/shiftFriends.js",
     "test:parties": "node --test --test-name-pattern=同房分组 test/room.test.js && node test/partyPlay.js",
     "test:online": "node --test test/absence.test.js test/feedback.test.js test/poker.test.js test/room.test.js test/socket.test.js test/netcode.test.js test/mahjong.test.js test/ordnance.test.js && node test/multiplayer.js",
+    "test:video": "node --test test/offlineVideo.test.js",
     "test:replay": "node --test test/replay.test.js test/socket.test.js && node test/replayPlay.mjs && TEST_REPLAY=1 node test/nightRetry.mjs",
     "test:socket": "node --test test/socket.test.js && node test/socketPlay.js",
     "test:rtc": "node --test test/socket.test.js && node test/rtcPlay.js",
@@ -36,5 +37,5 @@
   },
   "engines": {"node": ">=20"},
   "dependencies": {"three": "0.180.0"},
-  "devDependencies": {"esbuild": "0.28.1", "playwright-core": "1.59.1", "prettier": "3.8.4", "ws": "8.23.1"}
+  "devDependencies": {"bufferutil": "4.3.0", "esbuild": "0.28.1", "playwright-core": "1.59.1", "prettier": "3.8.4", "ws": "8.23.1"}
 }
