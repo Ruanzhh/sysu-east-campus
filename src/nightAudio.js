@@ -1,11 +1,15 @@
 import {cue,emit,waves} from './replay/cues.js'
 import { nightMusic } from './nightMusic.js'
 
+const signatureGain = [1.52, 1.55, 1.29, 1.24]
+
 // One bus per game. Disconnecting also silences notes already scheduled for a bell.
 export function nightAudio(audio) {
   let bus,
     foot = -Infinity,
-    cry = -Infinity
+    cry = -Infinity,
+    nextBeat = Infinity,
+    lastTick = -1
   const music = nightMusic(audio)
   function stop() {
     music.stop()
@@ -90,41 +94,65 @@ export function nightAudio(audio) {
     },
     music: music.update,
     stopMusic: music.stop,
-    bell() {
+    bell(gain = 1) {
       for (const [i, hz] of [659, 523, 494].entries()) {
-        note(hz, hz * 0.995, 2, 0.055, i * 0.46)
-        note(hz * 2.71, hz * 2.68, 0.85, 0.012, i * 0.46)
+        note(hz, hz * 0.995, 2, 0.055 * gain, i * 0.46)
+        note(hz * 2.71, hz * 2.68, 0.85, 0.012 * gain, i * 0.46)
       }
     },
     encounter(time, kind) {
       foot = -Infinity
       cry = time
-      if (kind !== 3) this.voice(kind, 0.38)
+      nextBeat = time + 0.5
+      lastTick = -1
+      if (kind === 2) this.bell(signatureGain[kind])
+      this.voice(kind, kind === 3 ? 0.83 : 0.38, signatureGain[kind])
     },
-    approach(time, distance, kind, walking, disguised, pan = 0) {
+    // One pulse per listener. Use the simulation clock so a pause or a
+    // successful flash never leaves a scheduled countdown playing.
+    warning(time, distance, inspectionStart) {
+      if (inspectionStart != null) {
+        const tick = Math.floor(time - inspectionStart)
+        if (tick !== lastTick && tick >= 0 && tick < 3) {
+          lastTick = tick
+          this.tone(880, 0.14, 0.033 * signatureGain[2])
+        }
+      }
+      if (time < nextBeat) return
+      const pressure = Math.max(0, Math.min(1, (14 - distance) / 11))
+      this.heartbeat(0.72 + 0.38 * pressure)
+      nextBeat = time + 1.03 - 0.54 * pressure
+    },
+    approach(time, distance, kind, walking, disguised, pan = 0, finale = false) {
       if (distance > 32) return
       const pressure = Math.max(0, Math.min(1, (24 - distance) / 21))
-      const interval = disguised ? 0.44 : 0.68 - 0.46 * pressure
-      if (walking && time - foot >= interval) {
+      const gain = finale || disguised ? 1 : signatureGain[kind]
+      const heavy = !finale && kind === 1
+      const interval = heavy ? 0.61 - 0.32 * pressure : disguised ? 0.44 : 0.68 - 0.46 * pressure
+      if (heavy && walking && time - foot >= interval) {
         foot = time
-        const weight = disguised ? 0.023 : 0.015 + 0.091 * pressure ** 2
+        note(146, 43, 0.24, gain * (0.038 + 0.045 * pressure), 0, 'triangle', pan)
+        note(410, 108, 0.085, gain * (0.015 + 0.012 * pressure), 0.065, 'triangle', pan)
+      } else if (walking && time - foot >= interval) {
+        foot = time
+        const weight = disguised ? 0.023 : gain * (0.015 + 0.091 * pressure ** 2)
         note(174 - 66 * pressure, disguised ? 79 : 38, 0.18, weight, 0, 'triangle', pan)
         note(320, 103, 0.054, weight * 0.38, 0.016, 'sine', pan)
         if (!disguised) note(91, 31, 0.27, weight * 0.68, 0.045, 'sine', pan)
       }
       if (!disguised && time - cry >= 5.4 - 3.65 * pressure) {
         cry = time
-        this.voice(kind, pressure)
+        this.voice(kind, pressure, gain)
       }
     },
-    voice(kind, pressure = 1) {
+    voice(kind, pressure = 1, gain = 1) {
       const pitch = 1.14 - 0.44 * pressure
       const call = (start, end, len, volume, delay = 0, type) =>
         note(
           start * pitch,
           end * pitch,
           len,
-          volume * (0.25 + 0.75 * pressure),
+          volume * gain * (0.25 + 0.75 * pressure),
           delay * (1.2 - 0.55 * pressure),
           type,
         )

@@ -55,7 +55,7 @@ export function nightDanger(game, sound) {
     phase += Math.min(0.1, dt) * (0.72 + urgent * 0.98)
     if (phase >= 1) {
       phase %= 1
-      if (urgent > 0.23) sound.heartbeat(0.14 + 0.48 * urgent)
+      if (finale && urgent > 0.23) sound.heartbeat(0.14 + 0.48 * urgent)
     }
     const beat = reduced.matches ? 0.9 : 0.85 + 0.15 * Math.cos(phase * 2 * Math.PI)
     const strength = intensity * beat

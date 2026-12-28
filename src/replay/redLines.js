@@ -1,3 +1,4 @@
+import { sign, showLine } from '../absence/redInk.js'
 import { atTime } from './archive.js'
 import { farewell, pools, replies } from '../absence/voices.js'
 
@@ -18,7 +19,7 @@ function parse([t, text, seat, d]) {
   const stage = stages.find(([, prefix]) => body.startsWith(prefix))
   if (stage) {
     const [cue, prefix, duration, suffix] = stage
-    return [t, { seat, text, cue, duration, prefix, suffix }]
+    return [t, { seat, text, side:d.side, cue, duration, prefix, suffix }]
   }
   const key = Object.keys(replies).find((k) => replies[k] === body)
   const kind =
@@ -46,7 +47,7 @@ function parse([t, text, seat, d]) {
             : body.length > 12
               ? 5000
               : 4000
-  return [t, { seat, text, kind, duration }]
+  return [t, { seat, text, side:d.side, kind, duration }]
 }
 
 export function redLines() {
@@ -76,9 +77,7 @@ export function redLines() {
       murmur.hidden = !visible || !!line.cue
       if (!visible) return
       if (!line.cue) {
-        murmur.dataset.kind = line.kind
-        murmur.textContent = line.text
-        murmur.style.opacity = Math.min(1, (line.duration - age) / 900, age / 550)
+        showLine(murmur, line.text, line.kind, age, line.duration, ms, line.side)
         return
       }
       whisper.classList.toggle('abovePaper', !document.getElementById('nightPage').hidden)
@@ -100,6 +99,7 @@ export function redLines() {
         } else div.textContent = text
         whisper.replaceChildren(div)
       }
+      sign(whisper.firstChild, ms, line.side)
       // Drive CSS with replay time so pause, seeking and speed changes stay in sync.
       for (const animation of whisper.firstChild.getAnimations()) {
         animation.pause()

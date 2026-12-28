@@ -86,14 +86,14 @@ export function nightMusic(audio) {
     }
   }
 
-  function update(stage, threat, rush, quiet) {
+  function update(stage, threat, rush, quiet, duck = false) {
     const ctx = audio()||silent
     if (context !== ctx) stop()
     context = ctx
     if (threat) alertUntil = ctx.currentTime + 3
     const chasing = stage >= 2 && stage < 4 && ctx.currentTime < alertUntil
     const level = quiet ? 0.24 : 1
-    const bed = level * (chasing ? 0.26 : 1)
+    const bed = level * (chasing ? 0.26 : duck ? 0.16 : 1)
     // The opening room and the first errand share the quiet piano loop.
     mix(solitude, stage === 0 || stage === 1 ? bed * 0.32 : 0)
     mix(unease, stage === 2 ? bed * 0.36 : 0)

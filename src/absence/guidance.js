@@ -1,3 +1,4 @@
+import { sign } from './redInk.js'
 import { invitationMs, chaseCountdown, finalLeadMs, storyRoute, sites } from './story.js'
 
 export function whisperLocation(name) {
@@ -45,6 +46,8 @@ export function guidance(sound) {
   function frame(s, elapsed, seed, seat, reading) {
     const cue = cueAt(s, elapsed)
     if (!cue) return clear()
+    if (!layer.hidden && layer.dataset.cue !== 'black') sign(layer.firstChild, elapsed, s.side)
+    layer.dataset.side = s.side || 0
     const index = 0
     layer.classList.toggle('abovePaper', reading)
     if (typeof cue === 'number' && !layer.hidden && layer.dataset.cue === 'run') {
@@ -70,6 +73,7 @@ export function guidance(sound) {
       label.textContent = whisperLocation(p.name)
       line.append(label)
     }
+    sign(line, elapsed, s.side)
     line.append('“')
     if (cue === 'first') {
       line.append('想回家的话，也许你应该去')

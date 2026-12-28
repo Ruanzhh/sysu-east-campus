@@ -1,3 +1,4 @@
+import { showLine } from './redInk.js'
 import { taskPanel } from './taskPanel.js'
 import { deviceAt, titles } from './tasks.js'
 import { createVoice } from './voices.js'
@@ -26,7 +27,7 @@ export function investigation(wake, release, sample, tone, sound, toast, testing
   murmur.id = 'nightMurmur'
   murmur.hidden = true
   document.body.append(murmur)
-  let attackWarning = false
+  let attackWarning = false, alertLine, currentText
   let voice = createVoice(), fadeAt = 0, memoryChapter, quietZone = false
   function listen(m, players, memory, target) {
     if (s.mode === 'intro' || m.paused || me.down || me.ghost) return
@@ -189,22 +190,25 @@ export function investigation(wake, release, sample, tone, sound, toast, testing
   }
   function frame(elapsed, busy = false) {
     if (!s) return
-    whisper.frame(s, elapsed, seed, me.seat, !msg.hidden)
+    const warning = !busy && !hidePanel && !me.down && !me.ghost && s.stage < 4 && alertLine
+    if (warning) whisper.clear()
+    else whisper.frame(s, elapsed, seed, me.seat, !msg.hidden)
     panel.show(s, me.seat, elapsed, false, hidePanel)
-    const blocked = busy || attackWarning || hidePanel || quietZone || bag.open || box.open || reader.open ||
+    const blocked = busy || warning || attackWarning || hidePanel || quietZone || bag.open || box.open || reader.open ||
       s.mode === 'intro' || s.mode === 'vote' || s.team?.ready[me.seat] || cueAt(s, elapsed) ||
       (s.stage <= 1 && elapsed - (s.introEnd ?? s.since) < 33400)
     if (blocked) fadeAt = 0
     if (s.mode !== 'intro') {
       const text = voice.tick(s.stage, elapsed, blocked, s.cast.length)
       if (text) {
-        murmur.textContent = '“' + text + '”'
-        murmur.dataset.kind = voice.kind
+        currentText = '“' + text + '”'
         fadeAt = elapsed + voice.duration
       }
     }
-    murmur.hidden = elapsed >= fadeAt
-    if (!murmur.hidden) murmur.style.opacity = Math.min(1,(fadeAt-elapsed)/900,(elapsed+voice.duration-fadeAt)/550)
+    murmur.dataset.side = s.side || 0
+    if (warning) showLine(murmur, warning, 'alert', 0, Infinity, elapsed, s.side)
+    else if (elapsed < fadeAt) showLine(murmur, currentText, voice.kind, elapsed + voice.duration - fadeAt, voice.duration, elapsed, s.side)
+    else murmur.hidden = true
   }
   function sync(m, user, players = [], busy = false) {
     if (s && seed === m.round && s.taskVersion !== m.night.taskVersion) {
@@ -354,7 +358,8 @@ export function investigation(wake, release, sample, tone, sound, toast, testing
   }
   return {
     sync,
-    encounter(index, at, warning) {
+    encounter(index, at, warning, line) {
+      alertLine = line
       attackWarning = warning
       if (s && !hidePanel) voice.threat(index, at, s.seenDiaries?.[me.seat] || [])
     },
@@ -426,6 +431,7 @@ export function investigation(wake, release, sample, tone, sound, toast, testing
       whisper.clear()
       voice = createVoice()
       memoryChapter = null
+      alertLine = null
       attackWarning = quietZone = false
       fadeAt = 0
       murmur.hidden = true

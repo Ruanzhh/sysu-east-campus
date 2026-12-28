@@ -1,3 +1,4 @@
+import { warnings } from './absence/warnings.js'
 import {cue,emit} from './replay/cues.js'
 import { nightSigns } from './nightSigns.js'
 import { inThirdHall, chaseTarget, personalLimit, nearbyCooldown, regions, regionLimit, zoneOf } from './absence/chasePool.js'
@@ -82,7 +83,7 @@ export function nightGame({
   const { tone } = sound
   const decay = campusDecay()
   const mist = mistGlimpse(ground, blocks)
-  let currentRound, inputs
+  let currentRound, inputs, alerts
   const desk = nightDesk(release, tone, (index, moves) => {
     if(power?.story)return story.solve(moves)
     inputs = moves
@@ -251,6 +252,7 @@ export function nightGame({
     $('game').classList.add('nightScene')
     targetsDone=null
     nextIndoorPursuer = 0
+    alerts = warnings()
     currentRound = round
     events.begin(round)
     if(!scripted)decay.begin()
@@ -572,6 +574,7 @@ export function nightGame({
       clicked = false
       wake()
       if (monster) {
+        alerts.usedCamera()
         vanish()
         say('底片上只有你一个人。', 3)
       } else say('快门响了。没有拍到任何东西。', 2)
@@ -707,8 +710,7 @@ export function nightGame({
       addMonster(kind, site.x, site.z, grace, copy)
     }
     monster ??= wave[0]
-    if (kind === 2 && done !== 15) sound.bell()
-    sound.encounter(clock, kind)
+    if (done !== 15 && !copy) sound.encounter(clock, kind)
   }
   function ownedSlots() {
     return Object.keys(power.chasePool || {}).map(Number).filter(id => power.chasePool[id] === me.seat)
@@ -885,6 +887,7 @@ export function nightGame({
       m.disguise = null
       m.seen = 0
       m.revealed = clock
+      if (!evacuating) sound.encounter(clock, m.kind)
       guide.discover(m.kind)
       m.teachUntil = clock + encounterGrace.first
     }
@@ -1047,7 +1050,12 @@ export function nightGame({
     if (power.story) {
       const warning = done !== 15 && wave.some(m => !m.sending &&
         (m.inspection === 'warning' || m.windup > 0 || (m.violating && distance(m, x, z) < 22)))
-      story.encounter(monster?.kind, clock * 1000, warning)
+      const line = done !== 15 && !me.ghost && !me.down && !story.safe && !guide.open && !desk.active && !screening()
+        ? alerts.frame(wave, clock, power.stage, hasCamera && clock >= cool,
+            monster?.kind === 0 && alive.some(p => p.seat !== me.seat && !p.down &&
+              Math.abs((p.pose[5] || 0) - h) < 2 && Math.hypot(p.pose[0] - x, p.pose[1] - z) < 20), light)
+        : null
+      story.encounter(monster?.disguise == null ? monster?.kind : undefined, clock * 1000, warning, line)
       story.frame(clock * 1000, guide.open || desk.active || screening())
     }
     const reserve = outageLeft(power, clock * 1000)
@@ -1059,7 +1067,11 @@ export function nightGame({
       sound.stopMusic()
     } else {
       const stage = power.story ? (done === 15 ? 4 : Math.min(3, power.stage)) : done === 15 ? 4 : pursuit(done).second ? 3 : 2
-      const threat = wave.some(m => m.disguise == null && m.violating && distance(m, x, z) < 22)
+      const danger = done !== 15 && !sheltered && !me.down && !me.ghost && !story.safe &&
+        !desk.active && !guide.open && playing() && wave.find(m => !m.sending && m.disguise == null)
+      const threat = !!danger && wave.some(m => !m.sending && m.violating && distance(m, x, z) < 22)
+      const duck = danger && clock - (danger.revealed ?? danger.start) < 2.5
+      if (danger) sound.warning(clock, distance(danger, x, z), danger.inspection === 'warning' ? danger.start : null)
       if(power.story && !ride && !me.ghost && !me.down && playing() && Math.abs(v)>.5){
         stride+=Math.abs(v)*dt
         if(stride>=(Math.abs(v)>4?2.2:1.6)){
@@ -1068,13 +1080,13 @@ export function nightGame({
           sound.tone(295,.05,.009)
         }
       }else stride=0
-      sound.music(sheltered ? 1 : stage, !sheltered && threat, rush, story.quiet || !!power.queue?.length || desk.active || me.down || me.ghost)
+      sound.music(sheltered ? 1 : stage, threat, rush, story.quiet || !!power.queue?.length || desk.active || me.down || me.ghost, duck)
     }
     const checking = wave.find(m => m.inspection === 'warning' && !m.sending)
     if (monster && !me.ghost && !me.down && !story.safe && !desk.active && !guide.open && playing() && !screening()) {
       cam.getWorldDirection(cameraForward)
       const pan = dangerOverlay.frame(dt, monster, x, z, cameraForward, done === 15, !!checking)
-      sound.approach(clock, distance(monster, x, z), monster.kind, monster.walking, monster.disguise != null, pan)
+      sound.approach(clock, distance(monster, x, z), monster.kind, monster.walking, monster.disguise != null, pan, done === 15)
     } else dangerOverlay.clear()
     const left = Math.max(0, Math.ceil(deadline / 1000 - clock))
     const time = power.story?"02:00":Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0')
@@ -1201,7 +1213,7 @@ export function nightGame({
               : patient
                 ? '对讲机　' + patient.name + ' 倒地求救！'
                 : ''
-    const showRules = !unlimited && !me.ghost && !me.down
+    const showRules = !power.story && !unlimited && !me.ghost && !me.down
     if (showRules && !story.safe) {
       if (checking) {
         const left = Math.max(1, Math.ceil(checking.start + redLightSeconds - clock))

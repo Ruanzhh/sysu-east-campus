@@ -281,7 +281,7 @@ export function recorder(sample, hero, send, toast, connection, monsters) {
       .map((id) => document.getElementById(id))
       .find((e) => e && !e.hidden)
     const text = line?.textContent
-    if (text && text !== lastMessage) event(text, self.seat, { line: true, kind: line.dataset.kind })
+    if (text && text !== lastMessage) event(text, self.seat, { line: true, kind: line.dataset.kind, side: Number(line.dataset.side) || 0 })
     lastMessage = text
     entry('frames', [
       elapsed(),

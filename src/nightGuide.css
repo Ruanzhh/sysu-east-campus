@@ -477,7 +477,7 @@ body:has(#nightPage:not([hidden])) #game.nightScene > canvas {
   z-index: 10000;
   text-align: center;
   white-space: pre-line;
-  font: 700 clamp(29px, 3.75vw, 57px)/1.32 'Kaiti SC', STKaiti, KaiTi, serif;
+  font: 700 clamp(23px, min(5.28dvh, 5.2vw), 57px)/1.32 'Songti SC', STSong, SimSun, serif;
   letter-spacing: .06em;
   color: #ff7066;
   text-shadow: 0 2px 4px #080000, 0 0 14px #180000, 0 0 28px #5b0a0b;
@@ -490,7 +490,7 @@ body:has(#nightPage:not([hidden])) #game.nightScene > canvas {
   box-sizing: border-box;
   padding: .28em .9em;
   text-wrap: balance;
-  background: linear-gradient(90deg, transparent, #170405df 14% 86%, transparent);
+
   left: 50%;
   transform: translate(-50%, -50%);
   animation: nightInk .38s ease-out;
@@ -510,7 +510,7 @@ body:has(#nightPage:not([hidden])) #game.nightScene > canvas {
   transform: translateX(-50%);
   font-size: clamp(18px, 3.7vh, 28px);
   line-height: 1.15;
-  background: #100609da;
+
   width: fit-content;
   max-width: 96%;
 }
@@ -656,6 +656,32 @@ body:has(#nightPage:not([hidden])) #game.nightScene > canvas {
 .radioSeats .controller {background:#352e20;color:#ffdc95;border:1px solid #ab8a53}
 .radioSeats .ready {background:#183532;color:#a0e6d1;border:1px solid #53887a}
 
+.redInk {
+  display: inline-block;
+  width: 3.35em;
+  height: 1.12em;
+  vertical-align: -.16em;
+  margin-right: -.4em;
+  background: left center / 2.82em 100% no-repeat;
+  image-rendering: pixelated;
+  font: normal 700 .92em/1.12 'Songti SC', SimSun, serif;
+  text-align: right;
+  color: #ae4140;
+  text-shadow: 0 1px 3px #100204;
+}
+.redInk::after { content: '：'; }
+#nightMurmur[data-kind=alert] {
+  top: max(28dvh, 65px);
+  width: 98vw;
+  color: #ff5251;
+  font-size: clamp(17px, min(4.075dvh, 5vw), 44px);
+  letter-spacing: .045em;
+  white-space: pre-line;
+  text-shadow: 0 2px 4px #000, 0 0 3px #170000, 0 0 15px #bc12147a;
+}
+#nightMurmur[data-kind=alert] > span:last-child { font-size: .864em; color: #f76a60; }
+#nightMurmur[data-kind=alert] b { color: #ff9481; }
+
 #nightMurmur {
   position: fixed;
   left: 50%;
@@ -666,10 +692,10 @@ body:has(#nightPage:not([hidden])) #game.nightScene > canvas {
   z-index: 9500;
   pointer-events: none;
   text-align: center;
-  font: 600 clamp(20px, 1.85vw, 33px)/1.45 'Kaiti SC', STKaiti, KaiTi, serif;
+  font: 700 clamp(17px, min(3.06dvh, 4.6vw), 33px)/1.52 'Songti SC', STSong, SimSun, serif;
   letter-spacing: .08em;
-  color: #ed716b;
-  text-shadow: 0 1px 3px #100000, 0 0 8px #170303, 0 0 24px #570000;
+  color: #ec534d;
+  text-shadow: 0 1px 3px #100000, 0 0 5px #160000;
 }
 
 #nightMurmur[data-kind=memory], #nightMurmur[data-kind=monster] {
