@@ -658,18 +658,28 @@ body:has(#nightPage:not([hidden])) #game.nightScene > canvas {
 
 .redInk {
   display: inline-block;
-  width: 3.35em;
+  white-space: nowrap;
+  font-size: .92em;
+  letter-spacing: 0;
+}
+.redInk::before {
+  content: '';
+  display: inline-block;
+  width: 2.82em;
   height: 1.12em;
   vertical-align: -.16em;
-  margin-right: -.4em;
-  background: left center / 2.82em 100% no-repeat;
+  background: var(--ink-mask) center / 100% 100% no-repeat;
   image-rendering: pixelated;
-  font: normal 700 .92em/1.12 'Songti SC', SimSun, serif;
-  text-align: right;
-  color: #ae4140;
-  text-shadow: 0 1px 3px #100204;
 }
-.redInk::after { content: '：'; }
+.redInk::after {
+  content: ':';
+  display: inline-block;
+  margin-left: .16em;
+  font: 700 1em/1 Arial, sans-serif;
+  vertical-align: .06em;
+  color: #f76a60;
+  text-shadow: 0 1px 2px #100204;
+}
 #nightMurmur[data-kind=alert] {
   top: max(28dvh, 65px);
   width: 98vw;
@@ -707,4 +717,42 @@ body:has(#nightPage:not([hidden])) #game.nightScene > canvas {
   top: max(22dvh, 68px);
   font-size: clamp(21px, 2vw, 35px);
   text-shadow: 0 2px 4px #080000, 0 0 12px #100000, 0 0 24px #300000;
+}
+
+#nightBag section button img {
+  width: min(128px, 100%);
+  height: 82px;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 4px #0008);
+}
+#nightReader .gearCard {
+  box-sizing: border-box;
+  width: min(490px, 100%);
+  margin: 0 auto;
+  padding: clamp(16px, 4vw, 32px);
+  background: radial-gradient(ellipse at 50% 20%, #414949, #182426 60%, #10191b);
+  border: 1px solid #927e60;
+  border-radius: 12px;
+  color: #faedcc;
+  font-family: "Songti SC", SimSun, serif;
+}
+#nightReader .gearCard img {
+  display: block;
+  width: 100%;
+  height: min(235px, 35dvh);
+  object-fit: contain;
+  filter: drop-shadow(0 12px 10px #0009);
+}
+#nightReader .gearCard h2 {
+  margin: 10px 0 14px;
+  font-size: 24px;
+  letter-spacing: .14em;
+}
+#nightReader .gearCard p {
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid #927e6077;
+  font-size: clamp(17px, 2.4vw, 20px);
+  line-height: 1.8;
+  text-align: left;
 }

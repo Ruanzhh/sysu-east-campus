@@ -28,10 +28,10 @@ import {
   pursuit,
   attackReady,
   chaseContact,
-  watchedAway, teammateWatching, encounterExpired, inspectionState, redLightSeconds, violates,
+  teammateWatching, encounterExpired, inspectionState, redLightSeconds, violates,
   farthestCopy, nextTarget, spawnClear,
   watcherThreat,
-  watcherAttack,
+  watcherContact,
   watcherWarning,
   watcherLeap,
   impostorReveal, attackReach, attackWindup,
@@ -44,7 +44,7 @@ import {
   encounterSites, summonSite, monsterSight,
   escapeBatch,
   preferUnseen,
-  escapeRadius,
+  outOfPursuit,
   deadline,
   routeFor,
   inReach,
@@ -768,12 +768,13 @@ export function nightGame({
       m.actor.root.position.set(m.x, ground.floorAt(m.x, m.z, h), m.z)
     }
   }
-  function tryHandoff(m, floor, sight, from, currentDistance) {
+  function tryHandoff(m, floor, sight, from, currentDistance, watched) {
     if (clock < (m.retryAt || 0) || wave.some(other => other.sending)) return
     m.retryAt = clock + 0.25
     const target = nextTarget(m, alive, me.seat, floor, p => {
       if (!canEncounter(power, p.seat, clock * 1000)) return false
       const [x,z,,,,h = 0] = p.pose
+      if (watched && !watcherThreat(m.kind, Math.hypot(x - m.x, z - m.z))) return false
       if (p.entities?.some(row => row[0] !== m.kind) ||
           (p.entities?.length || 0) >= personalLimit(Math.max(2,power.stage),inRoom(x,z,h,true))) return false
       return sight(from, { x, z, y: ground.floorAt(x,z,h) + 1.4 })
@@ -803,11 +804,12 @@ export function nightGame({
     if (clock < next) return
     for (let i = wave.length - 1; i >= 0; i--) {
       const m = wave[i]
-      if (distance(m, x, z) <= escapeRadius) continue
+      if (!outOfPursuit(m, x, z, yaw)) continue
       m.actor.root.removeFromParent()
       wave.splice(i, 1)
       if (monster === m) monster = null
     }
+    monster ??= wave[0]
     if (wave.length >= (inRoom(x, z, h) ? indoorLimit : pursuit(15).size)) return
     const { indoors, blocked } = habitat(x, z, h)
     if (indoors && clock < nextIndoorPursuer) return
@@ -903,10 +905,6 @@ export function nightGame({
         return sight(from, {x:a, z:b, y:ground.floorAt(a,b,level)+1.4})
       })
     )
-    if (!evacuating && watcher && watchedAway(m, looking, dt)) {
-      m.searchOver = true
-      return
-    }
     if (!evacuating && m.kind === 2) {
       m.inspection = inspectionState(m, clock, !reacting && violates(2, speed, ride, light))
       if (m.inspection === 'leave') {
@@ -915,8 +913,8 @@ export function nightGame({
       }
     }
     if (power.story && !evacuating && !reacting &&
-        ((watcher && !looking) || (m.kind === 1 && walking) || m.inspection === 'wait')) {
-      tryHandoff(m, h, sight, from, d)
+        ((watcher && !m.windup && (!looking || !watcherThreat(m.kind, d))) || (m.kind === 1 && walking) || m.inspection === 'wait')) {
+      tryHandoff(m, h, sight, from, d, looking)
       if (m.sending) return
     }
     const safe = !evacuating && [looking, walking, m.inspection !== 'chase', hidden][m.kind]
@@ -976,7 +974,7 @@ export function nightGame({
     const danger =
       near && !reacting && (evacuating || m.violating || watcherClose || m.kind === 1)
     const hit = watcher
-      ? watcherAttack(m, !looking && warned && near, dt, m.grace - age)
+      ? watcherContact(m, looking, warned && near, dt, m.grace - age)
       : attackReady(m, warned && !reacting, danger, dt, evacuating)
     if (watcher) {
       const flight = T.MathUtils.smoothstep(m.leap || 0, 0, watcherLeap)
@@ -1225,7 +1223,7 @@ export function nightGame({
         m.kind === 0 && m.windup > (best?.windup ?? 0) ? m : best, null)
       if (attacker) {
         const left = Math.ceil(Math.max(watcherWarning - attacker.windup, attacker.grace + attacker.start - clock))
-        hintText = left > 0 ? '回头客 · ' + left + ' 秒后扑击！看住她或退开' : '回头客 · 扑击！'
+        hintText = left > 0 ? '回头客 · ' + left + ' 秒后扑击！退远或躲到墙后' : '回头客 · 扑击！'
       }
     }
     // Teach on every arrival, including handoffs. Disguises stay secret until revealed.

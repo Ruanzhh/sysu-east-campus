@@ -1,4 +1,5 @@
 import { showLine } from './redInk.js'
+import { gearButton } from './gearCards.js'
 import { taskPanel } from './taskPanel.js'
 import { deviceAt, titles } from './tasks.js'
 import { createVoice } from './voices.js'
@@ -274,8 +275,8 @@ export function investigation(wake, release, sample, tone, sound, toast, testing
       )
     else if (hidePanel || !s.team?.ready[me.seat]) close()
     const tools = []
-    if (s.lamps?.includes(me.seat)) tools.push('手电筒 · F')
-    if (s.cameras?.includes(me.seat)) tools.push('照相机 · C')
+    if (s.lamps?.includes(me.seat)) tools.push('lamp')
+    if (s.cameras?.includes(me.seat)) tools.push('camera')
     const canRecall = s.stage < 4 || s.back
     const key = seed + JSON.stringify([s.pages, tools, seen, canRecall])
     const complete = ['ticket1', 'ticket2', 'ticket3', 'ticket4'].every((id) => s.pages.includes(id))
@@ -288,17 +289,13 @@ export function investigation(wake, release, sample, tone, sound, toast, testing
       head.textContent = entries.length
         ? '线索 · ' + entries.length + ' 件　点击回看'
         : '还没有收集到线索。'
-      inventory.replaceChildren(head)
-      if (tools.length) {
-        const gear = document.createElement('p')
-        gear.textContent = tools.join('　 /　 ')
-        inventory.append(gear)
-      }
+      inventory.replaceChildren(...tools.map((id) => gearButton(id, reader, back)), head)
       for (const k of entries) {
         const line = document.createElement('button')
         const available = typeof k === 'number' && !seen.includes(k) && canRecall
         line.append(artifact(k, seed, true), title(k), available ? ' · 未看回忆' : '')
         line.onclick = () => {
+          back.textContent = '收起线索　Esc'
           reader.replaceChildren(artifact(k, seed), back)
           if (available) {
             const view = document.createElement('button')

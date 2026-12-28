@@ -121,7 +121,15 @@ try {
   assert.equal(await a.locator('#fieldBook #nightBag').count(), 0)
   await a.keyboard.press('Tab')
   await a.keyboard.press('b')
-  await a.locator('#nightBag section button').first().click()
+  for (const [name, description] of [['手电筒', '微弱的光能穿透迷雾'], ['照相机', '它们似乎很怕那道光']]) {
+    await a.locator('#nightBag section button').filter({ hasText: name }).click()
+    const card = a.locator('#nightReader .gearCard')
+    await card.locator('img').evaluate((image) => image.decode())
+    assert.ok((await card.innerText()).includes(description))
+    await a.keyboard.press('Escape')
+    await a.locator('#nightBag[open]').waitFor()
+  }
+  await a.locator('#nightBag section button').filter({ hasText: '末班校车票' }).first().click()
   await a.locator('#nightReader canvas').first().waitFor()
   await a.screenshot({ path: '/tmp/nightBag.jpg' })
   await a.keyboard.press('Escape')

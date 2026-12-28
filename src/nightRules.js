@@ -172,6 +172,15 @@ export function watcherAttack(m, clear, dt, graceLeft = 0) {
   return m.leap >= watcherLeap
 }
 
+// Looking stops movement, but only a safe distance counts towards dismissal.
+export function watcherContact(m, looking, exposed, dt, graceLeft) {
+  if (watchedAway(m, looking && !exposed, dt)) {
+    m.searchOver = true
+    return false
+  }
+  return watcherAttack(m, exposed, dt, graceLeft)
+}
+
 export function watchedAway(m, watching, dt) {
   m.gazeTime = watching ? (m.gazeTime || 0) + Math.min(dt, 0.1) : 0
   return m.gazeTime >= 8 - 1e-6
@@ -356,6 +365,17 @@ export function summonSite(x, z, yaw, blocked, kind, indoors = false) {
 export const escapeRadius = 40
 export const indoorLimit = 2
 
+export function outOfPursuit(m, x, z, yaw) {
+  const dx = m.x - x, dz = m.z - z
+  const distance = Math.hypot(dx, dz)
+  if (distance <= 22) return false
+  if (distance > escapeRadius) return true
+  // Front and rear each span 90 degrees around the player's heading.
+  const forward = dx * Math.sin(yaw) + dz * Math.cos(yaw)
+  if (forward <= -distance * Math.SQRT1_2) return true
+  return forward < distance * Math.SQRT1_2 && distance > 30
+}
+
 export function indoorPace(speed, stairs) {
   return stairs ? Math.min(1.6, speed * 0.75) : speed * 0.75
 }
@@ -421,7 +441,7 @@ export function escapeBatch(active, x, z, last, random, blocked, yaw = 0, indoor
   const order = [0, 1, 2, 3].map(i => (start + i) % 4)
   order.sort((a, b) => Number(spawned.has(a)) - Number(spawned.has(b)))
   // Bias some waves toward the player’s heading, including single replacements.
-  const rotation = indoors ? indoorBearing(yaw, random) : yaw + (random() - 0.5) * Math.PI * (random() < 0.3 ? 1 : 2)
+  const rotation = indoors ? indoorBearing(yaw, random) : yaw + (random() - 0.5) * Math.PI * (random() < 0.42 ? 1 : 2)
   const batch = []
   // Alternate sides from the center, leaving a wide escape route opposite.
   const sectors = [0.5, -0.5, 1.5, -1.5, 2.5, -2.5]

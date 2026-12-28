@@ -9,9 +9,11 @@ import {
   summonSite, monsterSight, attackReady, attackReach,
   onNightStairs,
   escapeBatch,
+  outOfPursuit,
   reduceEncounter,
   watcherThreat,
   watcherAttack,
+  watcherContact,
   impostorReveal,
   teammateFlash,
   inFlashRadius,
@@ -1200,4 +1202,32 @@ test('回头客允许同层接力注视，视线受阻或无人注视时锁定�
   players[2].ghost = true
   assert.equal(seen(), false)
   assert.equal(closest(), undefined)
+})
+
+test('回头客被自己或队友盯住时，近身仍会蓄力，退远后才能重新注视驱散', () => {
+  const m = { kind: 0, windup: 0, gazeTime: 7.9 }
+  for (let i = 0; i < 30; i++) {
+    assert.equal(watcherContact(m, true, true, .1, 0), false)
+    assert.equal(m.gazeTime, 0)
+    assert.ok(!m.searchOver)
+  }
+  assert.equal(m.windup, 3)
+  assert.equal(watcherContact(m, true, true, .1, 0), false)
+  assert.equal(watcherContact(m, false, true, .1, 0), false)
+  assert.equal(watcherContact(m, true, true, .04, 0), true)
+  for (let i = 0; i < 80; i++) assert.equal(watcherContact(m, true, false, .1, 0), false)
+  assert.equal(m.windup, 0)
+  assert.equal(m.searchOver, true)
+})
+
+test('最终追逐按朝向回收，后方22米、两侧30米、前方40米内保留', () => {
+  for (const yaw of [0, Math.PI / 2, -1.3]) {
+    for (const [angle, limit] of [[Math.PI, 22], [-Math.PI / 2, 30], [Math.PI / 2, 30], [0, 40]]) {
+      const outside = d => outOfPursuit({
+        x: 7 + d * Math.sin(yaw + angle), z: 9 + d * Math.cos(yaw + angle),
+      }, 7, 9, yaw)
+      assert.equal(outside(limit - 0.01), false)
+      assert.equal(outside(limit + 0.01), true)
+    }
+  }
 })

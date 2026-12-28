@@ -19,7 +19,7 @@ export function warnings() {
       let arrival, urgent
       for (const m of wave) {
         if (m.sending || m.disguise != null || m.searchOver) continue
-        if (m.kind === 0 && m.windup > 0) return lines('太近了……','看着她……往后退……')
+        if (m.kind === 0 && m.windup > 0) return lines('太近了……','它不喜欢你离得太近……往后退……')
         if (m.inspection === 'chase') urgent = lines('它过来了……', lamp ? action[2] : '站着别动……')
         if (m.kind === 1 && m.violating && !m.warnedRun) {
           m.runningWarning = true

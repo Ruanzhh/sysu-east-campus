@@ -41,7 +41,7 @@ export function sign(line, ms, side = 0) {
     g.fillStyle = 'rgba(' + Math.round(red + 18 * wave) + ',39,42,' + (grain < 0 ? .58 : .65 + .28 * r) + ')'
     g.fillRect(x + (slip && (y === 4 || y === 5) ? 1 : 0), y, 1, 1)
   }
-  mark.style.backgroundImage = 'url(' + canvas.toDataURL() + ')'
+  mark.style.setProperty('--ink-mask', 'url(' + canvas.toDataURL() + ')')
 }
 
 export function showLine(node, text, kind, age, duration, ms, side) {
