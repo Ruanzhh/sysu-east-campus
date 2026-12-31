@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { randomStream } from './light.js'
+import campus from './surfaces/rainCampus.webp'
 
 // A distant view behind the glazing. Raindrops move on the pane while the
 // sky, neighbouring buildings and branches stay fixed.
@@ -66,21 +67,53 @@ export function nightSky(clock) {
   }
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
-  map.wrapS = T.RepeatWrapping
+  map.wrapS = T.MirroredRepeatWrapping
+  map.anisotropy = 4
+  // Reuse the procedural skyline until the panorama has arrived. Both the
+  // glazing and the reflection shader sample this same texture object.
+  new T.ImageLoader().load(campus, (image) => {
+    // The renderer can already have allocated the placeholder at this size.
+    // Updating it in place also keeps reflected and direct views in sync.
+    c.drawImage(image, 0, 0, canvas.width, canvas.height)
+    map.needsUpdate = true
+  })
   const mat = new T.MeshBasicMaterial({ map, fog: false })
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.tRain = clock
     shader.fragmentShader =
-      'uniform float tRain;\n' +
+      /* glsl */ `
+      uniform float tRain;
+      vec3 beads(vec2 uv,float time) {
+        vec2 cell=floor(uv);
+        vec3 id=fract(vec3(cell.xyx)*vec3(.1031,.11369,.13787));
+        id+=dot(id,id.yzx+19.19);
+        vec3 n=fract((id.xxy+id.yzz)*id.zyx);
+        vec2 p=fract(uv)-.5-(n.xy-.5)*.49;
+        float r=.045+.14*n.z;
+        p.y*=.485;
+        float body=1.-smoothstep(.38,1.,dot(p,p)/(r*r));
+        float glare=body*(.12+1.8*max(.0,-p.y/r));
+        return vec3(p*body,glare);
+      }
+      ` +
       shader.fragmentShader.replace(
         '#include <map_fragment>',
         `
-       vec2 q=vMapUv*vec2(375.,14.);
-       float seed=fract(sin(floor(q.x)*99.37)*316.17);
-       float beads=fract(q.y+tRain*(.5+seed*.37)+seed);
-       float rain=smoothstep(.4,.49,fract(q.x))*(1.-smoothstep(.49,.57,fract(q.x)))*pow(beads,8.);
-       vec3 night=texture2D(map,vMapUv+vec2(rain*.003,0.)).rgb;
-       diffuseColor.rgb=night*.75+rain*vec3(.055,.081,.097);
+       vec2 pane=vMapUv*vec2(103.,37.);
+       vec3 wet=beads(pane,tRain);
+       wet+=beads(pane*2.42+1.5,tRain)*.51;
+       float x=pane.x*1.31;
+       float seed=fract(sin(floor(x)*99.37)*316.17);
+       float run=fract(vMapUv.y*1.7+tRain*(.27+seed*.26)+seed);
+       float drift=.08*sin(vMapUv.y*157.+seed*145.)+.08*cos(vMapUv.y*63.+seed*95.);
+       float line=1.-smoothstep(.006,.075,abs(fract(x)-.5+drift));
+       line*=step(.49,seed)*pow(1.-run,3.05);
+       float rain=wet.z*.42+line*.81;
+       vec2 q=vMapUv*vec2(.73,.87)+vec2(.13,.055)+wet.xy*.14+line*.005;
+       vec3 night=texture2D(map,q).rgb;
+       vec3 sky=mix(night,vec3(dot(night,vec3(.26,.63,.11))),.32)*vec3(.78,1.03,1.32);
+       float rim=.085+.17*sky.b;
+       diffuseColor.rgb=sky*.94+vec3(.004,.009,.012)+rain*vec3(.67,.94,1.25)*rim;
     `,
       )
   }

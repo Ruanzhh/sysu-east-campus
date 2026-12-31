@@ -1,6 +1,20 @@
 import * as T from 'three'
 import { finish as m, randomStream } from './light.js'
-import { amber, blue, ink, local, metal, pi, porcelain, rail, sides } from './fittings.js'
+import {
+  amber,
+  blue,
+  ink,
+  local,
+  metal,
+  oak,
+  pi,
+  porcelain,
+  rail,
+  sides,
+  strip,
+  table,
+  chair,
+} from './fittings.js'
 import { carton, folders, pile } from './stacks.js'
 import { bin, cable, coatStand, draft, laptop, pen, satchel, sweatshirt, tea } from './belongings.js'
 
@@ -16,7 +30,6 @@ const blindSlats = (j, count) => (j === count - 1 ? 18 : j === 0 ? 7 : 4)
 // A room has one activity in progress. That determines what is on its
 // board, the papers on the desk and what was left by the door.
 export function activity(id) {
-  if (id === 317) return 'interview'
   if (id === 311) return 'training'
   if ([305, 310, 313, 322, 326].includes(id)) return 'studio'
   if ([307, 309, 315, 319, 323, 327].includes(id)) return 'project'
@@ -41,34 +54,15 @@ function front(b, id, half, edge, door) {
     b.box(0x486458, x, 1.432, -0.088, 0.251, 0.058, 0.006)
     for (let k = -1; k < 2; k++) b.box(porcelain, x + k * 0.063, 1.434, -0.081, 0.034, 0.032, 0.003)
   }
-  if (id === 317 || id % 4 === 0 || id === 311) {
+  if (id % 4 === 0 || id === 311) {
     const x = edge + 0.567
-    b.panel(x, 1.24, -0.081, 0.266, 0.373, 0, id === 317 ? 'schedule|317' : 'schedule', 0, false, -0.042)
+    b.panel(x, 1.24, -0.081, 0.266, 0.373, 0, 'schedule', 0, false, -0.042)
     b.box(0xbda875, x - 0.01, 1.42, -0.071, 0.138, 0.041, 0.009, 0, 0, 0, 0.07)
     b.box(0xc7b788, x + 0.087, 1.066, -0.074, 0.093, 0.029, 0.005, 0, 0, 0, -0.29)
   }
-  if (id === 317 || id === 311 || id === 323) {
+  if (id === 311 || id === 323) {
     // Keep a clear view of the whiteboard through the left-hand panes.
     const dz = width / n
-    if (id === 317) {
-      b.light(door + 0.039, 0.234, 1.73, 0x78c6b0, 0.092)
-      // Project the live end of the ceiling tube through the transom onto
-      // the gallery. The rails and partly lowered blinds interrupt the pool.
-      b.light(1.19, 2.07, 5.62, 0x9cdad0, 0.243, 0.68, (dx, dzFloor) => {
-        const t = 4.14 / (4.282 + 2.07 + dzFloor)
-        const pane = (-0.79 + (dx + 1.98) * t - edge) / dz
-        if (pane < 0 || pane >= n) return 0
-        const h = 4.12 * (1 - t)
-        const top = 2.413 - blindSlats(Math.floor(pane), n) * 0.044
-        const cut = Math.min(
-          h - 0.95,
-          top - h,
-          Math.abs(h - 1.43) - 0.03,
-          Math.abs(pane - Math.round(pane)) * dz - 0.035,
-        )
-        return T.MathUtils.smoothstep(cut, -0.025, 0.067)
-      })
-    }
     for (let j = 0; j < n; j++) {
       const x = edge + dz * (j + 0.5)
       const count = blindSlats(j, n)
@@ -113,6 +107,7 @@ function rear(b, half, id, mode) {
   b.box(metal, 0, h - 0.045, -7.765, width, 0.089, 0.08)
   b.box(0x6e5f4b, 0, 0.514, -7.697, width, 0.055, 0.143)
   for (const s of sides) {
+    if (exam && s === 1) continue // Observation glass and the doorway to 318.
     b.box(0xc8c3ae, s * (half - 0.114), 0.382, -3.946, 0.064, 0.126, 7.51)
     b.box(rail, s * (half - 0.12), 0.31, -3.946, 0.057, 0.013, 7.51, 0, m.steel)
     b.box(trim, s * (half - 0.115), 2.613, -3.946, 0.078, 0.056, 7.58)
@@ -156,7 +151,7 @@ function rear(b, half, id, mode) {
   }
   if (exam) {
     // Archive shelves, a closed lower cabinet and a narrow strip light.
-    const shelf = b.at(2.486, -7.375)
+    const shelf = b.at(3.76, -7.375)
     shelf.hit(0, 0, 1.154, 0.544, 0, true)
     shelf.box(0x4d3c30, 0, 1.114, -0.231, 1.157, 2.175, 0.071, 0, m.oak)
     for (const s of sides) {
@@ -174,7 +169,7 @@ function rear(b, half, id, mode) {
     pile(shelf, 0.019, 1.726, 0.026, 3, 4)
     shelf.box(0xf6d092, 0, 2.157, 0.189, 0.984, 0.018, 0.042, 0, m.lit)
     shelf.light(0, 0.318, 1.73, 0xffb464, 0.385)
-    const left = b.at(-2.441, -7.292)
+    const left = b.at(-3.79, -7.292)
     left.hit(0, 0, 1.148, 0.633)
     left.box(0x816445, 0, 0.43, 0, 1.149, 0.79, 0.601, 0, m.oak)
     left.box(birch, 0, 0.846, 0, 1.186, 0.062, 0.629, 0, m.oak)
@@ -185,7 +180,7 @@ function rear(b, half, id, mode) {
     carton(left, 0.205, 0.877, -0.008, '面试资料', '317')
     folders(left, -0.438, 0.877, 0.146, 3, 1)
     left.panel(0, 1.838, -0.319, 0.784, 1.042, 0, 'poster|招聘季|校园职业发展')
-    bin(b.at(-2.812, -6.384, -0.4))
+    bin(b.at(-4.16, -6.384, -0.4))
     b.light(-2.261, -6.12, 2.49, blue, 0.138)
   }
 }
@@ -289,7 +284,7 @@ function interview(f, b, half) {
   t.box(dark, 0.154 - half, 0.54, 0.862, 0.077, 0.073, 0.056)
   // Coat on the rack and a lighter knit on the pulled-out seat. Their
   // silhouettes separate from the reader as one moves past the glass.
-  coatStand(b.at(2.037, -0.812, -0.521))
+  coatStand(b.at(1.962, -1.18, -0.521))
   sweatshirt(t.at(1.721, 1.626, 0.29), 0.187, 0x764033)
   satchel(t.at(0.947, 1.227, -0.372), 0x485a4f)
   t.panel(0.766, 0.046, 1.382, 0.214, 0.297, -0.726, 'sheet|1', -pi / 2)
@@ -464,7 +459,6 @@ export function seminarDetails(f, b, id, half, edge, door, w, mode) {
   front(b, id, half, edge, door)
   rear(b, half, id, mode)
   if (id === 311) return training(b, half)
-  if (id === 317) return interview(f, b, half)
   const r = randomStream(7913 * id)
   const t = b.at(0, -4.282)
   otherDesk(t, w, id, mode)
@@ -485,6 +479,134 @@ export function seminarDetails(f, b, id, half, edge, door, w, mode) {
       0.187,
       id % 3 ? 0x39454f : 0x7b4936,
     )
+}
+
+// 317 extends three metres into the old corridor. Its table, documents and
+// appliances stay in the original room; the blind is free-standing so both
+// ends lead back out. 318 shares a real observation pane and an open passage.
+export function interviewSuite(f, slidingDoor) {
+  const b = local(f, 4.65, -18.32),
+    entry = b.at(0, 3)
+  const wallX = (x, a, z) => f.wall((x + a) / 2, z, a - x, 0.2, 0x8b948c)
+  const wallZ = (x, z, a) => f.wall(x, (z + a) / 2, 0.15, a - z, 0x8d958e)
+  wallZ(0, -18.36, -15.32)
+  for (const [door, id, w, x] of [
+    [entry, 317, 1.56, 4.65],
+    [local(f, 10.72, -18.32), 318, 1.48, 10.72],
+  ]) {
+    const start = id === 317 ? 0 : 9.3,
+      end = id === 317 ? 9.3 : 13.256,
+      z = id === 317 ? -15.32 : -18.32
+    wallX(start, x - w / 2, z)
+    wallX(x + w / 2, end, z)
+    door.box(0xa2a498, 0, 3.42, 0, w, 1.84, 0.21, 0, m.plaster)
+    door.box(metal, 0, 2.538, 0.061, w + 0.21, 0.084, 0.168, 0, m.steel)
+    for (const s of sides)
+      door.box(ink, s * (0.699 + w * 0.5) * 0.5, 1.249, 0, w * 0.5 - 0.691, 2.5, 0.218, 0, m.steel)
+    door.panel(
+      0,
+      2.943,
+      0.113,
+      1.76,
+      0.468,
+      0,
+      'plate|' + id + '|' + (id === 317 ? '大研讨室' : '小研讨室') + '|SEMINAR ROOM',
+    )
+    door.box(ink, 0.934, 1.41, 0.13, 0.218, 0.365, 0.058)
+    door.box(id === 317 ? 0x78d4ab : 0xc94a38, 0.934, 1.48, 0.163, 0.162, 0.042, 0.012, 0, m.lit)
+    door.box(rail, 0, 0.012, 0.025, 1.47, 0.024, 0.211, 0, m.steel)
+    if (id === 317) {
+      door.panel(-1.216, 1.495, 0.111, 0.306, 0.43, 0, 'schedule|317', 0, false, -0.048)
+      door.box(0xbda875, -1.223, 1.687, 0.12, 0.153, 0.046, 0.011, 0, 0, 0, 0.05)
+    }
+    const leaf = slidingDoor(f, door, id, 0, 0)
+    if (id === 318) leaf.insideOnly = true
+    door.light(0, 0.24, 2.48, blue, id === 317 ? 0.42 : 0.16)
+  }
+  wallZ(9.3, -26.2, -24.91)
+  wallZ(9.3, -21.89, -20.79)
+  wallZ(9.3, -19.15, -15.32)
+  const glass = local(f, 9.3, -23.4, pi / 2)
+  glass.hit(0, 0, 3.02, 0.15, 0, true)
+  glass.box(0x43534d, 0, 0.374, 0, 3.02, 0.748, 0.15, 0, m.plaster)
+  glass.box(0x79857d, 0, 3.589, 0, 3.02, 1.5, 0.152, 0, m.plaster)
+  glass.box(0x96aba7, 0, 1.798, 0, 3.018, 2.106, 0.022, 0, m.glass)
+  for (const u of [-1.485, -1.124, 1.485])
+    glass.box(0x22302e, u, 1.783, 0, 0.047, 2.116, 0.149, 0, m.steel)
+  for (const y of [0.745, 2.825]) glass.box(0x263434, 0, y, 0, 3.14, 0.061, 0.179, 0, m.steel)
+  glass.box(0x71664d, 0, 0.695, 0, 3.18, 0.045, 0.241, 0, m.oak)
+  const passage = local(f, 9.3, -19.97, pi / 2)
+  passage.box(0x687572, 0, 3.39, 0, 1.64, 1.899, 0.15, 0, m.plaster)
+  for (const s of sides) {
+    passage.box(ink, s * 0.821, 1.23, 0, 0.029, 2.46, 0.168)
+    passage.panel(0, 2.664, s * 0.092, 0.51, 0.214, s > 0 ? 0 : pi, 'jade|' + (s > 0 ? '317' : '318'))
+  }
+  b.box(0x313835, 0, 0.019, -2.467, 9.14, 0.038, 10.696, 0, m.carpet)
+  b.hit(0, 0, 4.5, 0.15, 0, true)
+  b.box(0x2a3935, 0, 0.437, 0, 4.5, 0.874, 0.147, 0, m.oak)
+  b.box(0x59786d, 0, 1.735, 0, 4.484, 1.71, 0.028, 0, m.glass)
+  for (const u of [-2.228, 0, 2.228]) b.box(ink, u, 1.306, 0, 0.049, 2.613, 0.117, 0, m.steel)
+  for (const y of [0.888, 2.584]) b.box(ink, 0, y, 0, 4.55, 0.064, 0.173, 0, m.steel)
+  for (let j = 0; j < 31; j++) {
+    const y = 2.529 - j * 0.053
+    b.box(j % 3 === 0 ? 0x777d72 : 0x868b7e, 0, y, -0.079, 4.42, 0.016, 0.084, 0, m.steel, 0.614)
+  }
+  for (const x of [-1.989, -1.04, 1.04, 1.989]) b.box(metal, x, 1.732, -0.114, 0.007, 1.69, 0.007)
+  b.box(metal, 2.128, 1.585, -0.146, 0.007, 1.953, 0.007)
+  b.box(oak, 2.128, 0.68, -0.146, 0.038, 0.157, 0.035)
+  b.box(ink, 0, 3.46, 0, 4.5, 1.71, 0.117, 0, m.oak)
+  table(f, 4.65, -22.602, 4.43, 0, 'workshop')
+  strip(f, 4.78, -24.87, 2.271, 0xcaf1fe, 0.674, 0, 3.184)
+  b.light(0, -2.2, 4.36, 0xa3cfdb, 0.42, 0.96, (x, z) => (z < 2.23 ? 1 : 0.11))
+  b.light(-0.18, 0.943, 3.08, 0x9ed9ec, 0.53, 0.66, (x, z) =>
+    Math.abs(((z - 0.088 * x) * 7.5) % 1) > 0.27 ? 0.92 : 0.035,
+  )
+  b.box(rail, 0, 1.689, -7.718, 4.37, 1.592, 0.089, 0, m.steel)
+  b.panel(0, 1.689, -7.666, 4.294, 1.53, 0, 'board|interview')
+  b.box(metal, 0, 0.887, -7.632, 4.372, 0.066, 0.114, 0, m.steel)
+  for (const s of sides) b.box(0xd7b44c, 1.764 + s * 0.104, 2.244, -7.654, 0.179, 0.167, 0.01)
+  b.box(ink, -0.86, 0.952, -7.621, 0.184, 0.069, 0.078)
+  f.closeUp(() => {
+    rear(b, 4.65, 317, 'interview')
+    interview(f, b, 4.65)
+  })
+  f.item(...b.pos(0, -2.91), '查看预约记录', 'booking')
+  f.mark(4.65, -22.62, '317')
+  // The near side of the glass stays dark, except for a small pool of light
+  // on the checking desk. Keep the strip behind the chair free to stand in.
+  wallX(9.3, 13.18, -26.2)
+  const r = local(f, 10.98, -25.28)
+  r.hit(0, 0, 1.63, 0.78)
+  r.box(0x9c734b, 0, 0.743, 0, 1.63, 0.09, 0.78, 0, m.oak)
+  r.box(0x49342a, 0, 0.654, 0, 1.569, 0.101, 0.725, 0, m.oak)
+  for (const s of sides)
+    for (const t of sides) r.box(ink, s * 0.734, 0.34, t * 0.318, 0.067, 0.683, 0.067, 0, m.steel)
+  chair(f, 10.92, -24.4, pi, 0x524933, true)
+  f.hit(10.92, -24.4, 0.52, 0.46)
+  r.box(0x745640, -0.864, 0.373, 0.323, 0.383, 0.746, 0.975, 0, m.oak)
+  r.box(oak, -0.86, 0.77, 0.324, 0.401, 0.049, 1.014, 0, m.oak)
+  r.hit(-0.864, 0.323, 0.38, 0.97)
+  // The narrow return under the observation window is visible from the door.
+  folders(r.at(-0.864, 0.227, 0.02), -0.104, 0.795, 0, 3, 1)
+  draft(r, -0.864, 0.795, 0.565, -0.064, 'sheet|2')
+  pen(r, -0.831, 0.804, 0.647, 0.738, ink)
+  r.light(-0.803, 0.482, 0.829, 0xffbc64, 1.03, 0.97)
+  draft(r, -0.231, 0.789, 0.173, 0.12, 'sheet|1')
+  pen(r, -0.296, 0.807, 0.176, -0.64)
+  taskLight(r, -0.461, -0.086)
+  f.halo(10.277, 1.254, -25.24, 0.81, 0xffc778, 0.412)
+  r.light(-0.16, 0.044, 1.27, 0xffce87, 1.42)
+  folders(r, 0.343, 0.789, -0.093, 4)
+  const file = local(f, 12.83, -23.58, -pi / 2)
+  file.box(0x4b544e, 0, 1.474, 0, 4.45, 2.95, 0.55, 0, m.steel)
+  file.hit(0, 0, 4.45, 0.55, 0, true)
+  for (let j = -2; j <= 2; j++)
+    for (let k = 0; k < 4; k++) {
+      file.box(0x5d645e, j * 0.88, 0.35 + 0.696 * k, 0.296, 0.851, 0.671, 0.049, 0, m.steel)
+      file.box(metal, j * 0.88, 0.45 + 0.696 * k, 0.368, 0.216, 0.04, 0.074, 0, m.steel)
+    }
+  f.mark(11.1, -21, '318')
+  f.events.push({ type: 'booking', x: 4.65, z: -21.42, readerX: 5.44, readerZ: -24.87 })
 }
 
 // The furniture below the glazing breaks up the long corridor without

@@ -2,6 +2,7 @@ import * as T from 'three'
 import { finish as m, randomStream } from './light.js'
 import { amber, blue, ink, local, metal, pi, rail, sides } from './fittings.js'
 import { cloth, covers } from './paperwork.js'
+import { reachThrough } from './grip.js'
 
 const trim = 0x667872,
   enamel = 0xb0b8a7,
@@ -149,9 +150,9 @@ const categories = {
   'V–X': '航空航天 / 环境科学',
   Z: '综合性图书 / 索引',
 }
-export function archiveRack(f, x, z, a, code, lang, w) {
+export function archiveRack(f, x, z, a, code, lang, w, screen = false) {
   const b = local(f, x, z, a)
-  const count = Math.round(w / 1.063),
+  const count = screen ? 3 : Math.round(w / 1.063),
     span = (w - 0.128) / count
   const row = z < 0 ? (z < -7 ? 1 : 2) : z < 6 ? 3 : z < 12 ? 4 : z < 16 ? 5 : 6
   const section = Math.round(Math.abs(x) * 21 + z * 79)
@@ -161,6 +162,7 @@ export function archiveRack(f, x, z, a, code, lang, w) {
     : { T: 4, U: 5, 'V–X': 6, Z: 7, 'N–S': 8, 'T–Z': 4 }[code]
   const tint = foreign ? 0x8a7965 : trim
   const hero = code === 'V–X' && z === -8.4
+  if (screen) reachThrough(f, b, x, z)
   b.hit(0, 0, w, 0.698, 0, true)
   b.box(0x343d3b, 0, 0.063, 0, w - 0.062, 0.126, 0.581, 0, m.steel)
   for (let k = 0; k <= 5; k++) {
@@ -213,6 +215,20 @@ export function archiveRack(f, x, z, a, code, lang, w) {
       for (let j = 0; j < count; j++) {
         const left = (j - count * 0.5) * span + 0.031
         for (let t = 0; t < 5; t++) {
+          if (screen && j === 1 && t === 3) {
+            const y = 0.143 + t * pitch
+            if (s > 0) {
+              volumes(front, left + 0.013, y, 0.278, 0.354, 0.292, 26, 5)
+              volumes(front, -0.024, y, 0.072, 0.331, 0.306, 24, 1, -0.32)
+              volumes(front, 0.056, y, 0.075, 0.34, 0.298, 25, 1, -0.31)
+              volumes(front, 0.144, y, 0.063, 0.322, 0.283, 23, 1, -0.23)
+              volumes(front, 0.222, y, 0.352, 0.352, 0.264, 26, 6)
+            } else {
+              volumes(front, left + 0.013, y, 0.569, 0.312, 0.282, 25, 10)
+              volumes(front, 0.323, y, 0.259, 0.35, 0.284, 27, 5)
+            }
+            continue
+          }
           const hole = hero && j === (s > 0 ? 1 : 2) && (t === 2 || t === 3)
           bay(front, left, 0.143 + t * pitch, span - 0.062, t, subject, rng, hole)
         }
@@ -414,9 +430,9 @@ export function lateReturns(f) {
   for (const s of sides) crossing(f, s)
   returns(f, 17.565, -1.109, pi + 0.162)
   steps(f, -13.408, -6.38, -pi / 2)
-  steps(f, 19.821, 6.473, -pi / 2)
+  steps(f, 22.97, 5.89, -pi / 2)
   coveredShelf(f, -15.241, -4.12, pi / 2)
-  coveredShelf(f, 20.683, 3.284, -pi / 2)
+  coveredShelf(f, 22.0435, 3.284, -pi / 2)
   coveredShelf(f, -7.52, 18.65, pi)
   // The open book is directly below the two empty bays. Only the last
   // one has slid across the walking line. All lie clear of the caster wheels.
@@ -451,5 +467,5 @@ export function lateReturns(f) {
   f.light(16.87, -7.319, 1.752, 0xd4b27a, 0.073)
   for (const x of [15.241, 17.962]) f.light(x, -10.96, 1.972, 0x80bbbc, 0.086, 1.167)
   f.light(-13.633, -7.104, 2.718, amber, 0.34)
-  f.light(20.147, 6.473, 2.93, blue, 0.28)
+  f.light(22.79, 5.89, 2.93, blue, 0.28)
 }

@@ -1,6 +1,8 @@
 import { finish as m } from './light.js'
+import { collections } from './collections.js'
+import { studyGallery } from './nightStudy.js'
 import { archiveRack, lateReturns } from './stacks.js'
-import { activity, seminarDetails, seminarHall } from './seminar.js'
+import { activity, interviewSuite, seminarDetails, seminarHall } from './seminar.js'
 import {
   pi,
   sides,
@@ -15,9 +17,7 @@ import {
   blue,
   strip,
   blade,
-  chair,
   book,
-  drink,
   table,
   shelf,
   plant,
@@ -27,7 +27,7 @@ import {
 
 // Room ranges follow the guide. Locations and which numbers belong to each
 // size class are staging choices. In particular 311 is not a bookable room.
-const large = [305, 307, 313, 317, 326, 406, 409, 412, 420, 425]
+const large = [305, 307, 313, 326, 406, 409, 412, 420, 425]
 const groups = [310, 323, 421]
 function use(id) {
   if (id === 311) return '用户培训室'
@@ -66,6 +66,7 @@ function seminar(f, x, z, a, width, id) {
   // Office glazing sits above the timber dado. A side light above the door
   // shows whether the reservation has ended even from across the gallery.
   for (const j of [-half, half]) {
+    if ((id === 423 && j > 0) || (id === 424 && j < 0)) continue
     b.box(0x9aa398, j, 2.17, -4.12, 0.125, 4.338, 8.13, 0, m.plaster)
     b.box(felt, j, 0.141, -4.12, 0.174, 0.28, 8.121)
     b.hit(j, -4.12, 0.149, 8.16, 0, true)
@@ -87,7 +88,7 @@ function seminar(f, x, z, a, width, id) {
     b.box(metal, window + (recess * k) / Math.ceil(recess / 1.34), 1.735, -0.127, 0.055, 1.62, 0.084)
   b.box(rail, window + recess / 2, 0.952, -0.124, recess, 0.062, 0.168, 0, m.steel)
   b.box(0xc5c6b1, window + recess / 2, 1.431, -0.11, recess, 0.048, 0.031)
-  if (id % 3 !== 2 && id !== 317 && id !== 323) {
+  if (id % 3 !== 2 && id !== 323) {
     const length = 0.28 + (id % 5) * 0.186
     b.box(rail, window + recess / 2, 2.495, -0.263, recess, 0.113, 0.136)
     b.box(
@@ -104,8 +105,8 @@ function seminar(f, x, z, a, width, id) {
     b.box(metal, window + recess / 2, 2.47 - length, -0.24, recess - 0.048, 0.04, 0.05)
     b.box(ink, window + 0.09, 1.928, -0.296, 0.012, 1.1, 0.012)
   }
-  const entrance = slidingDoor(f, b, id, door, a)
-  const lit = id === 311 || id === 317 || id === 415
+  slidingDoor(f, b, id, door, a)
+  const lit = id === 311 || id === 415
   b.panel(
     door,
     2.966,
@@ -133,15 +134,7 @@ function seminar(f, x, z, a, width, id) {
           ? 2.532
           : 1.82
       : Math.min(4.43, width - 1.744)
-  strip(
-    f,
-    X,
-    Z,
-    Math.min(3.08, width - 0.53),
-    lit ? blue : amber,
-    id === 317 ? 0.095 : lit ? 0.49 : id % 7 ? 0 : 0.13,
-    a,
-  )
+  strip(f, X, Z, Math.min(3.08, width - 0.53), lit ? blue : amber, lit ? 0.49 : id % 7 ? 0 : 0.13, a)
   if (id === 311) {
     b.box(ink, 0, 2.29, -7.582, 6.123, 2.848, 0.136)
     b.panel(0, 2.29, -7.5, 5.944, 2.657, 0, 'monitor|用户培训室|图书馆资源检索  /  课程结束', 0, true)
@@ -172,7 +165,6 @@ function seminar(f, x, z, a, width, id) {
             project: 'flow',
             revision: 'week',
             reading: 'graph',
-            interview: 'interview',
           }[mode]
         : ['week', 'flow', 'graph', 'interview'][id % 4]
       if (id % 7 !== 0) b.panel(0, 1.649, -7.611, 3.493, 1.405, 0, 'board|' + board)
@@ -228,18 +220,15 @@ function seminar(f, x, z, a, width, id) {
   }
   if (mode) f.closeUp(() => seminarDetails(f, b, id, half, window, door, w, mode))
   if (id === 310) f.mark(X, Z, '310')
-  if (id === 317) {
-    f.item(...b.pos(0, -2.91), '查看预约记录', 'booking')
-    f.events.push({ type: 'booking', x, z: z - 3.1, entrance, half, glassStart: x + window })
-    f.mark(X, Z, '317')
-  }
 }
 function studyRooms(f) {
   const base = f.i === 2 ? 300 : 400
+  if (base === 300) interviewSuite(f, slidingDoor)
   for (const s of sides) {
     const n = s < 0 ? 6 : 5,
       w = 33.14 / n
-    for (let j = 0; j < n; j++) seminar(f, s * (j + 0.5) * w, -18.32, 0, w, base + (s < 0 ? 5 : 17) + j)
+    for (let j = s > 0 && base === 300 ? 2 : 0; j < n; j++)
+      seminar(f, s * (j + 0.5) * w, -18.32, 0, w, base + (s < 0 ? 5 : 17) + j)
     let front = -15.75
     for (let j = 0; j < 6; j++) {
       const span = j === 0 ? 8.2 : 5.862
@@ -261,13 +250,26 @@ function studyRooms(f) {
 }
 function third(f) {
   seminarHall(f)
-  // Glazed rooms surround the open stacks. Clear sightlines run from
-  // the west training room to the glazed doors east of the well.
+  // Stagger both approaches to the new waiting room, keeping a through
+  // aisle to each bank of lifts and the original seminar room numbers.
+  shelf(f, 4.65, -12.075, 0, 'D', '专题', 9.3)
+  shelf(f, -2.97, -14.255, pi / 2, 'D', '专题', 4.55)
+  shelf(f, 12.44, -12.58, pi / 2, 'G', '中文图书', 5.48)
+  shelf(f, 21.89, -5.445, pi / 2, 'H', '中文图书', 4.57)
   for (const s of sides) {
     for (let row = 0; row < 5; row++) {
       const z = -10.74 + row * 4.532
       const letter = (s < 0 ? ['A', 'B', 'C', 'D', 'E – F'] : ['G', 'H', 'I', 'J', 'K'])[row]
-      shelf(f, 16.67 * s, z, 0, letter, '中文图书', 5.87, true)
+      shelf(
+        f,
+        s < 0 ? -16.67 : [17.8, 16.67, 14.56, 15.72, 17.7][row],
+        z,
+        0,
+        letter,
+        '中文图书',
+        5.87,
+        s < 0 || row % 2 === 1,
+      )
       if (row % 2 === 0) strip(f, 16.54 * s, z + 1.21, 2.53, blue, 0.275)
     }
     blade(
@@ -295,18 +297,47 @@ function third(f) {
   extinguisher(f, -11.8, 22.59, pi)
 }
 function fourth(f) {
-  // The two rows break at the middle and ends. Leave a continuous aisle
-  // on both sides of each row, especially the paths to the lift and stairs.
+  // A second way out of the reading rooms, on the far side of the tables.
+  f.wall(28.69, -1.688, 5.8, 0.15, 0x9aa398)
+  f.wall(33.285, -1.688, 0.31, 0.15, 0x9aa398)
+  const opening = local(f, 32.36, -1.688)
+  opening.box(0x9aa398, 0, 3.37, 0, 1.54, 1.98, 0.15, 0, m.plaster)
+  for (const side of sides) {
+    opening.box(ink, side * 0.765, 1.19, 0, 0.042, 2.38, 0.164)
+    opening.panel(
+      0,
+      2.61,
+      side * 0.085,
+      0.46,
+      0.206,
+      side > 0 ? 0 : pi,
+      'jade|' + (side > 0 ? '423' : '424'),
+    )
+  }
+  opening.light(0, 0, 2.21, blue, 0.29)
+  // The two central rows stop early. The south aisle now faces the solid
+  // transverse rack and must turn left or right to rejoin the north aisle.
+  archiveRack(f, 17.962, 1.464, 0, 'V–X', '中文图书', 3.91, true)
   for (const s of sides) {
     for (let col = 0; col < 4; col++) {
       const x = s * (12.52 + col * 2.721)
       const cat = (s < 0 ? ['A–F', 'G–M', 'N–S', 'T–Z'] : ['T', 'U', 'V–X', 'Z'])[col]
       for (const z of [-8.4, -3.851, 3.31, 7.865]) {
-        archiveRack(f, x, z, pi / 2, cat, s < 0 ? '外文图书' : '中文图书', 4.39)
+        const shift = s > 0 && z > 0 ? 1.3605 : 0
+        const short = shift && z === 3.31 && (col === 1 || col === 2)
+        archiveRack(
+          f,
+          x + shift,
+          short ? 4.7425 : z,
+          pi / 2,
+          cat,
+          s < 0 ? '外文图书' : '中文图书',
+          short ? 1.525 : 4.39,
+        )
       }
       const north = s > 0 ? [0.113, 0, 0.307, 0] : [0.142, 0, 0.19, 0.219]
       strip(f, x + 1.21 * s, -5.81, 3.057, 0x9eced0, north[col], pi / 2)
-      strip(f, x + 1.21 * s, 4.733, 2.856, amber, col === 2 ? 0.172 : 0, pi / 2)
+      strip(f, x + 1.21 * s + (s > 0 ? 1.3605 : 0), 4.733, 2.856, amber, col === 2 ? 0.172 : 0, pi / 2)
     }
     for (const z of [14.337, 18.65])
       archiveRack(f, 7.52 * s, z, 0, s < 0 ? 'N–S' : 'T–Z', '中文图书', 6.895)
@@ -342,84 +373,9 @@ function fourth(f) {
   lateReturns(f)
   f.events.push({ type: 'stacks', x: 16.5, z: -2.8 })
 }
-function studyCorner(f) {
-  // The fictional desk is separated from the documented special collections.
-  const x = -25.35,
-    z = 5.22
-  const b = local(f, x, z, pi)
-  f.box(0x693933, x, 0.024, z, 7.4, 0.048, 6.655, 0, m.carpet)
-  for (const s of sides) {
-    f.box(0xb39565, x + s * 3.45, 0.051, z, 0.04, 0.01, 6.31)
-    f.box(0xb39565, x, 0.051, z + s * 3.141, 6.9, 0.01, 0.042)
-  }
-  b.box(0x70452f, 0, 0.822, 0, 3.012, 0.102, 1.368, 0, m.oak)
-  b.hit(0, 0, 3.012, 1.366)
-  for (const s of sides) {
-    b.box(0x62412f, s * 1.072, 0.419, -0.04, 0.718, 0.791, 1.136, 0, m.oak)
-    for (let k = 0; k < 3; k++) {
-      b.box(oak, s * 1.072, 0.234 + k * 0.223, 0.547, 0.681, 0.209, 0.04, 0, m.oak)
-      b.box(0xb99b60, s * 1.072, 0.236 + k * 0.223, 0.591, 0.231, 0.032, 0.047, 0, m.steel)
-    }
-  }
-  b.box(felt, 0, 0.89, 0.193, 1.36, 0.037, 0.742)
-  b.box(0x502918, 0, 0.94, 0.229, 0.918, 0.05, 0.65, 0.083, m.oak)
-  b.panel(-0.217, 0.972, 0.229, 0.429, 0.613, 0.083, 'calendar', -pi / 2)
-  b.panel(
-    0.216,
-    0.972,
-    0.205,
-    0.423,
-    0.617,
-    0.083,
-    'card|下次见面|去操场走走/吃一次宵夜/一起拍毕业照/ / / |改天',
-    -pi / 2,
-  )
-  b.box(ink, 0.59, 0.924, 0.239, 0.019, 0.024, 0.309, -0.27)
-  b.cyl(brassInk, 0.92, 0.923, -0.289, 0.203, 0.091, m.steel)
-  b.cyl(brassInk, 0.92, 1.143, -0.289, 0.026, 0.429, m.steel)
-  for (const j of sides) {
-    b.box(brassInk, 0.92 + j * 0.182, 1.37, -0.282, 0.024, 0.276, 0.025, 0, m.steel)
-    b.box(brassInk, 0.92 + j * 0.108, 1.291, -0.282, 0.195, 0.027, 0.021, 0, m.steel)
-  }
-  b.box(0x125236, 0.92, 1.563, -0.28, 0.514, 0.212, 0.29, 0, m.steel)
-  b.box(0x689966, 0.92, 1.525, -0.281, 0.508, 0.096, 0.342, 0, m.steel)
-  b.box(0xffedb2, 0.92, 1.45, -0.28, 0.486, 0.027, 0.298, 0, m.lit)
-  f.halo(x - 0.92, 1.444, z + 0.214, 1.993, 0xffd18f, 0.4)
-  for (let k = 0; k < 4; k++)
-    book(
-      f,
-      x + 1.019,
-      0.878 + k * 0.052,
-      z + 0.134,
-      0.34 + k * 0.134,
-      ['时间简史', '社会心理学', '应用统计', '图书馆学'][k],
-    )
-  drink(f, x + 1.2, 0.873, z - 0.376, 0x783832)
-  chair(f, x + 1.47, z - 1.533, -0.786, 0x765442)
-  f.hit(x + 1.47, z - 1.533, 0.489, 0.548, -0.786)
-  f.light(x - 0.92, z + 0.061, 3.45, 0xffbc64, 0.982)
-  f.light(x + 0.86, z, 2.99, amber, 0.46)
-  f.mark(x, z, '旧书桌')
-  f.item(x, z - 0.681, '翻开桌上的计划本', 'calendar')
-  f.events.push({ type: 'paper', x, z })
-  plant(f, -31.514, 8.036)
-  for (let j = 0; j < 7; j++) {
-    const u = -32 + j * 2.436
-    shelf(f, u, 9.676, 0, '', '', 2.389)
-  }
-  for (let j = 0; j < 3; j++) shelf(f, -18.163, 1.73 + 2.635 * j, pi / 2, '', '', 2.576)
-}
 const brassInk = 0xa48446
 function fifth(f) {
-  const { box, panel, hit } = f
-  // The handbook gives the collections, not the precise room boundaries.
-  // Keep the east gallery shallow instead of adding fictitious offices.
-  for (const x of [-29.775, -26.924, -24.073, -21.22, -18.37, -15.52]) {
-    for (const z of [-21.78, -17.104, -9.65, -4.976]) {
-      shelf(f, x, z, pi / 2, 'Z', '合订本', 4.556)
-    }
-    strip(f, x + 1.275, -11.72, 3.41, amber, Math.round(x) % 2 ? 0.33 : 0.041, pi / 2)
-  }
+  collections(f)
   blade(f, -16.78, -12.97, 2.976, 4.66, '喜乐斯藏书', 'SPECIAL COLLECTIONS', pi / 2, true)
   f.mark(-23, -16, '专藏与期刊')
   for (const x of [-7.67, 0, 7.67]) {
@@ -441,28 +397,14 @@ function fifth(f) {
   }
   blade(f, 0, -17.34, 2.724, 4.62, '夏 书 章 专 藏', 'SPECIAL COLLECTIONS', 0, true)
   f.mark(0, -19.51, '夏书章专藏')
-  f.wall(25, -1, 1.223, 34.2, 0x726356)
-  // A shallow window-side reading gallery behind timber screens.
-  for (let j = 0; j < 55; j++) {
-    box(oak, 24.301, 2.152, -17.1 + j * 0.603, 0.345, 4.309, 0.182, 0, m.oak)
-  }
-  panel(24.102, 1.796, -1.3, 4.773, 0.774, -pi / 2, 'brass|专 藏 阅 览 区|SPECIAL COLLECTIONS')
-  for (let j = 0; j < 7; j++) {
-    const z = -14.41 + j * 4.559
-    table(f, 29.397, z, 4.1)
-    strip(f, 29.568, z, 3.26, amber, j % 2 === 0 ? 0.299 : 0)
-    if (j < 5) {
-      table(f, 16.813, z, 4.133)
-      strip(f, 16.613, z, 3.343, amber, j === 1 ? 0.513 : 0.063)
-    }
-  }
+  studyGallery(f)
+  for (let j = 0; j < 5; j++) table(f, 16.813, -14.41 + j * 4.559, 4.133)
   for (const s of sides) {
     table(f, s * 6.424, 16.367, 4.318)
     strip(f, s * 6.424, 16.23, 3.971, amber, 0.431)
     plant(f, s * 9.761, 20.814)
   }
   f.mark(16.7, -0.14, '阅览区')
-  studyCorner(f)
 }
 export function upperRooms(f) {
   if (f.i === 4) fifth(f)

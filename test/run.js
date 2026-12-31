@@ -72,6 +72,13 @@ try {
       // The night library has its own key handling and uses the campus WebGL canvas.
       await page.locator('#introBtn').click()
       await page.locator('#gameIntro [data-group="惊悚"]').click()
+      // Texture size changes after an async image load can silently leave
+      // the procedural placeholder on screen without a JavaScript exception.
+      const textureErrors = (message) => {
+        if (/GL_INVALID.*Tex|WebGLProgram: Shader Error/i.test(message.text()))
+          errors.push(message.text())
+      }
+      page.on('console', textureErrors)
       await page.locator('#gameIntro [data-go="afterHours"]').click()
       const library = page.locator('#closedLibrary')
       const go = (id) => library.locator('[data-act="' + id + '"]').click()
@@ -85,6 +92,21 @@ try {
       await use.filter({ hasText: '推开 311' }).waitFor()
       await page.keyboard.press('e')
       await use.filter({ hasText: '关上 311' }).waitFor()
+      const view = async (level, name) => {
+        await go('map')
+        await go('level-' + (level - 1))
+        await library.locator('.ahLinks button').filter({ hasText: name }).click()
+        await library
+          .locator('header b')
+          .filter({ hasText: level + 'F' })
+          .waitFor()
+      }
+      await view(3, '317 室')
+      await use.filter({ hasText: '推开 317' }).click()
+      await use.filter({ hasText: '关上 317' }).waitFor()
+      await view(3, '318 回望')
+      await view(4, '横架前')
+      await view(5, '雨窗阅览廊')
       await go('map')
       await go('level-4')
       await go('view-10')
@@ -99,6 +121,8 @@ try {
       await library.locator('header b').filter({ hasText: '1F' }).waitFor()
       await page.keyboard.press('Escape')
       await library.waitFor({ state: 'hidden' })
+      page.off('console', textureErrors)
+      assert.deepEqual(errors, [])
       await checkRoaming()
       const bulletin = page.locator('#bulletin')
       for (const [width, height] of [

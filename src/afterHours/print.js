@@ -45,6 +45,11 @@ function draw(c, w, h, spec) {
     text(str, w / 2, y, size, colour, weight, font, 'center', max)
   }
   const base = (col) => rect(0, 0, w, h, col)
+  if (style === 'seat') {
+    base('#b59d6d')
+    centre(title, h * 0.54, h * 0.71, '#241805', 500, 'serif')
+    return
+  }
   if (style === 'shelves') {
     base('#1c1916')
     for (let j = 0; j < 5; j++) {
@@ -297,28 +302,112 @@ function draw(c, w, h, spec) {
         rect(w * x, h * (0.128 + k * 0.039), w * (0.32 + 0.069 * rand()), h * 0.007, '#625f52')
       }
     rect(w * 0.495, 0, w * 0.012, h, '#8d846888')
-  } else if (style === 'calendar') {
-    base('#eee3cd')
-    text('日期', w * 0.09, h * 0.12, w * 0.058, '#403429')
-    text('今日计划', w * 0.43, h * 0.12, w * 0.085, pine, 700, song, 'left', w * 0.48)
-    const entries = [
-      '08:00   整理笔记',
-      '10:30   小组讨论',
-      '14:00   模拟面试',
-      '16:30   改简历',
-      '18:30   一起吃饭',
-      '19:30   刷题',
-      '22:00   归还图书',
-    ]
-    for (let i = 0; i < 7; i++) {
-      let y = h * (0.245 + i * 0.088)
-      rect(w * 0.06, y + h * 0.045, w * 0.88, 1, '#73877a')
-      text(entries[i], w * 0.083, y, w * 0.065, '#333c40', 500, song)
-      if (i === 4) {
-        rect(w * 0.07, y, w * 0.6, 2, red)
-        text('改天', w * 0.721, y, w * 0.073, red, 500, song)
-      } else text('✓', w * 0.779, y, w * 0.087, '#245745')
+  } else if (style === 'journal') {
+    base('#d6bf96')
+    const left = title === '左'
+    const face = '"Kaiti SC","STKaiti","KaiTi",' + song
+    const pen = '#352724'
+    function mark(x1, y1, x2, y2, colour = pen, r = 0.002) {
+      c.beginPath()
+      c.moveTo(x1 * w, y1 * h)
+      c.quadraticCurveTo(
+        (x1 + x2) * w * 0.5,
+        (y1 + y2) * h * 0.5 + (rand() - 0.5) * h * 0.016,
+        x2 * w,
+        y2 * h,
+      )
+      c.strokeStyle = colour
+      c.lineWidth = w * r
+      c.stroke()
     }
+    function note(str, x, y, size, angle = 0, color = pen) {
+      c.save()
+      c.translate(x * w, y * h)
+      c.rotate(angle)
+      for (const ch of str) {
+        c.save()
+        c.rotate((rand() - 0.5) * 0.119)
+        text(
+          ch,
+          0,
+          (rand() - 0.5) * size * w * 0.051,
+          size * w * (0.968 + rand() * 0.055),
+          color,
+          550,
+          face,
+        )
+        c.restore()
+        c.translate(size * w * 0.993, 0)
+      }
+      c.restore()
+    }
+    for (let j = 0; j < 4750; j++)
+      rect(w * rand(), h * rand(), 1 + rand() * 3, 1 + rand() * 2, j % 2 ? '#57261617' : '#fbf0bb2a')
+    for (let j = 0; j < 17; j++)
+      rect(0.045 * w, h * (0.125 + 0.051 * j), w * 0.91, h * 0.0014, '#79542e47')
+    if (left) {
+      note('今日计划', 0.131, 0.091, 0.112, -0.036)
+      mark(0.128, 0.14, 0.611, 0.132, red, 0.006)
+      const names = ['整理笔记', '小组讨论', '模拟面试', '改简历', '一起吃饭', '刷题', '归还图书']
+      for (const [i, value] of names.entries()) {
+        const y = 0.245 + i * 0.102
+        c.strokeStyle = pen
+        c.lineWidth = 0.005 * w
+        c.strokeRect(w * 0.112, h * (y - 0.02), w * 0.054, h * 0.041)
+        note(value, 0.211, y, 0.087, (rand() - 0.5) * 0.053)
+        if (i !== 4) {
+          mark(0.122, y, 0.149, y + 0.016, pen, 0.009)
+          mark(0.149, y + 0.016, 0.208, y - 0.041, pen, 0.009)
+        } else {
+          mark(0.2, y - 0.008, 0.591, y + 0.003, pen, 0.009)
+          mark(0.21, y + 0.006, 0.581, y - 0.013, pen, 0.005)
+          note('改天', 0.642, y, 0.095, -0.089, red)
+        }
+      }
+    } else {
+      for (let j = 0; j < 12; j++) {
+        for (let i = 0; i < 4; i++) {
+          const size = 0.079 + j * 0.0021
+          note(
+            '改天',
+            0.061 + 0.216 * i + (rand() - 0.5) * j * 0.006,
+            0.097 + j * 0.067 + (rand() - 0.5) * j * 0.0041,
+            size,
+            (rand() - 0.5) * (0.052 + j * 0.047),
+          )
+        }
+      }
+      for (let j = 0; j < 91; j++) {
+        const x = 0.056 + rand() * 0.612,
+          y = 0.708 + 0.238 * rand()
+        mark(
+          x,
+          y,
+          Math.min(0.97, x + 0.042 + rand() * 0.47),
+          0.723 + rand() * 0.223,
+          '#2d201ee3',
+          0.002 + rand() * 0.006,
+        )
+      }
+    }
+    const stain = c.createLinearGradient(0, 0, w, 0)
+    stain.addColorStop(0, left ? '#823f192c' : '#271206b8')
+    stain.addColorStop(0.14, '#c5823f04')
+    stain.addColorStop(0.84, '#dd974704')
+    stain.addColorStop(1, left ? '#271206b8' : '#823f192c')
+    base(stain)
+  } else if (style === 'ticket') {
+    base('#dfc499')
+    rect(0, 0, w, h * 0.177, '#964334')
+    text('大学城影厅', w * 0.053, h * 0.319, h * 0.185, '#452f22', 660, song)
+    text('19:30', w * 0.08, h * 0.652, h * 0.247, '#54372a', 620, 'monospace')
+    for (let j = 0; j < 31; j++)
+      rect(w * (0.56 + j * 0.0126), h * 0.249, w * (0.003 + rand() * 0.008), h * 0.312, '#522715')
+    text('06 排  ' + title + ' 座', w * 0.55, h * 0.782, h * 0.149, '#3b251d', 620, song)
+  } else if (style === 'binding') {
+    base('#44312b')
+    for (const x of [0.068, 0.088, 0.87, 0.89]) rect(w * x, 0, w * 0.005, h, gold)
+    centre(title, h * 0.516, h * 0.562, '#dcc288', 600, song, w * 0.652)
   } else {
     base(style === 'rust' ? '#7e3028' : style === 'brass' ? '#483728' : pine)
     rect(0, h * 0.926, w, h * 0.074, gold)
@@ -374,7 +463,10 @@ export function press(scale = 1) {
       ({
         shelves: ratio > 1.5 ? 578 : 399,
         poster: 480,
-        calendar: 592,
+        seat: 74,
+        journal: 684,
+        ticket: 265,
+        binding: 295,
         card: 352,
         plate: 326,
         leaf: 192,

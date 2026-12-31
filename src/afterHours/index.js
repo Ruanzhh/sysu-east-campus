@@ -2,7 +2,7 @@ import { makeLibrary } from './world.js'
 import { libraryHud } from './hud.js'
 import { librarySound } from './sound.js'
 import { presence } from './presence.js'
-import { floorAt, liftLanding, move, nearby, spawnAt, views } from './plan.js'
+import { floorAt, liftLanding, locked, move, nearby, spawnAt, views } from './plan.js'
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 const shortcuts = {
@@ -66,6 +66,11 @@ export function afterHours({ gl, controls, sound, soundEnabled }) {
     if (!item) return
     const { action: a, x, z } = item
     if (typeof a === 'object') {
+      if (locked(a, player)) {
+        audio?.play('switch', player, x, z)
+        return
+      }
+      if (a.insideOnly) a.insideOnly = false
       a.open = !a.open
       audio?.play('door', player, x, z)
       return

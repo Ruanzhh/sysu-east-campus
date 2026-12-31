@@ -1,4 +1,5 @@
 import { finish as m } from './light.js'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { polar, levels } from './plan.js'
 import {
   pi,
@@ -24,10 +25,13 @@ import {
   extinguisher,
 } from './fittings.js'
 import { upperRooms } from './wings.js'
+import { vestibule, journalRoom, paperTrail } from './foyer.js'
+import { photoBoards, banners } from './exhibition.js'
 import { traces } from './traces.js'
 
 function hall(f) {
   const { wall, box, panel, hit, light } = f
+  const cushion = new RoundedBoxGeometry(1, 1, 1, 1, 0.115)
   // The hall is accessible from either aisle. Rest the projector beam above eye level.
   wall(0, -14.75, 7.65, 0.27)
   for (const s of sides) {
@@ -38,11 +42,19 @@ function hall(f) {
     panel(s * 4.92, 2.82, -14.529, 1.008, 0.36, 0, 'exit|安全出口', 0, true)
     box(0x42312e, s * 5.89, 1.24, -15.48, 0.113, 2.48, 1.16)
     hit(s * 5.89, -15.48, 0.14, 1.18, 0, true)
-    box(0xd0b78b, s * 4.57, 0.026, -20.37, 1.42, 0.052, 10.9, 0, m.carpet)
-    for (let i = 0; i < 15; i++)
+    // Brass panic bar and kick plate on the auditorium side.
+    box(0x5c594f, s * 5.826, 0.126, -15.48, 0.014, 0.244, 1.155, 0, m.steel)
+    for (const z of [-15.035, -15.91]) {
+      box(0x93704b, s * 5.812, 1.037, z, 0.053, 0.118, 0.084, 0, m.steel)
+      box(0x93704b, s * 5.761, 1.037, z, 0.077, 0.061, 0.052, 0, m.steel)
+    }
+    f.rod(0xe3b671, [s * 5.714, 1.037, -15.986], [s * 5.714, 1.037, -14.98], 0.027)
+    light(s * 5.552, -15.703, 1.421, 0x96b0c3, 0.44)
+    box(0x776456, s * 4.57, 0.026, -20.37, 1.42, 0.052, 10.9, 0, m.carpet)
+    for (let i = 0; i < 20; i++)
       box(
         i % 2 === 0 ? 0x6e2526 : 0x471a23,
-        s * (6.32 + i * 0.303),
+        s * (4.922 + i * 0.303),
         2.55,
         -26 + (i % 2) * 0.13,
         0.325,
@@ -56,9 +68,23 @@ function hall(f) {
       for (let k = 0; k < 11; k++) {
         const x = s * (k < 5 ? 0.764 + k * 0.612 : 5.74 + (k - 5) * 0.689)
         box(0x39282a, x, 0.29, z, 0.42, 0.57, 0.466)
-        box(0x803230, x, 0.524, z, 0.57, 0.138, 0.586, 0, m.carpet)
-        box(0x813732, x, 0.871, z + 0.22, 0.573, 0.777, 0.153, 0, m.carpet, -0.12)
+        const bagSeat = s === -1 && r === 0 && k === 4
+        f.piece(cushion, 0x762e2d, x, 0.524, z, 0.57, 0.138, 0.586, 0, m.carpet)
+        f.piece(
+          cushion,
+          0x523534,
+          x,
+          bagSeat ? 0.645 : 0.871,
+          z + 0.22,
+          0.573,
+          bagSeat ? 0.331 : 0.777,
+          0.153,
+          0,
+          m.carpet,
+          -0.12,
+        )
         box(oak, x + s * 0.273, 0.664, z, 0.043, 0.115, 0.549, 0, m.oak)
+        if (bagSeat) continue
         box(0x382a2a, x, 0.872, z + 0.302, 0.504, 0.456, 0.032, 0, m.oak, -0.12)
         box(0xb29b63, x, 1.14, z + 0.282, 0.114, 0.052, 0.016, 0, m.steel, -0.12)
       }
@@ -79,14 +105,14 @@ function hall(f) {
       for (let j = 0; j < 5; j++) box(metal, s * 9.734, 2.991 + j * 0.127, z + 0.29, 0.516, 0.041, 0.033)
       box(ink, s * 9.739, 3.581, z, 0.076, 0.108, 1.112)
     }
-    for (const z of [-17.3, -22.1]) strip(f, 9.8 * s, z, 1.52, amber, 0.26, pi / 2, 3.68)
+    for (const z of [-17.3, -22.1]) strip(f, 9.8 * s, z, 1.52, amber, 0, pi / 2, 3.68)
     light(s * 6, -25, 4, 0xffb070, 0.34)
   }
   box(0x382f32, 0, 0.023, -20.89, 21.94, 0.045, 11.8, 0, m.carpet)
   box(0x66422c, 0, 0.119, -24.9, 21.9, 0.238, 3.86, 0, m.oak)
   hit(0, -24.9, 21.9, 3.86)
-  box(ink, 0, 2.76, -26.2, 12.5, 4.34, 0.18)
-  panel(0, 2.73, -26.095, 12.06, 4.04, 0, 'monitor|信 号 中 断|HDMI   /   01', 0, true)
+  box(ink, 0, 2.76, -26.2, 9.824, 4.34, 0.18)
+  panel(0, 2.73, -26.095, 9.516, 4.04, 0, 'monitor|信 号 中 断|HDMI   /   01', 0, true)
   box(oak, 5.24, 0.849, -23.99, 1.02, 1.214, 0.79, 0, m.oak)
   box(0x513629, 5.24, 1.477, -23.99, 1.154, 0.081, 0.844, 0, m.oak)
   panel(5.24, 1.018, -23.587, 0.784, 0.243, 0, 'brass|中 山 大 学')
@@ -101,10 +127,10 @@ function hall(f) {
     box(ink, x, 0.244, -22.932, 2.2, 0.037, 0.101)
     if (k % 2 === 0) box(0xfbc372, x, 0.26, -22.91, 0.483, 0.02, 0.078, 0, m.lit)
   }
-  box(ink, 0, 3.82, -17, 0.8, 0.37, 0.7)
-  box(ink, 0, 4.89, -17, 0.06, 1.9, 0.06)
-  box(0xa1cbd9, 0, 3.81, -17.361, 0.218, 0.169, 0.041, 0, m.lit)
-  f.halo(0, 3.81, -17.4, 3.2, blue)
+  box(ink, 0, 3.502, -19.43, 0.891, 0.388, 0.821, 0, m.steel)
+  box(ink, 0, 4.697, -19.43, 0.066, 2.18, 0.061)
+  box(0xa1cbd9, 0, 3.501, -19.861, 0.218, 0.169, 0.041, 0, m.lit)
+  f.halo(0, 3.491, -19.962, 1.874, blue, 0.517)
   light(0, -23, 9, 0x79b7da, 0.425)
   for (let j = -19; j <= 19; j++) {
     box(j % 3 ? 0x845634 : 0x6e4633, j * 0.192, 2.73, -14.534, 0.161, 5.45, 0.161, 0, m.oak)
@@ -125,35 +151,10 @@ function hall(f) {
   f.events.push({ type: 'projector', x: 0, z: -26 })
 }
 function exhibition(f) {
-  const { box, panel, hit, light } = f
-  const boardTitles = ['映像东校', '草坪之夏', '谷河两岸', '校友回望', '大学记忆', '闭馆之前']
+  const { box } = f
+  photoBoards(f)
+  banners(f)
   for (const s of sides) {
-    for (let k = 0; k < 5; k++) {
-      const a = s * (1.009 + k * 0.233)
-      const [x, z] = polar(9.51, a)
-      const b = local(f, x, z, a)
-      b.hit(0, 0, 1.675, 0.206, 0, true)
-      b.box(ink, 0, 1.306, 0, 1.635, 2.385, 0.153)
-      for (const j of sides) b.box(rail, 0.65 * j, 0.078, 0, 0.088, 0.156, 0.583, 0, m.steel)
-      b.panel(
-        0,
-        1.303,
-        -0.083,
-        1.52,
-        2.265,
-        pi,
-        'poster|' +
-          boardTitles[(k + (s + 1) * 2) % 6] +
-          '|东校园影像展    0' +
-          (k + 1) +
-          '|' +
-          (k % 3 === 1 ? 'light' : ''),
-      )
-      b.box(0x8a342a, 0, 1.31, 0.091, 1.543, 2.29, 0.042)
-      b.box(ink, 0, 2.497, -0.19, 1.327, 0.075, 0.37)
-      b.box(0xffd7a4, 0, 2.45, -0.327, 1.213, 0.027, 0.056, 0, m.lit)
-      light(...polar(8.89, a), 2.77, 0xffbb78, 0.46)
-    }
     for (const [x, z] of [
       [5.12, 0],
       [3.45, 4.13],
@@ -179,6 +180,13 @@ function exhibition(f) {
           b.box(0xe7d7b4, u, 0.734 + j * 0.399, 0.457 - j * 0.28, 0.107, 0.043, 0.01)
         }
       }
+      b.light(0, -0.11, 1.91, 0xffc985, 0.255)
+      for (const t of sides) {
+        b.box(0x4b3927, t * 1.04, 1.111, -0.31, 0.029, 0.989, 0.036, 0, m.steel)
+        b.box(0xad8759, t * 1.04, 1.589, -0.184, 0.043, 0.035, 0.286, 0, m.steel)
+        b.box(0xffdda8, t * 1.04, 1.552, -0.045, 0.094, 0.046, 0.092, 0, m.lit)
+      }
+      b.box(0x83a19f, 0, 1.013, 0, 2.441, 0.788, 1.286, 0, m.glass)
       b.panel(0, 0.27, 0.642, 1.493, 0.309, 0, 'jade|新 书 推 荐')
     }
   }
@@ -195,34 +203,33 @@ function exhibition(f) {
     const a = (pi * j) / 36
     const [x, z] = polar(3.1, a)
     box(bronze, x, 4.11, z, 0.289, 0.159, 0.122, a, m.steel)
-    box(0xffe7b2, x, 4.005, z, 0.267, 0.065, 0.113, a, m.lit)
-    if (j % 9 === 0) f.halo(x, 4, z, 1.45, amber, 0.14)
+    const on = j >= 33 && j <= 38
+    box(on ? 0xffcb87 : 0x52483a, x, 4.005, z, 0.267, 0.046, 0.113, a, on ? m.lit : m.steel)
+    if (j === 36) f.halo(x, 4, z, 1.7, amber, 0.147)
   }
-  f.light(0, 0, 7, 0xffe0a1, 0.75)
+  f.light(0.1, 1.21, 4.5, 0xc5e7ff, 0.194, 1.35)
   const move = f.slide(-1.37, 0.19, () => {
     chair(f, 0.18, 0.79, pi - 0.29, 0x9f4533)
     return f.hit(0.18, 0.79, 0.578, 0.61, 0, false, 0)
   })
-  f.events.push({ type: 'chair', x: 0.18, z: 0.79, move })
+  f.events.push({
+    type: 'chair',
+    x: 0.18,
+    z: 0.79,
+    move(t) {
+      move(t)
+      f.seat.x = 0.18 - 1.37 * t
+      f.seat.y = 0.79 + 0.19 * t
+    },
+  })
   book(f, 1.055, 0.015, 0.76, -0.67, '', true)
-  for (let k = 0; k < 6; k++)
-    box(
-      0xe7ddbd,
-      1.238 + f.dice() * 1.35,
-      0.019 + k * 0.002,
-      1.167 + f.dice(),
-      0.216,
-      0.004,
-      0.3,
-      f.dice() * 2,
-    )
   f.item(1, 0.78, '拾起借书单查看', 'receipt')
   for (let j = 0; j < 40; j++) {
     const a = (j * pi) / 20,
       [x, z] = polar(12.73, a)
     box(0x4f5a52, x, levels[1] + 3.945, z, 2.033, 0.768, 0.49, a)
     box(0xcaac74, x, levels[1] + 3.537, z, 2.013, 0.062, 0.48, a, m.steel)
-    if (j % 2 === 0) box(0xa3dbda, x, levels[1] + 3.477, z, 1.472, 0.037, 0.178, a, m.lit)
+    if (j % 2 === 0) box(0x465658, x, levels[1] + 3.477, z, 1.472, 0.037, 0.178, a, m.steel)
   }
 }
 const bronze = 0x806647
@@ -288,6 +295,7 @@ function offices(f) {
 }
 function ground(f) {
   hall(f)
+  vestibule(f)
   service(f)
   locker(f)
   offices(f)
@@ -357,7 +365,7 @@ function terminals(f) {
       0,
       k ? 'monitor|闭馆中|暂停服务' : 'monitor|通话终端|请按侧面按键',
       0,
-      true,
+      !k,
     )
     box(felt, x, 1.021, z + 0.354, 1.102, 0.085, 0.556)
     box(0x162523, x, 0.82, z + 0.276, 0.343, 0.097, 0.06)
@@ -370,7 +378,7 @@ function terminals(f) {
       f.halo(x, 1.58, z + 0.374, 1.688, 0x86e9c2, 0.136)
     }
     hit(x, z + 0.122, 1.227, 1.058)
-    f.light(x, z + 0.737, 2.453, 0x98efdf, 0.32)
+    f.light(x, z + 0.737, 2.453, 0x98efdf, k ? 0.05 : 0.81)
   }
   f.mark(-8, -19.5, '借还机')
   f.item(-6.69, -18.78, '拿起通话器', 'phone', 2.6)
@@ -462,7 +470,7 @@ function roundDesk(f) {
       -a,
     )
     f.box(
-      0xf9dcab,
+      0x9ab6bc,
       0.534 * Math.sin(a),
       3.012 + 0.534 * Math.cos(a),
       21.6,
@@ -481,9 +489,14 @@ function roundDesk(f) {
   }
   f.box(ink, 0.26, 3.15, 21.469, 0.053, 0.633, 0.027, 0, 0, 0, -1.07)
   f.box(ink, 0, 3.394, 21.466, 0.042, 0.837, 0.027)
-  f.halo(0, 3.01, 21.32, 4.63, amber, 0.23)
-  strip(f, 0, 16.6, 5.14, amber, 0.51)
-  f.light(0, 21, 8.8, amber, 0.54)
+  f.halo(0, 3.01, 21.32, 3.15, blue, 0.21)
+  strip(f, 0, 16.6, 5.14, amber, 0)
+  f.light(0, 21, 5.31, blue, 0.18)
+  f.cyl(bronze, -2.59, 1.41, 16.95, 0.027, 0.64, m.steel)
+  f.cyl(ink, -2.59, 1.71, 16.95, 0.263, 0.153, m.steel)
+  f.cyl(amber, -2.59, 1.627, 16.95, 0.249, 0.029, m.lit)
+  f.light(-2.59, 16.95, 2.6, amber, 0.73)
+  f.halo(-2.59, 1.64, 16.95, 2.05, amber, 0.3)
   f.mark(0, 17.56, '南面圆台')
 }
 function periodicals(f) {
@@ -523,6 +536,8 @@ function periodicals(f) {
 }
 function entrance(f) {
   terminals(f)
+  journalRoom(f)
+  paperTrail(f)
   roundDesk(f)
   printing(f)
   periodicals(f)
@@ -543,7 +558,7 @@ function entrance(f) {
     }
     if (s === -1) for (const z of [6.21, 9.304]) table(f, -20.3, z, 4.45)
     f.light(s * 8, -13.99, 5, 0xffd6a7, 0.391)
-    f.light(s * 11.4, 2.66, 5.3, 0xffd496, 0.47)
+    f.light(s * 11.4, 2.66, 5.3, 0xffd496, 0.125)
     f.panel(s * 12.672, 2.22, -26.648, 0.882, 1.59, 0, 'floor|2|北 门', 0, true)
     strip(f, s * 6.85, -15.42, 3.31, blue, 0.348)
     plant(f, s * 15.132, -11.806)

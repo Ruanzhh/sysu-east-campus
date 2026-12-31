@@ -30,8 +30,10 @@ export function floorKit(i, assets) {
   const standby = new T.Vector4(0, 0, 0, 0)
   const pictures = new Map()
   const stride = new T.Vector4(0, 0, 0, 0)
+  const seat = new T.Vector3(0.18, 0.79, 0)
   const floor = {
     i,
+    seat,
     room,
     structure,
     contents,
@@ -45,7 +47,8 @@ export function floorKit(i, assets) {
     stride,
   }
   let layer = structure
-  let moving
+  let moving,
+    slideId = 0
   const dice = randomStream(403 + i)
   function record(geometry, c, kind) {
     if (!batches.has(geometry)) batches.set(geometry, new Map())
@@ -100,16 +103,27 @@ export function floorKit(i, assets) {
   function panel(x, y, z, w, H, a, spec, tilt = 0, lit = false, roll = 0) {
     let uv
     if (spec === 'rain') uv = { map: assets.window.map, l: 0, r: w / 14, t: 1, b: 0 }
-    else if (spec === 'contact' || spec === 'ring' || spec === 'scuff') {
+    else if (spec.startsWith('photo|') && assets.exhibit) {
+      const photo = Number(spec.slice(6))
+      const l = (photo % 2) * 0.5,
+        b = photo < 2 ? 0.5 : 0
+      uv = { map: assets.exhibit, l: l + 0.008, r: l + 0.492, t: b + 0.492, b: b + 0.008 }
+    } else if (spec === 'contact' || spec === 'ring' || spec === 'scuff') {
       if (!assets.contact) return
       const u = spec === 'ring' ? 0.5 : 0
       const v = spec === 'scuff' ? 0 : 0.5
       uv = { map: assets.contact, l: u + 0.004, r: u + 0.496, t: v + 0.496, b: v + 0.004 }
     } else uv = assets.press.region(spec, w, H)
     const id = uv.map.id + ':' + Number(lit) + ':' + layer.id
-    if (!pictures.has(id))
-      pictures.set(id, { map: uv.map, layer, lit, positions: [], uvs: [], profiles: [] })
-    const pg = pictures.get(id)
+    // Printed faces travelling with one sliding object get their own
+    // batch. Static pages and labels still share the same atlas.
+    const key = moving ? id + ':slide' + slideId : id
+    if (!pictures.has(key)) {
+      const batch = { map: uv.map, layer, lit, positions: [], uvs: [], profiles: [] }
+      pictures.set(key, batch)
+      moving?.push(batch)
+    }
+    const pg = pictures.get(key)
     const spine = spec.startsWith('spine|')
     const count = spine ? Number(spec.split('|')[2]) : 1
     const kind =
@@ -124,22 +138,29 @@ export function floorKit(i, assets) {
     blank.rotation.set(tilt, a, roll, 'YXZ')
     blank.scale.set(w, H, 1)
     blank.updateMatrix()
-    for (const [u, v] of [
-      [0, 0],
-      [1, 0],
-      [1, 1],
-      [0, 0],
-      [1, 1],
-      [0, 1],
-    ]) {
-      pg.positions.push(
-        ...point
-          .set(u - 0.5, v - 0.5, 0)
-          .applyMatrix4(blank.matrix)
-          .toArray(),
-      )
-      pg.uvs.push(u ? uv.r : uv.l, v ? uv.t : uv.b)
-      pg.profiles.push(u * count, v, kind)
+    const page = spec.startsWith('journal|')
+    const steps = page ? 20 : 1
+    for (let i = 0; i < steps; i++) {
+      for (const [dx, v] of [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 0],
+        [1, 1],
+        [0, 1],
+      ]) {
+        const u = (i + dx) / steps
+        const distance = spec === 'journal|左' ? 1 - u : u
+        const fold = page ? 0.033 * (1 - Math.exp(-distance * 24)) * Math.exp(-distance * 2.63) : 0
+        pg.positions.push(
+          ...point
+            .set(u - 0.5, v - 0.5, fold)
+            .applyMatrix4(blank.matrix)
+            .toArray(),
+        )
+        pg.uvs.push(uv.l + u * (uv.r - uv.l), v ? uv.t : uv.b)
+        pg.profiles.push(u * count, v, kind)
+      }
     }
   }
   function halo(x, y, z, size, colour, opacity = 0.28) {
@@ -155,6 +176,7 @@ export function floorKit(i, assets) {
   // travels the same distance so an ajar door has a real, changing gap.
   function slide(dx, dz, make) {
     const parts = []
+    slideId++
     moving = parts
     const w = make()
     moving = null
@@ -166,6 +188,10 @@ export function floorKit(i, assets) {
         w.z = z + t * dz
       }
       for (const p of parts) {
+        if (p.mesh) {
+          p.mesh.position.set(t * dx, 0, t * dz)
+          continue
+        }
         const attr = p.batch.mesh.instanceMatrix
         attr.array[p.offset] = p.x + t * dx
         attr.array[p.offset + 2] = p.z + t * dz
@@ -176,7 +202,12 @@ export function floorKit(i, assets) {
   function build() {
     const map = field.bake()
     assets.maps.push(map)
-    const uniforms = { ...assets.uniforms, standby: { value: standby }, stride: { value: stride } }
+    const uniforms = {
+      ...assets.uniforms,
+      seat: { value: seat },
+      standby: { value: standby },
+      stride: { value: stride },
+    }
     const material = indoorMaterial(new T.MeshLambertMaterial(), i, map, uniforms)
     for (const [geometry, groups] of batches) {
       for (const g of groups.values()) {
@@ -212,6 +243,8 @@ export function floorKit(i, assets) {
       const mesh = new T.Mesh(geo, mat)
       mesh.receiveShadow = true
       pg.layer.add(mesh)
+      pg.mesh = mesh
+      pg.positions = pg.uvs = pg.profiles = null
     }
     for (const l of lamps) {
       const sprite = new T.Sprite(
@@ -240,6 +273,11 @@ export function floorKit(i, assets) {
     i,
     h,
     base,
+    seat,
+    exhibit: assets.exhibit,
+    student: assets.student,
+    receiptPrint: assets.receiptPrint,
+    attach: (object) => layer.add(object),
     box,
     cyl,
     rod,

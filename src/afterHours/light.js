@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { height, levels } from './plan.js'
 import { surfaceShader } from './surface.js'
+import { rainLight } from './rainLight.js'
 
 // The library is a closed set. Bake pools of coloured light and contact
 // shadows once on entry. The torch is the only real-time shadow caster.
@@ -145,6 +146,7 @@ float seam(vec2 p,float w){
 }
 vec2 floorUV(vec2 point){return (point+vec2(36.,29.))/vec2(72.,54.);}
 ${surfaceShader}
+${rainLight}
 // A small hot spot and a worn reflector. Modulate the actual shadowed
 // spotlight, so the edge stays on the surfaces as the player turns.
 vec3 reflector(vec3 torch,vec3 view){
@@ -170,10 +172,48 @@ vec3 libraryLight(vec3 torch,vec3 base,vec3 face,vec3 view,vec2 coating){
   float patina=.952+.07*fine.r+.07*coarse.r+.09*(cloud-.5);
   vec3 edge=abs(vPlace-outage.xyz)-circuit;
   float dim=1.-outage.w*(1.-smoothstep(0.,.86,max(edge.x,max(edge.y,edge.z))));
-  vec3 diffuse=bake.rgb*(.485+.36*max(face.y,0.)-.33*max(-face.y,0.));
+  vec3 diffuse=bake.rgb*(.386+.23*max(face.y,0.)-.29*max(-face.y,0.));
+  if (abs(abs(vPlace.x)-21.)<2.54 && vPlace.z>13. && vPlace.z<19.06) {
+    // Stair lights sit at ankle height. Reject the upper part of each
+    // projected pool on the walls and keep the soffit in cool skylight.
+    float up=clamp((vPlace.z-13.)/5.94,0.,1.)*.5;
+    float flight=(vPlace.x < 21.*sign(vPlace.x) ? up : 1.-up)*storey.y;
+    float heightWeight=1.-smoothstep(.17,1.05,abs(h-flight-.265));
+    if(wall>.67)diffuse=mix(diffuse*vec3(.22,.36,.5),diffuse,heightWeight);
+    if(face.y<-.89)diffuse+=vec3(.026,.058,.091);
+  }
+  if(storey.x<.1&&abs(length(vPlace.xz)-13.62)<.208&&vPlace.z> -7.4){
+    float angle=atan(abs(vPlace.x),vPlace.z);
+    float stair=storey.y*clamp((angle-.81)/1.32,0.,1.);
+    diffuse*=mix(vec3(.141,.234,.351),vec3(1.),1.-smoothstep(.05,1.29,abs(h-stair-.31)));
+  }
+  if(storey.x>19. && vPlace.x>25. && vPlace.x<33.9 && h<.98){
+    // A low reading light skims across the oiled table, with narrow light
+    // stripes coming from the open atrium between the two sets of slats.
+    if(h<.05){
+      float line=bar(vPlace.z-vPlace.x*.236,.271,.066,.063);
+      float gate=1.-smoothstep(.39,1.64,abs(vPlace.z-10.72-(vPlace.x-25.)*.236));
+      diffuse+=vec3(.035,.067,.087)*line*gate;
+    }
+    if(vSurface==2. && h>.77 && n.y>.85){
+      float d=length((vPlace.xz-vec2(28.841,13.115))*vec2(.737,1.25));
+      float sheen=pow(max(0.,dot(reflect(normalize(vPlace-cameraPosition),face),
+        normalize(vec3(28.82,20.93,12.945)-vPlace))),19.);
+      diffuse+=vec3(1.,.663,.341)*(.59*sheen+ .19*max(0.,1.-d));
+    }
+  }
+  if(storey.x<.1 && abs(vPlace.x)<10.&&abs(vPlace.z)<12.){
+    float projected=castWindow(vPlace.xz-vec2(.48,1.)*h*1.9);
+    float top=.21+.79*max(face.y,0.);
+    diffuse+=vec3(.339,.508,.661)*projected*top*(1.-smoothstep(1.2,4.,h))*(.18+.76*coarse.b+.47*fine.r);
+    if(face.y>.9&&h<.04){
+      float spread=1.-smoothstep(.33,1.61,abs(vPlace.x+.276*vPlace.z-.142));
+      diffuse+=vec3(.155,.191,.217)*spread*(1.-smoothstep(2.6,6.11,abs(vPlace.z)))*(.34+.69*fine.x);
+    }
+  }
   // Dark corners keep a trace of blue skylight. The brightness control
   // preferentially recovers these shadows before blowing out the lamp faces.
-  vec3 bounce=vec3(.008,.015,.022)*(.69+.32*face.y+.14*face.z)*(.72+.53*cloud)*max(1.,exposure);
+  vec3 bounce=vec3(.006,.010,.0135)*(.69+.28*face.y+.14*face.z)*(.72+.53*cloud)*max(1.,exposure);
   // The laptop still runs on battery when the room loses power. One
   // local fill avoids a second shadow pass or a global change in exposure.
   if(standby.w>0.&&dim<1.){
@@ -197,7 +237,28 @@ vec3 libraryLight(vec3 torch,vec3 base,vec3 face,vec3 view,vec2 coating){
   }
   torch=reflector(torch,view);
   float ao=(1.-bake.a*(.26+.63*ground))*(1.-.38*wall*ground);
-  vec3 lit=(base*(bounce+diffuse*dim)+torch)*patina*ao;
+  vec3 incident=base*(bounce+diffuse*dim);
+  if(n.y>.85&&h<.055&&h>-.04&&(vSurface==1.||vSurface==8.)) {
+    vec3 eye=normalize(cameraPosition-vPlace);
+    incident+=windowLight(vPlace,h,eye,fine,rough,polish);
+    // Small irregular pools catch the exhibition rails and open desk lamps.
+    // Keep the streaks in object space so they shift with the real eye ray.
+    if(storey.x<.1 && abs(vPlace.x)<11. && abs(vPlace.z)<10.){
+      float mottling=.26*coarse.r+.37*fine.g+.25*cloud+.12*texture2D(stains,vPlace.xz*.13).r;
+      float wet=smoothstep(.29,.74,mottling);
+      vec2 q=vPlace.xz-eye.xz*(2.49-h)/max(.1,eye.y)+(coarse.gb+fine.rb-1.)*.43;
+      vec2 delta=(abs(q)-vec2(7.12,2.47))*vec2(1.,.66);
+      float bulbs=1.-smoothstep(.039,.86,length(delta*vec2(1.65,.596)));
+      vec2 pane=vPlace.xz-eye.xz*(5.38-h)/max(.1,eye.y);
+      float shaft=castWindow(vPlace.xz);
+      float longGlint=1.-smoothstep(.08,1.89,abs(vPlace.x-.41*vPlace.z+.91));
+      incident*=.776+.277*wet;
+      incident+=vec3(.084,.132,.171)*(.052+wet)*(longGlint*.551+.35)*shaft*bar(pane.x,1.25,.052,.107);
+      incident+=vec3(.264,.131,.051)*bulbs*(.04+.96*wet)*polish;
+    }
+    if(storey.x<.1&&seat.z>0.&&abs(vPlace.x)<5.&&abs(vPlace.z)<6.) incident*=1.-.951*sitter(vPlace.xz);
+  }
+  vec3 lit=(incident+torch)*patina*ao;
   if(polish>.0){
     vec3 eye=normalize(cameraPosition-vPlace);
     vec3 ray=reflect(-eye,face);
@@ -214,7 +275,42 @@ vec3 libraryLight(vec3 torch,vec3 base,vec3 face,vec3 view,vec2 coating){
     lit+=torch*polish*.26;
     lit+=vec3(1.,.93,.79)*min(energy,2.3)*polish*highlight*(1.-rough)*.35;
   }
-  if(vSurface==6.) lit=base*(.018+dim*1.25);
+  // The linear hood and the brass desk lamp are both well below the
+  // ceiling. Reflect them at their own height in the waxed oak.
+  if(storey.x>19. && vSurface==2. && face.y>.87 && abs(h-.788)<.012 && abs(vPlace.z-12.944)<.68 && abs(vPlace.x-29.397)<2.05){
+    vec3 ray=reflect(normalize(vPlace-cameraPosition),face);
+    vec2 q=(vPlace.xz+ray.xz*.481/max(.106,ray.y))-vec2(29.397,12.944);
+    float glint=(1.-smoothstep(1.41,2.02,abs(q.x)))*(1.-smoothstep(.021,.303,abs(q.y)));
+    lit+=vec3(.352,.193,.068)*glint*(.22+.59*fine.g+.46*coarse.r);
+  }
+  if(storey.x>19. && abs(vPlace.x+25.35)<1.56 && abs(vPlace.z-5.22)<.742){
+    vec3 rel=vec3(-26.21,21.033,5.46)-vPlace;
+    float dist=length(rel);
+    vec3 rd=rel/dist;
+    vec3 eye=normalize(cameraPosition-vPlace);
+    float falloff=1.-smoothstep(.33,1.81,dist);
+    lit+=base*vec3(.425,.266,.113)*falloff*max(0.,dot(rd,face));
+    float hot=pow(max(0.,dot(reflect(-rd,face),eye)),mix(96.,18.,rough));
+    lit+=vec3(1.47,.877,.316)*falloff*hot*polish;
+    float grazing=1.-abs(clamp(dot(face,eye),-1.,1.));
+    if(vSurface==5.) {
+      float rim=pow(grazing,2.);
+      float shaft=pow(clamp(dot(face,normalize(vec3(.71,.5,-.6))),0.,1.),23.);
+      lit+=vec3(.837,.497,.137)*falloff*(.214*rim+.471*shaft)*(.37+fine.b);
+    }
+    if(vSurface==2.&&h>.73){
+      lit+=vec3(.25,.122,.043)*falloff*(.07+.31*grazing)*(.24+fine.b);
+      lit+=vec3(.018,.035,.059)*pow(grazing,3.)*(.36+coarse.g);
+    }
+  }
+  if(vSurface==5.){
+    vec3 v=normalize(cameraPosition-vPlace);
+    float rim=pow(clamp(1.-abs(dot(v,face)),0.,1.),3.);
+    vec3 sheen=reflect(-v,face);
+    float streak=pow(max(sheen.y,.0),6.);
+    lit+=vec3(.048,.067,.084)*(.12+fine.g)*(.3*rim+streak)*(.2+.8*dim);
+  }
+  if(vSurface==6.) lit=base*(.012+dim*.97);
   // Keep important signs, lamp faces and the centre of the torch legible.
   lit*=exposure;
   return lit/(1.+max(vec3(0.),lit-.68)*.96);

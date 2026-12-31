@@ -1,5 +1,6 @@
 import {
   floorAt,
+  locked,
   floorNames,
   views,
   atrium,
@@ -288,7 +289,11 @@ export function libraryHud(action) {
       }
       use.hidden = !near
       if (near) {
-        const label = near.action?.open ? '关上 ' + near.action.id + ' 室的门' : near.label
+        const label = locked(near.action, p)
+          ? '外侧锁住 · 从 317 室进入'
+          : near.action?.open
+            ? '关上 ' + near.action.id + ' 室的门'
+            : near.label
         if (use.dataset.label !== label) {
           use.dataset.label = label
           use.innerHTML = '<kbd>E</kbd>' + label

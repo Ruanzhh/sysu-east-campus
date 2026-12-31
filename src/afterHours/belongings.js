@@ -11,7 +11,7 @@ const felt = 0x333f45
 
 // A closed, pleated cross section. The cloth hangs loosely at the hem,
 // flattens over the back of the chair and narrows at the neck.
-function drape(profile) {
+export function drape(profile) {
   const geo = new T.BufferGeometry(),
     xyz = [],
     idx = []

@@ -89,6 +89,9 @@ export function librarySound(ctx) {
       burst(0.17, 370, 0.75, 0.26, 6, 841, 0.23)
       burst(0.36, 3256, 1.33, 0.087, 0.8, 1355, 0.28)
       burst(1.421, 140, 0.46, 0.65, 2.2)
+    } else if (name === 'pencil') {
+      for (let j = 0; j < 10; j++) burst(0.1 * j, 2531 + (j % 3) * 268, 0.091, 0.113, 0.98, 916, 0.027)
+      burst(1.16, 679, 0.53, 0.181, 5.1, 263, 0.12)
     } else if (name === 'paper') {
       for (let j = 0; j < 5; j++) burst(0.124 * j, 3200, 0.367, 0.091, 0.6, 1133, 0.068)
     } else if (name === 'stacks') {

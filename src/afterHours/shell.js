@@ -52,7 +52,7 @@ function glazing(f) {
       box(jade, x - 0.08 * s, h / 2, z, 0.22, h, 0.073)
       if (k % 4 === 0) {
         box(0xc0bbac, x - s * 0.21, h / 2, z, 0.68, h, 0.54, 0, m.plaster)
-        f.light(x - s * 1.3, z + 2, 5, 0x7bbedd, 0.22, 1.42)
+        f.light(x - s * 1.3, z + 2, 5, 0x7bbedd, 0.135, 1.42)
         if (k % 8 === 0)
           for (let b = 0; b < 8; b++)
             box(
@@ -106,7 +106,7 @@ function glazing(f) {
         0,
         true,
       )
-      f.light(0, z - s * 1.55, 10, 0x7cbfe0, 0.24, 0.67)
+      f.light(0, z - s * 1.55, 10, 0x7cbfe0, 0.125, 0.67)
       f.item(0, z - s * 0.55, '查看闭馆告示', 'exit', 3)
       box(0x2f3b38, 0, 0.015, z - s * 1.47, 11, 0.03, 2.42, 0, m.carpet)
     }
@@ -122,22 +122,73 @@ function wellsAndLifts(f) {
     f.wall(cx, lip + depth, half * 2 + 0.26, 0.22, 0x818882)
     for (const s of sideList) {
       f.wall(cx + s * half, centre, 0.17, depth, 0xb1ada0)
-      box(jade, cx + s * (half - 0.09), h * 0.3, centre, 0.036, 0.18, depth)
+      if (i < last) {
+        // Painted dado and a solid handrail follow the rake of each flight.
+        const slope = Math.atan2(h / 2, run) * s
+        const X = cx + s * (half - 0.091)
+        const rise = s < 0 ? h * 0.25 : h * 0.75
+        const len = Math.hypot(h / 2, run)
+        box(0x274b40, X, rise + 0.52, lip + run / 2, 0.023, 1.222, len + 0.37, 0, m.plaster, slope)
+        box(
+          0x1d342d,
+          X,
+          rise + 1.15,
+          lip + run / 2 - 0.11 * s,
+          0.029,
+          0.063,
+          len + 0.08,
+          0,
+          m.stone,
+          slope,
+        )
+        box(
+          0x243e37,
+          X,
+          h * 0.5 + 0.56,
+          lip + run + (depth - run) / 2,
+          0.028,
+          1.129,
+          depth - run,
+          0,
+          m.plaster,
+        )
+      }
     }
     if (i < last) {
       const steps = i ? 14 : 18
       const t = run / steps
       for (const side of sideList) {
         const X = cx + side * half * 0.5
+        const wall = cx + side * (half - 0.125)
         for (let k = 0; k < steps; k++) {
           const top = (h * (side < 0 ? k + 1 : 2 * steps - k - 1)) / (steps * 2)
           const z = lip + (k + 0.5) * t
           box(0x999b93, X, top - 0.14, z, half, 0.28, t + 0.006, 0, m.stone)
           box(0xbeb49c, X, top + 0.006, z + side * (t / 2 - 0.025), half, 0.012, 0.044)
-          if (k % 3 === 1 || k === steps - 1)
-            box(rail, cx + side * 0.05, top + 0.45, z, 0.052, 0.9, 0.055, 0, m.steel)
-          if (k % 5 === 2)
-            box(0xffbe77, cx + side * (half - 0.126), top + 0.31, z, 0.042, 0.09, 0.27, 0, m.lit)
+          box(
+            0x655741,
+            X,
+            top + 0.007,
+            z + side * (t / 2 - 0.067),
+            half - 0.076,
+            0.014,
+            0.019,
+            0,
+            m.steel,
+          )
+          const railHeight = top + 0.959 + (side * h) / (4 * steps)
+          for (const d of [-0.24, 0.24]) {
+            const end = railHeight - (side * d * h) / (2 * steps)
+            box(rail, cx + side * 0.051, (top + end) / 2, z + d * t, 0.03, end - top, 0.029, 0, m.steel)
+          }
+          if (k % 4 === 1)
+            box(rail, wall - side * 0.026, railHeight - 0.09, z, 0.145, 0.055, 0.053, 0, m.steel)
+          if (k % 4 === 2) {
+            box(0x4b4740, wall, top + 0.288, z, 0.063, 0.184, 0.264, 0, m.steel)
+            box(0xffd088, wall - 0.035 * side, top + 0.288, z, 0.025, 0.12, 0.168, 0, m.lit)
+            f.halo(wall - 0.075 * side, top + 0.287, z, 0.84, 0xffaf58, 0.54)
+            f.light(wall - 0.23 * side, z, 0.877, 0xffb058, 0.62, 1.16)
+          }
         }
         for (const dx of [0.052, half - 0.17])
           f.rod(
@@ -148,18 +199,32 @@ function wellsAndLifts(f) {
           )
       }
       box(tile, cx, h / 2 - 0.15, lip + run + (depth - run) / 2, half * 2, 0.3, depth - run, 0, m.stone)
+      const y = h * 0.5,
+        z = lip + depth
+      const emergency = cx - 1.87
+      f.box(0x344b43, cx, y + 0.581, z - 0.118, 2 * half - 0.22, 1.17, 0.024, 0, m.plaster)
+      box(0x1c2b27, cx - 0.62, y + 1.831, z - 0.15, 1.067, 0.413, 0.091, 0, m.steel)
       panel(
-        cx,
-        h * 0.5 + 1.5,
-        lip + depth - 0.12,
-        1.6,
-        0.65,
+        cx - 0.62,
+        y + 1.831,
+        z - 0.199,
+        1.026,
+        0.371,
         pi,
-        'jade|' + (i + 2) + 'F   ↑    ↓   ' + (i + 1) + 'F',
+        'jade|' + (i + 2) + 'F  ↑ ↓  ' + (i + 1) + 'F',
         0,
         true,
       )
-      box(0xffd5a5, cx, h * 0.5 + 2.13, lip + depth - 0.17, 1.63, 0.092, 0.12, 0, m.lit)
+      box(0x38423c, cx - 0.62, y + 2.498, z - 0.163, 1.411, 0.131, 0.143, 0, m.steel)
+      box(0xb8e4de, cx - 0.62, y + 2.463, z - 0.24, 1.305, 0.072, 0.053, 0, m.lit)
+      f.halo(cx - 0.62, y + 2.408, z - 0.32, 1.78, 0xaee7dc, 0.257)
+      f.light(cx - 0.62, z - 0.44, 2.674, 0xace4d1, 0.536)
+      box(0x511f17, emergency, y + 1.484, z - 0.184, 0.606, 1.157, 0.144, 0, m.steel)
+      box(0x893627, emergency, y + 1.48, z - 0.264, 0.564, 1.121, 0.028, 0, m.steel)
+      panel(emergency, y + 1.768, z - 0.282, 0.462, 0.168, pi, 'rust|消 防 栓')
+      box(rail, emergency + 0.214, y + 1.388, z - 0.292, 0.04, 0.177, 0.037, 0, m.steel)
+      panel(emergency, y + 0.394, z - 0.141, 0.468, 0.193, pi, 'exit|安全出口', 0, true)
+      f.rod(0x823f2b, [cx - 2.259, y + 0.016, z - 0.223], [cx - 2.259, y + h - 0.01, z - 0.223], 0.048)
     }
     if (!i || i === last) {
       const s = i === last ? -1 : 1
@@ -183,8 +248,8 @@ function wellsAndLifts(f) {
       0,
       true,
     )
-    f.light(cx, lip + 3.9, 5, 0xb1cbc3, 0.48, 1.91)
-    f.light(cx, lip - 1, 4.2, 0xf7cf99, 0.44)
+    f.light(cx, lip + 3.9, 5, 0x8fb9c8, 0.34, 1.91)
+    f.light(cx, lip - 1, 4.2, 0xe9c396, 0.23)
     f.mark(cx, lip + 4.7, '楼梯')
     // Lift alcove. The car itself is outside the walkable shell.
     f.wall(x, 14.8, 4.38, 4.1, 0x858d86)
@@ -208,7 +273,7 @@ function handrail(f, a, b, u, v) {
     B = [b[0], v + 1.06, b[1]]
   const dx = b[0] - a[0],
     dz = b[1] - a[1]
-  f.rod(rail, A, B, 0.051)
+  f.rod(0x728282, A, B, 0.036)
   const mid = (u + v) / 2
   f.box(
     0x90b5ae,
@@ -290,7 +355,7 @@ function rotunda(f) {
     cyl(0xa4afa5, x, (h + 4.34) / 2, z, 0.455, h + 4.34, m.stone)
     f.hit(x, z, 0.97, 0.97)
   }
-  f.light(0, 0, 15, 0x92cdf7, 0.47)
+  f.light(0, 0, 15, 0x92cdf7, 0.04)
   f.mark(0, 0, '圆形大厅')
 }
 function gallery(f) {
@@ -358,7 +423,7 @@ export function shell(f) {
       const [x, z] = polar(15.28, (k * pi) / 4 + pi / 8)
       if (z < 12) f.hit(x, z, 0.97, 0.97)
     }
-    f.light(0, 0, 19, 0x83c3e4, 0.32)
+    f.light(0, 0, 19, 0x83c3e4, 0.086)
   }
   if (f.i > 1) gallery(f)
   if (f.i === last) skylight(f)

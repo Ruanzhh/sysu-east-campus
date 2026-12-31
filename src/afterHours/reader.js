@@ -31,10 +31,11 @@ export function reader(grain) {
         )
         .replace(
           '#include <emissivemap_fragment>',
-          'totalEmissiveRadiance+=diffuseColor.rgb*vec3(.046,.076,.092);',
+          `float rim = pow(1. - clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.);
+            totalEmissiveRadiance+=diffuseColor.rgb*vec3(.084,.117,.137)+vec3(.023,.034,.037)*rim;`,
         )
   }
-  const cloth = 0x7d8981,
+  const cloth = 0x9ea99e,
     seam = 0x37413e,
     dark = 0x1b1c20,
     pale = 0xb4aea0
@@ -119,7 +120,7 @@ export function reader(grain) {
   box(0xc2bca6, 0, 1.077, 0.19, 0.077, 0.112, 0.01, -0.06)
   box(seam, 0, 1.093, 0.197, 0.037, 0.046, 0.005, -0.06)
   box(0x435757, -0.003, 1.04, 0.197, 0.072, 0.012, 0.005, -0.06)
-  joint()
+  const torso = joint()
   // Hair follows gravity past the jaw, even with the head tipped forward.
   oval(pale, 0, 0.12, 0.042, 0.099, 0.134, 0.109)
   folds(
@@ -195,6 +196,16 @@ export function reader(grain) {
   // Bend just the returning knee. The shoe pitches independently, so
   // ground height follows the heel or toe instead of the ankle pivot.
   function stride(angle, phase = 0) {
+    torso.rotation.x = 0
+    torso.position.set(0, 0, 0)
+    head.position.set(0, 1.465, 0.093)
+    head.rotation.x = 0.456
+    head.rotation.z = -0.093
+    for (const { s, arm, hip } of legs) {
+      arm.rotation.z = s * 0.087
+      arm.position.z = 0.043
+      hip.rotation.y = 0
+    }
     let floor = Infinity
     for (const { hip, knee, ankle, arm, s } of legs) {
       const swing = -s * angle
@@ -217,5 +228,23 @@ export function reader(grain) {
   }
   root.visible = false
   root.scale.setScalar(1.12)
-  return { root, head, stride }
+  function sit() {
+    // Hip on the red seat, thigh parallel to it, shin vertical. Both
+    // shoes stay on the floor instead of intersecting the back rest.
+    for (const { hip, knee, ankle, arm, s } of legs) {
+      hip.rotation.order = 'YXZ'
+      hip.rotation.y = s * 0.164
+      hip.rotation.x = -1.49
+      knee.rotation.x = 1.49
+      ankle.rotation.x = 0
+      arm.position.z = 0.175
+      arm.rotation.x = -0.46
+      arm.rotation.z = -s * 0.226
+    }
+    torso.rotation.x = 0.241
+    torso.position.set(0, 0.025, -0.211)
+    head.position.set(0, 1.424, 0.237)
+    head.rotation.set(1.06, -0.118, -0.106, 'YXZ')
+  }
+  return { root, head, stride, sit }
 }

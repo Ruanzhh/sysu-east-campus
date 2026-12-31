@@ -1,7 +1,8 @@
 import * as T from 'three'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { finish as m, randomStream } from './light.js'
 import { pi, sides, local, metal, rail, ink, oak, amber, blade } from './fittings.js'
-import { levels } from './plan.js'
+import { levels, height, lip, run, half, wells } from './plan.js'
 
 // Worn tread, irregular edges and gaps where the sole didn't touch. The
 // five trails are separate from any campus or old chapter decals.
@@ -27,6 +28,7 @@ export function prints(scene) {
     c.lineWidth = 5
     c.stroke()
   }
+  const clearTread = c.getImageData(0, 0, 128, 256)
   for (let k = 0; k < 6100; k++) c.fillRect(rand() * 128, rand() * 256, rand() * 2 + 1, rand() * 4)
   c.globalCompositeOperation = 'source-over'
   for (let k = 0; k < 86; k++) c.fillRect(rand() * 128, rand() * 256, rand() * 3, rand() * 5)
@@ -67,7 +69,39 @@ export function prints(scene) {
       stamps.setMatrixAt(n++, blank.matrix)
     }
   }
-  scene.add(stamps)
+  // A second trail goes upstairs *under* the east return flight. Match
+  // the alternating tread heights, clear the risers and face downwards.
+  const wet = document.createElement('canvas')
+  wet.width = 128
+  wet.height = 256
+  wet.getContext('2d').putImageData(clearTread, 0, 0)
+  const ink = new T.CanvasTexture(wet)
+  ink.colorSpace = T.SRGBColorSpace
+  const marks = new T.InstancedMesh(
+    stamps.geometry,
+    new T.MeshBasicMaterial({
+      map: ink,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      side: T.DoubleSide,
+    }),
+    9,
+  )
+  const step = run / 14
+  for (let k = 2; k <= 10; k++) {
+    const foot = k % 2 ? 1 : -1
+    blank.position.set(
+      wells[1] + 0.418 * half + foot * 0.132,
+      levels[2] + (height(2) * (27 - k)) / 28 - 0.284,
+      lip + (k + 0.5) * step,
+    )
+    blank.rotation.set(pi / 2, foot * 0.137, 0, 'YXZ')
+    blank.scale.set(foot * 1.28, 1.08, 1)
+    blank.updateMatrix()
+    marks.setMatrixAt(k - 2, blank.matrix)
+  }
+  scene.add(stamps, marks)
 }
 
 function speaker(f, x, z, a) {
@@ -118,18 +152,28 @@ function notice(f, x, z, a = 0) {
   b.panel(0, 2.43, 0.095, 1.307, 0.239, 0, 'jade|公 告 栏')
   f.light(x, z, 3.247, amber, 0.22)
 }
-function lostBag(f, x, z, a) {
+const bagPanel = new RoundedBoxGeometry(1, 1, 1, 2, 0.224)
+function lostBag(f, x, z, a, seat = 0) {
   const b = local(f, x, z, a)
-  b.hit(0, 0, 0.446, 0.343, 0, false, 0.59)
-  b.box(0x303733, 0, 0.244, 0, 0.423, 0.477, 0.217, 0, m.carpet, -0.107)
-  b.box(0x353f42, 0, 0.201, 0.127, 0.363, 0.259, 0.097, 0, m.carpet, -0.074)
-  b.box(0xab9878, 0, 0.322, 0.174, 0.341, 0.019, 0.017)
-  b.box(0x7f3525, -0.074, 0.212, 0.181, 0.127, 0.067, 0.017)
+  if (!seat) b.hit(0, 0, 0.446, 0.343, 0, false, 0.59)
+  const box = (c, x, y, ...rest) => b.box(c, x, y + seat, ...rest)
+  b.piece(bagPanel, 0x475554, 0, seat + 0.245, 0, 0.423, 0.482, 0.23, 0, m.carpet, -0.112)
+  b.piece(bagPanel, 0x253538, 0, seat + 0.068, 0.007, 0.431, 0.137, 0.237, 0, m.cloth)
   for (const s of sides) {
-    b.box(ink, s * 0.064, 0.503, -0.067, 0.017, 0.084, 0.018)
-    b.box(ink, s * 0.101, 0.23, -0.148, 0.046, 0.443, 0.077)
+    b.piece(bagPanel, 0x303f42, s * 0.197, seat + 0.165, 0.0, 0.071, 0.222, 0.197, 0, m.carpet, -0.067)
+    box(0x6e827d, s * 0.134, 0.388, 0.117, 0.014, 0.118, 0.022, 0, m.cloth, -0.11)
+    box(0x182221, s * 0.132, 0.287, 0.183, 0.03, 0.293, 0.022, 0, m.cloth, -0.13)
+    box(metal, s * 0.132, 0.249, 0.2, 0.047, 0.062, 0.019, 0, m.steel)
+    box(ink, s * 0.132, 0.249, 0.213, 0.028, 0.035, 0.012)
   }
-  b.box(ink, 0, 0.539, -0.071, 0.147, 0.016, 0.02)
+  b.piece(bagPanel, 0x3e5154, 0, seat + 0.201, 0.127, 0.363, 0.259, 0.102, 0, m.carpet, -0.074)
+  box(0xab9878, 0, 0.322, 0.174, 0.341, 0.019, 0.017)
+  box(0x7f3525, -0.074, 0.212, 0.181, 0.127, 0.067, 0.017)
+  for (const s of sides) {
+    box(ink, s * 0.064, 0.503, -0.067, 0.017, 0.084, 0.018)
+    box(ink, s * 0.101, 0.23, -0.148, 0.046, 0.443, 0.077)
+  }
+  box(ink, 0, 0.539, -0.071, 0.147, 0.016, 0.02)
 }
 function waterSign(f, x, z, a) {
   const b = local(f, x, z, a)
@@ -169,7 +213,8 @@ export function traces(f) {
     rope(f, 9.72, -13.682, -0.06)
     camera(f, -2.365, 22.176, pi)
     notice(f, 14.12, -19.648, -0.683)
-    lostBag(f, -3.273, -15.877, 0.389)
+    lostBag(f, -3.212, -16.697, -0.396, 0.606)
+    f.light(-2.6, -16.72, 1.432, 0xb5d0d6, 0.924)
     waterSign(f, 4.76, 18.306, 0.43)
     f.mark(0, 21.76, '南门')
     for (let j = 0; j < 5; j++) {
@@ -207,13 +252,15 @@ export function traces(f) {
   }
   if (f.i === 3) {
     camera(f, -11.846, -15.861, -0.662)
-    lostBag(f, 19.421, 3.823, 1.27)
+    lostBag(f, 20.56, 4.77, 1.27)
     f.light(16.574, -0.046, 2.712, blueGlow, 0.38)
-    // An old fluorescent fixture hangs by a cable just beyond the aisle.
-    f.rod(metal, [18.13, 4.341, 2.153], [18.13, 3.331, 2.153], 0.019)
-    f.rod(metal, [20.379, 4.341, 2.153], [20.379, 2.918, 2.153], 0.016)
-    f.box(metal, 19.234, 3.114, 2.153, 2.672, 0.141, 0.363, 0, m.steel, 0, -0.18)
-    f.box(0xeeb169, 19.233, 3.031, 2.153, 2.518, 0.044, 0.073, 0, m.lit, 0, -0.18)
+    // The ballast stays warm after the tube has failed.
+    const bar = local(f, 17.962, 2.153)
+    for (const s of sides) bar.rod(metal, [0.58 * s, 4.3, 0], [0.58 * s, 2.994, 0], 0.013)
+    bar.box(0x253033, 0, 2.993, 0, 1.65, 0.119, 0.315, 0, m.steel)
+    bar.box(0x898e83, 0, 2.938, 0, 1.534, 0.047, 0.088, 0, m.steel)
+    bar.box(0xef9148, 0.709, 2.932, 0.103, 0.039, 0.032, 0.077, 0, m.lit)
+    f.halo(18.67, 2.93, 2.27, 0.304, 0xff9e4b, 0.44)
   }
   if (f.i === 4) {
     deskLamp(f, -7.714, 16.411, 0.214)
