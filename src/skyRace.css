@@ -1494,6 +1494,11 @@ body.sky-mode #game canvas {
   #circuit #skyMenu {
     padding: 10px 15px;
   }
+  #circuit #skyMenu .sky-brand button.sky-music-open {
+    min-height: 26px;
+    margin-block: -4px 4px;
+    padding: 3px 6px;
+  }
   #circuit #skyMenu .sky-actions {
     margin-top: 5px;
   }
@@ -1551,5 +1556,172 @@ body.sky-mode #game canvas {
     padding: 5px 10px;
     margin-top: 4px;
     font-size: 13px;
+  }
+}
+
+/* Race music shares the lobby and pause header, never the steering area. */
+.sky-audio-heading,
+#skyMusic .sky-volume,
+#skyMusic .sky-now-playing {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#circuit :is(#skyMenu, #skyPrompt, #skyResults) button.sky-music-open {
+  margin: -5px 0 -5px auto;
+  padding: 4px 8px;
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  flex: none;
+  width: auto;
+  min-height: 30px;
+  background: #53f7df10;
+  border: 1px solid #53f7df50;
+  border-radius: 20px;
+  color: var(--sky-aqua);
+  font-size: 12px;
+}
+#circuit .sky-music-open svg {
+  width: 17px;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+#circuit.music-muted :is(#skyMenu, #skyPrompt, #skyResults) .sky-music-open {
+  color: #adbed0;
+  border-color: #ffffff36;
+}
+#circuit.music-muted .sky-music-open svg {
+  transform: scaleY(0.17);
+}
+#skyMusic {
+  width: min(370px, 93vw);
+  max-height: 92dvh;
+  color: #f5fcff;
+  padding: 22px;
+  touch-action: pan-y;
+}
+#skyMusic::backdrop {
+  background: #020b1d9c;
+  backdrop-filter: blur(6px);
+}
+#skyMusicTitle {
+  margin: 0;
+  font-size: 22px;
+}
+#skyMusicClose {
+  margin-left: auto;
+  font: 26px/32px Arial;
+  width: 32px;
+  border-radius: 50%;
+  background: #b2d7fc1f;
+}
+#skyMusic .sky-actions button {
+  flex: 1;
+  border-radius: 10px;
+  border: 1px solid #b6dcf536;
+  background: #e2f4ff14;
+  padding: 10px 4px;
+  font-size: 15px;
+}
+#skyMusic button[aria-pressed='true'] {
+  color: var(--sky-aqua);
+  background: #1cf7da1a;
+  border-color: #53f7dfba;
+}
+#skyMusic #skyChooseSong {
+  background: var(--sky-aqua);
+  color: var(--sky-ink);
+}
+#skyMusic .sky-now-playing {
+  margin: 16px 0 6px;
+  min-height: 68px;
+}
+#skyMusic .sky-record {
+  width: 60px;
+  height: 60px;
+  flex: none;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #142940 5%, #53f7df 6% 24%, transparent 25%),
+    repeating-radial-gradient(#0d28424d 0 2px, #132940b3 3px 4px),
+    conic-gradient(from -45deg, #90ffe9, #07172a 18%, #112d4c 40%, #ffd09b 54%, #061427 69% 86%, #90ffe9);
+  border: 1px solid #91c2d77d;
+}
+#skyMusic .sky-now-playing div {
+  min-width: 0;
+}
+#skySongName {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 17px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+#skyTrackSource,
+#skyMusic #skyMusicNote {
+  color: #aac6db;
+  font-size: 12px;
+  line-height: 1.55;
+}
+#skyMusic #skyMusicNote {
+  margin: 12px 0 0;
+}
+#skySongNext,
+#skyMusicMute {
+  color: var(--sky-aqua);
+  font-size: 14px;
+  white-space: nowrap;
+  min-height: 36px;
+}
+#skySongNext {
+  margin-left: auto;
+}
+#skyVolume {
+  accent-color: var(--sky-aqua);
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  margin: 0;
+  touch-action: none;
+}
+#skyVolumeLevel {
+  width: 42px;
+  font: bold 14px Arial;
+  text-align: right;
+}
+@media (max-width: 1200px) {
+  #circuit #skyMenu .sky-brand {
+    font-size: 10px;
+    letter-spacing: 0.8px;
+    gap: 7px;
+  }
+}
+@media (max-height: 340px) and (orientation: landscape) {
+  #circuit #skyMenu .sky-actions {
+    margin-top: 3px;
+  }
+  #circuit #skyMenu .sky-spec {
+    padding: 0;
+  }
+  #circuit #skyMenu :is(#skySolo, #skyFriends) {
+    min-height: 30px;
+    padding-block: 3px;
+    margin-top: 4px;
+  }
+}
+@media (max-height: 455px) {
+  #skyMusic {
+    padding: 12px 18px;
+  }
+  #skyMusic .sky-now-playing {
+    margin: 7px 0 0;
+    min-height: 52px;
+  }
+  #skyMusic .sky-record {
+    width: 44px;
+    height: 44px;
   }
 }

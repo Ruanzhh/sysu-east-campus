@@ -26,6 +26,8 @@ const set = (id, value) => {
 const carColor = (el, d) => el.style.setProperty('--car', liveries[d.seat])
 const keyboard =
   '<span><b>W A S D</b> 驾驶</span><span><b>Shift</b> 漂移</span><span><b>N</b> 氮气</span><span><b>X</b> 小喷</span><span><b>M</b> 路线</span>'
+const musicButton = `<button class="sky-music-open" aria-haspopup="dialog" aria-controls="skyMusic">
+  <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 7v5m4-9v12m4-10v8m4-6v4"/></svg>音乐</button>`
 
 export function skyHud() {
   const style = document.createElement('style')
@@ -38,7 +40,7 @@ export function skyHud() {
   ui.innerHTML = `
     <div id="skyTrails"></div><div id="skyTags"></div>
     <section id="skyMenu" class="sky-card">
-      <div class="sky-brand"><em></em> EAST CAMPUS　/　RACE</div>
+      <div class="sky-brand"><em></em> EAST CAMPUS / RACE ${musicButton}</div>
       <div class="sky-heading">
         <h1 id="skyTrackName"></h1>
         <button id="skySwitch">换赛道 ⇄<strong id="skyOther"></strong></button>
@@ -109,7 +111,7 @@ export function skyHud() {
         </div>
       </div>
       <div id="skyPrompt" class="sky-card" hidden>
-        <h2 id="skyPauseTitle"></h2>
+        <div class="sky-audio-heading"><h2 id="skyPauseTitle"></h2>${musicButton}</div>
         <p id="skyRule"></p>
         <div id="skyHandbook" hidden></div>
         <button id="skyResume" class="sky-hot">继续比赛</button>
@@ -124,13 +126,37 @@ export function skyHud() {
       <div id="skyCollapse">点击收起</div>
     </button>
     <section id="skyResults" class="sky-card" hidden>
-      <div class="sky-brand"><em></em> <span id="skyRaceName"></span>　/　FINAL RESULTS</div>
+      <div class="sky-brand"><em></em> <span id="skyRaceName"></span>　/　FINAL RESULTS ${musicButton}</div>
       <h2 id="skyTitle"></h2><div id="skyBest"></div>
       <div id="skyTable"></div>
       <div id="skySummary"></div><div id="skyStats"></div>
       <div class="sky-actions"><button id="skyExit">返回校园</button><button id="skyAgain" class="sky-hot">再来一局</button></div>
       <div role="status" id="skyRetry"></div>
     </section>
+    <dialog id="skyMusic" class="sky-card" aria-labelledby="skyMusicTitle">
+      <div class="sky-audio-heading"><h2 id="skyMusicTitle">飞车音乐</h2>
+        <button id="skyMusicClose" aria-label="关闭音乐设置" autofocus>×</button></div>
+      <div class="sky-actions" role="group" aria-label="选择要试听或换歌的场景">
+        <button id="skyMenuSong">选车大厅</button><button id="skyRaceSong">比赛途中</button>
+      </div>
+      <div class="sky-now-playing">
+        <span class="sky-record" aria-hidden="true"></span>
+        <div><small id="skyTrackSource"></small><strong id="skySongName" dir="auto"></strong></div>
+        <button id="skySongNext" hidden>下一首</button>
+      </div>
+      <div class="sky-volume">
+        <button id="skyMusicMute">静音</button>
+        <input type="range" id="skyVolume" aria-label="音乐音量" min="0" max="100" step="1">
+        <output for="skyVolume" id="skyVolumeLevel"></output>
+      </div>
+      <div class="sky-actions">
+        <button id="skyChooseSong" class="sky-hot">本地选歌</button>
+        <button id="skyResetSong">恢复默认</button>
+      </div>
+      <input type="file" id="skySongFiles" hidden multiple accept="audio/*,.mp3,.flac,.wav,.ogg,.m4a">
+      <p id="skyMusicNote" role="status"></p>
+      <audio id="skyPlayer" preload="none"></audio>
+    </dialog>
   `
   document.body.append(ui)
   drawIcon($('skyModeItems').firstElementChild, 'missile')

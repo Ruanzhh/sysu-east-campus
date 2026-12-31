@@ -56,7 +56,37 @@ try {
   await tick(80)
   assert.equal(await read('skyTrackName'), '东校街道赛')
   await snap('00-campus')
+  // The simulation clock is paused, but the media decoder runs in real time.
+  const music = (prefix) =>
+    p.waitForFunction(
+      (prefix) => {
+        const player = document.getElementById('skyPlayer')
+        return player.currentSrc.startsWith(prefix) && !player.paused && player.currentTime > 0
+      },
+      prefix,
+      { polling: 50 },
+    )
+  await click('#skyMenu .sky-music-open')
+  await music('data:audio/mpeg')
+  assert.equal(await read('skySongName'), '帆影晴空')
+  await click('#skyRaceSong')
+  assert.equal(await read('skySongName'), '西岸全速')
+  await p
+    .locator('#skySongFiles')
+    .setInputFiles(['src/sky-music/marina.mp3', 'src/sky-music/downhill.mp3'])
+  await music('blob:')
+  assert.equal(await read('skySongName'), 'marina')
+  await click('#skySongNext')
+  assert.equal(await read('skySongName'), 'downhill')
+  await click('#skyMusicMute')
+  assert.ok(await p.locator('#skyPlayer').evaluate((el) => el.paused))
+  await click('#skyMusicMute')
+  await music('blob:')
+  await press('Escape')
+  await music('data:audio/mpeg')
+  assert.ok(await p.locator('#skyMenu').isVisible())
   await click('#skySolo')
+  await music('blob:')
   await p.keyboard.down('w')
   await tick(3200)
   await tick(3200)
@@ -64,6 +94,12 @@ try {
   assert.match(await read('skyGuide'), /右急弯/)
   await snap('campus-approach')
   await p.keyboard.up('w')
+  await press('Escape')
+  assert.ok(await p.locator('#skyPlayer').evaluate((el) => el.paused))
+  await click('#skyPrompt .sky-music-open')
+  await click('#skyResetSong')
+  await music('data:audio/mpeg')
+  assert.equal(await read('skySongName'), '西岸全速')
   await press('Escape')
   await click('#skyRetire')
   await click('#skySwitch')
@@ -114,6 +150,7 @@ try {
   await snap('river-results')
   console.log('谷河首弯', await read('skySummary'))
   await click('#skyExit')
+  assert.ok(await p.locator('#skyPlayer').evaluate((el) => el.paused && !el.hasAttribute('src')))
   await tick(40)
   await press('o')
   await tick(50)

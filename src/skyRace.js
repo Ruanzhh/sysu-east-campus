@@ -5,6 +5,7 @@ import { advance, command, practice, reconcile, queueTap } from './skySession.js
 import { incoming, items } from './skyItems.js'
 import { skyView } from './skyView.js'
 import { skyHud } from './skyHud.js'
+import { skyMusic } from './skyMusic.js'
 
 const codes = {
   KeyW: 'gas',
@@ -60,6 +61,7 @@ export function createSkyRace({
   toast,
 }) {
   const hud = skyHud()
+  const music = skyMusic(hud.ui, audio, unlock)
   const view = skyView(npcs, $('skyTags'), $('skyMenu'), $('skyAtlas'), $('skyResults'))
   const preview = { id: 'preview', seat: 0, name: '', car: gridCar(0), egret: false }
   let preferred = 'campus'
@@ -127,6 +129,7 @@ export function createSkyRace({
     paused = 0
     phase = value
     hud.show(phase)
+    music.scene(phase)
     if (phase) {
       view.reset()
       refresh()
@@ -344,13 +347,14 @@ export function createSkyRace({
       view.silence()
       hud.map(false)
     }
+    music.pause(!!paused)
     hud.prompt(!!paused, !!run.id, !!run.mine.car.finish, watching)
   }
   function toggleMap() {
     if (!paused && phase !== 'result') hud.map(!hud.ui.classList.contains('big-map'))
   }
   function key(e, down) {
-    if (e.altKey || e.metaKey) return
+    if (music.editing || e.altKey || e.metaKey) return
     const code = e.code
     if (['KeyM', 'Escape', 'KeyP'].includes(code)) {
       e.preventDefault()
@@ -369,6 +373,7 @@ export function createSkyRace({
   function blur() {
     clear()
     view.silence()
+    music.blur()
     if (phase === 'race' && !paused && !run.id) pause()
   }
   function frame(now, dt) {
@@ -398,6 +403,7 @@ export function createSkyRace({
     const count = Math.max(0, Math.ceil(-elapsed / 1000))
     if (count !== lastTone && count <= 3) {
       lastTone = count
+      if (!count) music.go()
       chime(ac, count ? 492 : 987, count ? 0.17 : 0.43)
     }
     const points = mine.pads + (mine.line?.clean || 0)

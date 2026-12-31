@@ -50,7 +50,7 @@ export function gameApp(html) {
           'X-Content-Type-Options': 'nosniff',
           'Referrer-Policy': 'no-referrer',
           'Permissions-Policy': 'camera=(), microphone=(self), geolocation=()',
-          'Content-Security-Policy': `default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'unsafe-inline' ${url.origin}/shift-input.js; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ${socket}; form-action 'none'`,
+          'Content-Security-Policy': `default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'unsafe-inline' ${url.origin}/shift-input.js; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' ${socket}; form-action 'none'`,
         },
       })
     },
