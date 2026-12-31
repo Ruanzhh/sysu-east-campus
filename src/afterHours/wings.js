@@ -397,7 +397,9 @@ function fifth(f) {
   }
   blade(f, 0, -17.34, 2.724, 4.62, '夏 书 章 专 藏', 'SPECIAL COLLECTIONS', 0, true)
   f.mark(0, -19.51, '夏书章专藏')
-  studyGallery(f)
+  // The east reading bay is entirely behind the upper slab. Exclude
+  // the nineteen animated readers from the fourth-floor torch pass.
+  f.closeUp(() => studyGallery(f))
   for (let j = 0; j < 5; j++) table(f, 16.813, -14.41 + j * 4.559, 4.133)
   for (const s of sides) {
     table(f, s * 6.424, 16.367, 4.318)

@@ -343,6 +343,10 @@ test('闭馆后：五楼格栅有实墙和入口，阅览廊两端都能触发�
   assert.equal(nearby(f, desk)?.action, 'calendar')
   const head = f.contents.getObjectByName('自习 · 回头')
   const hand = f.contents.getObjectByName('自习 · 书写')
+  // Keep this whole wing out of the lower floor's light and shadow pass.
+  assert.equal(head.parent, f.detail)
+  assert.equal(hand.parent, f.detail)
+  assert.equal(f.detail.getObjectByName('雨窗 · 水杯')?.isMesh, true)
   assert.equal(head.count, 19)
   assert.equal(hand.count, 19)
   const changed = (part, old, min) =>

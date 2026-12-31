@@ -138,7 +138,9 @@ export function floorKit(i, assets) {
     blank.rotation.set(tilt, a, roll, 'YXZ')
     blank.scale.set(w, H, 1)
     blank.updateMatrix()
-    const page = spec.startsWith('journal|')
+    const page = spec.startsWith('journal|') || spec.startsWith('page|')
+    const leftPage = spec === 'journal|左' || spec === 'page|0'
+    const rise = Math.min(0.033, w * 0.091)
     const steps = page ? 20 : 1
     for (let i = 0; i < steps; i++) {
       for (const [dx, v] of [
@@ -150,8 +152,8 @@ export function floorKit(i, assets) {
         [0, 1],
       ]) {
         const u = (i + dx) / steps
-        const distance = spec === 'journal|左' ? 1 - u : u
-        const fold = page ? 0.033 * (1 - Math.exp(-distance * 24)) * Math.exp(-distance * 2.63) : 0
+        const distance = leftPage ? 1 - u : u
+        const fold = page ? rise * (1 - Math.exp(-distance * 24)) * Math.exp(-distance * 2.63) : 0
         pg.positions.push(
           ...point
             .set(u - 0.5, v - 0.5, fold)
@@ -276,6 +278,7 @@ export function floorKit(i, assets) {
     seat,
     exhibit: assets.exhibit,
     student: assets.student,
+    grain: assets.uniforms?.stains,
     receiptPrint: assets.receiptPrint,
     attach: (object) => layer.add(object),
     box,

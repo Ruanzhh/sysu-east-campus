@@ -8,9 +8,9 @@ import { amber, blue, chair, ink, local, metal, pi, sides, strip } from './fitti
 // Relief at the sockets, nose and lips remains visible in profile.
 function skull() {
   const profile = [
-    [-0.036, 0.008, 0.012, 0.085],
-    [-0.025, 0.041, 0.045, 0.067],
-    [-0.011, 0.058, 0.069, 0.045],
+    [-0.036, 0.019, 0.033, 0.061],
+    [-0.025, 0.042, 0.064, 0.049],
+    [-0.011, 0.058, 0.084, 0.032],
     [0.006, 0.069, 0.087, 0.032],
     [0.026, 0.076, 0.095, 0.025],
     [0.055, 0.082, 0.103, 0.019],
@@ -40,7 +40,7 @@ function skull() {
       const orbit = -0.012 * bump(Math.abs(x) - 0.034, 0.022) * bump(y - 0.095, 0.015)
       xyz.push(
         x,
-        y + 0.035 * (1 - T.MathUtils.smoothstep(y, -0.02, 0.067)) * (1 - front),
+        y + 0.023 * (1 - T.MathUtils.smoothstep(y, -0.03, 0.08)) * (1 - front),
         o + d * front + (bridge + lips + orbit) * Math.max(0, front),
       )
       uv.push(0.5 + T.MathUtils.clamp(x * 4.22, -0.34, 0.34), 0.02 + (y + 0.035) / 0.243)
@@ -61,16 +61,48 @@ function skull() {
 // The whole row is drawn in three batches. The pen and forearm pivot
 // together at the elbow. Only the student on the end seat looks up.
 function students(f, seats) {
-  const cloth = 0xafa999,
-    pale = 0xb78c71,
+  const cloth = 0xa39e91,
+    pale = 0xa78169,
     pants = 0x292e31,
     hair = 0x1e1d1c
   const skin = new T.MeshPhongMaterial({ vertexColors: true, shininess: 16, specular: 0x0c0d10 })
   skin.onBeforeCompile = (shader) => {
+    // The portrait occupies positive UVs. For everything else the spare
+    // coordinate tells the shader which fibres to sample in object space.
+    shader.uniforms.grain = f.grain
+    const shared = 'varying vec4 vWeave;\n'
+    shader.vertexShader =
+      shared +
+      shader.vertexShader.replace(
+        '#include <color_vertex>',
+        `
+      #include <color_vertex>
+      vWeave=vec4(position,uv.x);
+      if(uv.x<-.5 && uv.x>-1.5){
+        float dye=fract(float(gl_InstanceID)*.423);
+        vColor.rgb *= dye < .2 ? vec3(.39,.493,.555) : dye>.79 ? vec3(.718,.573,.434) : vec3(1.);
+      }`,
+      )
+    shader.fragmentShader =
+      shared +
+      'uniform sampler2D grain;\n' +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `
+      #include <color_fragment>
+      if (vWeave.w < -.5) {
+        bool hair = vWeave.w< -1.5;
+        vec2 q = vec2(vWeave.x+.76*vWeave.z,vWeave.y-.21*vWeave.z);
+        vec3 thread=texture2D(grain,q*(hair ? vec2(1.92,.17) : vec2(.71,1.53))).rgb;
+        float wet = texture2D(grain,q*.12).b;
+        diffuseColor.rgb*=.636+.36*thread.g+.268*wet;
+        if(hair)diffuseColor.rgb*=.59+thread.b*.82;
+      }`,
+      )
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <emissivemap_fragment>',
       `
-      float edge=pow(1.-max(0.,dot(normal,normalize(vViewPosition))),3.);
+      float edge=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
       float paper=.029+.064*max(.0,normal.y)+.029*max(.0,normal.z);
       totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.88,.68)*paper+edge*vec3(.006,.009,.015);
     `,
@@ -78,11 +110,12 @@ function students(f, seats) {
   }
   const shapes = []
   function add(g, color, face = false) {
-    if (!face)
-      g.setAttribute(
-        'uv',
-        new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2),
-      )
+    if (!face) {
+      const tag = color === cloth ? -1 : color === hair ? -2 : 0
+      const coord = new Float32Array(g.attributes.position.count * 2)
+      if (tag) for (let i = 0; i < coord.length; i += 2) coord[i] = tag
+      g.setAttribute('uv', new T.BufferAttribute(coord, 2))
+    }
     const rgb = new T.Color(color).toArray(),
       attr = g.attributes.position
     const v = new Float32Array(attr.count * 3)
@@ -127,11 +160,14 @@ function students(f, seats) {
     oval(pants, s * 0.106, 0.546, 0.374, 0.084, 0.082, 0.09)
     oval(0x202223, s * 0.114, 0.086, 0.416, 0.066, 0.071, 0.144)
     oval(0x605d54, s * 0.114, 0.034, 0.428, 0.07, 0.026, 0.146)
-    limb(pale, [s * 0.208, 0.981, 0.182], [s * 0.254, 0.855, 0.358], 0.06, 0.047)
+    limb(pale, [s * 0.226, 0.942, 0.273], [s * 0.254, 0.862, 0.354], 0.054, 0.043)
     oval(pale, s * 0.254, 0.86, 0.358, 0.047, 0.047, 0.054)
     const sleeve = drape([
-      [-0.147, 0.078, 0.086, 0.008, 0.005],
+      [-0.143, 0.047, 0.049, 0.015, 0.002],
+      [-0.151, 0.077, 0.083, 0.011, 0.004],
+      [-0.147, 0.08, 0.086, 0.008, 0.005],
       [-0.132, 0.078, 0.085, 0.009, 0.003],
+      [-0.128, 0.073, 0.078, 0.01, 0.006],
       [-0.101, 0.076, 0.079, 0.003, 0.003],
       [-0.071, 0.083, 0.088, 0.005, 0.006],
       [0, 0.086, 0.093, 0.003, 0.007],
@@ -147,7 +183,6 @@ function students(f, seats) {
         .translate(s * 0.198, 1.003, 0.213),
       cloth,
     )
-    limb(0x807e75, [s * 0.247, 0.915, 0.303], [s * 0.254, 0.893, 0.318], 0.076, 0.078)
   }
   // Y, half width and depth, centre of each section, wrinkle amplitude.
   add(
@@ -167,41 +202,62 @@ function students(f, seats) {
     ]),
     cloth,
   )
-  limb(pale, [0, 1.054, 0.219], [0, 1.147, 0.268], 0.071, 0.062)
-  limb(0x76776c, [0, 1.067, 0.218], [0, 1.106, 0.24], 0.1, 0.092)
+  add(
+    drape([
+      [1.052, 0.069, 0.067, 0.219, 0.001],
+      [1.097, 0.065, 0.065, 0.236, 0.001],
+      [1.132, 0.058, 0.059, 0.256, 0.001],
+      [1.17, 0.056, 0.059, 0.26, 0.001],
+      [1.181, 0.054, 0.05, 0.261, 0.001],
+    ]),
+    0x765746,
+  )
+  add(
+    drape([
+      [1.071, 0.107, 0.094, 0.218, 0.002],
+      [1.098, 0.096, 0.087, 0.232, 0.003],
+      [1.113, 0.083, 0.079, 0.233, 0.001],
+      [1.116, 0.071, 0.067, 0.238, 0.001],
+      [1.084, 0.058, 0.056, 0.243, 0.002],
+    ]),
+    cloth,
+  )
   for (const s of sides) {
     oval(cloth, 0.059 * s, 1.059, 0.297, 0.045, 0.075, 0.017, 0.43, s * 0.482)
     limb(0x918e83, [s * 0.107, 0.855, 0.249], [s * 0.06, 1.037, 0.316], 0.004, 0.003)
   }
-  limb(pale, [-0.254, 0.852, 0.361], [-0.095, 0.83, 0.584], 0.047, 0.029)
+  limb(pale, [-0.247, 0.86, 0.365], [-0.095, 0.83, 0.584], 0.043, 0.029)
   oval(pale, -0.086, 0.826, 0.604, 0.047, 0.027, 0.066, 0, -0.1)
   for (let j = 0; j < 4; j++) oval(pale, -0.121 + j * 0.021, 0.813, 0.651, 0.011, 0.015, 0.041)
   const body = batch('自习 · 坐姿')
-  limb(pale, [0, 0, 0], [-0.158, -0.019, 0.185], 0.047, 0.032)
+  limb(pale, [-0.006, -0.001, 0.007], [-0.158, -0.019, 0.185], 0.043, 0.03)
   oval(pale, -0.188, -0.021, 0.192, 0.051, 0.034, 0.049)
   for (let j = 0; j < 4; j++)
     oval(pale, -0.215 + j * 0.013, -0.025, 0.18 + j * 0.012, 0.013, 0.025, 0.03, -0.31)
-  limb(0x15191b, [-0.226, -0.061, 0.185], [-0.176, 0.108, 0.209], 0.005, 0.007)
-  limb(0x9e9b84, [-0.223, -0.052, 0.186], [-0.216, -0.029, 0.19], 0.006, 0.006)
+  oval(pale, -0.189, -0.003, 0.163, 0.016, 0.016, 0.038, 0.232, 0.425)
+  limb(0x15191b, [-0.226, -0.061, 0.185], [-0.15, 0.071, 0.173], 0.004, 0.005)
+  limb(0x7f8b89, [-0.159, 0.054, 0.174], [-0.15, 0.072, 0.173], 0.006, 0.005)
+  limb(0x9e9b84, [-0.226, -0.061, 0.185], [-0.21, -0.033, 0.182], 0.002, 0.006)
   const hand = batch('自习 · 书写')
   // Build the face around the base of the neck. The long fringe hides the
   // eyes until the gaze lifts. All geometry rotates with the skull.
   add(skull(), 0xd9d3c8, true)
   for (const s of sides) {
-    oval(0xa37c64, s * 0.094, 0.086, 0.02, 0.014, 0.035, 0.019)
+    oval(0x95684f, s * 0.089, 0.086, 0.018, 0.014, 0.032, 0.018, 0.225)
+    oval(0x714433, s * 0.099, 0.09, 0.023, 0.005, 0.017, 0.01, 0.14)
     oval(hair, s * 0.078, 0.141, 0.015, 0.023, 0.071, 0.075, 0.32)
   }
-  const cap = new T.SphereGeometry(1, 24, 16)
+  const cap = new T.SphereGeometry(1, 36, 18)
   const v = cap.attributes.position
   for (let i = 0; i < v.count; i++) {
     const a = Math.atan2(v.getX(i), v.getZ(i)),
       y = v.getY(i)
-    const fringe = 0.032 * Math.sin(9 * a) + 0.018 * Math.sin(22 * a) + 0.013 * Math.cos(32 * a)
+    const fringe = 0.011 * Math.sin(7 * a) + 0.007 * Math.sin(17 * a) + 0.003 * Math.cos(32 * a)
     const r = 1 + fringe * 0.59
     v.setXYZ(
       i,
       0.105 * v.getX(i) * r,
-      0.147 + 0.106 * y + 0.042 * v.getZ(i) + fringe * Math.max(0.12, v.getZ(i)) * (1 - y),
+      0.149 + 0.109 * y + 0.045 * v.getZ(i) + fringe * Math.max(0.12, v.getZ(i)) * (1 - y),
       -0.008 + 0.136 * v.getZ(i) * r,
     )
   }
@@ -210,17 +266,17 @@ function students(f, seats) {
   oval(0x161818, 0, 0.089, -0.033, 0.093, 0.091, 0.076)
   for (let j = 0; j < 24; j++) {
     const a = (j - 11.5) * 0.084
-    const h = 0.033 + 0.024 * rand()
+    const h = 0.025 + 0.015 * rand() + 0.011 * Math.abs(a)
     oval(
       j % 2 ? 0x181717 : 0x1e1d1c,
       0.092 * Math.sin(a),
-      0.173 + rand() * 0.016,
+      0.178 + rand() * 0.011,
       0.115 * Math.cos(a),
       0.009,
       h,
       0.016,
-      0.06,
-      a * 0.32 - 0.19,
+      -0.081,
+      a * 0.247 - 0.37,
     )
   }
   const scalp = skin.clone()
@@ -230,7 +286,13 @@ function students(f, seats) {
       skin.onBeforeCompile(shader)
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <map_fragment>',
-        'if(vMapUv.x>.02) diffuseColor.rgb*=texture2D(map,vMapUv).rgb;',
+        `if(vMapUv.x>.02){
+          vec3 portrait=texture2D(map,vMapUv).rgb;
+          float cheeks=1.-smoothstep(.22,.338,abs(vMapUv.x-.5));
+          float jaw=smoothstep(.0,.154,vMapUv.y);
+          float mask=cheeks*jaw*smoothstep(.018,.078,vWeave.z);
+          diffuseColor.rgb *= mix(vec3(.383,.244,.168),portrait,mask)*(.676+.324*jaw);
+        }`,
       )
     }
   }
@@ -269,7 +331,7 @@ function students(f, seats) {
       joint.rotation.set(0, writing * (1 - glance), 0)
       joint.updateMatrix()
       hand.setMatrixAt(i, joint.matrix.premultiply(basis))
-      joint.position.set(0, 1.122 + glance * 0.025, 0.265 - 0.024 * glance)
+      joint.position.set(0, 1.125 + glance * 0.031, 0.265 - 0.007 * glance)
       joint.rotation.set(
         tilt * (1 - glance) - 0.027 * glance + 0.028 * Math.sin(t * 1.71 + phase),
         shift * (1 - glance) - (side > 0 ? 1.514 : -1.797) * glance,
@@ -311,6 +373,63 @@ function grille(f, z0, z1) {
         -0.068,
         m.oak,
       )
+}
+
+// A single high-contrast edge catches the desk strip on each side of
+// the clear tumbler. A thin meniscus breaks at the water level.
+function tumbler(f, b) {
+  const [x, z] = b.pos(0, 0)
+  b.contact(0, 0.789, 0, 0.124, 0.124)
+  b.panel(0.035, 0.792, -0.014, 0.146, 0.146, 0.22, 'ring', -pi / 2)
+  const profile = [
+    [0, 0],
+    [0.046, 0],
+    [0.052, 0.007],
+    [0.051, 0.206],
+    [0.049, 0.224],
+    [0.041, 0.231],
+    [0.041, 0.245],
+  ]
+  const shape = new T.LatheGeometry(
+    profile.map(([x, y]) => new T.Vector2(x, y)),
+    32,
+  )
+  const glass = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, side: T.FrontSide })
+  glass.onBeforeCompile = (shader) => {
+    const varying = 'varying vec2 vBottle; varying float vLevel;\n'
+    shader.vertexShader =
+      varying +
+      shader.vertexShader.replace(
+        '#include <project_vertex>',
+        `
+      #include <project_vertex>
+      vec3 n=normalize(normalMatrix*normal);
+      vBottle=vec2(abs(n.x),abs(dot(n,normalize(-mvPosition.xyz))));
+      vLevel=position.y;
+    `,
+      )
+    shader.fragmentShader =
+      varying +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `
+      float rim=pow(clamp(1.-vBottle.y,0.,1.),2.);
+      float tube=pow(vBottle.x,7.)*pow(max(0.,1.-abs(vBottle.y-.24)),8.);
+      float water=1.-smoothstep(.0,.005,abs(vLevel-.14));
+      float foot=1.-smoothstep(.0,.007,abs(vLevel-.016));
+      diffuseColor=vec4(mix(vec3(.081,.103,.097),vec3(1.,.819,.527),.22+.66*rim+.72*tube),
+        min(.92,.062+.61*rim+.71*tube+.39*water+.29*foot+.047*(1.-step(.14,vLevel))));
+    `,
+      )
+  }
+  const cup = new T.Mesh(shape, glass)
+  cup.position.set(x, 0.79, z)
+  cup.name = '雨窗 · 水杯'
+  f.attach(cup)
+  b.cyl(0xbacac1, 0, 0.93, 0, 0.05, 0.003, m.glass)
+  b.cyl(0xbba97b, 0, 1.043, 0, 0.045, 0.023, m.steel)
+  for (const h of [0.797, 1.022, 1.053])
+    b.cyl(0xffd79b, 0, h, 0, h > 0.8 ? 0.046 : 0.051, 0.003, m.steel)
 }
 
 export function studyGallery(f) {
@@ -381,27 +500,13 @@ export function studyGallery(f) {
     b.light(0, 0.13, 2.878, 0xffc985, hero ? 0.542 : on ? 0.28 : 0.157, 0.54)
     if (hero) {
       b.contact(-0.529, 0.789, 0.336, 0.435, 0.286)
+      b.box(0x4e291d, -0.529, 0.791, 0.334, 0.452, 0.006, 0.29, 0, m.cloth)
       for (const s of sides) {
-        b.box(0xbead8c, -0.529 + s * 0.106, 0.802, 0.334, 0.215, 0.027, 0.273, 0, m.pages, 0, -s * 0.064)
-        b.panel(
-          -0.529 + s * 0.106,
-          0.824,
-          0.334,
-          0.211,
-          0.271,
-          0,
-          'notebook',
-          -pi / 2,
-          false,
-          -s * 0.064,
-        )
+        b.box(0xbead8c, -0.529 + s * 0.106, 0.805, 0.334, 0.212, 0.022, 0.273, 0, m.pages)
+        b.panel(-0.529 + s * 0.106, 0.818, 0.334, 0.212, 0.271, 0, s < 0 ? 'page|0' : 'page|1', -pi / 2)
       }
       pen(b, -0.437, 0.79, 0.584, -1.384, 0x262522)
-      const v = b.at(-0.095, 0.292)
-      v.contact(0, 0.789, 0, 0.122, 0.122)
-      v.cyl(0x9cacb4, 0, 0.917, 0, 0.051, 0.256, m.glass)
-      v.cyl(0xa79976, 0, 1.046, 0, 0.049, 0.029, m.steel)
-      for (const h of [0.79, 0.806, 0.93, 1.021]) v.cyl(0xc0a987, 0, h, 0, 0.052, 0.004, m.steel)
+      tumbler(f, b.at(-0.095, 0.292))
       b.light(-0.631, 0.23, 1.387, 0xffcb85, 0.99, 0.675)
       f.halo(x - 0.61, 1.231, z, 0.62, 0xf9cb77, 0.13)
     }
