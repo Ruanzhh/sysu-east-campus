@@ -316,7 +316,7 @@ export function cliffs(kit, land, water, plants, routes) {
   }
   spill(434, 310, 30, 1.18, 20, 11)
   spill(443, 337, 14, 1.08, 11, 6)
-  spill(502, 208, 34, 1.85, 14, 8)
+  spill(502, 208, 34, 1.85, 14, 13.5)
   spill(201, 403, 32, 0.02, 31, 7.3)
   spill(200, 474, 21, 2.94, 17, 5.3)
   spill(539, 18, 11, 0, 10, 3)
@@ -342,12 +342,13 @@ export function cliffs(kit, land, water, plants, routes) {
       cliff(x, z, -4, top, 4.91 + random() * 2.26, tall)
       cliff(x + out * 6.9, z, -3, top * (0.14 + random() * 0.38), 3.6 + random() * 3.21, true)
     }
-  // Twin headwaters and a spill beneath the south take-off.
+  // Centre both weirs on the 32 m gap. The sheets clear the bank and
+  // reach the level of the pool below the south take-off.
   for (const sign of [-1, 1]) {
     const x = X(1014) + sign * 19,
-      z = Z(211)
+      z = Z(219)
     box(x, 13.85, z, 7.3, 27, 45, 0xbd583a, 0, 0, 0, kit.brick)
     box(x, 27.6, z, 8.33, 0.76, 47, 0xffe4bd)
-    water.fall(x - sign * 4.1, z, 27.94, 3.3, 31, 4.1, (-sign * PI) / 2)
+    water.fall(x - sign * 4.1, z, 27.94, 0.12, 31, 6.8, (-sign * PI) / 2)
   }
 }
