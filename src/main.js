@@ -141,6 +141,7 @@ import { createActors, seatRider, meetups } from './actors.js'
 import { wardrobe } from './wardrobe.js'
 import { animatePerson, equipArmor, gaitRate } from './people.js'
 import { createEncounters } from './encounters.js'
+import { lifeViews, outdoorLife } from './campusLife.js'
 import { showInteraction } from './interactionHud.js'
 import { createTheatre } from './seventh.js'
 import { multiplayer } from './multiplayer.js'
@@ -446,6 +447,7 @@ function actionSound(kind) {
   o.start(start)
   o.stop(start + 0.16)
 }
+outdoorLife(roads, collision, roadHeight)
 const street = createEncounters(npcs, {
   floorAt,
   roadHeight,
@@ -2346,6 +2348,7 @@ const visits = [
   ['筱园桌球', U(poolSpot.u - 1.3), W(poolSpot.w - 2.1), 0.28, -0.26, false],
   ...interiorViews,
   ...meetups,
+  ...lifeViews,
 ]
 function nightLanding(point) {
   const { x, z, level, approach } = point
@@ -2481,6 +2484,7 @@ const districts = {
   筱园: '筱园 2 号 · 南学院楼',
   [interiorViews[0]?.[0]]: '楼内漫游',
   草坪互动: '人物互动',
+  [lifeViews[0]?.[0]]: '校园日常',
 }
 let options
 visits.forEach(([name], i) => {
@@ -2488,6 +2492,7 @@ visits.forEach(([name], i) => {
     options = document.createElement('optgroup')
     options.label = districts[name]
     if (name === interiorViews[0]?.[0]) scenery.insertBefore(options, scenery.querySelector('optgroup'))
+    else if (name === lifeViews[0]?.[0]) scenery.querySelector('optgroup').after(options)
     else scenery.append(options)
   }
   options.append(new Option(name, String(i)))

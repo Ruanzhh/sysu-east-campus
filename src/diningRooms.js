@@ -17,6 +17,7 @@ import {
   combine,
   scene,
 } from './engine.js'
+import { resident, lifeView } from './campusLife.js'
 import { canteenFigure, meal, foodWell } from './diningPeople.js'
 import { chair as placeChair } from './furnishings.js'
 import { west, east, frame, storey, roomBlock, cx, cz, bend, slab, outline } from './diningPlan.js'
@@ -74,6 +75,10 @@ export function table(x, z, level, order, layout) {
       const q = x + w * f * (bar ? 0.32 : 0.235),
         d = z + s * 0.87
       placeChair(q, 0.013, d, s < 0 ? pi : 0, chair, frameColor, wall, 1.02, 1.01)
+      if ((order % 8 === 3 && f === s) || (order % 8 === 6 && s === -1 && f === 1)) {
+        resident('eat', q, d, s > 0 ? pi : 0, { desk: 0.842, reach: 0.56 })
+        meal(q, 0.842, z + 0.226 * s, s)
+      }
     }
   }
   if (order % 8 === 1) {
@@ -126,6 +131,11 @@ export function counters(tr, count, level, start = 0, stalls = null) {
   }
   for (let j = 0; j < count; j++) {
     const x = bay * (j + 0.5)
+    if (j % 3 !== 2) {
+      const first = (start + level * 3 + j + 3) % 8
+      resident('line', x + 0.67, 2.55, pi, { look: first })
+      if ((j + level) % 2 === 0) resident('line', x + 0.83, 3.67, pi + 0.12, { look: (first + 3) % 8 })
+    }
     placement.interior = true
     // The food warmers leave a narrow serving opening under the sign.
     if (j % 2 === 0) {
@@ -355,6 +365,9 @@ export function diningRooms() {
       0.71,
       0,
     )
+    resident('tray', 4.84, 17.02, pi / 2, { walk: 22.95, speed: 1.02 })
+    resident('hall', 4.27, 6.11, 1.41)
+    if (!i) lifeView('一饭取餐', 10.61, 12.32, -1.99, 1, 0.048)
     counters(frame(west, 4.45, 8), 6, i)
 
     placement.tr = east
@@ -379,6 +392,7 @@ export function diningRooms() {
         if (i === 2 && x === 33.22) booth(x, z)
         else table(x, z, i, n++, x === 19.12 || x === 54.93 ? 'long' : undefined)
       }
+    resident('tray', 6.66, -13.96, pi / 2, { walk: 32.61, speed: 0.97 })
     counters(frame(east, 1, -26.5), 6, i, 2)
     placement.tr = frame(west, cx, cz, -bend / 2)
     mesh(drumDisc, i === 2 ? ink : 0xf1e1c4, 0, 4.06, 0, 12.8, 0.18, 12.8)

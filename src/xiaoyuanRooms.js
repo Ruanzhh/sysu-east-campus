@@ -1,3 +1,4 @@
+import { resident } from './campusLife.js'
 // The outdoor galleries are visible from the opposite bank. Cull only
 // fittings and signs hidden behind the slabs, never the walls or the stairs.
 import {
@@ -191,6 +192,11 @@ function seminar(a, b, id, i, kind, label) {
     for (let j = -1; j <= 1; j++)
       for (const s of [-1, 1]) {
         seat(center + j * 1.63, -2 + s * 1.24, chair, s)
+        if (j === 0 || j === s)
+          resident('discuss', center + j * 1.63, -2 + s * 1.24, s > 0 ? pi : 0, {
+            desk: 0.82,
+            reach: 0.54,
+          })
         box(0xf7efd7, center + j * 1.63, 0.83, -2 + s * 0.5, 0.44, 0.017, 0.29, 0.18 * j * s)
       }
     shelves(b - 2.05, -5.45)
@@ -204,6 +210,7 @@ function seminar(a, b, id, i, kind, label) {
       for (const k of [-1, 1]) {
         const q = x + k * 0.87
         seat(q, -2.39, chair)
+        if (k === 1 || j === 1) resident('pc', q, -2.39, pi, { desk: 0.84, reach: 0.59 })
         box(dark, q, 1.31, -3.48, 1.01, 0.62, 0.087)
         box(i % 2 ? 0x518596 : 0x6c9fa3, q, 1.31, -3.43, 0.935, 0.548, 0.023)
         box(dark, q, 0.97, -3.5, 0.094, 0.32, 0.065)
@@ -216,6 +223,7 @@ function seminar(a, b, id, i, kind, label) {
   } else {
     // Classroom rows face the writing surface on the east wall.
     const rows = width > 14 ? 4 : 3
+    resident('teach', b - 1.16, -0.59, -pi / 2)
     const start = a + 4.81
     for (let row = 0; row < rows; row++) {
       const x = start + (row * (width - 7.38)) / (rows - 1)
@@ -236,6 +244,8 @@ function seminar(a, b, id, i, kind, label) {
       for (const d of [-3.86, -0.14]) box(steel, x, 0.38, d, 0.46, 0.76, 0.082)
       for (const d of [-3.44, -2, -0.56]) {
         roomChair(x - 0.66, 0, d, -pi / 2, chair, steel, false, 1.18, 1.08)
+        if ((row + i + Math.round(d * 2)) % 2 === 0)
+          resident('note', x - 0.66, d, pi / 2, { desk: 0.81, reach: 0.49 })
       }
       roomBlock(x - 0.32, -2, 1.39, 4.29)
     }

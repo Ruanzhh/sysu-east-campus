@@ -1,3 +1,4 @@
+import { resident, lifeView } from './campusLife.js'
 import { slabBox } from './roomLight.js'
 import { chair } from './furnishings.js'
 import {
@@ -54,6 +55,15 @@ const teaching = [
 function aClassroom(f, left, right, north, south, label) {
   const z = (north + south) / 2
   const door = right - 1.85
+  const lesson = label === 'A103' || (f.i + label.charCodeAt(3)) % 3 !== 0
+  if (lesson)
+    resident('teach', right - 1.19, z + 0.21, -pi / 2, {
+      lines:
+        label === 'A103'
+          ? ['如果要去三饭，你会选哪条路？', '先把路口当作节点，试着连一连。', '换成骑车，答案会变吗？']
+          : undefined,
+    })
+  if (label === 'A103') lifeView('公教随堂', right - 4.63, z - 0.26, 1.56, 1, 0.052)
   wallWithDoors(f, left, right, south, [[door, 1.08]])
   sign(label, door, 2.82, south + 0.17, 2.14, 0.54, 0, '#21594e')
   partition(f, 0x844d31, door + 0.99, south - 0.64, 0.14, 1.26, 2.27)
@@ -65,6 +75,45 @@ function aClassroom(f, left, right, north, south, label) {
   box(white, board - 0.09, 0.98, z - 0.21, 0.19, 0.048, 4.68)
   box(iron, board - 0.15, 2.36, z + 0.88, 0.1, 1.94, 2.81)
   box(0xf2f2ea, board - 0.215, 2.36, z + 0.88, 0.049, 1.8, 2.68)
+  if (label === 'A103') {
+    sign(
+      (g) => {
+        g.scale(g.canvas.width / 320, g.canvas.height / 212)
+        g.fillStyle = '#19574f'
+        g.font = 'bold 31px "PingFang SC",sans-serif'
+        g.fillText('从公教到三饭', 160, 35)
+        g.strokeStyle = '#538883'
+        g.lineWidth = 5
+        g.beginPath()
+        g.moveTo(36, 129)
+        g.lineTo(136, 81)
+        g.lineTo(284, 129)
+        g.lineTo(147, 171)
+        g.closePath()
+        g.stroke()
+        g.font = 'bold 20px "PingFang SC",sans-serif'
+        for (const [x, y, s, dy] of [
+          [36, 129, '公教', 25],
+          [136, 81, '图书馆', 26],
+          [147, 171, '筱园', -26],
+          [284, 129, '三饭', 25],
+        ]) {
+          g.fillStyle = x === 284 ? '#c56a38' : '#19574f'
+          g.beginPath()
+          g.arc(x, y, 9, 0, 2 * pi)
+          g.fill()
+          g.fillText(s, x, y + dy)
+        }
+      },
+      board - 0.245,
+      2.36,
+      z + 0.88,
+      2.63,
+      1.75,
+      -pi / 2,
+      '#f2f3e7',
+    )
+  }
   box(steel, board - 0.13, 3.34, z + 0.88, 0.14, 0.092, 2.96)
   // Wall clock and notice sheets.
   for (const [r, dx, color] of [
@@ -116,6 +165,9 @@ function aClassroom(f, left, right, north, south, label) {
       for (const seat of [-1, 0, 1]) {
         const s = Z + seat * 0.858
         chair(X - 0.523, 0, s, -pi / 2, 0x718577, iron, false, 1.095, 0.97)
+        const order = (i * 7 + j * 2 + seat * 3 + label.charCodeAt(3) + f.i) % 11
+        if (order < (lesson ? 5 : 2))
+          resident(lesson ? 'note' : 'read', X - 0.523, s, pi / 2, { reach: 0.4 })
       }
       if ((i + j * 2) % 3 === 0) box(0x526f75, X, 0.812, Z + 0.57, 0.29, 0.034, 0.37, 0.19)
     }
@@ -153,12 +205,22 @@ function classroom(f, left, right, north, south, label, sideDoor = false) {
   box(iron, podium, 1.24, north + 1.5, 0.64, 0.4, 0.085)
   const rows = Math.max(2, Math.min(6, Math.floor((d - 3.51) / 1.46)))
   const cols = w > 14 ? 4 : 2
+  const lesson = (label.charCodeAt(label.length - 1) + f.i) % 3 !== 0
+  if (lesson) resident('teach', x + 1.13, north + 1.54, 0)
   for (let k = 0; k < rows; k++)
     for (let n = 0; n < cols; n++) {
       const j = n < cols / 2 ? -1 : 1
       const row = (w - 3.6) / cols
       const X = x + j * (1.13 + row * (0.5 + (n % (cols / 2))))
-      desk(f, X, north + 3.18 + k * 1.43, Math.min(3.67, row - 0.08))
+      const width = Math.min(3.67, row - 0.08)
+      const Z = north + 3.18 + k * 1.43
+      desk(f, X, Z, width)
+      const order = (n + k * 3 + f.i) % 5
+      if (order < (lesson ? 4 : 2)) {
+        const dx = width >= 2 ? width * 0.26 : 0
+        resident(lesson ? 'note' : 'read', X + (order % 2 ? dx : -dx), Z + 0.6, pi)
+        if (!order && dx && lesson) resident('note', X + dx, Z + 0.6, pi)
+      }
       if ((n + k) % 2 === 0)
         box(0x547677, X + 0.46, 0.83, north + 3.1 + k * 1.43, 0.32, 0.05, 0.28, 0.18)
     }
@@ -235,6 +297,9 @@ export function wingPlan(left, top, right, bottom) {
     const { i } = f
     f.name = '走廊'
     partition(f, ivory, -p.w + 0.2, 0, 0.42, 2 * p.d)
+    resident('walk', first + 1.5, passage + 1.24, pi / 2, { walk: last - first - 3 })
+    resident('talk', first + 5, passage + 2.86, 1.92)
+    resident('talk', first + 6.13, passage + 2.56, -1.25)
     const annex = (row === 1 && i <= 1) || (row === 2 && i === 0) || (row === 4 && i <= 1)
     if (annex) {
       for (const j of [-1, 1]) partition(f, ivory, p.w - 0.12, j * (p.d + 1.27) * 0.5, 0.24, p.d - 1.27)

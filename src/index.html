@@ -833,6 +833,24 @@
       margin-bottom:5px;
       padding:8px 12px;
     }
+    #npcDuty:not(:empty) {
+      color:#a7f2da;
+      border-left:1px solid #ffffff4d;
+      padding-left:7px;
+      margin-left:7px;
+    }
+    #npcInfo #remark:not(:empty) {
+      white-space:normal;
+      width:max-content;
+      max-width:min(276px, 88vw);
+      font-size:14px;
+      line-height:1.48;
+    }
+    #npcInfo.chatting #remark {
+      background:#f6fffaed;
+      font-weight:500;
+      font-size:13px;
+    }
     #npcInfo.warn #remark {color:#ac3020}
     .hp {
       width:56px;
@@ -1013,7 +1031,7 @@
     </svg></div>
     <div id="npcInfo" hidden>
       <div id="remark"></div>
-      <div id="npcCard"><span id="npcName"></span><div id="npcHP" class="hp"></div></div>
+      <div id="npcCard"><span id="npcName"></span><span id="npcDuty"></span><div id="npcHP" class="hp"></div></div>
     </div>
     <div id="response" hidden></div>
     <div id="brand">

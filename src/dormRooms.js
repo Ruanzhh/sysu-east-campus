@@ -1,3 +1,4 @@
+import { resident, lifeView } from './campusLife.js'
 import { slabBox } from './roomLight.js'
 import { chair, softPanel, notebook, tumbler } from './furnishings.js'
 import { T, cyl, abs, box, pi, placement, sign, steel, mesh, rod, cube } from './engine.js'
@@ -22,6 +23,7 @@ const rooms = levels.slice(1)
 const birch = 0xe0bd8b,
   paint = 0x52878b,
   tile = 0xf1d6b0
+const chairOffset = 0.575
 const corridor = 4.72,
   rail = 2.22,
   balcony = 11.26
@@ -39,7 +41,7 @@ function loft(X, z, j, cloth) {
   box(birch, X, 0.74, z, 0.86, 0.087, 1.79)
   box(0xb08c62, X + j * 0.31, 1.13, z, 0.18, 0.68, 1.79)
   box(oak, X, 0.43, z + 0.67, 0.84, 0.65, 0.44)
-  chair(X - j * 0.323, 0, z, (-j * pi) / 2, 0x986e50, steel, false, 0.89, 0.82)
+  chair(X - j * chairOffset, 0, z, (-j * pi) / 2, 0x986e50, steel, false, 0.89, 0.82)
   box(0x76533a, X + j * 0.203, 1.096, z, 0.386, 0.028, 1.743)
   for (let i = 0; i < 4; i++) {
     box(
@@ -175,6 +177,8 @@ function sharedRooms(p, f, side, shop, n) {
         lamp(f, X, z, 3.18, 0.63)
         if (culture) {
           desk(f, X, z, 3.7, false, true)
+          resident('discuss', X + k * 0.962, z + 0.895, pi)
+          resident('discuss', X + k * 0.962, z - 0.895, 0)
           box(jade, X, 1.53, j * 11.65, 4.12, 1.82, 0.142)
           box(ivory, X, 2.61, j * 11.31, 1.44, 0.45, 0.41)
           box(steel, X, 2.51, j * 11.094, 1.21, 0.052, 0.071)
@@ -267,6 +271,8 @@ export function dormRooms(id, width, side, count, spacing, n, shop) {
     f.name = f.i ? '宿舍走廊' : '架空层'
     if (!f.i) {
       sharedRooms(p, f, side, shop, n)
+      resident('duty', side * 2.48, 3.78, -side * 1.97)
+      resident('walk', -p.w + 6.14, -3.39, pi / 2, { walk: width - 12.28 })
     } else {
       if (f.i === 1) {
         placement.interior = rooms
@@ -275,7 +281,34 @@ export function dormRooms(id, width, side, count, spacing, n, shop) {
       }
       f.walls.push(...common.walls)
       f.zones.push(...common.zones)
+      const middle = Math.floor(count / 2)
+      const mingde = n === 1 && id.startsWith('明德')
+      if (mingde && f.i === 1)
+        lifeView('明德园舍友', -p.w + 2 + (middle + 0.5) * spacing, 8.56, 0.06, 2, 0.2)
       for (const j of [-1, 1]) {
+        resident(j === 1 ? 'laundry' : 'walk', -p.w + 6.14, j * 3.39, pi / 2, { walk: width - 12.28 })
+        // Furniture is instanced up the building. Residents differ on every floor.
+        for (let i = 0; i < count; i++) {
+          const anchor = mingde && j > 0 && i === middle && (f.i === 1 || f.i === 3)
+          const pick = (n * 11 + f.i * 3 + i * 7 + j) % 13
+          if (pick > 7 && !anchor) continue
+          const x = -p.w + 2 + (i + 0.5) * spacing
+          const offset = spacing / 2 - 0.65 - chairOffset
+          const near = !anchor && pick % 2
+          resident('roommate', x - offset, j * (near ? 7.28 : 9.46), -pi / 2, {
+            desk: 0.802,
+            reach: 0.54,
+            name: anchor ? '小棠' : undefined,
+            look: anchor ? 6 : undefined,
+          })
+          if (anchor || pick < 2)
+            resident('roommate', x + offset, j * (anchor || near ? 9.46 : 7.28), pi / 2, {
+              desk: 0.786,
+              reach: 0.42,
+              name: anchor ? '一苇' : undefined,
+              look: anchor ? 14 : undefined,
+            })
+        }
         if (id.startsWith('至善园')) {
           // The shared room meshes repeat vertically, but plates are floor-specific.
           for (let i = 0; i < count; i++) {

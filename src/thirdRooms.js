@@ -1,3 +1,4 @@
+import { resident } from './campusLife.js'
 // Third and fourth dining rooms share a kitchen wall. The island end and
 // the stairs are left open, so the rooms can be toured in a continuous loop.
 import { meal } from './diningPeople.js'
@@ -67,6 +68,10 @@ function banquette(x, z, i) {
     if ((i + j) % 4 === 0) {
       const q = x - j * 0.42
       seated(q, d - j * 0.174, j, [0x8cb097, 0xc0896b, 0x6692b3, 0xc9a764][(i >> 1) % 4])
+      meal(q, 0.817, z + 0.26 * j, j)
+    } else if (i % 4 === 2) {
+      const q = x + j * 0.44
+      resident('eat', q, d - j * 0.17, j > 0 ? pi : 0, { desk: 0.817, reach: 0.54, cushion: 0.085 })
       meal(q, 0.817, z + 0.26 * j, j)
     }
   }
@@ -152,6 +157,7 @@ function diningFloor(f) {
     sign('三饭就餐区   ←', 24, 2.56, 10.234, 5.63, 0.82)
   }
   placement.interior = true
+  resident('tray', 21.2, 14.48, pi / 2, { walk: 22.45, speed: 1.04 })
   for (let j = 0; j < 9; j++) queue(9.2 + j * 5.95, 30.33)
   for (const x of [15, 25.76, 39.2, 59.21, 68.6]) plant(x, 26.82)
   for (const x of [47.1, 51.43, 60.28, 65.7, 69.86, 74.2]) plant(x, 5.21)

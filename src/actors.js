@@ -128,6 +128,12 @@ export function createActors() {
       v: 1.06,
     })
   }
+  // All modes (including replay and the night games) share these same roots.
+  for (let i = 0; i < 32; i++) {
+    const rig = makeNPC(i % cast.length)
+    rig.p.visible = false
+    npcs.push(Object.assign(rig, { reserve: true, hp: 3 }))
+  }
   const shadowC = document.createElement('canvas')
   shadowC.width = shadowC.height = 128
   let ctx = shadowC.getContext('2d'),

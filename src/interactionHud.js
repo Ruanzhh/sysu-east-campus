@@ -6,7 +6,8 @@ function place(el, x, y, z, pad = 0) {
   el.hidden = pos.z >= 1 || pos.z <= -1 || Math.abs(pos.x) > 1.03 || Math.abs(pos.y) > 1.08
   if (el.hidden) return
   el.style.left = clamp(((1 + pos.x) * innerWidth) / 2, pad, innerWidth - pad) + 'px'
-  el.style.top = clamp(((1 - pos.y) * innerHeight) / 2, pad ? 61 : 0, innerHeight) + 'px'
+  const minTop = pad > 100 ? 117 : pad ? 61 : 0
+  el.style.top = clamp(((1 - pos.y) * innerHeight) / 2, minTop, innerHeight) + 'px'
 }
 function health(id, hp, limit = 3) {
   const el = $(id)
@@ -27,22 +28,33 @@ function actionLabel(hero, target, combo) {
   if (combo) return combo > 1 ? combo + ' 连击' : '命中'
   return kind === 'wave' && !target ? '嗨！' : ''
 }
-export function showInteraction({ hero, target, impact, combo, clock, greeting }) {
+export function showInteraction({ hero, target, impact, combo, clock, greeting, chat }) {
   const label = $('npcInfo'),
     hit = $('impact'),
     status = $('response')
   const engaged = !!(hero.survival || target || hero.hp < 3 || hero.action || hero.feedback)
   $('gauge').classList.toggle('engaged', engaged && !hero.survival)
   $('vitals').hidden = !engaged
+  if (chat) target = chat.speaker
   label.hidden = !target
+  label.classList.toggle('chatting', !!chat)
   if (target) {
     const a = target.action,
       k = a?.kind
     const prone = k === 'down' && a.progress > 0.18 && a.progress < 0.72
-    place(label, target.x, target.y + (prone ? 0.81 : 1.91), target.z, k === 'wave' ? 106 : 62)
+    const spot = target.spot
+    place(
+      label,
+      target.x,
+      target.y + (prone ? 0.81 : spot?.seat ? 1.55 : 1.91),
+      target.z,
+      chat || k === 'wave' ? Math.min(143, innerWidth / 2) : spot ? 84 : 62,
+    )
+    $('npcDuty').textContent = spot?.role ?? ''
     $('npcName').textContent = target.name
-    const line =
-      k === 'wave'
+    const line = chat
+      ? chat.line
+      : k === 'wave'
         ? greeting
         : k === 'down'
           ? a.progress < 0.68

@@ -1,3 +1,4 @@
+import { resident, lifeView } from './campusLife.js'
 import { chair, tumbler, softPanel } from './furnishings.js'
 import { box, clamp, grade, max, min, pi, placement, sign, cube, mesh, white } from './engine.js'
 import { barrier, buildingPlan, buildFloors, zone, viewpoint, partition } from './indoorPlan.js'
@@ -158,7 +159,7 @@ function archive(f, x, z, w, d) {
     box(oak, x, f.height - 0.35, Z + 1.55, w - 0.15, 0.126, 0.135)
   }
 }
-function furnish(f, x, z, w, d, room, seed) {
+function furnish(f, x, z, w, d, room, seed, tour) {
   const count = max(1, Math.floor(d / 5.3)),
     span = d / count
   for (let n = 0; n < count; n++) {
@@ -169,14 +170,28 @@ function furnish(f, x, z, w, d, room, seed) {
     } else if (room.endsWith('展厅')) {
       exhibit(f, x, Z, w, n + seed)
     } else if (room.endsWith('会议室') || room.endsWith('讨论室') || room === '研讨室') {
-      desk(f, x, Z, min(5.2, w - 5.32), false, true)
+      const width = min(5.2, w - 5.32)
+      desk(f, x, Z, width, false, true)
+      const seat = x + (width < 2 ? 0 : (n % 2 ? -1 : 1) * width * 0.26)
+      resident('discuss', seat, Z + 0.895, pi)
+      resident('discuss', seat, Z - 0.895, 0)
     } else {
       for (const j of [-1, 1]) {
         const X = x + j * w * 0.245,
           W = min(4, w * 0.5 - 2.48)
         if (room === '资料室') shelf(f, X, Z, W, 5, seed)
-        else if (room === '实验教学室') lab(f, X, Z, W)
-        else desk(f, X, Z, W, room === '计算机室' || room === '设计工作室', true)
+        else if (room === '实验教学室') {
+          lab(f, X, Z, W)
+          const aide = j < 0 && n === 0
+          resident(aide ? 'lab' : 'record', X - j * 0.62, Z + 1.13, pi)
+          if (aide || n % 2) resident('record', X + j * 0.54, Z - 1.16, 0)
+          if (aide && tour) lifeView('兰园实验课', X + 2.77, Z - 0.25, -0.85, 1, 0.105)
+        } else {
+          const pc = room === '计算机室' || room === '设计工作室'
+          desk(f, X, Z, W, pc, true)
+          if (pc || (n + seed + (j > 0 ? 1 : 0)) % 3)
+            resident(pc ? 'pc' : 'read', X + (W < 2 ? 0 : j * W * 0.26), Z + 0.895, pi)
+        }
       }
     }
   }
@@ -273,6 +288,7 @@ function classroomFront(f, x, w, rear) {
 
 function lectureRoom(p, f, x, w, name) {
   const smallHall = name === '229 小报告厅'
+  resident('teach', x + 1.51, 4.27, 0)
   const rows = smallHall ? 12 : 9,
     pitch = 12 / rows,
     rise = 0.72 / rows
@@ -323,6 +339,8 @@ function lectureRoom(p, f, x, w, name) {
       for (let k = 0; k < seats; k++) {
         const a = X + (k - (seats - 1) / 2) * 0.56
         chair(a, y, z + 0.59, 0, smallHall ? 0x426382 : 0xb6bcb8, 0x555c5e, true, 1.04, 1)
+        if ((r * 7 + k * 3 + Math.round(offset + 6)) % (smallHall ? 11 : 8) === 0)
+          resident(smallHall ? 'listen' : 'note', a, z + 0.59, pi, { reach: 0.37 })
       }
     }
   }
@@ -479,7 +497,7 @@ function sideRooms(p, f, j, side, accent) {
       archive(f, x, z, w, depth)
       viewpoint(p, '信管文库', x - 3.39, -4.51, 154, 1, 0.094)
     } else {
-      furnish(f, x, z, w, depth, name, number)
+      furnish(f, x, z, w, depth, name, number, p.name === '兰园 4 号' && !f.i && number === 1)
     }
     lamp(f, x, side * 0.91, 2.96, 0.26)
   }
@@ -525,6 +543,12 @@ export function collegeRooms(width, depth, storeys, name, pitch) {
   buildFloors(p, (f) => {
     floorPlate(p, f, 0xe1d8c9)
     f.name = f.i === 0 ? '大厅' : '公共走廊'
+    resident('walk', -p.w + 3, -0.68, pi / 2, { walk: width - 6 })
+    resident('phone', 5.21, 1.42, 1.31)
+    if (!f.i) {
+      resident('talk', 2.21, -6.76, -2.75)
+      resident('talk', 1.61, -8.03, 0.43)
+    }
     liftDoors(p, f, 7.55, 2.52, -1)
     partition(f, 0xc6baa1, 7.55, 3.87, 3.85, 2.47)
     box(accent, 7.55, 1.59, 5.15, 3.73, 2.15, 0.13)

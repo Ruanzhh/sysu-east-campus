@@ -20,7 +20,15 @@ import {
 import { studentMaterial } from './interiorMaterials.js'
 import { dyes, outfitParts, validOutfit } from './looks.js'
 import { portrait } from './portraits.js'
-import { campusLook, campusHead, campusClothes, flattenDetails, forgotten, xDetails } from './campusCast.js'
+import {
+  cast,
+  campusLook,
+  campusHead,
+  campusClothes,
+  flattenDetails,
+  forgotten,
+  xDetails,
+} from './campusCast.js'
 const kit = [
   // jacket, trim, trousers, hair, skin, bag
   [0xcf9233, 0x9e6326, 0x344255, 0x252229, 0xe3ab86, 0x275456],
@@ -98,7 +106,7 @@ function outfit(index, ride, rig, corner, sport, far = false, shirtStyle = 0, dy
   const styling = campus === undefined ? null : campusLook(campus)
   const modelIndex = index === 12 ? 1 : index
   const [shirt, trim, trousers, hair, skin, pack] = styling
-    ? [styling.shirt, styling.trim, styling.pants, null, styling.skin, styling.bag]
+    ? [styling.shirt, styling.trim, styling.pants, cast[campus]?.[1], styling.skin, styling.bag]
     : kit[index]
   const [cloth, edge, pants, bag] = sport
     ? fieldKits[corner + (keeper ? 2 : 0)]
@@ -111,7 +119,7 @@ function outfit(index, ride, rig, corner, sport, far = false, shirtStyle = 0, dy
           pack,
         ]
   const look = {
-    index: modelIndex,
+    index: far && styling ? campus : modelIndex,
     ride,
     fighter,
     sport,
@@ -192,7 +200,15 @@ function outfit(index, ride, rig, corner, sport, far = false, shirtStyle = 0, dy
   )
   if (far) {
     part(rig.body, (p) => crowdBody(p, look))
-    part(rig.head, (p) => crowdHead(p, look))
+    part(rig.head, (p) => {
+      crowdHead(p, look)
+      if (styling)
+        for (const m of p.children) {
+          m.position.x *= 1.52
+          m.scale.x *= 1.52
+          m.scale.z *= 1.18
+        }
+    })
     for (const { arm, fore, leg, knee, shoe } of rig.sides) {
       part(arm, (p) => crowdLimb(p, cloth), fore, 0.15)
       part(fore, (p) => crowdHand(p, skin))
@@ -267,7 +283,10 @@ export function makePerson(index = 0, ride = false, corner, sport, garment) {
     if (!cache.has(key))
       cache.set(key, {
         close: outfit(index, false, rig, undefined, undefined, false, campusStyle.cut, 0, campus),
-        distant: null,
+        distant:
+          campus === forgotten
+            ? null
+            : outfit(index, false, rig, undefined, undefined, true, campusStyle.cut, 0, campus),
       })
     geometry = cache.get(key)
   } else if (garment) {
@@ -303,6 +322,16 @@ export function makePerson(index = 0, ride = false, corner, sport, garment) {
       lids[i].position.y = shut * pivots[i]
     }
   }
+  // Campus outfits are baked once against the same bind pose. A seat can
+  // change occupants without making a new skeleton or reallocating buffers.
+  if (campus !== undefined)
+    rig.setCampus = (n) => {
+      if (n === campus) return
+      geometry = cache.get('campus' + n)
+      campus = rig.campus = n
+      p.scale.x = campusLook(n).width
+      model.geometry = far ? geometry.distant : geometry.close
+    }
   rig.setDistance = (metres) => {
     if (!geometry.distant) return
     const coarse = metres > (far ? 13 : 16)
@@ -348,9 +377,11 @@ export function makePerson(index = 0, ride = false, corner, sport, garment) {
   rig.skeleton = model.skeleton
   model.castShadow = true
   model.receiveShadow = true
-  // Visibility is distance-limited in the street simulation. A static
-  // bounding sphere is not reliable when the character falls or lunges.
-  model.frustumCulled = false
+  // A generous local sphere covers the full stride, raised hands and falls.
+  // Skip off-camera crowds without recomputing bounds from a skinned mesh.
+  if (campus !== undefined && campus !== forgotten)
+    model.boundingSphere = new T.Sphere(new T.Vector3(0, 0.85, 0), 1.8)
+  else model.frustumCulled = false
   p.add(model)
   if (ride) {
     hips.position.y = 0.75

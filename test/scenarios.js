@@ -1,5 +1,6 @@
 import { routeFor as nightRoute } from './nightRules.js'
 import { buildingTest } from '../test/indoorWalk.js'
+import { places as dailyPlaces } from './campusLife.js'
 import { escapePath } from './nightPath.js'
 import { supplies } from './supplies.js'
 import { routeForBattle, landingPoint, stationRadius } from './battleRules.js'
@@ -194,6 +195,104 @@ function runScenarios() {
     // would before sampling the vertices of a SkinnedMesh.
     p.updateMatrixWorld(true)
     return new T.Box3().setFromObject(p, true)
+  }
+  function campusTest() {
+    const jobs = {
+      图书馆借还台: 'desk',
+      一饭取餐: 'line',
+      公教随堂: 'teach',
+      兰园实验课: 'lab',
+      草坪约球: 'talk',
+      明德园舍友: 'roommate',
+    }
+    const expect = (ok, reason) => {
+      if (!ok) throw Error('校园日常 · ' + reason)
+    }
+    const slots = npcs.filter((n) => n.reserve)
+    const seen = new Set()
+    let routes = 0
+    for (const s of dailyPlaces) {
+      expect(s.name && s.role && s.walk >= 0 && Number.isFinite(s.x + s.z + s.angle + s.level), s.job)
+      if (!seen.has(s.look)) {
+        // A missing hair part or an unavailable distant outfit can poison a
+        // shared geometry, even if the first visible model renders correctly.
+        seen.add(s.look)
+        const rig = slots[0]
+        rig.setCampus(s.look)
+        for (const distance of [1, 22]) {
+          rig.setDistance(distance)
+          const { attributes } = rig.p.children.find((o) => o.isSkinnedMesh).geometry
+          expect(attributes.position.array.every(Number.isFinite), s.look + ' 号人物模型')
+        }
+      }
+      const [a, b, u, w] = s.a
+      const steps = Math.max(1, Math.ceil(s.walk / 0.55))
+      if (s.walk) routes++
+      for (let k = 0; k <= steps; k++) {
+        const x = a + (u * k) / steps,
+          z = b + (w * k) / steps
+        if (s.level) expect(abs(floorAt(x, z, s.level, false) - s.level) < 0.84, '楼层 ' + [s.job, x, z])
+        if (!s.seat)
+          expect(!collision(x, z, 0, -0.27, s.level, undefined, false), '站位 ' + [s.job, x, z])
+      }
+    }
+    for (const [name, job] of Object.entries(jobs)) {
+      angleIndex = visits.findIndex((v) => v[0] === name)
+      expect(angleIndex >= 0, name + ' 取景点')
+      visit()
+      simulate(0)
+      const here = () => street.draw(playerHere())
+      const { target } = here()
+      expect(!riding && !collision(x, z) && target?.spot?.job === job, name + ' 就近招呼')
+      const active = slots.filter((n) => n.p.visible)
+      expect(
+        active.length > 1 && active.every((n) => n.spot && n.campus === n.spot.look),
+        name + ' 服装复用',
+      )
+      if (job === 'lab' || job === 'teach' || job === 'roommate') {
+        const students = active.filter((n) => ['record', 'note', 'roommate'].includes(n.spot.job))
+        expect(
+          new Set(students.map((n) => n.campus)).size >= (job === 'roommate' ? 2 : 4),
+          name + ' 人物造型',
+        )
+        for (const a of students)
+          for (const b of students)
+            if (a !== b && hypot(a.x - b.x, a.z - b.z) < 3)
+              expect(a.name !== b.name && a.campus !== b.campus, name + ' 同桌区分')
+      }
+      const greet = () => {
+        street.input('KeyR')
+        advanceFrame(0.17)
+        const state = here()
+        expect(!state.chat && state.target === target && target.action?.kind === 'wave', name + ' 回应')
+        return state.greeting
+      }
+      const first = greet()
+      expect(first && greet() !== first, name + ' 重复招呼')
+      if (target.spot.seat)
+        expect(target.hips.position.y < 0.7 && target.yaw === target.spot.angle, name + ' 保持坐姿')
+      advanceFrame(3.6)
+      here()
+      expect(!target.action, name + ' 恢复活动')
+      angleIndex = visits.findIndex((v) => v[0] === name)
+      visit()
+      advanceFrame(3.9)
+      const one = here().chat
+      advanceFrame(2.95)
+      const two = here().chat
+      expect(one?.line && two?.line && one.speaker !== two.speaker, name + ' 现场对话')
+      street.input('KeyR')
+      advanceFrame(0.1)
+      expect(!here().chat, name + ' 玩家可以打断对话')
+    }
+    street.setSurvival(true)
+    expect(
+      !street.draw(playerHere()).chat && slots.every((n) => !n.spot && !n.p.visible),
+      '比赛回收居民',
+    )
+    street.setSurvival(false)
+    home()
+    return { places: dailyPlaces.length, routes, slots: slots.length, views: lifeViews.length }
   }
   function interactionTest() {
     const hero = street.hero
@@ -2540,5 +2639,6 @@ function runScenarios() {
     jump: jumpTest(),
     car: gtTest(),
     interaction: interactionTest(),
+    campus: campusTest(),
   }
 }

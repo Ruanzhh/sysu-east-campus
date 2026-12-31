@@ -560,6 +560,7 @@ export {
   group,
   rise,
   placement,
+  transform,
   grade,
   lay,
   mesh,

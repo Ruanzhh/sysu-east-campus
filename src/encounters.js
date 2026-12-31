@@ -7,6 +7,8 @@ import { abs, atan2, clamp, cos, hypot, lerp, min, max, pi, sin } from './engine
 import { tunnelWorld } from './tunnel.js'
 import { animatePerson, contactTime } from './people.js'
 import { streetStrike } from './streetMoves.js'
+import { population, replyTo, conversation } from './campusLife.js'
+import { dailyPose } from './dailyPose.js'
 
 const names = [
   '小雨',
@@ -49,10 +51,14 @@ function contact(action, instant = false) {
 }
 
 export function createEncounters(
-  npcs,
+  actors,
   { floorAt, roadHeight, collision, sound, punch, ranged, opponents, traffic, bodies },
 ) {
-  const locals = npcs
+  const locals = actors.filter((n) => !n.reserve)
+  const life = population(actors.filter((n) => n.reserve))
+  const chats = conversation()
+  let npcs = locals,
+    speaker
   const hero = {}
   let queued, focus, linger, combo, chain, lastHit, rest, clock, impact, clearUntil
   function ground(n, x = n.x, z = n.z) {
@@ -60,7 +66,10 @@ export function createEncounters(
   }
   function patrol(n) {
     const [a, b, u, w, q] = n.a
-    const f = n.t > n.length ? 2 - n.t / n.length : n.t / n.length
+    const leg = n.length + n.pause
+    const elapsed = n.t >= leg ? n.t - leg : n.t
+    const moving = min(1, elapsed / n.length)
+    const f = n.t >= leg ? 1 - moving : moving
     if (q !== undefined) {
       const [x, z, h] = tunnelWorld(a + u * f, q)
       n.x = x
@@ -71,10 +80,12 @@ export function createEncounters(
       n.z = b + w * f
       n.yaw = n.heading
     }
-    if (n.t > n.length) n.yaw += pi
+    if (n.t >= leg) n.yaw += pi
+    if (n.pause && elapsed > n.length)
+      n.yaw += pi * clamp(((elapsed - n.length) / n.pause) * 2 - 0.55, 0, 1)
     n.homeX = n.x
     n.homeZ = n.z
-    n.speed = n.v
+    n.speed = elapsed < n.length ? n.v : 0
   }
   function restore(n) {
     n.hp = maxHP
@@ -83,15 +94,35 @@ export function createEncounters(
     patrol(n)
     n.y = ground(n)
   }
-  for (const [i, n] of npcs.entries()) {
+  function setup(n, i) {
     n.name ??= names[i % names.length]
     n.bold = n.style === 2 || n.style === 4 || n.style === 5
     n.length = hypot(n.a[2], n.a[3]) || 1
     n.heading = n.yaw ?? atan2(n.a[2], n.a[3])
-    n.t %= 2 * n.length
+    n.pause = n.spot ? n.v * (0.64 + (n.spot.seed % 5) * 0.34) : 0
+    n.t %= 2 * (n.length + n.pause)
     n.phase = n.t * 4
+    n.blockedFor = 0
+  }
+  npcs.forEach(setup)
+  function nearby(me) {
+    if (hero.survival) return
+    const active = life.around(me, (n) => {
+      setup(n)
+      restore(n)
+    })
+    if (active) {
+      npcs = locals.concat(active)
+      if (focus?.reserve && !focus.spot) focus = null
+    }
   }
   function reset(keepPeople = false) {
+    chats.reset()
+    speaker = null
+    if (!keepPeople) {
+      life.clear()
+      npcs = hero.survival ? [] : locals
+    }
     queued = focus = impact = lastHit = null
     clock = rest = combo = chain = linger = clearUntil = 0
     Object.assign(hero, {
@@ -118,7 +149,7 @@ export function createEncounters(
 
   // Check the floor and the space between the two actors. Tests on screen
   // position alone would allow hits through walls or on a different storey.
-  function clear(a, b, impactY) {
+  function clear(a, b, impactY, talking = false) {
     const ray = impactY != null
     if (ray) {
       // Floors remain opaque. Outdoors a slope can be traversed by an
@@ -132,12 +163,16 @@ export function createEncounters(
       const t = i / samples,
         x = lerp(a.x, b.x, t),
         z = lerp(a.z, b.z, t)
-      if (collision(x, z, 0, -0.34, level)) return false
+      // A desk is below eye level. Ignore only the last bit of a seated
+      // person's own chair, never the intervening walls or floor slab.
+      const chat = talking && b.spot
+      if (chat && b.spot.seat && hypot(x - b.x, z - b.z) < 0.47) break
+      if (collision(x, z, chat ? min(a.y, b.y) + 1.39 : 0, chat ? -0.47 : -0.34, level)) return false
       if (ray && i < samples && floorAt(x, z, level) > lerp(a.y + 1.21, impactY, t) + 0.08) return false
     }
     return true
   }
-  function pick(me, range, people = npcs) {
+  function pick(me, range, people = npcs, talking = false) {
     let closest = null,
       score = Infinity
     for (const n of people) {
@@ -147,7 +182,7 @@ export function createEncounters(
       if (d > range) continue
       const angle = abs(turn(bearing(me, n), me.yaw))
       const cost = d + 0.65 * angle
-      if (angle < 1.15 && cost < score && clear(me, n)) {
+      if (angle < 1.15 && cost < score && clear(me, n, undefined, talking)) {
         closest = n
         score = cost
       }
@@ -158,7 +193,8 @@ export function createEncounters(
     peers = []
   function blockedByPerson(from, x, z, self = null) {
     for (const p of peers) if (closesGap(from, x, z, p, p.riding ? 0.94 : 0.72)) return true
-    for (const n of npcs) if (n !== self && n.hp && closesGap(from, x, z, n, 0.69)) return true
+    for (const n of npcs)
+      if (n !== self && !n.spot?.seat && n.hp && closesGap(from, x, z, n, 0.69)) return true
     return (
       !!self && localBody && !localBody.riding && hero.hp > 0 && closesGap(from, x, z, localBody, 0.69)
     )
@@ -222,7 +258,7 @@ export function createEncounters(
     countHit(n)
     n.hp--
     n.recover = 6
-    n.yaw = bearing(n, me)
+    if (!n.spot?.seat) n.yaw = bearing(n, me)
     act(n, n.hp ? 'hurt' : 'down', n.hp ? 0.34 : 3.9, hero.hand)
     attend(n, n.hp ? 3.3 : 4.3)
     flash(me, n, false, false, a.move === 'sweep')
@@ -233,7 +269,7 @@ export function createEncounters(
     if (players) clearUntil = clock + 3.2
     for (const other of npcs) {
       if (other.action || other === n || distance(n, other) > 5.4 || !clear(n, other)) continue
-      other.yaw = bearing(other, n)
+      if (!other.spot?.seat) other.yaw = bearing(other, n)
       act(other, 'startled', 0.48)
     }
   }
@@ -318,7 +354,14 @@ export function createEncounters(
     const range = key === 'KeyK' || key === 'sweep' ? 2.25 : 1.92
     // Prioritise a nearby player in front, even when a pedestrian passes by.
     const opponent = !greet && !hero.survival && pick(me, range, opponents?.() || [])
-    const n = opponent || pick(me, greet ? 3.8 : range)
+    const talking =
+      greet &&
+      speaker?.spot &&
+      !speaker.action &&
+      distance(me, speaker) <= 3.8 &&
+      abs(turn(bearing(me, speaker), me.yaw)) < 1.41 &&
+      audible(me, speaker)
+    const n = talking ? speaker : opponent || pick(me, greet ? 3.8 : range, npcs, greet)
     if (n) {
       me.yaw = bearing(me, n)
       attend(n, greet ? 2.65 : 2.4)
@@ -326,8 +369,12 @@ export function createEncounters(
     if (greet) {
       act(hero, 'wave', 1.32)
       if (n && n.hp === maxHP) {
-        n.yaw = bearing(n, me)
-        act(n, 'wave', 2.27)
+        if (!n.spot?.seat) n.yaw = bearing(n, me)
+        const wave = act(n, 'wave', n.spot ? 3.35 : 2.27)
+        if (n.spot) {
+          wave.line = replyTo(n.spot)
+          linger = wave.seconds
+        }
         sound('hi')
       }
     } else {
@@ -426,6 +473,13 @@ export function createEncounters(
     const t = a.progress
     tick(a, dt)
     n.speed = 0
+    if (n.spot?.seat) {
+      if (a.progress === 1) {
+        if (a.kind === 'down') n.hp = maxHP
+        leave(n)
+      }
+      return
+    }
     switch (a.kind) {
       case 'aside':
         n.speed = me.car ? 4.25 : 3.36
@@ -508,6 +562,7 @@ export function createEncounters(
     if (a.progress === 1 || a.kind === 'approach') leave(n)
   }
   function step(dt, me, held, steer, blocking = false) {
+    nearby(me)
     localBody = me
     peers = bodies?.() ?? []
     clock += dt
@@ -527,7 +582,7 @@ export function createEncounters(
         const prevT = n.t,
           prevX = n.x,
           prevZ = n.z
-        n.t = (n.t + dt * n.v) % (n.length * 2)
+        n.t = (n.t + dt * n.v) % ((n.length + n.pause) * 2)
         patrol(n)
         n.y = ground(n)
         if (blockedByPerson({ x: prevX, z: prevZ, y: n.y }, n.x, n.z, n)) {
@@ -535,10 +590,17 @@ export function createEncounters(
           patrol(n)
           n.speed = 0
           n.y = ground(n)
-        }
+          // If two walkers meet head-on, turn one back along the same
+          // checked path instead of leaving both frozen at the crossing.
+          if (n.spot && (n.blockedFor += dt) > 0.7 + n.spot.phase) {
+            const leg = n.length + n.pause
+            n.t = (leg * 2 - n.pause - n.t + 2 * leg) % (2 * leg)
+            n.blockedFor = 0
+          }
+        } else n.blockedFor = 0
       }
       const range = me.car ? 3 + abs(me.speed) * 0.48 : 6
-      if (!n.action && abs(me.x - n.x) < range && abs(me.z - n.z) < range) {
+      if (!n.spot?.seat && !n.action && abs(me.x - n.x) < range && abs(me.z - n.z) < range) {
         n.y = ground(n)
         if (dt > 0) {
           // A waiting friend sees the same clear space by the doors as the driver.
@@ -594,15 +656,36 @@ export function createEncounters(
       1 - Math.exp(-6.8 * dt),
     )
   }
+  function audible(a, b) {
+    return clear(a, b, undefined, true)
+  }
   function draw(me) {
+    nearby(me)
+    let chat
+    if (me.riding || hero.survival || hero.action || focus || hero.hp < maxHP) chats.interrupt(clock)
+    else
+      chat = chats.hear(
+        clock,
+        npcs,
+        (n) => {
+          const d = distance(me, n)
+          if (n.action || d > 8 || abs(turn(bearing(me, n), me.yaw)) > 1.41 || !audible(me, n))
+            return Infinity
+          return d
+        },
+        audible,
+      )
+    speaker = chat?.speaker
     for (const n of npcs) {
       n.p.visible = (n.x - me.x) ** 2 + (n.z - me.z) ** 2 < 67 * 67
       if (!n.p.visible) continue
       n.y = ground(n)
-      n.setDistance(distance(me, n))
+      const metres = distance(me, n)
+      n.setDistance(metres)
       n.p.position.set(n.x, n.y, n.z)
       n.p.rotation.y = n.yaw
       animatePerson(n, n.phase, n.speed, n.action, clock + n.t)
+      if (n.spot) dailyPose(n, clock, me, metres, chat?.speaker === n)
     }
     let target = null
     if (!me.riding) {
@@ -610,24 +693,26 @@ export function createEncounters(
         focus &&
         distance(me, focus) < 5.2 &&
         abs(turn(bearing(me, focus), me.yaw)) < 1.35 &&
-        clear(me, focus)
+        clear(me, focus, undefined, true)
       )
         target = focus
-      else target = pick(me, 3.8)
+      else target = pick(me, 3.8, npcs, true)
     }
     return {
       hero,
+      chat,
       target: target?.remote ? null : target,
       clock,
       impact,
       combo: chain > 0 ? combo : 0,
       greeting:
-        target &&
-        (target.level
-          ? '楼梯在两边，都能上楼！'
-          : target.name === '阿杰'
-            ? '走，一起去三饭！'
-            : greetings[target.style - 1]),
+        target?.action?.line ??
+        (target &&
+          (target.level
+            ? '楼梯在两边，都能上楼！'
+            : target.name === '阿杰'
+              ? '走，一起去三饭！'
+              : greetings[target.style - 1])),
     }
   }
   return {
@@ -637,6 +722,7 @@ export function createEncounters(
       hero.form = 0
       hero.wounds = 0
       hero.armor = 0
+      life.clear()
       npcs = on ? [] : locals
       if (on) {
         hero.hp = hero.maxHp = roundHealth(night)

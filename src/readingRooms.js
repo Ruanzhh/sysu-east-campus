@@ -1,3 +1,4 @@
+import { resident, lifeView } from './campusLife.js'
 import { chair } from './furnishings.js'
 import { skylight } from './roomLight.js'
 import { libraryRoof } from './libraryRoof.js'
@@ -282,13 +283,19 @@ function studyHall(f, j) {
     cyl(ivory, 21.4 * j, (f.height - 0.23) / 2, z, 0.47, f.height - 0.23)
     barrier(f, 21.4 * j, z, 0.93, 0.93)
     if (f.i===3) placement.chapter='overflow'
+    const row = Math.round((z - north - 4) / 8.4) + f.i
     for (const dz of [-1.6, 1.65]) {
       if (f.i === 1 || (f.i === 0 && j === 1) || (f.i === 2 && z < 0)) {
         desk(f, 26.5 * j, z + dz, 4, false, true)
         desk(f, 32 * j, z + dz, 4, f.i === 2, true)
+        const side = row % 2 ? 1 : -1
+        resident('read', 26.5 * j + side * 1.04, z + dz + side * 0.895, side > 0 ? pi : 0)
+        if (row % 3 || dz > 0)
+          resident(f.i === 2 ? 'search' : 'read', 32 * j - side * 1.04, z + dz - side * 0.895, side > 0 ? 0 : pi)
       } else {
         shelf(f, 26 * j, z + dz, 5.3, 5, f.i)
         shelf(f, 32 * j, z + dz, 5.3, 5, f.i + 3)
+        if (dz < 0 && row % 3 !== 2) resident('shelf', (row % 3 ? 26 : 32) * j, z - 0.68, pi)
       }
     }
     if (f.i === 1) planter(f, 29.28 * j, z, 1.05)
@@ -303,12 +310,23 @@ function studyHall(f, j) {
       }
       placement.chapter=0
       shelf(f, X, z + 3, 4.01, 2)
-    } else desk(f, X, z, 3.66, false, true)
+      if (row % 2) resident('read', X + j * 1.22, z, -j * pi / 2, { desk: 0.835 })
+    } else {
+      desk(f, X, z, 3.66, false, true)
+      if (row % 3) resident('read', X + 0.952, z + 0.895, pi)
+    }
     if (f.i===3) placement.chapter=0
   }
 }
 function service(f) {
+  lifeView('图书馆借还台', -7.8, -18.68, 0, 2, 0.054)
   for (const j of [-1, 1]) {
+    resident('desk', 7.8 * j, -15.39, pi, {
+      name: j < 0 ? '方老师' : '吴老师', look: j < 0 ? 8 : 9,
+      lines: j > 0 ? ['需要帮忙吗？从右边可以坐电梯上楼。', '两边的阅览区都能自习。'] : undefined,
+    })
+    resident('phone', 11.13 * j, -17.98, 0)
+    resident('walk', j * 16.31, -24.2, 0, { walk: 12.4 })
     for (let k = 0; k < 4; k++) {
       const x = j * (2.2 + k * 3.65)
       partition(f, 0x8c9d9d, x, -28.2, 0.42, 1.69, 1.02)
@@ -418,6 +436,11 @@ export function readingRooms(north) {
       for (let i = 0; i < 7; i++) lamp(f, 17 * side, -26 + i * 9.4, 2.91, 0.79)
     }
     if (f.i === 1) service(f)
+    if (!f.i) {
+      resident('walk', -3.9, 19, 0, { walk: 9.9 })
+      resident('talk', 3.8, 23.03, 1.08)
+      resident('phone', 4.92, 23.6, -2.01)
+    }
     if (f.i > 1) {
       let ordinal=0
       for (let z = -26; z < 32; z += 8.9) {
@@ -428,6 +451,7 @@ export function readingRooms(north) {
           const rank = (ordinal++ * 5) % 14 + 1
           if (f.i===3) placement.chapter='1:'+rank
           desk(f, x, z - 2, 5.4, f.i === 2, true)
+          if (rank % 3) resident(f.i === 2 ? 'search' : 'read', x + 1.404, z - 1.105, pi)
           if (f.i===3) placement.chapter='0:'+rank
           shelf(f, x, z + 2, 5.4, 3, f.i)
           if (f.i===3) {

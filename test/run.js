@@ -60,6 +60,7 @@ try {
         jump: result.jump,
         car: result.car,
         interaction: result.interaction,
+        campus: result.campus,
       })
     } else {
       await page.locator('#game canvas').waitFor()
@@ -177,6 +178,7 @@ try {
       }
       assert.equal(await page.locator('#scenery optgroup').first().getAttribute('label'), '楼内漫游')
       assert.ok((await page.locator('#scenery optgroup[label="楼内漫游"] option').count()) >= 48)
+      assert.ok((await page.locator('#scenery optgroup[label="校园日常"] option').count()) >= 6)
       await page.keyboard.press('m')
       await page.locator('#panel').waitFor({ timeout: 5000 })
       await page.locator('#scenery').click()
