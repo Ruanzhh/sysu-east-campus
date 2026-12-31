@@ -557,3 +557,105 @@ test('东校街道赛 · 六个发车位只踩油门都能落上谷河桥，漂�
     assert.equal(c.launches, 4)
   }
 })
+
+test('风起谷河 · 桥上桥下同一处、低位木桥不没水、四条岔路贴合各自车道', () => {
+  const { routes, lapLength, gates } = course('wind')
+  const [main, ...cuts] = routes
+  assert.equal(Math.round(lapLength), 3994)
+  assert.equal(gates.length, 12)
+  assert.equal(main.bends.length, 34)
+  assert.equal(main.bends.filter((b) => Math.abs(b.degrees) >= 150).length, 7)
+  // A half-metre of travel should roll the car by less than a degree,
+  // even in a double-apex corner or where the ramp flattens the road.
+  for (const r of routes) {
+    for (let d = 0.5; d < r.length; d += 0.5)
+      assert.ok(
+        Math.abs(Math.atan(deck(r, d).bank) - Math.atan(deck(r, d - 0.5).bank)) < Math.PI / 180,
+        r.name + ' ' + d,
+      )
+  }
+  assert.deepEqual(
+    main.jumps.map((j) => j.gap),
+    [22, 53, 32, 13, 32],
+  )
+  assert.ok(Math.abs(Math.max(...main.jumps.map((j) => deck(main, j.s).y)) - 54) < 0.01)
+  assert.ok(sample(main, 0).every((v, i) => Math.abs(v - sample(main, lapLength)[i]) < 1e-6))
+  const bridge = deck(main, 145.35)
+  const lower = main.rows
+    .slice(2275, 2400)
+    .find(([x, z]) => Math.hypot(bridge.x - x, bridge.z - z) < 0.55)
+  assert.ok(lower && Math.abs(bridge.y - lower[2] - 34) < 0.05)
+  for (let d = 1900; d <= 2465; d += 0.5)
+    for (const side of [-widthAt(main, d), leftAt(main, d)]) assert.ok(sample(main, d, side)[1] > 0.54)
+  assert.deepEqual(
+    cuts.map((r) => r.side),
+    [1, 1, 1, -1],
+  )
+  for (const r of cuts) {
+    assert.ok(r.exit - r.entry - r.length > 30)
+    for (const [s, d] of [
+      [r.entry, 0],
+      [r.exit, r.length],
+    ]) {
+      assert.ok(sample(main, s, r.centre).every((v, i) => Math.abs(v - sample(r, d)[i]) < 0.04))
+      assert.ok(Math.abs(turn(deck(main, s).yaw - deck(r, d).yaw)) < 0.01)
+      assert.ok(Math.abs((r.side === 1 ? leftAt : widthAt)(main, s) - splitLane) < 0.001)
+      assert.ok(Math.abs(widthAt(r, d) + splitLane - Math.abs(r.centre)) < 0.001)
+    }
+  }
+})
+
+test('风起谷河 · 六个发车位跑双圈，主线连漂、捷径七跳和 24 次分段计时', () => {
+  for (let seat = 0; seat < 6; seat++) {
+    const c = gridCar(seat, 'wind'),
+      style = seat % 3,
+      cuts = []
+    while (!c.finish && c.tick < (raceLimit * hz) / 1000) {
+      const road = c.road
+      stepCar(c, rival(c, style))
+      if (c.road !== road && c.road) cuts.push(c.road)
+    }
+    assert.ok(c.finish)
+    assert.deepEqual(cuts, style === 1 ? [1, 2, 3, 4, 1, 2, 3, 4] : [])
+    assert.equal(c.launches, style === 1 ? 14 : 10)
+    assert.equal(c.cuts, cuts.length)
+    assert.equal(c.resets, 0)
+    assert.equal(c.splits.length, 24)
+    assert.ok(c.splits.every((t, i) => !i || t > c.splits[i - 1]))
+    assert.equal(c.times[0] + c.times[1], c.finish)
+    if (style === 0) assert.ok(c.line.clean >= 60 && c.line.longest >= 30)
+  }
+})
+
+test('风起谷河 · 只踩油门也能在限时内冲线，但明显慢于连漂', () => {
+  const quick = gridCar(0, 'wind')
+  const limit = (raceLimit * hz) / 1000
+  while (!quick.finish && quick.tick < limit) stepCar(quick, rival(quick, 0))
+  assert.ok(quick.finish)
+  for (let seat = 0; seat < 6; seat++) {
+    const car = gridCar(seat, 'wind')
+    while (!car.finish && car.tick < limit) stepCar(car, buttons.gas)
+    assert.ok(car.finish > quick.finish * 1.4 && car.finish < raceLimit)
+    assert.ok(car.resets <= 1)
+    assert.equal(car.line.clean, 0)
+  }
+})
+
+test('风起谷河 · 帆影浮排失速后回到实地，可重新选路且不重复计时', () => {
+  const c = gridCar(0, 'wind')
+  const { routes } = course(c.track)
+  const raft = routes[3]
+  while (c.road !== 3 && c.tick < hz * 100) stepCar(c, rival(c, 1))
+  assert.equal(c.road, 3)
+  const passed = c.splits.slice()
+  while (!c.resets && c.tick < 110 * hz) stepCar(c, rival(c, 1) & ~buttons.nitro)
+  assert.equal(c.resets, 1)
+  assert.equal(c.road, 0)
+  assert.ok(c.distance < raft.entry)
+  assert.deepEqual(c.splits, passed)
+  while (c.distance < raft.exit && c.tick < hz * 142) stepCar(c, rival(c, 1))
+  assert.ok(c.distance >= raft.exit)
+  assert.equal(c.resets, 1)
+  assert.equal(c.cuts, 2)
+  assert.deepEqual(c.splits, passed)
+})

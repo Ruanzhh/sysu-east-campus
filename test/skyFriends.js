@@ -6,7 +6,7 @@ await withFriends('F8', async ({ host, guest, photo }) => {
   const battle = process.argv.includes('--items')
   const track = process.env.SKY_TRACK || 'river'
   const river = track === 'river'
-  const trackName = { campus: '东校街道赛', river: '谷河回旋', sky: '云上东环' }[track]
+  const trackName = { campus: '东校街道赛', river: '谷河回旋', sky: '云上东环', wind: '风起谷河' }[track]
   const both = async (fn) => Promise.all([host, guest].map(fn))
   const stats = [0, 0],
     snapshots = [0, 0],
@@ -66,8 +66,8 @@ await withFriends('F8', async ({ host, guest, photo }) => {
     await guest.locator('#skyBack').tap()
   }
   await host.keyboard.press('o')
-  if (track !== 'campus') await host.locator('#skySwitch').click()
-  if (track === 'sky') await host.locator('#skySwitch').click()
+  for (let i = 0; i < ['campus', 'river', 'sky', 'wind'].indexOf(track); i++)
+    await host.locator('#skySwitch').click()
   if (battle) await host.locator('#skyModeItems').click()
   await host.locator('#skyX1').click()
   await host.locator('#skyFriends').click()
@@ -209,6 +209,7 @@ await withFriends('F8', async ({ host, guest, photo }) => {
             campus: 'east_sky_campus_01_items',
             sky: 'east_sky_circuit_02_items',
             river: 'east_sky_river_02_items',
+            wind: 'east_sky_wind_01_items',
           }[track],
         ),
         null,

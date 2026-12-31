@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { gridCar, stepCar, buttons, rival, hz, raceLimit } from '../src/skyDrive.js'
 import { launchGameBrowser } from './browser.js'
 import { mkdir } from 'node:fs/promises'
 import { offlineHtml } from '../scripts/bundle.js'
@@ -259,6 +260,55 @@ try {
   await tick(80)
   assert.equal(await read('skyTrackName'), '云上东环')
   await press('Escape')
+  // Replay ordinary keyboard edges through the shipped UI. Drive the main
+  // road once, then take all four shortcuts without mutating browser state.
+  await p.goto(site.origin + '/#view=风起谷河')
+  await tick(80)
+  assert.equal(await read('skyTrackName'), '风起谷河')
+  await snap('wind-lobby')
+  await click('#skySolo')
+  await tick(3201)
+  const ghost = gridCar(0, 'wind')
+  const bindings = {
+    w: buttons.gas,
+    a: buttons.left,
+    d: buttons.right,
+    Shift: buttons.drift,
+    n: buttons.nitro,
+    x: buttons.spray,
+  }
+  let sent = 0
+  while (!ghost.finish && ghost.tick < (raceLimit * hz) / 1000) {
+    const input = rival(ghost, ghost.times.length)
+    if (input !== ghost.mask) {
+      const time = Math.round((ghost.tick * 1000) / hz)
+      if (time > sent) await tick(time - sent)
+      sent = time
+      for (const [key, bit] of Object.entries(bindings))
+        if ((input ^ ghost.mask) & bit) await p.keyboard[input & bit ? 'down' : 'up'](key)
+    }
+    stepCar(ghost, input)
+  }
+  assert.ok(ghost.finish)
+  await tick(ghost.finish + 50 - sent)
+  for (const [key, bit] of Object.entries(bindings)) if (ghost.mask & bit) await p.keyboard.up(key)
+  assert.equal(await p.evaluate(() => Number(localStorage.getItem('east_sky_wind_01'))), ghost.finish)
+  assert.match(await read('skyStats'), /飞跃 12 次.*复位 0 次/)
+  assert.match(await read('skySummary'), /近道 4/)
+  await snap('wind-results')
+  await click('#skyExit')
+  await tick(60)
+  await p.goto(site.origin + '/#view=风起谷河')
+  await tick(80)
+  assert.equal(await read('skyTrackName'), '风起谷河')
+  assert.equal(await p.locator('#skyModeRace').getAttribute('aria-pressed'), 'true')
+  await press('Escape')
+  await p.goto(site.origin + '/#view=飞车&track=wind&mode=items')
+  await tick(80)
+  assert.equal(await read('skyTrackName'), '风起谷河')
+  assert.equal(await p.locator('#skyModeItems').getAttribute('aria-pressed'), 'true')
+  await click('#skyModeRace')
+  await press('Escape')
   await p.goto(site.origin + '/#view=谷河回旋')
   await tick(80)
   assert.equal(await read('skyTrackName'), '谷河回旋')
@@ -287,6 +337,10 @@ try {
     await click('#skySwitch')
     await tick(40)
     assert.equal(await read('skyTrackName'), '云上东环')
+    await click('#skySwitch')
+    await tick(40)
+    assert.equal(await read('skyTrackName'), '风起谷河')
+    await snap('wind-small' + w)
     await click('#skySwitch')
     await tick(40)
     assert.equal(await read('skyTrackName'), '东校街道赛')

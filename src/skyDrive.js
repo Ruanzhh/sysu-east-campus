@@ -118,6 +118,7 @@ function reset(c, road, jump) {
   spoil(c)
   const lap = max(0, floor(c.distance / lapLength))
   const retryFork = road.id && c.line
+  if (retryFork && road.wind) c.retryFork = road.id
   if (retryFork) c.road = 0
   const back = retryFork ? road.entry - 51 : jump ? courseDistance(road, jump.s - 94) : along(c) - 9
   // A timing line can be in mid-flight or inside the lake shortcut. Keep
@@ -174,14 +175,14 @@ function scoreCorner(c, road, d, nextD, oldDir, wall) {
   const b = road.bends[index]
   const main = course(c.track).routes[0]
   const serial =
-    (road.id ? main.bends.findIndex((b) => b.apex > road.entry) : index) +
+    (b.slot ?? (road.id ? main.bends.findIndex((b) => b.apex > road.entry) : index)) +
     floor(max(0, c.distance) / main.length) * main.bends.length
   if (wall) {
     if (d >= b.start) line.last = max(line.last, serial)
     return
   }
   if (d < b.apex && nextD >= b.apex && serial > line.last) {
-    if (line.last !== serial - 1 || line.clip) spoil(c)
+    if (serial - line.last > 1 || line.clip) spoil(c)
     line.last = serial
     if (g.drift === b.sign && g.skid > 3.5 && c.speed >= 15 && c.hit <= 0) {
       line.clip = c.lane * b.sign >= insideLine ? 2 : 1
@@ -282,7 +283,7 @@ function nextTick(c, mask) {
   const nextD = d + forward
   let lane = c.lane + sin(c.direction) * travel
   const left = leftAt(road, d) - 1.18
-  const right = 1.18 - widthAt(road, road.street ? d : nextD)
+  const right = 1.18 - widthAt(road, road.street || road.wind ? d : nextD)
   const wall = !c.air && (lane > left || lane < right)
   if (wall) {
     const j = lane > left ? 1 : -1
@@ -294,7 +295,10 @@ function nextTick(c, mask) {
       hitBarrier(g)
     }
     if (j * c.direction > 0) c.direction = 0
-    c.speed *= exp(-dt * (c.line ? 1.87 : 1.13))
+    // Keep the impact penalty, but let a novice on the long descent pull
+    // away from the rail once below the minimum speed for scoring a drift.
+    const slowScrape = road.wind && gas && !brake && c.speed < 15
+    c.speed *= exp(-dt * (c.line && !slowScrape ? 1.87 : 1.13))
   } else if (!c.air && (!c.line || g.drift * p.curve > 0)) {
     skidDistance(g, travel, c.line ? 44 : undefined)
   }
@@ -354,6 +358,7 @@ function nextTick(c, mask) {
   const nextS = s + forward / road.scale
   if (!road.id) {
     for (const r of routes.slice(1)) {
+      if (r.id === c.retryFork && s < r.entry && nextS >= r.entry) c.retryFork = 0
       if (s < r.entry && nextS >= r.entry && lane * (r.side ?? 1) >= splitLane) {
         c.road = r.id
         c.lane -= r.centre ?? branchCentre
@@ -401,24 +406,39 @@ function riverRival(c, style) {
   let input = buttons.gas
   const v = c.speed
   const turn = b && d >= b.start - Math.max(4, v * (b.radius <= 21 ? 0.26 : 0.19))
-  const want = turn && style < 2 && (style === 0 || b.radius < 31 || (road.street && v > 32))
+  const want =
+    turn && style < 2 && (style === 0 || b.radius < (road.wind ? 38 : 31) || (road.street && v > 32))
   const bend = deck(road, d + clamp(v * 0.16, 1, 7))
   const anticipate = b && b.start - d < 70
   const q = b ? (d - b.start) / (b.end - b.start) : 0
   let target = turn ? b.sign * (1.65 + 1.6 * Math.sin(q * Math.PI)) : anticipate ? -b.sign * 2.1 : 0
   const gate = road.chutes?.find((g) => d > g.s - 69 && d < g.s + 5)
   if (gate && !turn) target = gate.side * 4.45
-  const cut = road.branches?.find((r) => d <= r.entry && d > r.entry - (road.street ? 36 : 240))
+  const cut = road.branches?.find(
+    (r) => d <= r.entry && d > r.entry - (road.wind ? 46 : road.street ? 36 : 240),
+  )
   if (cut) {
-    const enter = style === 1 && (!cut.jumps.length || c.gear.charge >= 1)
+    const enter =
+      style === 1 &&
+      cut.id !== c.retryFork &&
+      (!cut.jumps.length || (road.wind && cut.id === 1) || c.gear.charge >= 1)
     target = enter ? cut.centre : -2.5 * (cut.side ?? 1)
   }
-  if (road.id && road.jumps.length && d > (road.street ? 14 : 35) && d < 75) input |= buttons.nitro
+  if (
+    road.id &&
+    road.jumps.length &&
+    d > (road.street || road.wind ? 14 : 35) &&
+    d < 75 &&
+    (!road.wind || road.id === 3)
+  )
+    input |= buttons.nitro
+  // The raft forks immediately after the left-hander. Unwind before the split.
+  const releaseEarly = road.wind && cut?.id === 3 && target < 0 && q > 0.68
   if (road.street && c.air && b) target = b.sign * 1.35
   const delta = (target - c.lane) * 0.072 - c.direction + (bend.curve * v * 0.96) / 3.45
   if (cut?.side === -1 && style === 1 && d >= cut.entry - 31 && c.lane > cut.centre + 0.2)
     input |= buttons.right
-  else if (want && q < 0.94 && (!c.gear.locked || c.gear.drift)) {
+  else if (want && !releaseEarly && q < 0.94 && (!c.gear.locked || c.gear.drift)) {
     input |= buttons.drift
     if (!c.gear.drift || delta * b.sign > 0.23) input |= b.sign > 0 ? buttons.left : buttons.right
   } else if (Math.abs(delta) > 0.04) input |= delta > 0 ? buttons.left : buttons.right

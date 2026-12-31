@@ -3294,6 +3294,7 @@ function linkedView() {
   if (label === '飞车') return flight.open(false, link.get('track') || undefined)
   if (label === '东校街道赛') return flight.open(false, 'campus')
   if (label === '谷河回旋') return flight.open(false, 'river')
+  if (label === '风起谷河') return flight.open(false, 'wind')
   if (label === '云上东环') return flight.open(false, 'sky')
   if (label === '擂台') return arena.home()
   if (label === '桌球' || label === '筱园桌球') return goVenue('筱园桌球')

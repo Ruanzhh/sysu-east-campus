@@ -61,7 +61,24 @@ npm run dev
 
 ## 东校飞车
 
-按 **O** 或在 **M** 地图点「东校飞车」。首次进入默认选中「东校街道赛」，点「换赛道」依次切到「谷河回旋」「云上东环」，再点一次回到街道赛。三张图都跑两圈。竞速和道具战分开保存个人最佳，两张高架图调整过坡度，新成绩另存，旧纪录保留在本机。离场会恢复原来的位置和座驾。
+按 **O** 或在 **M** 地图点「东校飞车」。首次进入默认选中「东校街道赛」，点「换赛道」依次切到「谷河回旋」「云上东环」「风起谷河」，再点一次回到街道赛。四张图都跑两圈。竞速和道具战分开保存个人最佳，两张高架图调整过坡度，新成绩另存，旧纪录保留在本机。离场会恢复原来的位置和座驾。
+
+### 风起谷河
+
+用 `#view=风起谷河` 直达，或用 `#view=飞车&track=wind&mode=items` 进入道具战。选车时停在帆影浮排，发车在图书馆前。飞车模式将谷河两岸改造成峡湾，退出后照常漫游东校。
+
+![从北面望向朱红大桥，风轮高地与图书馆分立两岸，木栈道从桥下穿过](docs/wind-race.jpg)
+
+主路每圈约 3.99 公里，12 个分段、34 组计分弯和 5 次飞跃，最高跳台比最低路面高 53 米。过红桥后爬上风轮高地，连续漂过西岸的发卡弯，沿岩峡飞越 53 米断口。下到筱园水廊后，从刚才的桥下穿过，再爬东岭，经南门叠泉和木棉道回到图书馆。
+
+按 **M** 看路线。粉色线标出四条近道，全走约 3.74 公里。下表按实际车道中心线计算，能否省时还取决于入弯速度和落地位置。
+
+| 近道 | 入口和操作 | 少跑约 |
+| --- | --- | --- |
+| A 叶影飞廊 | 过红桥靠左直行，出弯按 **X** 补速，飞过 27 米缺口 | 37 米 |
+| B 瀑后石门 | 飞瀑湾靠左进石门，在水幕后连续两次漂移 | 67 米 |
+| C 帆影浮排 | 码头左弯提前留一管氮气，靠左入窄桥后按 **N** 冲过 48 米水面。缺氮时靠右走码头 | 73 米 |
+| D 叠泉暗廊 | 南门前靠右进红砖拱廊，沿窄道过三个弯。左侧主路有加速带 | 79 米 |
 
 ### 东校街道赛
 
@@ -70,7 +87,7 @@ npm run dev
 ![沿东校地标跑一圈，图书馆前广场、谷河飞跃与湖心弯](docs/campus-race.jpg)
 
 - **广场内切**　图书馆前先右漂，再看「广场内切」牌。第二个左弯在橙线处按 **A + Shift**，沿浅蓝箭头切进内侧铺装，压过窄蓝带下西坡。走外线也能吃到坡上的宽加速带。
-- **泳池南路**　体育馆后留一管氮气，提前靠左进粉色窄门，回正再按 **N** 飞过 39 米断口。没攒够氮气就靠右走泳池北路。落空或按 **R** 会退回岔口前，能改走主路。
+- **泳池南路**　体育馆后留一管氮气，提前靠左进粉色窄门，回正再按 **N** 飞过 39 米断口。没攒够氮气就靠右走泳池北路。落空后会自动退回岔口前，能改走主路。
 - **谷河桥与筱园飞渡**　主路两处断口分别宽 23 米和 32 米，出弯对准起跳前的蓝带，空中微调方向，落地按 **X** 小喷。第二处下坡接左弯。
 - **湖心回头弯**　穿过行政楼连廊，湖畔左弯出弯后靠右进窄门，按 **D + Shift** 过 180° 弯，收漂后对准偏左的蓝带并回逸仙道。想走宽路就留在左侧，经北广场绕回。
 
@@ -78,7 +95,7 @@ npm run dev
 
 ### 道具战
 
-按 **O → 道具战 → 单人练习**，与三辆会拾取、进攻、开盾的电脑车跑两圈。三张图和两款车都能选。首排从左到右是香蕉皮、追踪导弹、护盾。在「东校街道赛」想试导弹，按住 **W** 直行吃中间的箱子，出现瞄准提示后按 **Q**。
+按 **O → 道具战 → 单人练习**，与三辆会拾取、进攻、开盾的电脑车跑两圈。四张图和两款车都能选。首排从左到右是香蕉皮、追踪导弹、护盾。在「东校街道赛」想试导弹，按住 **W** 直行吃中间的箱子，出现瞄准提示后按 **Q**。
 
 ![谷河回旋起跑后，选择首排的三种道具](docs/sky-items.jpg)
 
@@ -543,7 +560,8 @@ npm run dev
 | 跑车换乘、车辆碰撞、漂移与集气 | [gt.js](src/gt.js)、[gtDrive.js](src/gtDrive.js) |
 | 座驾车库、白鹭机甲和机构动作 | [hangar.js](src/hangar.js)、[egret.js](src/egret.js)、[egretModel.js](src/egretModel.js) |
 | 双座直升机、飞行操作、净空判定与视角 | [heliModel.js](src/heliModel.js)、[flight.js](src/flight.js)、[airspace.js](src/airspace.js)、[heliView.js](src/heliView.js) |
-| 三条飞车赛道的路线、路面、漂移与跳跃 | [skyTrack.js](src/skyTrack.js)、[skyRoad.js](src/skyRoad.js)、[skyDrive.js](src/skyDrive.js) |
+| 四条飞车赛道的路线、路面、漂移与跳跃 | [skyTrack.js](src/skyTrack.js)、[skyRoad.js](src/skyRoad.js)、[skyDrive.js](src/skyDrive.js) |
+| 风起谷河的线形与坡度、道路、两岸场景和路线图 | [windCircuit.js](src/windCircuit.js)、[windRoad.js](src/windRoad.js)、[windScenery.js](src/windScenery.js)、[windMap.js](src/windMap.js) |
 | 校园坐标、地面高差与比赛期间的道路避让 | [campusGround.js](src/campusGround.js)、[skyStreet.js](src/skyStreet.js) |
 | 飞车道具规则、电脑车策略、图标与赛道特效 | [skyItems.js](src/skyItems.js)、[skyItemView.js](src/skyItemView.js) |
 | 飞车大厅、摄像机、路线图与竞速仪表 | [skyRace.js](src/skyRace.js)、[skyView.js](src/skyView.js)、[skyMap.js](src/skyMap.js)、[skyHud.js](src/skyHud.js) |
@@ -626,7 +644,7 @@ npx wrangler deploy --dry-run --config dist/online/apac.toml
 
 `npm run test:heli` 覆盖起降、悬停、限高、避障和姿态同步，用电脑和模拟手机验证同乘、空中座位锁定、双机出动和触屏布局。
 
-`npm run test:sky` 验证赛道几何和驾驶、单人完整两圈、双端报名发车与退赛。`SKY_FULL=1 node test/skyFriends.js` 让两个独立浏览器实际跑完比赛，核对两端成绩和重赛。`npm run test:online` 还会检查延迟、错误输入、领队交接、超时和跨局结算。
+`npm run test:sky` 验证赛道几何和驾驶、单人完整两圈、双端报名发车与退赛。`SKY_TRACK=wind node test/skyFriends.js` 指定风起谷河，加 `--items` 试道具战。`SKY_FULL=1 node test/skyFriends.js` 让两个独立浏览器实际跑完比赛，核对两端成绩和重赛。`npm run test:online` 还会检查延迟、错误输入、领队交接、超时和跨局结算。
 
 `npm run test:ride` 用两名玩家检查换装、搭乘、视角切换、驾驶权限、加速、刹车和上下车。`RIDE_LATENCY=1 npm run test:ride` 可以在本机模拟两端不同的网络延迟。
 

@@ -2233,6 +2233,7 @@ test('飞车 · 同一房间异步输入、服务器计圈、冲线留档、再�
 test('谷河回旋 · 首位报名选图、服务器核算双喷和连漂、换图保留上一场成绩', (t) => raceRoom(t, 'river'))
 
 test('东校街道赛 · 服务器按相同输入复算左右近道和两圈排名', (t) => raceRoom(t, 'campus'))
+test('风起谷河 · 房间裁判独立复算四条捷径、飞跃、双圈计时和排名', (t) => raceRoom(t, 'wind'))
 async function raceRoom(t, track) {
   const drift = track !== 'sky'
   const other = drift ? 'sky' : 'river'
@@ -2309,10 +2310,15 @@ async function raceRoom(t, track) {
   )
   assert.equal(final.drivers.slice().sort(order)[0].id, second.self)
   assert.equal(final.track, track)
-  if (track === 'campus')
+  if (track === 'wind')
+    assert.deepEqual(
+      final.drivers.map((d) => d.car.launches),
+      [14, 10],
+    )
+  if (track === 'campus' || track === 'wind')
     assert.deepEqual(
       final.drivers.map((d) => d.car.cuts),
-      [4, 0],
+      [track === 'wind' ? 8 : 4, 0],
     )
   if (drift) {
     assert.ok(final.drivers[1].car.line.twins > 10)

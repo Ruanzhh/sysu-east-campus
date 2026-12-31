@@ -341,7 +341,7 @@ body.sky-mode #game canvas {
 #skyLegendCut {
   color: #ff76b6;
 }
-#circuit:is([data-track='river'], [data-track='campus']) #skyLegendTurn {
+#circuit:is([data-track='river'], [data-track='campus'], [data-track='wind']) #skyLegendTurn {
   color: #ff926a;
 }
 #skyCollapse {
@@ -1055,17 +1055,17 @@ body.sky-mode #game canvas {
   #skyTarget {
     display: none;
   }
-  #circuit:is([data-track='river'], [data-track='campus']) #skyProgress {
+  #circuit:is([data-track='river'], [data-track='campus'], [data-track='wind']) #skyProgress {
     width: 114px;
     padding-block: 4px;
     line-height: 1.3;
   }
-  #circuit:is([data-track='river'], [data-track='campus']) #skyTarget {
+  #circuit:is([data-track='river'], [data-track='campus'], [data-track='wind']) #skyTarget {
     display: block;
     float: none;
     margin-left: 0;
   }
-  #circuit:is([data-track='river'], [data-track='campus']) #skyProgress div {
+  #circuit:is([data-track='river'], [data-track='campus'], [data-track='wind']) #skyProgress div {
     margin-top: 4px;
   }
   #skyGuide {

@@ -1,3 +1,4 @@
+import { windProjection, windChart } from './windMap.js'
 import { miniCan } from './terrain.js'
 import { blocks, U, W, S } from './engine.js'
 import { deck, offset } from './skyTrack.js'
@@ -7,11 +8,12 @@ import { liveries } from './skyView.js'
 // One world projection for the lobby, enlarged route and in-race radar.
 // Cache the track artwork and only repaint the six moving dots each frame.
 export function raceMap(canvas, { routes, gates }, mini = false) {
+  const wind = routes[0].wind
   const campus = routes[0].street
   const river = !campus && routes[0].bends
   const base = document.createElement('canvas')
   const width = mini ? 376 : 514,
-    height = 586,
+    height = wind ? (mini ? 249 : 532) : 586,
     scale = mini ? 1 : 2
   const zoom = campus ? (mini ? 0.51 : 0.622) : river ? (mini ? 0.685 : 0.663) : 0.438
   const ox = campus
@@ -20,7 +22,7 @@ export function raceMap(canvas, { routes, gates }, mini = false) {
       ? width / 2 + 145 * zoom
       : (mini ? 193 : 248) + 64 * zoom
   const oz = campus ? 292 + zoom * 56 : river ? 292 + 23 * zoom : 295 - 136 * zoom
-  const project = (x, z) => [ox + x * zoom, oz + z * zoom]
+  const project = wind ? windProjection(width) : (x, z) => [ox + x * zoom, oz + z * zoom]
   const point = (r, d) => {
     const p = deck(r, d)
     return project(p.x, p.z)
@@ -40,6 +42,12 @@ export function raceMap(canvas, { routes, gates }, mini = false) {
       ctx.strokeStyle = stroke
       ctx.stroke()
     }
+  }
+  const g = canvas.getContext('2d')
+  if (wind) {
+    windChart(ctx, routes, mini, width, circle)
+    draw()
+    return draw
   }
   // The campus atlas is drawn at two pixels per survey unit. Use the same
   // origin and scale for its roads, rotated footprints, route and live cars.
@@ -193,7 +201,6 @@ export function raceMap(canvas, { routes, gates }, mini = false) {
       ctx.fillText(r.name, a, b)
     }
   }
-  const g = canvas.getContext('2d')
   function draw(drivers = [], me = '') {
     g.clearRect(0, 0, base.width, base.height)
     g.drawImage(base, 0, 0)

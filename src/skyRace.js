@@ -66,8 +66,8 @@ export function createSkyRace({
   let itemMode = false
   function selectTrack(track, battle = itemMode) {
     itemMode = battle
-    const id = course(track).id
-    preview.car = gridCar(0, id)
+    const { id, preview: lookout } = course(track)
+    preview.car = Object.assign(gridCar(0, id), lookout)
     hud.select(id, itemMode)
   }
   function selectCar(egret) {

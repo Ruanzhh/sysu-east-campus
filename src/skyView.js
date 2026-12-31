@@ -9,6 +9,7 @@ import { itemView, impactPose } from './skyItemView.js'
 import { targetOf } from './skyItems.js'
 import { sharpen } from './terrain.js'
 import { closeStreets } from './skyStreet.js'
+import { windScenery } from './windScenery.js'
 import { buildSkyRoad } from './skyRoad.js'
 
 const { sin, cos, atan, abs, max, min, exp } = Math
@@ -64,7 +65,7 @@ export function skyView(npcs, tags, menu, atlas, results) {
   scene.add(root)
   root.visible = false
   const decks = new Map()
-  let original, dusk, active, reopen
+  let original, dusk, wind, active, reopen
   const reduced = matchMedia('(prefers-reduced-motion:reduce)')
   let tyre,
     heading,
@@ -95,7 +96,7 @@ export function skyView(npcs, tags, menu, atlas, results) {
     tyre ??= tyreEffects()
     root.visible = true
     originalFov = cam.fov
-    original = { sky: sky.material, fog: scene.fog, sun: sun.color.clone() }
+    original = { far: cam.far, sky: sky.material, fog: scene.fog, sun: sun.color.clone() }
     reset()
   }
   function route(track) {
@@ -104,14 +105,23 @@ export function skyView(npcs, tags, menu, atlas, results) {
     if (!decks.has(race)) {
       const group = new T.Group()
       buildSkyRoad(group, race)
+      if (race.id === 'wind')
+        wind = windScenery(group, race, () => {
+          previewReady = false
+        })
       root.add(group)
       decks.set(race, group)
     }
     for (const [key, group] of decks) group.visible = key === race
     reopen?.()
-    reopen = race.id !== 'sky' ? closeStreets(race.routes, npcs) : null
+    reopen = race.id !== 'sky' && race.id !== 'wind' ? closeStreets(race.routes, npcs) : null
     active = race
-    if (race.id === 'river') {
+    cam.far = race.id === 'wind' ? 905 : original.far
+    if (race.id === 'wind') {
+      sky.material = wind.sky
+      scene.fog = new T.FogExp2(0xbbe8fc, 0.0024)
+      sun.color.setHex(0xfff2dc)
+    } else if (race.id === 'river') {
       if (!dusk) {
         dusk = original.sky.clone()
         dusk.fragmentShader = `varying vec3 d;
@@ -160,6 +170,7 @@ export function skyView(npcs, tags, menu, atlas, results) {
     sky.material = original.sky
     sun.color.copy(original.sun)
     if (cam.view?.enabled) cam.clearViewOffset()
+    cam.far = original.far
     cam.fov = originalFov
     cam.updateProjectionMatrix()
     tyre.clear()
@@ -171,7 +182,8 @@ export function skyView(npcs, tags, menu, atlas, results) {
     const target =
       p.yaw +
       (preview
-        ? (c.track === 'campus' ? -0.1 : 0.235) + (reduced.matches ? 0 : 0.065 * sin(t * 0.35))
+        ? (c.track === 'campus' ? -0.1 : c.track === 'wind' ? 0.31 : 0.235) +
+          (reduced.matches ? 0 : 0.065 * sin(t * 0.35))
         : c.direction * 0.42 + drift * 0.17 + pos.peek * 0.44)
     const boost = !!(
       c.gear.nitro ||
@@ -349,7 +361,15 @@ export function skyView(npcs, tags, menu, atlas, results) {
       tag.style.top = 100 * v + '%'
     }
     sky.position.copy(cam.position)
-    if (c.track === 'river') sun.position.set(x - 31, y + 45, z + 69)
+    if (c.track === 'wind') {
+      wind.update(
+        reduced.matches ? 0 : t,
+        x,
+        z,
+        scaled || gl.getPixelRatio() < 0.78 * Math.min(devicePixelRatio, 1.65),
+      )
+      sun.position.set(x - 42, y + 65, z + 34)
+    } else if (c.track === 'river') sun.position.set(x - 31, y + 45, z + 69)
     else sun.position.set(x - 46, y + 65, z - 34)
     sun.target.position.set(x, y, z)
     if (c.track === 'campus' && !scaled) sharpen(x, z)

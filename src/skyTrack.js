@@ -1,4 +1,5 @@
 import { grade, U, W } from './campusGround.js'
+import { windCircuit } from './windCircuit.js'
 // The same metre-based ribbon drives the car, the visible deck, the map and
 // the room referee. The driver’s left is positive lateral.
 const { sin, cos, atan2, hypot, max, min, floor } = Math
@@ -628,12 +629,14 @@ function campusCircuit() {
 const campus = campusCircuit()
 const east = { id: 'sky', name: '云上东环', routes, lapLength, finishDistance, gates }
 const river = riverCircuit()
+let wind
 export function nextCourse(track) {
-  return track === 'campus' ? 'river' : track === 'river' ? 'sky' : 'campus'
+  return track === 'campus' ? 'river' : track === 'river' ? 'sky' : track === 'sky' ? 'wind' : 'campus'
 }
 // Old saved rooms did not include a track field. Never switch a global course
 // as several rooms with different tracks can share a Worker.
 export function course(track) {
+  if (track === 'wind') return (wind ??= windCircuit({ arc, addBend, pad, splitLane, laps }))
   return track === 'campus' ? campus : track === 'river' ? river : east
 }
 export function upcoming(road, d) {
@@ -712,19 +715,28 @@ export function deck(road, d) {
   const curve = mix(a[4], b[4], f)
   // Ease the banking out before a branch so the split and seam share a plane.
   let blend = min(d, road.length - d)
+  let crossfall = clamp(-curve * 12, -0.23, 0.23)
   if (road.bends) {
     const bend = upcoming(road, d)
     blend = bend ? min(d - bend.start, bend.end - d) * 2.6 : 0
+    // Hold the bank over short tangents between the two arcs of a hairpin.
+    // The instantaneous curvature still drives the steering simulation.
+    if (road.wind && bend) crossfall = -bend.sign * min(0.23, 12 / bend.radius)
   } else if (!road.id)
     for (let i = 1; i < routes.length; i++) {
       const r = routes[i]
       blend = min(blend, Math.abs(d - r.entry), Math.abs(d - r.exit))
     }
-  let bank = clamp(-curve * 12, -0.23, 0.23) * clamp(blend / 34, 0, 1)
+  let bank = crossfall * clamp(blend / 34, 0, 1)
   for (const j of road.jumps) {
     const u = (d - j.s + j.run) / j.run
     if (u > 0 && u <= 1) y += u * u * j.lift
     bank *= clamp((Math.abs(d - j.s) - j.gap) / 26, 0, 1)
+  }
+  // Keep the inside edge of the tide-level pier above the water.
+  if (road.wind) {
+    const limit = Math.max(0, y - 0.58) / road.width
+    bank = clamp(bank, -limit, limit)
   }
   // A road across a gentle grade inherits the crossfall of the campus.
   if (road.street && !road.banked)

@@ -1,5 +1,6 @@
 import { T, cube, sign, paintedTexture, grade } from './engine.js'
 import { deck, offset, gapAt, widthAt, leftAt, splitLane, insideLine } from './skyTrack.js'
+import { windRoad } from './windRoad.js'
 
 const ink = 0x12253c,
   slate = 0x314566,
@@ -76,12 +77,14 @@ function at(p, x, h, z = 0) {
 }
 export function buildSkyRoad(root, { routes, gates, lapLength }) {
   const main = routes[0]
-  const street = !!main.street
+  const street = !!main.street || !!main.wind
   const river = !!main.bends && !street
   const paint = strip(root, new T.MeshBasicMaterial({ side: T.DoubleSide, vertexColors: true }))
   const surface = strip(root, tarmac())
   const { quad } = paint,
     boxes = []
+  const wind =
+    main.wind && windRoad(root, routes, { block, pole, board, band, chevron, at, strip, paint })
   function block(p, x, y, z, w, h, d, tint, tilt = 0) {
     const m = new T.Object3D()
     m.position.set(...at(p, x, y, z))
@@ -148,12 +151,24 @@ export function buildSkyRoad(root, { routes, gates, lapLength }) {
         u = leftAt(r, e, fork)
       const w = widthAt(r, d, fork),
         v = widthAt(r, e, fork)
-      surface.quad(
+      const timber = wind && wind.pier(r, m)
+      const ground = timber ? wind.wood : surface
+      ground.quad(
         offset(a, -w),
         offset(b, -v),
         offset(b, u),
         offset(a, l),
-        ramp ? 0x726461 : street ? streetColour(r, m) : r.id ? 0x795c84 : river ? 0x404361 : 0x576680,
+        wind
+          ? wind.colour(r, m, ramp, timber)
+          : ramp
+            ? 0x726461
+            : street
+              ? streetColour(r, m)
+              : r.id
+                ? 0x795c84
+                : river
+                  ? 0x404361
+                  : 0x576680,
         d / 15,
         e / 15,
       )
@@ -165,6 +180,21 @@ export function buildSkyRoad(root, { routes, gates, lapLength }) {
         const line = (x, y, h, color) =>
           mark(s - side * x, t - side * x, s - side * y, t - side * y, h, color)
         const curb = floor(m / 3) % 2
+        if (wind) {
+          wind.edge(r, m, a, b, s, t, side, line, ramp, timber)
+          if (
+            side === 1 &&
+            !r.id &&
+            !ramp &&
+            !pad &&
+            !fork &&
+            !timber &&
+            abs(a.curve) < 0.006 &&
+            floor(m / 4.5) % 2
+          )
+            mark(-0.083, -0.083, 0.083, 0.083, 0.022, 0xfff5dd)
+          continue
+        }
         if (street) {
           // Temporary paint and low kerbs keep the original footways,
           // cross streets and riverbanks visible all the way round.
@@ -255,17 +285,23 @@ export function buildSkyRoad(root, { routes, gates, lapLength }) {
       }
       if (m >= next) {
         surface.flush()
+        wind?.wood.flush()
         paint.flush()
         next += 108
       }
     }
     surface.flush()
+    wind?.wood.flush()
     paint.flush()
     for (let s = 2; s < r.length - 2; s += 6) {
       if (gapAt(r, s)) continue
       const p = deck(r, s)
       for (const k of [-1, 1]) {
         const out = k * (k > 0 ? leftAt(r, s) : widthAt(r, s))
+        if (wind) {
+          wind.post(r, s, p, out, k)
+          continue
+        }
         if (street) {
           const height = p.y - grade(p.z, p.x)
           if (height > 1.2) block(p, out + k * 0.12, 0.52, 0, 0.15, 1.1, 0.14, slate)
@@ -315,6 +351,10 @@ export function buildSkyRoad(root, { routes, gates, lapLength }) {
     }
     for (const j of r.jumps) {
       const lip = deck(r, j.s)
+      if (wind) {
+        wind.jump(r, j, lip)
+        continue
+      }
       for (let d = j.s - 25; d < j.s - 4; d += 6) chevron(r, d, 0, r.width - 2.3, gold, 0.1, 2.1)
       for (const k of [-1, 1]) {
         block(lip, k * r.width, 3, 0, 0.48, 7.2, 0.6, ink)
@@ -634,7 +674,8 @@ export function buildSkyRoad(root, { routes, gates, lapLength }) {
     }
     paint.flush()
   }
-  if (street) main.bends.forEach(streetCorner)
+  if (wind) wind.corners()
+  else if (street) main.bends.forEach(streetCorner)
   if (river) {
     main.bends.forEach(driftCorner)
     for (const { s, side } of main.chutes) {
@@ -720,7 +761,8 @@ export function buildSkyRoad(root, { routes, gates, lapLength }) {
     })
   }
   for (const r of routes) road(r)
-  if (street) streetGates()
+  if (wind) wind.start()
+  else if (street) streetGates()
   else gates.forEach((g, i) => arch(i ? g.s : 22, g.name, i, i === 0))
   for (let row = 0; row < 3; row++)
     for (let i = 0; i < 24; i++) {
@@ -751,6 +793,10 @@ export function buildSkyRoad(root, { routes, gates, lapLength }) {
     }
   paint.flush()
   for (const r of routes.slice(1)) {
+    if (wind) {
+      wind.fork(r)
+      continue
+    }
     // Long painted lead-in and goalposts make the branch a driving choice.
     const side = r.side ?? 1,
       x = (side * (splitLane + main.width)) / 2
