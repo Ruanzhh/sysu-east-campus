@@ -504,6 +504,10 @@ export function animatePerson(
     -0.63 * bodyTurn + 0.075 * roll + 0.054 * sin(time * 1.05) * idle - 0.051 * settle,
     side * 0.13 * hurt - 0.064 * wave,
   )
+  if (wave && action.glance) {
+    body.rotation.y += wave * action.glance * 0.46
+    head.rotation.y += wave * action.glance * 0.54
+  }
   for (const [i, { arm, fore, leg, knee, shoe }] of rig.sides.entries()) {
     const s = sides[i]
     const swingLeg = roll * s

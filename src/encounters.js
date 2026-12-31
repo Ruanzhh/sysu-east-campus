@@ -362,17 +362,24 @@ export function createEncounters(
       abs(turn(bearing(me, speaker), me.yaw)) < 1.41 &&
       audible(me, speaker)
     const n = talking ? speaker : opponent || pick(me, greet ? 3.8 : range, npcs, greet)
+    let glance = 0
     if (n) {
-      me.yaw = bearing(me, n)
+      const facing = bearing(me, n)
+      const angle = turn(facing, me.yaw)
+      // A seated neighbour is already visible beside the player. Keep the
+      // camera in the aisle instead of swinging it into a bunk or bookcase.
+      if (greet && n.spot?.seat && distance(me, n) < 2.5 && abs(angle) > 0.43) glance = angle
+      else me.yaw = facing
       attend(n, greet ? 2.65 : 2.4)
     }
     if (greet) {
-      act(hero, 'wave', 1.32)
+      act(hero, 'wave', 1.32).glance = glance
       if (n && n.hp === maxHP) {
         if (!n.spot?.seat) n.yaw = bearing(n, me)
         const wave = act(n, 'wave', n.spot ? 3.35 : 2.27)
         if (n.spot) {
           wave.line = replyTo(n.spot)
+          wave.keepView = !!glance
           linger = wave.seconds
         }
         sound('hi')
@@ -642,6 +649,7 @@ export function createEncounters(
       autoCamera &&
       abs(me.speed) < 1 &&
       framed &&
+      !framed.action?.keepView &&
       abs(turn(bearing(me, framed), me.yaw)) < 1.32 &&
       !me.riding
     // Hold the stance between punches or while a counter is being signalled.

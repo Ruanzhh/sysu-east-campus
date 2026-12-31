@@ -260,11 +260,17 @@ function runScenarios() {
             if (a !== b && hypot(a.x - b.x, a.z - b.z) < 3)
               expect(a.name !== b.name && a.campus !== b.campus, name + ' 同桌区分')
       }
+      const approach = yaw
       const greet = () => {
         street.input('KeyR')
         advanceFrame(0.17)
         const state = here()
         expect(!state.chat && state.target === target && target.action?.kind === 'wave', name + ' 回应')
+        if (job === 'roommate')
+          expect(
+            abs(yaw - approach) < 0.01 && state.hero.close < 0.01 && abs(walker.head.rotation.y) > 0.1,
+            name + ' 侧身招呼时镜头留在过道',
+          )
         return state.greeting
       }
       const first = greet()
