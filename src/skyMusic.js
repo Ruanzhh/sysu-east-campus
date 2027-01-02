@@ -1,13 +1,13 @@
 import { $ } from './engine.js'
-import marina from './sky-music/marina.mp3'
-import downhill from './sky-music/downhill.mp3'
+import lovesMeNot from './sky-music/loves-me-not.mp3'
+import lastManStanding from './sky-music/last-man-standing.mp3'
 
 // Stream one song at a time. A few minutes of decoded stereo PCM would otherwise
 // compete with the track's textures on mobile. Files never go into a room packet.
 export function skyMusic(ui, audio, unlock) {
   const songs = [
-    { title: '帆影晴空', src: marina, files: [], index: 0 },
-    { title: '西岸全速', src: downhill, files: [], index: 0 },
+    { title: 'Loves Me Not · t.A.T.u.', src: lovesMeNot, files: [], index: 0 },
+    { title: 'Last Man Standing · Bon Jovi', src: lastManStanding, files: [], index: 0 },
   ]
   const dialog = $('skyMusic')
   const player = $('skyPlayer')
