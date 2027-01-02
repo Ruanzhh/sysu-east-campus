@@ -1,3 +1,4 @@
+import { replayHud } from './hud.js'
 import { jumpScare } from '../nightEffects.js'
 import { figure } from '../nightFigures.js'
 import { gl } from '../engine.js'
@@ -8,7 +9,7 @@ import { cue, items, devices } from './cues.js'
 import styles from '../nightGuide.css' with { type: 'text' }
 
 const noop = () => {}
-export function presentation() {
+export function presentation(models) {
   const root = document.createElement('div')
   root.className = 'replayFx'
   root.innerHTML =
@@ -23,6 +24,7 @@ export function presentation() {
     edge.className = name
     danger.append(edge)
   }
+  const hud = replayHud(root, models)
   const panel = taskPanel(box, noop, noop, noop, true)
   const scare = jumpScare(),
     faces = []
@@ -36,6 +38,7 @@ export function presentation() {
       const rows = tracks?.get(k)
       return active && rows ? rows[atTime(rows, ms)] : null
     }
+    hud(tape,match,ms,id,last,active)
     const edge = last(cue.danger)
     danger.hidden = !edge
     if (edge) {

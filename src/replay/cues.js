@@ -11,6 +11,12 @@ export const cue = {
   paper: 8,
   hush: 9,
   jolt: 10,
+  menu: 11,
+  hud: 12,
+  pointer: 13,
+  click: 14,
+  interact: 15,
+  collected: 16,
 }
 export const items = [
   null,
@@ -35,6 +41,30 @@ export function validCue(a) {
   if (!Array.isArray(a) || a.length > 36 || !a.every(Number.isSafeInteger)) return false
   const [k, x, y, z, g, d, w, p] = a
   switch (k) {
+    case cue.menu:
+      return a.length === 3 && x >= 0 && x <= 4 && y >= 0 && y <= 9999
+    case cue.hud:
+      return (
+        a.length === 7 &&
+        x >= 0 &&
+        x < items.length + 6 &&
+        y >= 0 &&
+        y <= 101 &&
+        z >= 0 &&
+        z <= 300 &&
+        g >= 0 &&
+        g <= 101 &&
+        (d === 0 || d === 1) &&
+        w >= 0 &&
+        w <= 12
+      )
+    case cue.pointer:
+    case cue.click:
+      return a.length === 4 && x >= 0 && x <= 1000 && y >= 0 && y <= 1000 && z >= 0 && z <= 30
+    case cue.collected:
+      return a.length === 2 && x >= 5 && x < items.length + 6
+    case cue.interact:
+      return a.length === 2 && x >= 0 && x < items.length + 6
     case cue.note:
       return (
         a.length === 8 &&
@@ -88,7 +118,7 @@ export function emit(...values) {
   sink?.(values)
 }
 
-export function observeNight() {
+export function observeNight(actions) {
   const last = new Map()
   function change(...data) {
     const key = data.join()
@@ -98,6 +128,7 @@ export function observeNight() {
   }
   let movie
   function sample() {
+    actions?.sample(change)
     const layer = document.querySelector('#game .nightDanger')
     if (layer && !layer.hidden)
       change(
@@ -137,6 +168,7 @@ export function observeNight() {
   return {
     sample,
     reset() {
+      actions?.reset()
       last.clear()
       movie = undefined
     },

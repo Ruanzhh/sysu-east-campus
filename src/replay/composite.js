@@ -30,6 +30,11 @@ export function composite() {
   const movie = layer(),
     effects = layer()
   const root = document.querySelector('.replayFx')
+  const hud = root.querySelector('.recordedHud')
+  const pointer = root.querySelector('.recordedPointer')
+  const drawPointer = (ctx) => {
+    if (!pointer.hidden) ctx.drawImage(pointer, 0, 0, 1920, 1080)
+  }
   const danger = root.querySelector('.nightDanger')
   const page = root.querySelector('#nightPage')
   const whisper = root.querySelector('#nightWhisper')
@@ -50,8 +55,9 @@ export function composite() {
       await movie(ctx, copy, style)
       return
     }
+    if (!hud.hidden) ctx.drawImage(hud, 0, 0, 1920, 1080)
     const edges = !danger.hidden && Array.from(danger.children).some((el) => +el.style.opacity > 0)
-    if (!edges && page.hidden && whisper.hidden && murmur.hidden && !dialog.open) return
+    if (!edges && page.hidden && whisper.hidden && murmur.hidden && !dialog.open) return drawPointer(ctx)
     const copy = root.cloneNode(false)
     if (edges) copy.append(danger.cloneNode(true))
     if (!page.hidden && page.firstElementChild) {
@@ -84,5 +90,6 @@ export function composite() {
       guide.replaceAll('#nightPage canvas', '#nightPage img') +
         '.replayFx{position:fixed;inset:0;color:white;font:16px system-ui}.replayFx [hidden]{display:none!important}.replayFx dialog[open]{position:fixed;inset:0;margin:auto;max-height:72vh;overflow:hidden}',
     )
+    drawPointer(ctx)
   }
 }

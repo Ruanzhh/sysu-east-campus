@@ -1,4 +1,5 @@
-import { currentMix, listenCues, observeNight, validCue } from './cues.js'
+import { observeActions } from './actions.js'
+import { cue, items, currentMix, listenCues, observeNight, validCue } from './cues.js'
 import { cam, scene, sun, sky } from '../engine.js'
 import { recordLighting } from './lighting.js'
 import { filmTitle } from '../absence/cinema.js'
@@ -61,7 +62,7 @@ export function recorder(sample, hero, send, toast, connection, monsters) {
     lastFilm,
     lastMessage,
     activeRound = 0
-  const observe = observeNight(),
+  const observe = observeNight(observeActions(() => recording && latest?.match.night?.story)),
     queue = []
   listenCues((row) => {
     if (!recording || !latest?.match.night?.story || !validCue(row)) return
@@ -132,7 +133,29 @@ export function recorder(sample, hero, send, toast, connection, monsters) {
       observe.reset()
       queue.length = 0
     }
+    const before = latest?.match
     latest = reply
+    const night = reply.match.night
+    if (recording && night?.story && before?.night?.story && before.round === reply.match.round) {
+      const collected = (seat, code) => {
+        if (tape && Number.isInteger(seat) && seat >= 0 && seat < 6)
+          entry('cues', [elapsed(), seat, cue.collected, code])
+      }
+      for (const [key, code] of [
+        ['lamps', 5],
+        ['cameras', 6],
+      ])
+        for (const seat of night[key] || [])
+          if (!before.night[key]?.includes(seat)) collected(seat, code)
+      const page = night.reading
+      if (
+        page &&
+        items.indexOf(page.id) > 0 &&
+        !before.night.pages?.includes(page.id) &&
+        night.pages?.includes(page.id)
+      )
+        collected(page.owner, 6 + items.indexOf(page.id))
+    }
     if (!me.host) {
       if (tape) {
         finish()
@@ -281,7 +304,12 @@ export function recorder(sample, hero, send, toast, connection, monsters) {
       .map((id) => document.getElementById(id))
       .find((e) => e && !e.hidden)
     const text = line?.textContent
-    if (text && text !== lastMessage) event(text, self.seat, { line: true, kind: line.dataset.kind, side: Number(line.dataset.side) || 0 })
+    if (text && text !== lastMessage)
+      event(text, self.seat, {
+        line: true,
+        kind: line.dataset.kind,
+        side: Number(line.dataset.side) || 0,
+      })
     lastMessage = text
     entry('frames', [
       elapsed(),

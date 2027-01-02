@@ -16,7 +16,7 @@ export function dangerCue(m, x, z, forward, finale) {
   const side = (dz * forward.x - dx * forward.z) / scale
   const front = (dx * forward.x + dz * forward.z) / scale
   const near = unit((20 - distance) / 16)
-  const strike = unit((m.windup || 0) / (m.kind === 0 ? watcherWarning : attackWindup(finale)))
+  const strike = unit((m.windup || 0) / (!finale && m.kind === 0 ? watcherWarning : attackWindup(finale)))
   const intensity = Math.max(alerting ? 0.42 : 0, unit(near * (m.violating ? 0.98 : 0.68) + strike * 0.6))
   return { side, front, intensity, strike }
 }

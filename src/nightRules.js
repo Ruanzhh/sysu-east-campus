@@ -101,16 +101,21 @@ export function inReach(p, [x, z, , , ride, h = 0]) {
   )
 }
 
+// Only the two investigation stages use longer encounters. The final chase
+// shares indoor tracking but needs to recycle lost pursuers promptly.
+const investigating = m => m.stage === 2 || m.stage === 3
+
 export function encounterExpired(m, clock, distance) {
   if (m.kind === 2) return false
-  if (clock - m.start >= 26) return true
+  if (clock - m.start >= (investigating(m) ? 36 : 26)) return true
   if (m.kind !== 3 || m.disguise != null) return false
-  return clock - (m.revealed ?? m.start) >= 8 || distance >= 15
+  return clock - (m.revealed ?? m.start) >= (investigating(m) ? 12 : 8) || distance >= 15
 }
 
 export const impostorReach = 3.6
 export const impostorReveal = 5
-export const attackWindup = finale => finale ? 1.2 : 0.5
+export const impostorSpawnMin = indoors => indoors ? 12 : 22
+export const attackWindup = finale => finale ? 0.9 : 0.5
 export function attackReach(kind, finale = false) {
   if (finale) return kind === 3 ? 3 : 3.4
   if (kind === 3) return impostorReach
@@ -194,7 +199,7 @@ export function inspectionState(m, now, violation) {
     return 'chase'
   }
   m.clearSince ??= now
-  return now - m.clearSince >= 5 ? 'leave' : 'wait'
+  return now - m.clearSince >= (investigating(m) ? 7 : 5) ? 'leave' : 'wait'
 }
 
 export function violates(kind, speed, ride, lamp) {
@@ -246,7 +251,7 @@ export function nextTarget(m, players, seat, floor, eligible, currentDistance) {
 }
 
 export function spawnClear(kind, x, z, floor, players, minimum, manualIndoor = false) {
-  const radius = kind === 0 ? (manualIndoor ? watcherReach + 2 : 13) : minimum
+  const radius = kind === 0 ? (manualIndoor ? watcherReach + 2 : Math.max(minimum, 13)) : minimum
   return players.every(p => p.ghost || Math.abs((p.pose[5] || 0) - floor) >= 2 ||
     Math.hypot(p.pose[0] - x, p.pose[1] - z) >= radius)
 }
@@ -263,21 +268,26 @@ export function pursuitSpeed(kind, evacuating, obeying, disguised, grace = false
 
 // A clear close-range warning also counts when the attacker is behind the player.
 // A slow frame or returning from the background must never skip the warning.
-export function attackReady(m, warned, danger, dt, finale = false) {
+export function attackReady(m, warned, danger, dt) {
   const step = Math.min(0.1, dt)
   if (warned) m.seen += step
   m.windup = warned && danger && m.seen >= 1.5 ? m.windup + step : 0
-  return m.windup + 1e-9 >= attackWindup(finale)
+  return m.windup + 1e-9 >= attackWindup(false)
 }
 
-// A remote pursuer has no local AI. Require uninterrupted proximity
-// to that same body, just as the local attacker needs a full wind-up.
+// Both local and replicated pursuers need a clear approach. The reaction
+// window overlaps the wind-up, so running straight through is still risky.
 export function chaseContact(track, player, body, clear, dt) {
-  const near = Math.abs(player.y - body.y) < 1.25 &&
-    Math.hypot(player.x - body.x, player.z - body.z) < attackReach(body.kind, true)
-  track.windup = near && clear(player, body) ? (track.windup || 0) + Math.min(dt, 0.1) : 0
-  return track.windup + 1e-9 >= attackWindup(true)
+  const range = Math.hypot(player.x - body.x, player.z - body.z)
+  const exposed = range < 22 && Math.abs(player.y - body.y) < 1.25 && clear(player, body)
+  const step = Math.min(dt, 0.1)
+  track.exposure = exposed ? (track.exposure || 0) + step : 0
+  track.windup = exposed && range < attackReach(body.kind, true) ? (track.windup || 0) + step : 0
+  if (track.exposure + 1e-9 < 0.8) return false
+  return track.windup + 1e-9 >= (range < 1.2 ? 0.25 : attackWindup(true))
 }
+
+export const chaseSpawnMin = indoors => indoors ? 9 : 15
 
 // Clip the sight segment against the campus's rotated collision boxes.
 // Sampling at fixed distances can miss a thin door or partition.
@@ -335,9 +345,11 @@ export function encounterSites(x, z, angle, kind, size, indoors, blocked) {
     const aim = angle + (i - (size - 1) / 2) * 0.48
     for (let n = 0; n < 48; n++) {
       const bearing = aim + n * 2.399963
-      const radius = kind === 0 ? [16, 15, 14, 13.1][Math.floor(n / 12)] : indoors
-        ? [14, 10, 8, 6.1][Math.floor(n / 12)]
-        : (kind === 3 ? 23 : 16) + (i % 2) * 3 - Math.floor(n / 12) * 2
+      const band = Math.floor(n / 12)
+      const radius = kind === 0 ? [16, 15, 14, 13.1][band]
+        : kind === 3 ? impostorSpawnMin(indoors) + (indoors ? [8, 5, 2, 0.1] : [10, 7, 4, 1])[band]
+        : indoors ? [14, 10, 8, 6.1][band]
+        : 16 + (i % 2) * 3 - band * 2
       const a = x + Math.sin(bearing) * radius,
         b = z + Math.cos(bearing) * radius
       if (sites.some((p) => Math.hypot(p.x - a, p.z - b) < 3) || blocked(a, b, kind)) continue
@@ -389,7 +401,7 @@ export function trackPlayer(m, x, z, now, visible) {
   }
   const goal = m.lastSeen
   if (goal && Math.hypot(goal.x - m.x, goal.z - m.z) > 0.2) return goal
-  m.waitUntil ??= now + 1.5
+  m.waitUntil ??= now + (investigating(m) ? 4 : 1.5)
   if (now >= m.waitUntil) m.searchOver = true
   return null
 }
@@ -424,11 +436,16 @@ export function escapeGap(angles) {
   return gap
 }
 
+export function skipLatecomer(stage, speed) {
+  return (stage === 2 || stage === 3) && violates(1, speed, false)
+}
+
 // Preserve the usual location/phase preference when it already picks a new kind.
-export function preferUnseen(preferred, spawned, random) {
-  if (!spawned.has(preferred) || spawned.size === 4) return preferred
-  const unseen = [0, 1, 2, 3].filter(kind => !spawned.has(kind))
-  return unseen[Math.floor(random() * unseen.length)]
+export function preferUnseen(preferred, spawned, random, skipRunner = false) {
+  const eligible = skipRunner ? [0, 2, 3] : [0, 1, 2, 3]
+  const unseen = eligible.filter(kind => !spawned.has(kind))
+  const pool = unseen.length ? unseen : eligible
+  return pool.includes(preferred) ? preferred : pool[Math.floor(random() * pool.length)]
 }
 
 export function escapeBatch(active, x, z, last, random, blocked, yaw = 0, indoors = false, spawned = new Set(), vacancies = 6) {
@@ -454,8 +471,8 @@ export function escapeBatch(active, x, z, last, random, blocked, yaw = 0, indoor
     let kind = order[batch.length % order.length]
     // Narrow corridors may have no safe watcher site. Other kinds can still fill the gap.
     if (kind === 0 && indoors && i >= 16) kind = 1
-    const radius = kind === 0 ? 13.1 + random() * 6.9 :
-      indoors && i >= 16 ? 6 + random() * 6 : 12 + random() * 8
+    const minimum = Math.max(kind === 0 ? 13.1 : 0, chaseSpawnMin(indoors))
+    const radius = indoors && i >= 16 ? minimum + random() * 3 : Math.max(minimum, 12) + random() * (indoors ? 7 : 5)
     const a = x + Math.sin(angle) * radius,
       b = z + Math.cos(angle) * radius
     if (nearby.some((m) => Math.hypot(m.x - a, m.z - b) < 3)) continue

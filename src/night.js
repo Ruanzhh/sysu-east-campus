@@ -1,4 +1,6 @@
+import { markNight, moveSignal } from './nightMarkers.js'
 import { warnings } from './absence/warnings.js'
+import { interactionHint } from './replay/actions.js'
 import {cue,emit} from './replay/cues.js'
 import { nightSigns } from './nightSigns.js'
 import { inThirdHall, chaseTarget, personalLimit, nearbyCooldown, regions, regionLimit, zoneOf } from './absence/chasePool.js'
@@ -27,14 +29,14 @@ import { colors } from './room-protocol.js'
 import {
   pursuit,
   attackReady,
-  chaseContact,
+  chaseContact, chaseSpawnMin,
   teammateWatching, encounterExpired, inspectionState, redLightSeconds, violates,
-  farthestCopy, nextTarget, spawnClear,
+  farthestCopy, nextTarget, spawnClear, skipLatecomer,
   watcherThreat,
   watcherContact,
   watcherWarning,
   watcherLeap,
-  impostorReveal, attackReach, attackWindup,
+  impostorReveal, impostorSpawnMin, attackReach, attackWindup,
   teammateFlash, inFlashRadius,
   reduceEncounter,
   onNightStairs,
@@ -542,6 +544,7 @@ export function nightGame({
     const pose = sample()
     if (power.story && k === 'KeyB') return story.toggleBag()
     if (k === 'KeyR' || k === 'KeyB') {
+      if (power.story && k === 'KeyR') emit(cue.interact, interactionHint())
       const friend = nearby(pose)
       if (friend && kit && !pose[4]) {
         rescue = friend.seat
@@ -591,6 +594,7 @@ export function nightGame({
     actor.morph = copy ? 0 : 1
     wave.push({
       kind,
+      stage: power.story ? power.stage : 0,
       disguise: copy?.seat ?? null,
       x,
       z,
@@ -610,8 +614,9 @@ export function nightGame({
     const indoors = inRoom(x, z, h, true)
     const zone = indoors && nightZone(x, z, h)
     const floor = ground.floorAt(x, z, h)
-    const blocked = (a, b, kind, minimum = indoors ? 6 : done === 15 ? 12 : 10) =>
-      !spawnClear(kind, a, b, h, alive, minimum, manual && indoors) ||
+    const blocked = (a, b, kind, minimum = done === 15 && !manual ? chaseSpawnMin(indoors) : indoors ? 6 : done === 15 ? 12 : 10) =>
+      !spawnClear(kind, a, b, h, alive,
+        kind === 3 && !manual && done !== 15 ? impostorSpawnMin(indoors) : minimum, manual && indoors) ||
       ground.collision(a, b, 0, 0, h) ||
       inRoom(a, b, h) !== indoors ||
       (indoors && nightZone(a, b, h) !== zone) ||
@@ -650,17 +655,19 @@ export function nightGame({
     pendingSpawn = null
     if (monster || me.ghost || me.down || story.safe) return
     const grant = power.encounters?.[me.seat]
-    const [x,z,,,,h=0] = sample()
+    const [x,z,,speed,,h=0] = sample()
+    if (kind === 1 && skipLatecomer(power.stage, speed)) return
     // A delayed reply must never spawn on top of a player who moved meanwhile.
     if (grant?.seq !== seq || elapsed - grant.at >= 2500 || nightZone(x,z,h) !== grant.zone ||
         onNightStairs(inRoom,x,z,h)) return
-    const {blocked} = habitat(x,z,h)
-    const safe = sites.filter(site => !blocked(site.x,site.z,kind))
+    const {blocked, indoors} = habitat(x,z,h)
+    const safe = sites.filter(site => (kind !== 3 || distance(site,x,z) >= impostorSpawnMin(indoors)) &&
+      !blocked(site.x,site.z,kind))
     if (!safe.length) return
     startWave(kind,safe,copy)
     for (const m of wave) m.actor.root.position.set(m.x, ground.floorAt(m.x,m.z,h), m.z)
   }
-  function spawn(x, z, yaw, h) {
+  function spawn(x, z, yaw, h, speed) {
     if (pendingSpawn || onNightStairs(inRoom, x, z, h)) return
     if (power.story) {
       if (power.stage < 2 || !canEncounter(power,me.seat,clock*1000)) return
@@ -679,7 +686,7 @@ export function nightGame({
         : local != null && local !== last && random() < 0.55
           ? local
           : (last + 1 + Math.floor(random() * 3)) % 4
-    const kind = preferUnseen(preferred, spawnedKinds, random)
+    const kind = preferUnseen(preferred, spawnedKinds, random, power.story && skipLatecomer(power.stage, speed))
     const rearBias = indoors && pursuit(done).second
     const a = rearBias ? indoorBearing(yaw, random) : yaw + (kind === 0 ? Math.PI : random() - 0.5)
     const copy = kind === 3 ? farthestCopy(me, alive, x, z) : null
@@ -840,7 +847,7 @@ export function nightGame({
       monster = wave[0]
     }
     if (done === 15) reinforce(x, z, h, yaw)
-    else if (!monster && clock >= next && done) spawn(x, z, yaw, h)
+    else if (!monster && clock >= next && done) spawn(x, z, yaw, h, speed)
     if (!monster) return
     if (done !== 15 && wave.every(m => distance(m, x, z) > 95)) return vanish()
     const stairs = onSteps || (done === 15 && carefulWalking())
@@ -876,7 +883,7 @@ export function nightGame({
       ((m.x - x) * cameraForward.x + (m.z - z) * cameraForward.z) /
       Math.max(0.01, d * Math.hypot(cameraForward.x, cameraForward.z))
     const evacuating = done === 15
-    const watcher = m.kind === 0
+    const watcher = !evacuating && m.kind === 0
     const sight = (a, b) => monsterSight(ground, blocks, indoors, h, a, b)
     const eye = { x, y: ground.floorAt(x, z, h) + 1.4, z }
     const from = { x: m.x, y: ground.floorAt(m.x, m.z, h) + 1.4, z: m.z }
@@ -973,9 +980,12 @@ export function nightGame({
     const warned = !hidden && (visible || (near && playing() && !guide.open && !desk.active))
     const danger =
       near && !reacting && (evacuating || m.violating || watcherClose || m.kind === 1)
-    const hit = watcher
+    const hit = evacuating
+      ? chaseContact(m, eye, { x: m.x, y: chest.y, z: m.z, kind: m.kind },
+          (a, b) => playing() && !guide.open && !desk.active && sight(a, b), dt)
+      : watcher
       ? watcherContact(m, looking, warned && near, dt, m.grace - age)
-      : attackReady(m, warned && !reacting, danger, dt, evacuating)
+      : attackReady(m, warned && !reacting, danger, dt)
     if (watcher) {
       const flight = T.MathUtils.smoothstep(m.leap || 0, 0, watcherLeap)
       actor.attack = 0.4 * T.MathUtils.smoothstep(m.windup, 2, watcherWarning) + 0.6 * flight
@@ -1022,7 +1032,7 @@ export function nightGame({
     function touches(actor) {
       if (!actor.root.visible) return false
       // A skipped frame can be a cutscene, a respawn, or hit protection.
-      if (actor.contact.frame !== contactFrame - 1) actor.contact.windup = 0
+      if (actor.contact.frame !== contactFrame - 1) actor.contact = {}
       actor.contact.frame = contactFrame
       const pos = actor.root.position
       return chaseContact(actor.contact, eye, { x: pos.x, y: pos.y + 1.4, z: pos.z, kind: actor.kind }, clear, dt)
@@ -1109,13 +1119,7 @@ export function nightGame({
         ' · 相机' +
         (clock >= cool ? '就绪' : '冷却 ' + Math.ceil(cool - clock) + 's'),
     )
-    signal.position.set(p.x, ground.floorAt(p.x, p.z, p.level) + 1.5 + 0.18 * Math.sin(clock * 3), p.z)
-    const boarding = p.i === 4 ? Math.max(0, 1 - distance(p, x, z) / 14) : 0
-    signal.scale.setScalar(1 - boarding * 0.76)
-    const busStop = p.i === 4 && !power.back
-    signal.position.y += busStop ? 2.55 : boarding * 1.15
-    signal.rotation.y = clock * 2
-    signal.material.color.setHex(step || done === 15 ? 0x8dffdd : 0xffc276)
+    moveSignal(signal,ground,p,x,z,clock,power.back,step || done === 15)
     if (!me.ghost && !me.down) {
       if (!unlimited) {
         battery = Math.max(0, Math.min(100, battery + dt * (light ? -0.27 : 0.5)))
@@ -1175,7 +1179,7 @@ export function nightGame({
         (power.story && !hasCamera ? ' · 未拿相机' : done || hasCamera ? ' · C ' + (clock >= cool ? '拍照' : Math.ceil(cool - clock) + 's') : '')
     }
     const pickup = pickupAt(sample())
-    const canBoard = busStop && done === 15 && !me.escaped && !me.down && !me.ghost &&
+    const canBoard = p.i === 4 && !power.back && done === 15 && !me.escaped && !me.down && !me.ghost &&
       (power.story ? power.mode === 'task' && !chaseCountdown(power, clock * 1000) && near(p, sample(), 5)
         : inReach(p, sample()))
     const deviceHint = power.team?.kind === 'radio' ? 'R 加入电报 · 准备' : 'R 查看装置'
@@ -1307,33 +1311,7 @@ export function nightGame({
   }
   function mark(c, s, full) {
     const [x, z] = sample()
-    c.save()
-    for (const p of targets) {
-      const k = full ? 1 : Math.min(1, 104 / Math.max(1, distance(p, x, z)))
-      const a = x + k * (p.x - x),
-        b = z + k * (p.z - z)
-      c.fillStyle = p.i === 4 ? '#85ffba' : '#ffd085'
-      c.strokeStyle = '#211221'
-      c.lineWidth = 3 / s
-      // Anchor the diamond itself to the device, regardless of label width.
-      const r = 11 / s
-      c.beginPath()
-      c.moveTo(a, b - r)
-      c.lineTo(a + r, b)
-      c.lineTo(a, b + r)
-      c.lineTo(a - r, b)
-      c.closePath()
-      c.fill()
-      c.stroke()
-      if (full) {
-        c.font = 'bold ' + 24 / s + 'px sans-serif'
-        c.textAlign = 'center'
-        c.textBaseline = 'middle'
-        c.strokeText(p.name, a, b - 30 / s)
-        c.fillText(p.name, a, b - 30 / s)
-      }
-    }
-    c.restore()
+    markNight(c,s,full,targets,x,z)
   }
   return {
     guide,story,summon,

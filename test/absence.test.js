@@ -1,7 +1,7 @@
 import { dangerCue } from '../src/nightDanger.js'
 import {
-  inspectionState, watchedAway, teammateWatching, violates, nextTarget, farthestCopy, spawnClear, encounterSites,
-  preferUnseen,
+  encounterExpired, inspectionState, watchedAway, teammateWatching, violates, nextTarget, farthestCopy, spawnClear, encounterSites,
+  preferUnseen, skipLatecomer,
   trackPlayer,
   indoorPace,
   corridorClear,
@@ -615,6 +615,22 @@ test('每位玩家独立优先遇见尚未刷过的种类，四种齐全后恢�
   assert.equal(preferUnseen(1, a, random), 1)
 })
 
+test('第二、三阶段奔跑时排除晚归者，停跑后保留未遇见优先级', () => {
+  const seen = new Set([0, 2, 3])
+  for (const stage of [2, 3]) {
+    assert.equal(skipLatecomer(stage, 5), false)
+    assert.equal(skipLatecomer(stage, 5.5), true)
+    const running = skipLatecomer(stage, 8.5)
+    for (const r of [0, 0.5, 0.99]) {
+      for (const prior of [new Set(), seen, new Set([0, 1, 2, 3])])
+        assert.notEqual(preferUnseen(1, prior, () => r, running), 1)
+    }
+    assert.equal(preferUnseen(1, new Set([0, 2]), () => 0, running), 3)
+    assert.equal(preferUnseen(0, seen, () => 0, skipLatecomer(stage, 0)), 1)
+  }
+  assert.equal(skipLatecomer(4, 8.5), false)
+})
+
 test('追逐补位先出该玩家缺少的种类，选点失败不消耗首次刷新', () => {
   const seen = new Set([0, 2])
   const spawn = (blocked, indoors) => escapeBatch([], 0, 0, 3, () => 0.1, blocked, 0, indoors, seen)
@@ -1111,11 +1127,11 @@ test('最终追逐 · 擦身不受伤，同一追兵连续近身才攻击，隔�
   for (const x of [-4, -1.2, 0, 1.2, 4]) assert.equal(tick(x), false)
   assert.equal(tick(0, 0, true, 10), false)
   for (const reset of [() => tick(0, 3), () => tick(4), () => tick(0, 0, false)]) {
-    for (let i = 0; i < 9; i++) assert.equal(tick(1), false)
+    for (let i = 0; i < 7; i++) assert.equal(tick(2), false)
     assert.equal(reset(), false)
     assert.equal(actor.windup, 0)
   }
-  for (let i = 0; i < 11; i++) assert.equal(tick(2.8), false)
+  for (let i = 0; i < 8; i++) assert.equal(tick(2.8), false)
   assert.equal(tick(2.8), true)
 })
 
@@ -1162,20 +1178,22 @@ test('室内攻击按走廊和内墙判定，管理员可在窄楼层安全刷�
   }
 })
 
-test('普通阶段前摇半秒，最终追逐缩短范围并保留 1.2 秒前摇', () => {
+test('普通阶段前摇半秒，最终追逐缩短范围并近身前摇为 0.9 秒', () => {
   for (const [kind, normal, reach] of [[1, 4, 3.4], [2, 4, 3.4], [3, 3.6, 3]]) {
     assert.equal(attackReach(kind), normal)
     assert.equal(attackReach(kind, true), reach)
     for (const finale of [false, true]) {
       const m = { seen: 1.5, windup: 0 }
-      const frames = finale ? 72 : 30
+      const frames = finale ? 54 : 30
       for (let i = 1; i <= frames; i++)
-        assert.equal(attackReady(m, true, true, 1 / 60, finale), i === frames)
+        assert.equal(finale
+          ? chaseContact(m, {x:2,y:0,z:0}, {kind,x:0,y:0,z:0}, () => true, 1/60)
+          : attackReady(m, true, true, 1/60), i === frames)
     }
     const track = {}
     const tick = x => chaseContact(track, { x, y: 0, z: 0 }, { kind, x: 0, y: 0, z: 0 }, () => true, .1)
     for (let i = 0; i < 15; i++) assert.equal(tick(reach + .01), false)
-    for (let i = 0; i < 11; i++) assert.equal(tick(reach - .01), false)
+    for (let i = 0; i < 8; i++) assert.equal(tick(reach - .01), false)
     assert.equal(tick(reach - .01), true)
   }
 })
@@ -1229,5 +1247,64 @@ test('最终追逐按朝向回收，后方22米、两侧30米、前方40米内�
       assert.equal(outside(limit - 0.01), false)
       assert.equal(outside(limit + 0.01), true)
     }
+  }
+})
+
+test('自然刷新的伪人给同层玩家留出接近距离，狭窄场地不贴脸补位', () => {
+  for (const [indoors, preferred, minimum] of [[true, 20, 12], [false, 32, 22]]) {
+    const find = blocked => encounterSites(0, 0, 0, 3, 1, indoors, blocked)
+    assert.equal(find(() => false)[0].z, preferred)
+    assert.deepEqual(find((x,z) => Math.hypot(x,z) >= minimum), [])
+    const players = [{pose:[0,0,0,0,0,4]}, {pose:[0,preferred,0,0,0,4]}]
+    const [site] = find((x,z,k) => !spawnClear(k,x,z,4,players,minimum))
+    for (const {pose} of players)
+      assert.ok(Math.hypot(site.x-pose[0],site.z-pose[1]) >= minimum)
+  }
+})
+
+test('只有第二、三阶段延长怪物停留，追逐阶段仍按原时间结束室内搜索', () => {
+  for (const stage of [1, 2, 3, 4]) {
+    const extended = stage === 2 || stage === 3
+    const lifetime = extended ? 36 : 26
+    for (const kind of [0, 1, 3]) {
+      const m = { kind, stage, start: 0, disguise: 1 }
+      assert.equal(encounterExpired(m, lifetime - 0.01, 10), false)
+      assert.equal(encounterExpired(m, lifetime, 10), true)
+    }
+    const mimic = { kind: 3, stage, start: 0, revealed: 4 }
+    assert.equal(encounterExpired(mimic, 5, 15), true)
+    assert.equal(encounterExpired(mimic, 12, 10), !extended)
+    assert.equal(encounterExpired(mimic, 16, 10), true)
+    const inspector = { kind: 2, stage, start: 0 }
+    assert.equal(inspectionState(inspector, 3, false), 'wait')
+    assert.equal(inspectionState(inspector, 8, false), extended ? 'wait' : 'leave')
+    assert.equal(inspectionState(inspector, 10, false), 'leave')
+    const m = { stage, x: 0, z: 0 }
+    trackPlayer(m, 2, 4, 0, false)
+    trackPlayer(m, 2, 4, 1.5, false)
+    assert.equal(!!m.searchOver, !extended)
+    trackPlayer(m, 2, 4, 4, false)
+    assert.ok(m.searchOver)
+  }
+})
+
+test('最终追逐 · 迎面硬穿会中招，侧绕、刚出拐角和贴脸刷新留有反应时间', () => {
+  for (const fps of [30, 60, 120]) {
+    const rush = (start, offset) => {
+      const track = {}
+      for (let i = 0; i <= (start + 4) * fps / 12; i++) {
+        const player = { x: start - 12 * i / fps, y: 0, z: offset }
+        if (chaseContact(track, player, {kind:3,x:0,y:0,z:0}, () => true, 1/fps)) return true
+      }
+      return false
+    }
+    assert.equal(rush(15, 0), true)
+    assert.equal(rush(15, 1.5), false)
+    assert.equal(rush(3, 0), false)
+  }
+  for (const indoor of [true,false]) {
+    const batch = escapeBatch([],0,0,1,()=>0,()=>false,0,indoor)
+    assert.ok(batch.length)
+    for (const m of batch) assert.ok(Math.hypot(m.x,m.z) >= (indoor ? 9 : 15) - 1e-9)
   }
 })

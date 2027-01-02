@@ -1,3 +1,4 @@
+import { markNight } from './nightMarkers.js'
 import { walkSlide, clearReach } from './walkClearance.js'
 import { visitSearch } from './visitSearch.js'
 import { buildingLabels } from './buildingLabels.js'
@@ -1853,10 +1854,11 @@ function campusChart(c, full, x, z, schoolDetail, detail) {
 // Store the exact displayed transform so a tap also works while the zone moves.
 let chartFrame
 const labelBuildings=buildingLabels($('chart'),blocks)
-function renderChart(full, x, z, view, yaw, airborne) {
-  const el = full ? $('chart') : $('mini')
-  const detail = !full && indoorY > 0 && interiorAt(x, z, indoorY)
-  const schoolDetail = !detail && !full && indoorY > 0 && locateSchool(x, z, indoorY)
+function renderChart(full, x, z, view, yaw, airborne, replay) {
+  const height = replay ? replay.level : indoorY
+  const el = replay?.canvas ?? (full ? $('chart') : $('mini'))
+  const detail = !full && height > 0 && interiorAt(x, z, height)
+  const schoolDetail = !detail && !full && height > 0 && locateSchool(x, z, height)
   if (!full) {
     // Narrow screens have no place label under the mini-map.
     const button = $('mapBtn')
@@ -1873,8 +1875,7 @@ function renderChart(full, x, z, view, yaw, airborne) {
     }
   }
   if (full) {
-    el.width = el.clientWidth * 2
-    el.height = el.clientHeight * 2
+    if (!replay) { el.width = el.clientWidth * 2; el.height = el.clientHeight * 2 }
     chartFrame = team?.match.field.frame({ x, z }) || {
       x: U(610),
       z: W(775),
@@ -1927,7 +1928,7 @@ function renderChart(full, x, z, view, yaw, airborne) {
     c.lineWidth = 5 / s
     c.stroke()
   }
-  const nightMap = !!team?.match.night
+  const nightMap = !!replay || !!team?.match.night
   const reserved=[]
   if (full && !nightMap) {
     c.font = 'bold ' + 20 / s + 'px sans-serif'
@@ -1982,7 +1983,7 @@ function renderChart(full, x, z, view, yaw, airborne) {
   if (full) {
     if (nightMap) {
       reserved.push({ x: x * s, z: z * s, w: 18, h: 18 })
-      for (const p of team.match.horror.storyTargets) {
+      for (const p of replay?.targets ?? team.match.horror.storyTargets) {
         reserved.push(
           { x: p.x * s, z: p.z * s, w: 14, h: 14 },
           { x: p.x * s, z: p.z * s - 30, w: 6 + p.name.length * 12, h: 17 },
@@ -1995,7 +1996,11 @@ function renderChart(full, x, z, view, yaw, airborne) {
     let k = full ? 1 : min(1, 124 / max(0.01, dist(aim)))
     dot(x + (aim.x - x) * k, z + (aim.z - z) * k, 12, '#ffc529')
   }
-  team?.mark(c, s, full)
+  if (replay) {
+    for (const p of replay.players) if(p.seat!==replay.id&&!p.ghost)
+      dot(p.pose[0],p.pose[1],full?10:7,'#68ecce')
+    markNight(c,s,full,replay.targets,x,z)
+  } else team?.mark(c, s, full)
   if (team?.match.active && !team.match.night) {
     c.save()
     c.translate(x, z)
@@ -3822,7 +3827,7 @@ $('introBtn').onclick = () => {
 
 import { replayPlayer } from './replay/player.js'
 if (typeof __REPLAY__ !== 'undefined' && __REPLAY__) {
-  replayPlayer({bike,brake,rider,walker,npcs,marker,updateTiles,placeSun,ground:{floorAt,roadHeight,pitch,collision}})
+  replayPlayer({renderChart,bike,brake,rider,walker,npcs,marker,updateTiles,placeSun,ground:{floorAt,roadHeight,pitch,collision}})
 } else if (__SIMULATION_TEST__) {
   runScenarios()
 } else {

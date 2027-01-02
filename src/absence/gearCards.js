@@ -90,6 +90,7 @@ export function gearButton(id, reader, back) {
   button.onclick = () => {
     const card = document.createElement('article')
     card.className = 'gearCard'
+    card.dataset.gear = id
     const heading = document.createElement('h2')
     heading.textContent = name
     const description = document.createElement('p')

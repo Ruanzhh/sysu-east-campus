@@ -45,7 +45,7 @@ export function replayPlayer(models) {
     caption = $('output')
   const draw = world(models)
   const films = movieTrack(panel)
-  const display = presentation(),
+  const display = presentation(models),
     red = redLines(),
     seats = new Map()
   let audio
@@ -465,6 +465,10 @@ export function replayPlayer(models) {
           '　空格播放或暂停'
     if (record && !tab) {
       capture()
+      for (const layer of document.querySelectorAll(
+        '.replayFx canvas.recordedHud, .replayFx canvas.recordedPointer',
+      ))
+        if (!layer.hidden) c.drawImage(layer, 0, 0, 1920, 1080)
       subtitles()
     }
     if (running && ms >= until) record ? finish() : play(false)
