@@ -37,7 +37,7 @@ import {
   storyRoute,
   taskProtected,
 } from '../src/absence/story.js'
-import { createTask, taskAnswer, broadcast, broadcastDuration, inventory, password, switches, beatMs, lit } from '../src/absence/tasks.js'
+import { taskPoint, createTask, taskAnswer, broadcast, broadcastDuration, inventory, password, switches, beatMs, lit } from '../src/absence/tasks.js'
 test('红字保留建筑、楼层和房号，隐藏任务和设备名称', () => {
   assert.equal(whisperLocation('公教楼 A 栋 1F · 合上电闸'), '公教楼 A 栋 1F')
   assert.equal(whisperLocation('图书馆外 · 借书证'), '图书馆外')
@@ -235,7 +235,7 @@ for (const n of [2, 4, 6]) {
     assert.equal(s.spots.length, 1)
     const start = s.spots[0].room
     assert.equal(start, s.team.rooms[0])
-    assert.match(start, /^A[123]01$/)
+    assert.equal(start, 'A101')
     const c = s.team
     assert.equal(new Set(c.rooms).size, n)
     c.rooms.forEach((room, i) => {
@@ -1016,18 +1016,31 @@ test('主线转向西侧，调查筱园 2 号实验室后再看密钥，车票�
   }
 })
 
-test('公教楼集合点覆盖三个楼层，其他开关与集合点分层', () => {
-  const starts = new Set()
-  for (let seed = 1; seed <= 30; seed++) {
+test('无人应答只在高层刷新，第二阶段留在公教楼', () => {
+  const sites = new Set()
+  for (let seed = 1; seed <= 256; seed++) {
     const s = introState()
-    step(s, seed, 2, [0,1,2,3,4,5], 0)
-    const start = s.spots[0]
-    starts.add(start.room)
-    assert.equal(s.team.rooms[0], start.room)
-    for (const room of s.team.rooms.slice(1))
-      assert.notEqual(switches.find(p => p.room === room).level, start.level)
+    step(s, seed, 1, [0, 1], 0)
+    if (s.team.kind === 'radio') sites.add(s.spots[0].name)
   }
-  assert.deepEqual(starts, new Set(['A101','A201','A301']))
+  assert.deepEqual(sites, new Set(['格致园 3 号 5F', '格致园 3 号 6F', '格致园 3 号 7F', '东校园门诊部 3F']))
+  assert.equal(taskPoint('radio', 1, 2).name, '公教楼 E 栋 5F')
+})
+
+test('灯火相连固定 A101，二至五楼各分一间后才重复楼层', () => {
+  for (let seed = 1; seed <= 128; seed++) {
+    for (let n = 2; n <= 6; n++) {
+      const s = introState()
+      step(s, seed, 2, Array.from({ length: n }, (_, i) => i), 0)
+      const rooms = s.team.rooms
+      assert.equal(s.spots[0].room, 'A101')
+      assert.equal(rooms[0], 'A101')
+      assert.equal(new Set(rooms).size, n)
+      const levels = rooms.map(room => switches.find(p => p.room === room).level)
+      assert.ok(!levels.slice(1).includes(levels[0]))
+      assert.equal(new Set(levels.slice(0, 5)).size, Math.min(n, 5))
+    }
+  }
 })
 
 test('隔楼密语两组楼各有两个方向、八种楼层搭配且至少一端在楼上', () => {

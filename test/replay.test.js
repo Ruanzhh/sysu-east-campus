@@ -248,3 +248,25 @@ test('夜间回放按席位恢复灯光，兼容无个人采样和带鬼影的�
   assert.equal(read(a, b)[3], 80)
   assert.equal(read(b, undefined)[0], 0.024)
 })
+
+import { activeFilm, alignOpening, openingWindows } from '../src/replay/filmTiming.js'
+
+test('客机晚报开场、跳过和片尾时遵守房间时钟，保留独立结局', () => {
+  const windows = openingWindows([
+    [0, { round: 1, night: { mode: 'intro' } }, 0],
+    [20482, { round: 1, night: { mode: 'task' } }, 20482],
+  ])
+  const rows = [
+    [18344, null, 1, { film: 0, cue: { offset: 18.287 } }],
+    [250503, null, 1, { film: null }],
+    [262271, null, 1, { film: 1 }],
+  ]
+  alignOpening(rows, windows)
+  const at = (ms) => activeFilm(rows, ms, (t) => t)?.[3].film
+  assert.equal(at(500), 0)
+  assert.equal(at(20481), 0)
+  for (const t of [20482, 75000, 210000]) assert.equal(at(t), undefined)
+  assert.equal(at(262272), 1)
+  assert.equal(at(283271), undefined)
+  assert.ok(activeFilm(rows, 284000, (t) => Math.min(t, 270000)))
+})

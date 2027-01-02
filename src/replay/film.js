@@ -1,3 +1,4 @@
+import { activeFilm, alignOpening, openingWindows } from './filmTiming.js'
 import { filmDocument } from '../absence/cinema.js'
 import { cue as types } from './cues.js'
 import { atTime } from './archive.js'
@@ -51,14 +52,15 @@ export function movieTrack(parent) {
         },
       ])
     }
+    const windows = openingWindows(tape.states)
+    for (const track of bySeat.values()) alignOpening(track, windows)
   }
   function filmTime(t) {
     const row = pauses[atTime(pauses, t)]
     return row ? (row[1] ? row[0] : t) - row[2] : t
   }
   function active(ms) {
-    const row = rows[atTime(rows, ms)]
-    return row?.[3].film != null ? row : null
+    return activeFilm(rows, ms, filmTime)
   }
   function show(ms, running, enabled, seat) {
     rows = bySeat.get(seat) || bySeat.get(host)

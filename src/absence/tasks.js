@@ -78,11 +78,12 @@ export const switches = floors.flatMap((level, i) =>
 for (const i of [1, 2]) switches.push(device('A' + (i + 1) + '06', 83.6, -226.6, floors[i]))
 // Start in the residential district, then follow the teaching area west.
 const radios = [
-  { name: '明德园 7 号楼西侧', x: -123.3, z: 604.1, level: 0 },
-  // North gallery, just beyond the stairs of the guest house.
-  { name: '格致园 3 号 2F', x: U(432) + 19 * Math.cos(.748) - 15.66 * Math.sin(.748),
-    z: W(1223) - 19 * Math.sin(.748) - 15.66 * Math.cos(.748), level: 3.97 },
-  { name: '东校园门诊部 2F', x: -223.42, z: 560.36, level: 4.14 },
+  // North gallery on the top three floors of the guest house.
+  ...[14.02, 17.37, 20.72].map((level, i) => ({
+    name: '格致园 3 号 ' + (5 + i) + 'F',
+    x: U(432) + 19 * Math.cos(.748) - 15.66 * Math.sin(.748),
+    z: W(1223) - 19 * Math.sin(.748) - 15.66 * Math.cos(.748), level,
+  })),
   { name: '东校园门诊部 3F', x: -223.42, z: 560.36, level: 8.14 },
 ]
 // Surveyed central corridors. The north building of 樱园 3 号 faces 樱园 2 号.
@@ -120,12 +121,13 @@ export function taskKind(seed, stage, size, first = size > 1 ? firstTask(seed) :
   return first === 'radio' ? 'count' : 'radio'
 }
 export function taskPoint(kind, seed, stage = 1) {
-  if (kind === 'circuit') return switches[(seed % 3) * 5]
+  if (kind === 'circuit') return switches.find(p => p.room === 'A101')
   if (kind === 'code') return codeTerminals(seed)[0]
   if (kind === 'count') return { name: '图书馆 4F', x: -16.9, z: 37.2, level: 19.28 }
   // If only one player remains after a multiplayer count, don't send them back south.
-  if (stage > 1) return { name: '公教楼 E 栋 2F', x: 99.17, z: -58.64, level: floors[1] }
-  return radios[seed % radios.length]
+  if (stage > 1) return { name: '公教楼 E 栋 5F', x: 99.17, z: -58.64, level: floors[4] }
+  // Mix the seed independently of the radio/count draw.
+  return radios[randomStream(Math.imul(seed ^ 0x62fa, 0x9e3779b1))(radios.length)]
 }
 export function createTask(kind, seats, seed, now) {
   const c = { kind, seats, seed, at: now, ready: {}, attempt: 0 }
@@ -133,9 +135,17 @@ export function createTask(kind, seats, seed, now) {
   if (kind === 'code') c.destination = codeTerminals(seed)[1]
   if (kind === 'circuit') {
     const start = taskPoint('circuit', seed)
-    const pool = switches.slice(5, 20).filter(p => p.level !== start.level)
+    const pool = switches.filter(p => p.level !== start.level)
+    const levels = []
     c.rooms = [start.room]
-    while (c.rooms.length < seats.length) c.rooms.push(pool.splice(draw(pool.length), 1)[0].room)
+    while (c.rooms.length < seats.length) {
+      if (!levels.length) levels.push(...new Set(pool.map(p => p.level)))
+      const [level] = levels.splice(draw(levels.length), 1)
+      const candidates = pool.filter(p => p.level === level)
+      const point = candidates[draw(candidates.length)]
+      c.rooms.push(point.room)
+      pool.splice(pool.indexOf(point), 1)
+    }
     c.lights = {}
   }
   return c

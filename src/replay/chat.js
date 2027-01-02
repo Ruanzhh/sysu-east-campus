@@ -13,7 +13,9 @@ export function roomChat(connection, sample, hero, release, toast, monsters) {
     <div id="quickSay"><button>在这里集合</button><button>等我一下</button><button>需要帮助</button></div>
     <div><button id="voiceSettings">操作设置</button><button id="listen">静音队友</button>
     <select id="talkRange" aria-label="语音范围"><option>全房语音</option><option>附近语音 · 30 米</option></select></div>
-    <small id="chatState"></small>`
+    <small id="chatState"></small>
+    <section id="peerVolumes" hidden><strong>队友音量</strong>
+    <small>仅影响自己收听，不改变录音</small><div></div></section>`
   const dock = document.createElement('div')
   dock.id = 'chatDock'
   dock.hidden = true
@@ -119,6 +121,44 @@ export function roomChat(connection, sample, hero, release, toast, monsters) {
     timer,
     shifted = false
   const queue = new Map()
+  const channels = new Map()
+  const mixer = $('peerVolumes')
+  function applyVolume(channel) {
+    const percent = channel.slider.valueAsNumber
+    channel.value.textContent = percent + '%'
+    channel.slider.setAttribute('aria-valuetext', percent + '%')
+    if (channel.gain) channel.gain.gain.value = muted ? 0 : percent / 100
+  }
+  function syncVolumes() {
+    for (const [id, channel] of channels) {
+      if (players.some((p) => p.id === id && id !== me?.id)) continue
+      channel.gain?.disconnect()
+      channel.row.remove()
+      channels.delete(id)
+      queue.delete(id)
+    }
+    for (const p of players) {
+      if (p.id === me.id) continue
+      let channel = channels.get(p.id)
+      if (!channel) {
+        const row = document.createElement('label')
+        row.innerHTML = '<span></span><input type="range" min="0" max="200" value="100"><b></b>'
+        const [name, slider, value] = row.children
+        channel = { row, name, slider, value }
+        slider.oninput = () => applyVolume(channel)
+        applyVolume(channel)
+        channels.set(p.id, channel)
+        mixer.querySelector('div').append(row)
+      }
+      const label = p.seat + 1 + ' · ' + p.name
+      if (channel.name.textContent !== label) {
+        channel.name.textContent = label
+        channel.name.title = label
+        channel.slider.setAttribute('aria-label', label + ' 音量')
+      }
+    }
+    mixer.hidden = !channels.size || shifted
+  }
   const speaking = document.createElement('div')
   dock.append(speaking)
   let speakingTimer
@@ -279,6 +319,8 @@ export function roomChat(connection, sample, hero, release, toast, monsters) {
     }
     if (type !== 'mic' || shifted) return
     if (me.host) tape.voice(p.seat, data)
+    const channel = channels.get(id)
+    if (!channel || !channel.slider.valueAsNumber) return
     const volume = range.selectedIndex ? attenuation(me.pose, p.pose) : 1
     if (!volume || muted || !ctx || ctx.state !== 'running') return
     speaking.textContent = '◉ ' + p.name + ' 正在讲话'
@@ -288,7 +330,12 @@ export function roomChat(connection, sample, hero, release, toast, monsters) {
       gain = ctx.createGain()
     gain.gain.value = volume
     node.buffer = voiceBuffer(ctx, data)
-    node.connect(gain).connect(ctx.destination)
+    if (!channel.gain) {
+      channel.gain = ctx.createGain()
+      channel.gain.connect(ctx.destination)
+      applyVolume(channel)
+    }
+    node.connect(gain).connect(channel.gain)
     const time = Math.max(ctx.currentTime + 0.008, queue.get(id) || 0)
     if (time > ctx.currentTime + 0.45) return
     node.start(time)
@@ -341,6 +388,7 @@ export function roomChat(connection, sample, hero, release, toast, monsters) {
   $('resetControls').addEventListener('click', stop)
   $('listen').onclick = () => {
     muted = !muted
+    for (const channel of channels.values()) applyVolume(channel)
     status()
   }
   $('holdMic').onpointerdown = (e) => {
@@ -409,6 +457,7 @@ export function roomChat(connection, sample, hero, release, toast, monsters) {
       if (me?.host && !self.host) resetOptions()
       me = self
       shifted = !!reply.match.night?.shift
+      syncVolumes()
       dock.hidden = shifted
       syncMic()
       range.disabled = !me.host
@@ -430,6 +479,7 @@ export function roomChat(connection, sample, hero, release, toast, monsters) {
       shifted = false
       $('voiceControls').hidden = true
       players = []
+      syncVolumes()
       queue.clear()
       clearTimeout(speakingTimer)
       speaking.textContent = ''

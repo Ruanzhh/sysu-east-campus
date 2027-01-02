@@ -18,7 +18,14 @@ for (let seed = 1; seed <= 100; seed++)
   for (const p of codeTerminals(seed)) stations.set(p.name,p)
 assert.equal(stations.size,12)
 pts.push(...stations.values())
-pts.push(...switches,taskPoint('radio',0),taskPoint('radio',1),taskPoint('radio',2),taskPoint('radio',3),taskPoint('radio',1,2),taskPoint('count',0))
+const radios = new Map()
+for (let seed = 1; seed <= 100; seed++) {
+  const point = taskPoint('radio', seed)
+  radios.set(point.name, point)
+}
+assert.equal(radios.size, 4)
+const radioSites = [...radios.values(), taskPoint('radio', 1, 2)]
+pts.push(...switches, ...radioSites, taskPoint('count',0))
 const result = await build({
   ...options,
   stdin: {
@@ -319,7 +326,7 @@ try {
   assert.deepEqual(lab.reset, lab.before)
   assert.ok(await p.evaluate(()=>window.checkShading()), "三饭楼梯与折返平台保持室内光照，门外恢复室外光照")
   assert.ok(await p.evaluate(pt=>window.checkReturn(pt),pts[4]), '小炒桌旁落脚点和七个出入口')
-  const indoorStations=[...stations.values(), ...[1,2,3].map(seed=>taskPoint('radio',seed)), taskPoint('radio',1,2)]
+  const indoorStations=[...stations.values(), ...radioSites]
   for (const station of indoorStations)
     assert.ok(await p.evaluate(args=>window.checkStations(args),[station]),station.name+' 装置和主线纸条均可到达')
   const rows = await p.evaluate((pts) => window.check(pts), pts)

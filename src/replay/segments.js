@@ -80,14 +80,14 @@ export async function openTimeline(file, progress) {
       if (bytes > 128 * 1024 * 1024) throw Error('回放索引过大')
       for (const r of data[k]) index[k].push(r)
     }
-    for (const [t, m] of data.states) {
+    for (const [t, m, elapsed] of data.states) {
       const slim = {
         round: m.round,
         paused: m.paused,
-        night: { cast: m.night?.cast, boarded: m.night?.boarded },
+        night: { mode: m.night?.mode, cast: m.night?.cast, boarded: m.night?.boarded },
       }
       const id = JSON.stringify(slim)
-      if (id !== previous) index.states.push([t, slim])
+      if (id !== previous) index.states.push([t, slim, elapsed])
       previous = id
     }
     index.end = data.frames.at(-1)[0]

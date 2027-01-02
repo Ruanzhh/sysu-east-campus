@@ -146,3 +146,37 @@
 #recordOptions {display:flex;align-items:center;flex-wrap:wrap;gap:6px;width:100%}
 #recordOptions input {width:9em;min-width:0;padding:6px;border:1px solid #69958d;border-radius:6px;background:#102126;color:white}
 #recordOptions span {font-size:13px;color:#b5e0d6}
+#peerVolumes {
+  border-top: 1px solid #9ddac83d;
+  margin-top: 10px;
+  padding-top: 10px;
+}
+#peerVolumes small {
+  display: block;
+  margin-bottom: 5px;
+}
+#peerVolumes label {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 44px;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+#peerVolumes span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#peerVolumes input {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  height: 34px;
+  accent-color: #a6f3cd;
+  cursor: pointer;
+}
+#peerVolumes b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: #a6f3cd;
+}
