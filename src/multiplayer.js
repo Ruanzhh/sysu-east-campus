@@ -351,6 +351,7 @@ export function multiplayer({
             : undefined,
       travel: car.message,
       circuit: flight.message,
+      items: flight.items,
       match: () => match.message(),
       fighting() {
         if (!available()) {
@@ -415,6 +416,7 @@ export function multiplayer({
         }
       },
       ready(reply, secret, initial, sentRide, timing, sentRace) {
+        const received = performance.now()
         if (timing) {
           attackWindow = timing.attackWindow
           hop = timing.ping == null ? timing.oneWay : Math.min(180, timing.ping / 2)
@@ -562,7 +564,12 @@ export function multiplayer({
           reply.match,
         )
         if (dialog.open) updateList()
-        flight.sync(reply, timing?.oneWay ?? 0, sentRace)
+        // Race elapsed time is stamped at server ingress, before database work.
+        // The motion extrapolation cap would skew the countdown on slow links.
+        const rtt = timing?.rtt ?? 0
+        const processing = Math.min(reply.serverMs ?? 0, rtt)
+        const age = processing + Math.min(500, (rtt - processing) / 2) + (performance.now() - received)
+        flight.sync(reply, age, sentRace)
         if (!flight.active) duels.sync(reply, client)
         refreshMap()
       },

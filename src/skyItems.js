@@ -96,6 +96,21 @@ export function skipBattle(battle, drivers, tick) {
   battle.peels = battle.peels.filter((p) => p.end >= tick)
 }
 
+// Keep the original input timestamps for retransmission. A press that missed
+// the shared tick still gets its own tick, including its following release.
+export function queueBattleKey(keys, tick, at, mask, ceiling = Infinity) {
+  const when = Math.max(tick, at, (keys.at(-1)?.[0] ?? -1) + 1)
+  if (when > ceiling) return false
+  keys.push([when, mask])
+  return true
+}
+
+export function battleMask({ keys, car }, tick, fallback = car.mask) {
+  let mask = fallback
+  while (keys?.length && keys[0][0] <= tick) mask = keys.shift()[1]
+  return mask
+}
+
 export function nextBox(c) {
   const lap = Math.max(0, Math.floor(c.distance / course(c.track).lapLength)) * course(c.track).lapLength
   const row = supplies(c.track)[c.road].find((box) => lap + box.s > Math.max(c.kit.passed, c.distance))

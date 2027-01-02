@@ -3,6 +3,7 @@ import {validCue} from '../src/replay/cues.js'
 import { identify, roomCommand, silence } from './room.js'
 import { canMove, movement } from '../src/room-motion.js'
 import { socketProtocol } from '../src/room-protocol.js'
+import { hz } from '../src/skyDrive.js'
 
 const encoder = new TextEncoder()
 export const signalLimit = 12288
@@ -138,6 +139,20 @@ function pushCombat(ws, peer, state, reply, events) {
     send(ws, ['combat', { from: reply.self, round: state.round, sent: Date.now(), hit, ack }])
 }
 
+// A defender may already be waiting for a slow room reply. Send just the
+// accepted race snapshot, without the sender's future inputs or room data.
+function itemFrame(circuit) {
+  if (!circuit?.itemPress) return
+  const tick = Math.floor((circuit.elapsed * hz) / 1000)
+  const drivers = circuit.drivers.map((d) =>
+    d.keys ? { ...d, keys: d.keys.filter(([at]) => at < tick) } : d,
+  )
+  // A seat ahead of server time needs its own response, including any
+  // accepted future inputs. Never acknowledge those with a filtered queue.
+  const targets = drivers.filter((d) => !d.out && d.through <= tick).map((d) => d.id)
+  return { targets, packet: ['items', { ...circuit, drivers }] }
+}
+
 // Each instance has a single room's sockets. Only identity and permissions
 // need to survive hibernation. Motion never writes D1 or Durable Object SQL.
 export class RoomHub {
@@ -268,6 +283,7 @@ export class RoomHub {
       const body = await response.json()
       if (response.ok && data.op === 'sync' && ws.readyState === 1) {
         const events = snapshot(state, body, now)
+        const items = itemFrame(body.circuit)
         ws.serializeAttachment(state)
         const connected = new Set([body.self])
         body.recording=!!(state.host&&state.recording)
@@ -279,6 +295,7 @@ export class RoomHub {
           if (peer.host) { body.talkRange = !!peer.range; body.recording=!!peer.recording }
           if (body.links) body.links[id] = peer.link || 'legacy'
           if (peer.combat) pushCombat(other, peer, state, body, events)
+          if (items?.targets.includes(id) && other.bufferedAmount < 16384) send(other, items.packet)
           if (
             events.notify ||
             data.yellow?.action ||

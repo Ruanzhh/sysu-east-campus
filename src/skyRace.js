@@ -231,14 +231,14 @@ export function createSkyRace({
     run.mine.egret = preview.egret
     start()
   }
-  function startRemote(s, oneWay) {
+  function startRemote(s, age) {
     const fresh = run?.id !== s.id
     run = reconcile(
       run,
       s,
       watching ? (s.drivers.find((d) => !d.out && !d.car.finish) || s.drivers[0]).id : self,
       performance.now(),
-      oneWay,
+      age,
     )
     run.watching = watching
     if (fresh) {
@@ -266,7 +266,7 @@ export function createSkyRace({
       return command(run)
     }
   }
-  function sync(reply, oneWay, sent) {
+  function sync(reply, age, sent) {
     const response = reply.circuit
     const prior = grids
     self = reply.self
@@ -295,24 +295,24 @@ export function createSkyRace({
           preview.seat = member.seat
           selectCar(!!member.egret)
           show('lobby')
-        } else if (s.phase === 'race') return startRemote(s, oneWay)
+        } else if (s.phase === 'race') return startRemote(s, age)
       }
     }
     if (watching) {
       if (!packet || packet.phase === 'lobby' || (run && run.id !== packet.id)) menu()
-      else if (packet.drivers[0]?.car && phase !== 'result') startRemote(packet, oneWay)
+      else if (packet.drivers[0]?.car && phase !== 'result') startRemote(packet, age)
       return
     }
     if (phase === 'lobby') {
       if (!member || member.out) {
         menu()
         note('你已离开本场，请重新报名')
-      } else if (s.phase === 'race' || s.phase === 'result') startRemote(s, oneWay)
+      } else if (s.phase === 'race' || s.phase === 'result') startRemote(s, age)
     } else if (phase === 'race' && run.id) {
       if (!member || run.id !== s.id || !member.car || (member.out && s.phase !== 'result')) {
         menu()
         note('已离开本场竞速')
-      } else startRemote(s, oneWay)
+      } else startRemote(s, age)
     }
     if (!phase && !room()?.match.active)
       for (const g of grids) {
@@ -394,7 +394,14 @@ export function createSkyRace({
     }
     const clock = run.id ? performance.now() : paused || now
     const elapsed = clock - run.start
-    if (!watching) taps = advance(run, clock, mask, taps)
+    if (!watching) {
+      const urgent = taps & (buttons.item1 | buttons.item2 | buttons.nitro | buttons.spray)
+      const before = run.edges?.length
+      taps = advance(run, clock, mask, taps)
+      // Flush after the press has a tick. The room coalesces wakeups while
+      // another request is in flight, so holding a button never floods it.
+      if (run.id && urgent & ~taps && run.edges.length > before) room()?.syncPosition()
+    }
     if (run.done) return results()
     const mine = run.mine.car
     const focus =
@@ -511,6 +518,11 @@ export function createSkyRace({
     key,
     blur,
     message,
+    items(s) {
+      if (phase !== 'race' || watching || !run.battle || run.id !== s.id) return
+      if (!s.drivers.some((d) => d.id === self && !d.out)) return
+      reconcile(run, s, self, performance.now())
+    },
     sync,
     disconnect,
     retrying() {

@@ -37,6 +37,7 @@ export function connectRoom({
   match,
   travel,
   circuit,
+  items,
   theatre,
   ready,
   talk,
@@ -183,6 +184,7 @@ export function connectRoom({
           motion,
           visual,
           combat,
+          items,
           stop,
           changed(reroute) {
             if (reroute) lastPose = null

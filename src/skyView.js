@@ -4,6 +4,7 @@ import { makeEgret } from './egretModel.js'
 import { liftOf, smooth } from './egret.js'
 import { tyreEffects, engineSound } from './gtEffects.js'
 import { position, raceJoints } from './skyDrive.js'
+import { displayCar } from './skySession.js'
 import { deck, offset, turn, clamp, mix, course } from './skyTrack.js'
 import { itemView, impactPose } from './skyItemView.js'
 import { targetOf } from './skyItems.js'
@@ -34,7 +35,9 @@ function vehicle({ seat, egret }, tags, root) {
   tag.style.setProperty('--car', liveries[seat])
   return { model, tag, shadow: model.root.getObjectByName('shadow') }
 }
-function carPose({ car: c, egret, celebrate }, elapsed) {
+function carPose(driver, elapsed) {
+  const { egret, celebrate } = driver
+  const c = displayCar(driver, elapsed)
   const at = position(c)
   const { p, road, d } = at
   const lapLength = course(c.track).lapLength

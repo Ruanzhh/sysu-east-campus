@@ -11,6 +11,7 @@ export function roomSocket({
   motion,
   visual,
   combat,
+  items,
   changed,
   stop,
   voice,
@@ -96,6 +97,7 @@ export function roomSocket({
       if (!ready) return
       if (key === 'refresh') return wake()
       if (key === 'combat') return combat?.(status, latency)
+      if (key === 'items') return items?.(status)
       if (key === 'talk') return talk?.(status,body)
       if (key === 'peer') return links.receive(status, body)
       if (key === 'move') return links.relay(status, body, packet[3], latency, packet[4])

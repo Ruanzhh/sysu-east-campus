@@ -16,7 +16,7 @@ import {
   widthAt,
 } from '../src/skyTrack.js'
 import { grade, U, W } from '../src/campusGround.js'
-import { practice, advance, reconcile, command, queueTap } from '../src/skySession.js'
+import { practice, advance, reconcile, command, queueTap, displayCar } from '../src/skySession.js'
 import {
   gridCar,
   rival,
@@ -225,6 +225,78 @@ test('飞车 · 只踩油门会在弯道失速，漂移和路线选择能明显�
   }
   assert.ok(touched > 0 && drift > 0)
   assert.ok(quick.finish && lazy.finish > quick.finish * 1.35)
+})
+
+test('飞车 · 发车后变动的回包耗时不改变本地步频，乱序快照不会回滚已确认的输入', () => {
+  const start = 5000
+  const clock = (tick) => Math.ceil((tick * 1000) / hz)
+  const ref = gridCar(0)
+  const snapshot = (elapsed) => ({
+    id: 'local-clock',
+    phase: 'race',
+    limit: raceLimit,
+    elapsed,
+    drivers: [{ id: 'a', seat: 0, car: structuredClone(ref) }],
+  })
+  const run = reconcile(null, snapshot(-4000), 'a', start - 3400, 300)
+  reconcile(run, snapshot(-2600), 'a', start - 2560, 40)
+  assert.equal(run.start, start)
+  const packets = new Map()
+  for (let i = 1; i <= 425; i++) {
+    const now = start + clock(i)
+    const reply = packets.get(i)
+    if (reply) reconcile(run, reply, 'a', now, 180)
+    const mask =
+      buttons.gas | (i === 181 ? buttons.nitro : 0) | (i >= 192 && i < 200 ? buttons.right : 0)
+    stepCar(ref, mask)
+    advance(run, now, mask)
+    assert.deepEqual(run.mine.car, ref, '本地第 ' + i + ' 帧')
+    if (i % 30 === 0) packets.set(i + (i % 90 ? 18 : 51), snapshot(clock(i)))
+  }
+  reconcile(run, snapshot(clock(425)), 'a', start + clock(425), 0)
+  assert.deepEqual(command(run).keys, [])
+  const stale = snapshot(clock(150))
+  stale.drivers[0].car = gridCar(0)
+  reconcile(run, stale, 'a', start + clock(426), 0)
+  assert.deepEqual(run.mine.car, ref)
+})
+
+test('飞车 · 弱网对手在回包间继续行驶，小误差只平滑画面，失联不无限外推', () => {
+  const peer = gridCar(1)
+  const snapshot = (elapsed) => ({
+    id: 'peer',
+    phase: 'race',
+    elapsed,
+    limit: raceLimit,
+    drivers: [
+      { id: 'a', car: gridCar(0) },
+      { id: 'b', car: structuredClone(peer) },
+    ],
+  })
+  const run = reconcile(null, snapshot(0), 'a', 0)
+  for (let i = 0; i < 60; i++) stepCar(peer, buttons.gas)
+  reconcile(run, snapshot(1000), 'a', 1300, 300)
+  for (let t = 78; t <= 114; t++) {
+    advance(run, Math.ceil((t * 1000) / hz), buttons.gas)
+    assert.equal(run.drivers[1].car.tick, t)
+  }
+  const predicted = run.drivers[1].car.distance
+  while (peer.tick < 96) stepCar(peer, buttons.gas)
+  peer.distance -= 1
+  const expected = structuredClone(peer)
+  while (expected.tick < 114) stepCar(expected, buttons.gas)
+  reconcile(run, snapshot(1600), 'a', 1900, 300)
+  const other = run.drivers[1]
+  assert.deepEqual(other.car, expected)
+  assert.equal(displayCar(other, 1900).distance, predicted)
+  assert.ok(Math.abs(displayCar(other, 1980).distance - (predicted + expected.distance) / 2) < 1e-6)
+  assert.equal(displayCar(other, 2060), other.car)
+  for (const now of [2600, 3200, 3800, 4400]) {
+    reconcile(run, snapshot(now - 300), 'a', now, 300)
+    advance(run, now, buttons.gas)
+  }
+  assert.ok(run.drivers[1].car.tick <= peer.tick + 90)
+  assert.equal(run.mine.car.tick, 264)
 })
 
 test('飞车 · 低帧率和长时间切到后台后，恢复时不重复按键，补算有上限', () => {

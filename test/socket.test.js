@@ -5,6 +5,7 @@ import { WebSocket } from 'ws'
 import { preview } from '../online/preview.js'
 import { applyMotion, freshToken, socketProtocol } from '../src/room-protocol.js'
 import { nextDelay } from '../src/roomTiming.js'
+import { advance, reconcile } from '../src/skySession.js'
 
 const pose = [3, -90, 0, 0, 0]
 const replayCode=freshToken()
@@ -120,6 +121,52 @@ test('邀请入座后走 WebSocket，静止端无需轮询即可看到运动，�
   await host.command({ op: 'close' })
   f.closed()
   assert.equal((await end)[0], 4003)
+})
+
+test('飞车道具战 · 同场可在下次回包前预警，重发不重复广播，不泄露未来按键和房间信息', async (t) => {
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const f = await fixture(t)
+  const host = await f.connect(await f.enter())
+  const b = await f.enter()
+  const guest = await f.connect(b)
+  const outside = await f.connect(await f.enter())
+  for (const ws of [host, guest, outside]) await ws.auth('ws')
+  const join = { circuit: { cmd: 'join', mode: 'items', track: 'river' } }
+  const { id } = (await host.sync(join)).circuit
+  await guest.sync(join)
+  const start = (await host.sync({ circuit: { cmd: 'start', id } })).circuit
+  const green = now - start.elapsed
+  const drive = (through, keys = []) => ({ circuit: { cmd: 'drive', id, through, keys } })
+  let reply
+  for (const tick of [60, 120, 169]) {
+    now = green + Math.ceil((tick * 1000) / 60)
+    await host.sync(drive(tick, tick === 60 ? [[0, 1]] : []))
+    reply = await guest.sync(drive(tick, tick === 60 ? [[0, 33], [1, 1]] : []))
+  }
+  const run = reconcile(null, structuredClone(reply.circuit), b.id, now, 0)
+  now = green + 3100
+  advance(run, now, 1)
+  const shot = drive(200, [[180, 257], [181, 1], [195, 5]])
+  const accepted = (await host.sync(shot)).circuit
+  assert.equal(accepted.itemPress, true)
+  assert.equal(accepted.drivers[0].keys.length, 3)
+  const [, frame] = await guest.receive('items')
+  assert.equal(frame.id, id)
+  assert.deepEqual(frame.drivers[0].keys, [[180, 257], [181, 1]])
+  assert.ok(!frame.room && !frame.players && !frame.self && !frame.match)
+  assert.equal(run.battle.shots.length, 0)
+  reconcile(run, frame, b.id, now)
+  assert.equal(run.battle.shots[0].to, run.mine.seat)
+  assert.equal(run.drivers[0].car.kit.used, 1)
+  reconcile(run, reply.circuit, b.id, now)
+  assert.equal(run.battle.shots.length, 1)
+  assert.equal((await host.sync(shot)).circuit.itemPress, undefined)
+  for (const ws of [host, guest, outside]) {
+    ws.send('ping')
+    await ws.receive('pong')
+    assert.ok(!ws.inbox.some(([op]) => op === 'items'))
+  }
 })
 
 test('跨站、错误房间、未入座和伪造房主均不能通过推送通道越权', async (t) => {

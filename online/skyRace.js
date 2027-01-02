@@ -1,13 +1,14 @@
 import { grids as columns, occupied } from './teams.js'
 import { course } from '../src/skyTrack.js'
 import { freshToken, seats } from '../src/room-protocol.js'
-import { gridCar, stepCar, hz, historyTicks, finishWindow, raceLimit } from '../src/skyDrive.js'
-import { startBattle, stepBattle, skipBattle } from '../src/skyItems.js'
+import { buttons, gridCar, stepCar, hz, historyTicks, finishWindow, raceLimit } from '../src/skyDrive.js'
+import { battleMask, queueBattleKey, startBattle, stepBattle, skipBattle } from '../src/skyItems.js'
 
 // A single room heartbeat carries both campus presence and racing inputs.
 // No client supplies speeds, routes, lap events or a claimed finishing time.
 const waiting = 4000
 const graceTicks = Math.round(0.4 * hz)
+const stallTicks = Math.round(1.5 * hz)
 function standings(s, now) {
   const elapsed = s.start ? now - s.start : 0
   const finishes = s.drivers.map((d) => d.car.finish).filter(Boolean)
@@ -19,23 +20,30 @@ function pack(s, now, me, error, watch) {
   if (!s) return error ? { error } : undefined
   const { elapsed, limit, done } = standings(s, now)
   const inside = s.drivers.some((d) => d.id === me)
+  const visible = (inside || watch === s.id) && s.start
+  const predicting = visible && s.battle && !done
+  const tick = Math.floor((elapsed * hz) / 1000)
   return {
     id: s.id,
     track: s.track || 'sky',
     mode: s.mode || 'race',
-    battle: (inside || watch === s.id) && s.start ? s.battle : undefined,
+    battle: visible ? s.battle : undefined,
     phase: done ? 'result' : s.start ? 'race' : 'lobby',
     elapsed,
     limit,
     error,
-    drivers: s.drivers.map(({ id, name, seat, car, out, egret }) => ({
+    drivers: s.drivers.map(({ id, name, seat, car, out, egret, through, keys }) => ({
       id,
       name,
       seat,
       egret: !!egret,
       retired: !!out,
       out: out || !!(done && !car.finish),
-      car: (inside || watch === s.id) && s.start ? car : undefined,
+      car: visible ? car : undefined,
+      // The input receipt is independent of the shared simulation tick.
+      // Echo accepted inputs waiting for peers, never a rival's future keys.
+      through: predicting ? through : undefined,
+      keys: predicting && keys.length ? keys.filter(([at]) => id === me || at < tick) : undefined,
     })),
   }
 }
@@ -81,32 +89,38 @@ function replay(car, cmd, elapsed) {
   }
 }
 // Item races share a clock: a trap or a shield must have exactly one outcome
-// for all seats. Wait up to 400 ms for a late input, then let the rest race.
-// A repeated packet cannot enqueue or consume a press twice.
+// for all seats. Predict immediately on clients. Commit as soon as all inputs
+// arrive, letting a short spike clear before treating a seat as disconnected.
 function advanceItems(s, driver, cmd, elapsed, limit) {
   const { battle, drivers } = s
   const now = Math.floor((Math.min(elapsed, limit) * hz) / 1000)
-  if (!validInput(cmd, elapsed, 1023)) return 'input'
+  if (!validInput(cmd, elapsed, 1023)) return { error: 'input' }
+  let pressed = false
   if (!driver.out && !driver.car.finish && cmd.through > driver.through) {
+    let through = cmd.through
     for (const [at, mask] of cmd.keys) {
       if (at < driver.through) continue
-      // If the grace period expired, keep adjacent late presses distinct.
-      const tick = Math.max(battle.tick, at, (driver.keys.at(-1)?.[0] ?? -1) + 1)
-      if (tick <= now + hz) driver.keys.push([tick, mask])
+      const last = driver.keys.at(-1)?.[1] ?? driver.car.mask
+      if (!queueBattleKey(driver.keys, battle.tick, at, mask, now + hz)) {
+        through = at
+        break
+      }
+      if (at < now && mask & ~last & (buttons.item1 | buttons.item2)) pressed = true
     }
-    driver.through = cmd.through
+    driver.through = through
   }
-  const ready = drivers.filter((d) => !d.out && !d.car.finish).map((d) => d.through)
-  const end = elapsed >= limit ? now : Math.min(now, Math.max(now - graceTicks, Math.min(...ready)))
+  const ready = drivers
+    .filter((d) => !d.out && !d.car.finish)
+    .map((d) => (d.through < battle.tick || now - d.through > stallTicks ? now - graceTicks : d.through))
+  const end = elapsed >= limit ? now : Math.min(now, ...ready)
   if (end - battle.tick > historyTicks) skipBattle(battle, drivers, end - historyTicks)
   while (battle.tick < end) {
-    const masks = drivers.map((d) => {
-      let input = d.car.mask
-      while (d.keys.length && d.keys[0][0] <= battle.tick) input = d.keys.shift()[1]
-      return battle.tick - d.through > hz ? 0 : input
-    })
+    const masks = drivers.map((d) =>
+      battleMask(d, battle.tick, battle.tick - d.through > hz ? 0 : d.car.mask),
+    )
     stepBattle(battle, drivers, masks)
   }
+  return { pressed }
 }
 
 function apply(s, rows, self, cmd, now) {
@@ -211,9 +225,9 @@ function apply(s, rows, self, cmd, now) {
       return result()
     const tick = s.battle.tick,
       through = old.through
-    const error = advanceItems(s, old, cmd, elapsed, limit)
+    const { error, pressed } = advanceItems(s, old, cmd, elapsed, limit)
     if (!error && (tick !== s.battle.tick || old.through !== through)) dirty = true
-    return result(error)
+    return { ...result(error), pressed }
   }
   if (old.car.finish || done) return result()
   const before = old.car.tick
@@ -248,7 +262,7 @@ export async function circuitSync(sql, room, rows, self, cmd, now, cutoff) {
   let raw = self[column],
     grid = grids[index]
   for (let attempt = 0; attempt < seats.length + 1; attempt++) {
-    const { s, dirty, error, one } = apply(grid, rows, self, cmd, now)
+    const { s, dirty, error, one, pressed } = apply(grid, rows, self, cmd, now)
     if (!dirty) return result(pack(s, now, self.uid, error, cmd?.cmd === 'watch' ? cmd.id : null))
     // Classic races can patch a single car. Item races atomically compare
     // and replace the full revision below, including all shared effects.
@@ -278,16 +292,18 @@ export async function circuitSync(sql, room, rows, self, cmd, now, cutoff) {
           ...check,
         )
     const changed = (await update.all()).results[0]
-    if (changed)
-      return result(
-        pack(
-          changed.circuit ? JSON.parse(changed.circuit) : null,
-          now,
-          self.uid,
-          error,
-          cmd?.cmd === 'watch' ? cmd.id : null,
-        ),
+    if (changed) {
+      const circuit = pack(
+        changed.circuit ? JSON.parse(changed.circuit) : null,
+        now,
+        self.uid,
+        error,
+        cmd?.cmd === 'watch' ? cmd.id : null,
       )
+      // Only signal a newly accepted press after the conditional write wins.
+      if (pressed && circuit?.phase === 'race') circuit.itemPress = true
+      return result(circuit)
+    }
     rows = (
       await sql(
         `SELECT r.circuit,r.item_race,m.started AS round,p.ready,

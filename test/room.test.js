@@ -15,6 +15,7 @@ import {
 import { checked, pump, campusPose } from '../src/shift/rules.js'
 import { gridCar, rival, order, stepCar } from '../src/skyDrive.js'
 import { botInput, startBattle, stepBattle } from '../src/skyItems.js'
+import { advance, command, reconcile } from '../src/skySession.js'
 import { routeForBattle } from '../src/battleRules.js'
 import { zoneAt, zoneArrival } from '../online/survival.js'
 import { supplies, kindAt } from '../src/supplies.js'
@@ -2619,6 +2620,68 @@ test('飞车道具战 · 同模式首位锁定赛道，三路乱序、重包、�
     green + 11300,
   )
   assert.equal(illegal.error, 'input')
+})
+
+test('飞车道具战 · 弱网下本地短按即时生效，迟到的回包和补发不吞键、不重复消耗', async (t) => {
+  const ms = (tick) => Math.ceil((tick * 1000) / 60)
+  for (const gap of [84, 120]) {
+    const { ids, sync } = await partyFixture(t)
+    const join = { cmd: 'join', mode: 'items', track: 'river' }
+    const { id } = (await sync(0, { circuit: join })).circuit
+    await sync(1, { circuit: join })
+    const start = (await sync(0, { circuit: { cmd: 'start', id } })).circuit
+    const green = 2000 - start.elapsed
+    const send = async (i, circuit, tick) => {
+      const s = (await sync(i, { circuit }, green + ms(tick))).circuit
+      assert.equal(s.error, undefined)
+      return s
+    }
+    const drive = (tick, keys = []) => ({ cmd: 'drive', id, through: tick, keys })
+    const run = reconcile(null, structuredClone(start), ids[1], start.elapsed, 0)
+    advance(run, ms(1), 33)
+    for (const tick of [60, 120, 169]) {
+      advance(run, ms(tick), 1)
+      await send(0, drive(tick, tick === 60 ? [[0, 1]] : []), tick)
+      reconcile(run, await send(1, command(run), tick), ids[1], ms(tick), 0)
+    }
+    const inFlight = command(run)
+    const end = 169 + gap
+    advance(run, ms(180), 1)
+    advance(run, ms(181), 1, 256)
+    assert.equal(run.mine.car.kit.used, 1)
+    assert.equal(run.battle.peels.length, 1)
+    advance(run, ms(end), 1)
+    const press = [[180, 257], [181, 1]]
+    const other = await send(0, drive(end, press), end)
+    const late = await send(1, inFlight, end)
+    assert.equal(late.drivers[1].through, 169)
+    if (gap === 84) {
+      assert.equal(late.battle.tick, 169)
+      assert.deepEqual(late.drivers[0].keys, press)
+      const outside = await send(2, null, end)
+      assert.ok(outside.drivers.every((d) => !d.car && !d.keys && d.through === undefined))
+      const peer = reconcile(null, other, ids[0], ms(end), 0)
+      advance(peer, ms(end), 1)
+      assert.equal(peer.mine.car.kit.used, 1)
+      assert.deepEqual(command(peer).keys, [])
+    } else {
+      assert.equal(late.battle.tick, end - 24)
+      assert.equal(late.drivers[1].car.mask, 0)
+    }
+    reconcile(run, late, ids[1], ms(end), 0)
+    assert.equal(run.mine.car.kit.used, 1)
+    assert.equal(run.drivers[0].car.kit.used, 1)
+    const retry = command(run)
+    assert.deepEqual(retry.keys, press)
+    await send(1, retry, end) // Drop the first acknowledgement.
+    const confirmed = await send(1, retry, end)
+    assert.equal(confirmed.battle.tick, end)
+    assert.deepEqual(confirmed.battle, run.battle)
+    assert.deepEqual(confirmed.drivers[1].car, JSON.parse(JSON.stringify(run.mine.car)))
+    reconcile(run, confirmed, ids[1], ms(end), 0)
+    assert.deepEqual(command(run).keys, [])
+    assert.equal(run.mine.car.kit.used, 1)
+  }
 })
 
 test('飞车道具战 · 两圈对战只提交按键，远端道具统计与排名与逐帧模拟一致', async (t) => {
